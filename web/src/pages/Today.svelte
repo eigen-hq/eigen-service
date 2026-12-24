@@ -141,7 +141,7 @@
 
     {#if leaving.length}
       <section class="card">
-        <h2 class="ct"><Icon name="up" />{t("Geht gleich raus", "On its way out")}<span class="end small">{t("Noch kannst du es zurückholen", "You can still recall it")}</span></h2>
+        <h2 class="ct"><Icon name="up" />{t("Geht gleich raus", "On its way out")}<span class="end small wide">{t("Noch kannst du es zurückholen", "You can still recall it")}</span></h2>
         <ul class="rows">
           {#each leaving as l (l.message)}
             <li class="row">
@@ -386,7 +386,8 @@
     .top {
       padding: var(--s4);
     }
-    .tick {
+    .tick,
+    .wide {
       display: none;
     }
   }

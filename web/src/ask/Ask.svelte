@@ -150,9 +150,12 @@
 </main>
 
 <style>
+  :global(html, body) {
+    background: var(--bg-page);
+  }
   .light {
     position: fixed;
-    inset: 0 0 0 -48px; /* its round corner lies outside */
+    inset: 0 -48px; /* its round corners lie outside */
     z-index: 0;
     overflow: hidden;
     background: var(--bg-page);

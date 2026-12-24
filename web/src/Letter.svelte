@@ -7,7 +7,7 @@
   import { tick, untrack } from "svelte";
   import { api, type Checked, type Fact } from "./api.ts";
 
-  let { request, text, topics = [], check, change, still = false, place = "", ending = true }: { request: number; text: string; topics?: number[]; check?: Checked; change?: (text: string) => void; still?: boolean; place?: string; ending?: boolean } = $props();
+  let { request, text, topics = [], check, change, still = false, place = "", ending = true, unsure = $bindable(false) }: { request: number; text: string; topics?: number[]; check?: Checked; change?: (text: string) => void; still?: boolean; place?: string; ending?: boolean; /** Something in it stands nowhere. */ unsure?: boolean } = $props();
   let now = $state.raw<Checked>();
   let checked = $state(""); // the text the marks belong to
   let writing = $state(untrack(() => !still && !text));
@@ -18,6 +18,9 @@
   const facts = $derived((known?.facts ?? []).filter((f) => text.slice(f.start, f.end) === f.text));
   const open = $derived(facts.filter((f) => f.state === "open"));
   const doubts = $derived((known?.doubts ?? []).filter((d) => text.includes(d)));
+  $effect(() => {
+    unsure = open.length + doubts.length > 0;
+  });
 
   $effect(() => {
     const s = text;

@@ -16,6 +16,7 @@
   let text = $state(untrack(() => String((d.card.input as Record<string, any>).text ?? "")));
   let say = $state(""), telling = $state(false), long = $state(false), field = $state<HTMLInputElement | HTMLTextAreaElement>();
   const doing = new Doing();
+  let unsure = $state(false);
   let own = $state(false); // answering by hand where the agent had only a question
   const letter = $derived(kind === "sendAnswer" || kind === "bare" || own);
   const holds = $derived(d.check?.holds ?? []);
@@ -90,7 +91,7 @@
     {:else if kind === "bare"}
       <p class="why"><Icon name="info" size={16} /><span>{t("Dazu habe ich noch keine Antwort geschrieben.", "I have not written an answer to this yet.")}</span></p>
     {/if}
-    <Letter request={r.id} {text} topics={input.topics ?? []} check={d.check} change={(x) => (text = x)} ending={!!r.email} place={r.email ? "" : t("Was hast du gesagt?", "What did you tell them?")} />
+    <Letter request={r.id} {text} topics={input.topics ?? []} check={d.check} change={(x) => (text = x)} bind:unsure ending={!!r.email} place={r.email ? "" : t("Was hast du gesagt?", "What did you tell them?")} />
     {#if input.promise}<p class="small t2 promise"><Icon name="calendar" size={14} />{t(`Darin versprichst du etwas bis ${day(input.promiseDay)}: ${input.promise}. Ich erinnere dich.`, `It promises something by ${day(input.promiseDay)}: ${input.promise}. I will remind you.`)}</p>{/if}
   {:else if kind === "question"}
     <div class="ask">
@@ -147,7 +148,7 @@
       <button type="button" class="b q l" onclick={() => (telling = false)}>{t("Doch nicht", "Never mind")}</button>
     </form>
   {:else}
-    <div class="acts">
+    <div class={["acts", !unsure && "bar"]}>
       {#if letter}
         <button class="b p l" disabled={doing.now || !text.trim()} onclick={send}><Icon name={r?.email ? "up" : "check"} size={14} />{r?.email ? t("Senden", "Send") : t("Ist gesagt", "I told them")}</button>
         <button class="b l" disabled={doing.now} onclick={tellMe}><Icon name="ai" size={14} />{t("Sag, was anders soll", "Say what to change")}</button>
@@ -317,6 +318,20 @@
   .acts :global(.b.l.round) {
     width: var(--h-l);
   }
+  /* The yes stays in reach while one reads: above the line, as long as the card is in sight. Not on a
+     phone, where it would cover what is to be read, and not where a fact in the answer stands nowhere:
+     then one meets that first. */
+  @media (min-width: 721px) {
+    .bar {
+      position: sticky;
+      z-index: 2;
+      bottom: 92px;
+      margin: 0 -10px -10px;
+      padding: 10px;
+      border-radius: 30px;
+      background: linear-gradient(var(--surface), var(--surface)), var(--bg-page);
+    }
+  }
   .tells {
     display: grid;
     gap: 6px;
@@ -327,6 +342,16 @@
     white-space: pre-line;
   }
   @media (max-width: 720px) {
+    .acts {
+      gap: 6px;
+    }
+    .acts :global(.b.l) {
+      padding: 0 13px;
+      font-size: var(--t-sm);
+    }
+    .acts :global(.b.l.round) {
+      padding: 0;
+    }
     .ask form,
     .tell {
       flex-wrap: wrap;
