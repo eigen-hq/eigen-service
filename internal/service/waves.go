@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 // Cause is what makes many people ask the same.
 type Cause struct {
 	Cause string `json:"cause" jsonschema:"what makes these people write, in one sentence, in the company's language. Say when it is only a guess"`
+	Say   string `json:"say" jsonschema:"a short answer that is true for all of them right now, in the company's language and voice, without greeting and closing words: that we know, what they can do meanwhile. Promise nothing nobody said"`
 	End   string `json:"end" jsonschema:"what would end it for good, in one sentence starting with a verb: a line on the website, a mail before it happens, something to repair"`
 }
 
@@ -33,12 +35,17 @@ func (s *Service) waves(ctx context.Context) error {
 	for i, r := range l {
 		asks[i] = cause.Ask{Topic: r.Topic, At: store.Parse(r.At)}
 	}
+	broke := map[int64]bool{}
 	for _, w := range cause.Sudden(asks, now()) {
+		broke[w.Topic] = true
 		if err := s.wave(ctx, w, true); err != nil {
 			return err
 		}
 	}
 	for _, w := range cause.Growing(asks, now()) {
+		if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM proposal WHERE ref=? AND kind='sudden' AND at>=?`, topicRef(w.Topic), store.Time(now().AddDate(0, 0, -7))); err != nil || n > 0 || broke[w.Topic] {
+			continue // that is why there are more
+		}
 		if err := s.wave(ctx, w, false); err != nil {
 			return err
 		}
@@ -90,6 +97,10 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 			return err
 		}
 		p.Why, p.Without = c.Cause, c.End
+		if sudden && c.Say != "" {
+			p.Op = "answerMany"
+			p.Input, _ = json.Marshal(ManyIn{Topic: t.ID, Since: store.Time(w.Since), Text: c.Say})
+		}
 	}
 	return s.act(ctx, "noticeWave", words.T{De: "Häufung bemerkt", En: "Noticed many asking the same"}, func(ctx context.Context) error {
 		store.Note(ctx, topicRef(t.ID), t.Title)

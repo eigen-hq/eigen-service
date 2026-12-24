@@ -88,7 +88,8 @@ func (s *Service) answerOps() {
 		About: "Writes the same news to everyone of several open requests, each with their name, in their own request. For an outage that is over or a delay everyone waits on. Find the requests first."},
 		s.answerMany,
 		op.Card(func(ctx context.Context, in ManyIn) (string, string) {
-			n := len(in.Requests)
+			ids, _ := s.many(ctx, in)
+			n := len(ids)
 			return words.T{De: fmt.Sprintf("%d Menschen dasselbe schreiben", n), En: fmt.Sprintf("Write the same to %d people", n)}.In(who.From(ctx).Lang), ""
 		}))
 }
@@ -605,7 +606,9 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 
 // ManyIn is one answer for many.
 type ManyIn struct {
-	Requests []int64 `json:"requests" jsonschema:"the requests' numbers"`
+	Requests []int64 `json:"requests,omitempty" jsonschema:"the requests' numbers"`
+	Topic    int64   `json:"topic,omitempty" jsonschema:"in place of numbers: everyone who waits for an answer on this topic"`
+	Since    string  `json:"since,omitempty" jsonschema:"with topic: only those who wrote since then"`
 	Text     string  `json:"text" jsonschema:"what everyone reads, after a greeting with their name, which is added"`
 	Done     bool    `json:"done,omitempty" jsonschema:"their requests are settled with it"`
 }
@@ -617,12 +620,24 @@ type ManyOut struct {
 
 var hello = map[string]string{"de": "Hallo", "en": "Hello", "fr": "Bonjour", "es": "Hola", "it": "Buongiorno", "nl": "Hallo", "pl": "Dzień dobry", "pt": "Olá", "tr": "Merhaba"}
 
+// many are the requests one answer goes to.
+func (s *Service) many(ctx context.Context, in ManyIn) ([]int64, error) {
+	if in.Topic == 0 {
+		return in.Requests, nil
+	}
+	return store.All[int64](ctx, s.DB, `SELECT id FROM request WHERE topic=? AND waits_since<>'' AND at>=? AND kinds='[]' ORDER BY id`, in.Topic, in.Since)
+}
+
 func (s *Service) answerMany(ctx context.Context, in ManyIn) (ManyOut, error) {
 	var out ManyOut
-	if strings.TrimSpace(in.Text) == "" || len(in.Requests) == 0 {
+	ids, err := s.many(ctx, in)
+	if err != nil {
+		return out, err
+	}
+	if strings.TrimSpace(in.Text) == "" || len(ids) == 0 {
 		return out, fault.Bad("Wem soll ich was schreiben? | | Sag mir, um welche Anfragen es geht, und die Nachricht.", "What should I write to whom? | | Tell me which requests, and the message.")
 	}
-	for _, id := range in.Requests {
+	for _, id := range ids {
 		r, err := s.request(ctx, id)
 		if err != nil {
 			return out, err

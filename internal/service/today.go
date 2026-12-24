@@ -22,6 +22,14 @@ type Decision struct {
 	Files   int           `json:"files,omitempty" jsonschema:"how many files came along"`
 	Check   *Checked      `json:"check,omitempty"`
 	Topic   *Topic        `json:"topic,omitempty"`
+	Same    []Request     `json:"same,omitempty" jsonschema:"everyone who waits because of the same"`
+}
+
+// Day is one day in the picture.
+type Day struct {
+	Day   string `json:"day"`
+	Alone int    `json:"alone" jsonschema:"answers it gave by itself"`
+	ByUs  int    `json:"byUs"`
 }
 
 // Leaving is an answer on its way out, which can still be stopped.
@@ -57,6 +65,7 @@ type Today struct {
 	Day       Numbers    `json:"day" jsonschema:"since midnight"`
 	Week      Numbers    `json:"week" jsonschema:"the last seven days"`
 	Before    Numbers    `json:"before" jsonschema:"the seven days before those"`
+	Days      []Day      `json:"days" jsonschema:"the last 14 days, the oldest first"`
 	Lately    []Sent1    `json:"lately" jsonschema:"what it answered by itself in the last day, the newest first"`
 	Lessons   []Lesson   `json:"lessons" jsonschema:"what it learned in the last seven days, the newest first"`
 	Boxes     []Box      `json:"boxes"`
@@ -101,7 +110,29 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 	if err != nil {
 		return out, err
 	}
+	// Whoever writes because of the same thing is answered with it, in one go.
+	along := map[int64]bool{}
+	same := map[int64][]Request{}
 	for _, c := range cards {
+		if c.Kind != "sudden" {
+			continue
+		}
+		var in ManyIn
+		_ = json.Unmarshal(c.Input, &in)
+		if _, id := split(c.Ref); in.Topic == 0 {
+			in.Topic, in.Since = id, store.Time(store.Parse(c.At).Add(-3*time.Hour))
+		}
+		if same[c.ID], err = s.list(ctx, `WHERE r.topic=? AND r.waits_since<>'' AND r.at>=? AND r.kinds='[]' ORDER BY r.id`, in.Topic, in.Since); err != nil {
+			return out, err
+		}
+		for _, r := range same[c.ID] {
+			along[r.ID] = true
+		}
+	}
+	for _, c := range cards {
+		if k, id := split(c.Ref); k == "request" && along[id] {
+			continue
+		}
 		if c.For != "" && me.Sub != "" && c.For != me.Sub {
 			continue
 		}
@@ -109,7 +140,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 			out.More++
 			continue
 		}
-		d := Decision{Card: c}
+		d := Decision{Card: c, Same: same[c.ID]}
 		var id int64
 		if k, n := split(c.Ref); k == "request" {
 			id = n
@@ -148,6 +179,9 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		return out, err
 	}
 	for _, r := range bare {
+		if along[r.ID] {
+			continue
+		}
 		asked, _ := store.One[string](ctx, s.DB, `SELECT text FROM message WHERE request=? AND dir='in' ORDER BY id DESC LIMIT 1`, r.ID)
 		out.Decisions = append(out.Decisions, Decision{Request: &r, Asked: first2(asked, 1500), Card: desk.Proposal{Kind: "bare", Ref: ref(r.ID), Title: r.Gist, Input: json.RawMessage(`{}`), Rank: rank(r), State: "open", At: r.LastAt}})
 	}
@@ -179,6 +213,9 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 	if out.Before, err = s.numbers(ctx, now().AddDate(0, 0, -14), now().AddDate(0, 0, -7)); err != nil {
 		return out, err
 	}
+	if out.Days, err = s.days(ctx, midnight); err != nil {
+		return out, err
+	}
 	if out.Lately, err = store.All[Sent1](ctx, s.DB, `SELECT r.id AS request, CASE WHEN c.name<>'' THEN c.name ELSE c.email END AS name, r.gist, coalesce(t.title,'') AS topic, r.happy, m.at FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic
 		WHERE m.dir='out' AND m.author='agent' AND m.state='sent' AND m.at>=? ORDER BY m.id DESC LIMIT 60`, store.Time(now().AddDate(0, 0, -1))); err != nil {
 		return out, err
@@ -196,6 +233,30 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 	}
 	n, err := store.One[n3](ctx, s.DB, `SELECT (SELECT count(*) FROM topic WHERE gone=0 AND released=0 AND tell<>'') AS drafts, (SELECT count(*) FROM topic WHERE gone=0) AS topics, (SELECT count(*) FROM request WHERE state='aside' AND at>=?) AS aside`, store.Time(now().AddDate(0, 0, -1)))
 	out.Drafts, out.Topics, out.Aside = n.Drafts, n.Topics, n.Aside
+	return out, err
+}
+
+func (s *Service) days(ctx context.Context, midnight time.Time) ([]Day, error) {
+	type row struct {
+		At     string `json:"at"`
+		Author string `json:"author"`
+	}
+	l, err := store.All[row](ctx, s.DB, `SELECT at, author FROM message WHERE dir='out' AND state<>'failed' AND at>=?`, store.Time(midnight.AddDate(0, 0, -13)))
+	out := make([]Day, 14)
+	at := map[string]*Day{}
+	for i := range out {
+		out[i].Day = day(midnight.AddDate(0, 0, i-13))
+		at[out[i].Day] = &out[i]
+	}
+	for _, x := range l {
+		if d := at[day(store.Parse(x.At).In(s.Config.Zone))]; d != nil {
+			if x.Author == "agent" {
+				d.Alone++
+			} else {
+				d.ByUs++
+			}
+		}
+	}
 	return out, err
 }
 

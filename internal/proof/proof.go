@@ -124,6 +124,16 @@ type claim struct {
 	also  []string   // as part of a source: what it proves
 }
 
+// bare lets a time prove its hour alone: "10 bis 15 Uhr" is "from 10 to 15" in English.
+func (c *claim) bare(hours ...string) *claim {
+	for _, h := range hours {
+		if h, ok := strings.CutSuffix(strings.TrimPrefix(h, "time:"), ":00"); ok {
+			c.also = append(c.also, "num:"+strconv.Itoa(atoi(h)))
+		}
+	}
+	return c
+}
+
 func (c *claim) need(forms ...string) {
 	c.needs = append(c.needs, forms)
 	c.also = append(c.also, forms...)
@@ -294,7 +304,7 @@ func claims(text string) []claim {
 		c := &claim{kind: "time"}
 		c.need(a)
 		c.need(b)
-		return c
+		return c.bare(a, b)
 	}
 	take(reTimes, true, func(m []string) *claim { return clock([3]string{m[1], m[2], m[3]}, [3]string{m[4], m[5], m[6]}) })
 	take(reClocks, true, func(m []string) *claim { return clock([3]string{m[1], m[2], ""}, [3]string{m[3], m[4], ""}) })
@@ -305,7 +315,7 @@ func claims(text string) []claim {
 		}
 		c := &claim{kind: "time"}
 		c.need(k)
-		return c
+		return c.bare(k)
 	}
 	take(reTime, true, func(m []string) *claim { return at([3]string{m[1], m[2], m[3]}) })
 	take(reClock, true, func(m []string) *claim { return at([3]string{m[1], m[2], ""}) })
@@ -356,7 +366,7 @@ func claims(text string) []claim {
 		c := &claim{kind: "span"}
 		c.need(a)
 		c.need(b)
-		return c
+		return c.bare(a, b)
 	})
 	take(reSpan, true, func(m []string) *claim {
 		k := measure(m[1], m[2])

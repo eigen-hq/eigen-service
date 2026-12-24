@@ -1,5 +1,10 @@
-/data/
-/service
 node_modules/
-/ui/dist/
+/data/
+/eigen-service
+dist/*
+!dist/.keep
+*.db
+*.db-*
 .DS_Store
+/web/api.json
+/test-results/

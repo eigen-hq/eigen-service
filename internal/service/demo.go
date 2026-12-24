@@ -2,12 +2,522 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
 
+	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
+	"github.com/eigen-hq/eigen-service/internal/letter"
 )
 
-var demoPeople = []who.Person{{Sub: "jana", Name: "Jana Lindner", Username: "jana", Email: "jana@radwerk.example", Admin: true}, {Sub: "tom", Name: "Tom Brandt", Username: "tom", Email: "tom@radwerk.example"}}
+// The example is a bicycle shop with a workshop and an online shop. Everything in it is made up.
 
-func (s *Service) demo(ctx context.Context) error { return nil }
+var demoPeople = []who.Person{
+	{Sub: "jana", Name: "Jana Lindner", Username: "jana", Email: "jana@radwerk.example", Admin: true},
+	{Sub: "tom", Name: "Tom Brandt", Username: "tom", Email: "tom@radwerk.example"},
+}
 
-func demoThink(q thought) (string, any, string) { return "", nil, "?" }
+type demoTopic struct {
+	title, covers, tell, how string
+	alone, released          bool
+	perWeek                  int
+	key                      string // words that lead here
+	asks                     []string
+	answer                   string
+}
+
+var demoTopics = []demoTopic{
+	{"Versand", "Was der Versand kostet, wie lange er dauert, wohin wir liefern, wo ein Paket ist",
+		"Der Versand kostet 4,90 €. Ab 80 € Bestellwert ist er kostenlos. Pakete kommen in 2 bis 4 Werktagen, Fahrräder in 5 bis 8 Werktagen mit der Spedition. Wir liefern nach Deutschland und Österreich, nach Österreich kostet der Versand 9,90 €. Wo ein Paket gerade ist, zeigt der Link in der Versandmail.",
+		"Ist ein Paket nach 6 Werktagen nicht da, stellt Tom eine Nachforschung bei der Post.", true, true, 14, "versand|liefer|paket|sendung|päckchen|österreich|schweiz",
+		[]string{"Ab welchem Betrag ist der Versand kostenlos?", "Liefert ihr auch nach Österreich, und was kostet das?", "Wie lange dauert es, bis ein Paket da ist?", "Wie lange braucht ein Fahrrad, wenn ich es liefern lasse?", "Wo sehe ich, wo mein Paket gerade ist?"},
+		"ab 80 € Bestellwert ist der Versand kostenlos, darunter kostet er 4,90 €. Ein Paket ist in 2 bis 4 Werktagen da, ein Fahrrad in 5 bis 8. Wo es gerade ist, siehst du über den Link in der Versandmail."},
+	{"Öffnungszeiten", "Wann der Laden und die Werkstatt offen haben, wo wir sind, wo man parkt",
+		"Der Laden in der Kanalstraße 12 in Leipzig hat Dienstag bis Freitag von 10 bis 18:30 Uhr offen, Samstag von 10 bis 15 Uhr. Sonntag und Montag ist zu. Parken kann man im Hof hinter dem Haus.",
+		"", true, true, 11, "geöffnet|offen|öffnungszeit|samstag|sonntag|montag|adresse|parken|wo seid",
+		[]string{"Habt ihr samstags offen?", "Wann habt ihr unter der Woche auf?", "Kann man bei euch parken?", "Habt ihr am Montag geöffnet?"},
+		"Dienstag bis Freitag sind wir von 10 bis 18:30 Uhr da, Samstag von 10 bis 15 Uhr. Du findest uns in der Kanalstraße 12, parken kannst du im Hof hinter dem Haus."},
+	{"Werkstatt", "Durchsicht, Reparatur, Termine und was sie kosten",
+		"Eine Durchsicht kostet 69 €, beim E-Bike 89 €. Einen Termin gibt es meist innerhalb von 10 Tagen, zu buchen unter radwerk.example/werkstatt oder am Telefon unter 0341 5550120. Das Rad kann am Abend vorher gebracht werden. Reparaturen unter 50 € machen wir ohne Rückfrage, sonst rufen wir vorher an.",
+		"Freitags keine E-Bikes annehmen, Tom hat dann frei.", false, true, 6, "werkstatt|durchsicht|inspektion|reparatur|reparier|wartung|termin",
+		[]string{"Was kostet bei euch eine Durchsicht für ein E-Bike?", "Wie schnell bekomme ich einen Termin in der Werkstatt?", "Kann ich mein Rad schon am Abend vorher bringen?", "Was kostet eine Inspektion?"},
+		"eine Durchsicht kostet 69 €, beim E-Bike 89 €. Termine gibt es meist innerhalb von 10 Tagen, du buchst sie unter radwerk.example/werkstatt. Dein Rad kannst du gern am Abend vorher bringen."},
+	{"Rückgabe", "Zurückgeben, umtauschen, Geld zurück",
+		"Was nicht gefahren wurde, nehmen wir 30 Tage lang zurück. Das Etikett für die Rücksendung schicken wir per Mail, sie ist kostenlos. Das Geld ist spätestens 14 Tage nach dem Eingang wieder da.",
+		"Gefahrene Räder nur nach Absprache mit Jana.", false, true, 4, "zurückgeb|rückgabe|umtausch|rücksend|zurückschick|retoure|passt nicht",
+		[]string{"Der Helm passt mir nicht, kann ich ihn umtauschen?", "Wie lange kann ich etwas zurückgeben?", "Wie schicke ich die Schuhe zurück?"},
+		"klar, was nicht gefahren wurde, nehmen wir 30 Tage lang zurück. Das Etikett für die Rücksendung bekommst du gleich per Mail, und dein Geld ist spätestens 14 Tage nach dem Eingang wieder da."},
+	{"Ersatzteile", "Welches Teil passt, ob es da ist, was es kostet",
+		"Welches Teil passt, finden wir über die Rahmennummer heraus. Sie steht unter dem Tretlager. Bremsbeläge kosten 14,90 € pro Paar, ein Schlauch 7,90 €, eine Kette ab 24,90 €. Was nicht da ist, bestellen wir in 3 bis 5 Werktagen.",
+		"Bestand im Lagerbuch nachsehen, die Website hängt einen Tag hinterher.", false, true, 5, "ersatzteil|bremsbel|schlauch|kette|rahmennummer|ladegerät|passt das|sattel",
+		[]string{"Welche Bremsbeläge brauche ich für mein Stadtrad?", "Habt ihr Schläuche für 28 Zoll da?", "Was kostet eine neue Kette?", "Wo finde ich die Rahmennummer?"},
+		"schick mir gern deine Rahmennummer, sie steht unter dem Tretlager, dann suche ich das passende Teil heraus. Bremsbeläge kosten 14,90 € pro Paar, eine Kette ab 24,90 €."},
+	{"Probefahrt", "Räder vor dem Kauf fahren, Termine, was man mitbringt",
+		"Eine Probefahrt ist kostenlos und dauert bis zu 45 Minuten. Bitte einen Ausweis mitbringen. Für E-Bikes am besten einen Termin ausmachen, dann steht das Rad geladen bereit.",
+		"", false, false, 3, "probefahr|probe fahr|testen|ausprobier",
+		[]string{"Kann ich das Lastenrad einmal Probe fahren?", "Brauche ich für eine Probefahrt einen Termin?"},
+		"eine Probefahrt ist kostenlos und dauert bis zu 45 Minuten. Bring bitte einen Ausweis mit. Sag mir gern, wann es dir passt, dann steht das Rad geladen bereit."},
+	{"Dienstrad", "Leasing über den Arbeitgeber, welche Anbieter, wie es abläuft",
+		"Diensträder gibt es bei uns über alle großen Anbieter. Der Arbeitgeber muss einen Rahmenvertrag haben. Das Angebot stellen wir an einem Tag aus.",
+		"Angebote schreibt Jana.", false, false, 2, "dienstrad|leasing|arbeitgeber",
+		[]string{"Kann ich bei euch ein Dienstrad leasen?", "Was braucht mein Arbeitgeber für ein Dienstrad?"},
+		"ja, das geht bei uns über alle großen Anbieter. Dein Arbeitgeber braucht dafür einen Rahmenvertrag. Such dir einfach ein Rad aus, das Angebot stellen wir an einem Tag aus."},
+	{"Bezahlen im Shop", "Womit man online bezahlt und wenn es hakt",
+		"Im Shop kann man mit Karte, per Lastschrift und auf Rechnung bezahlen.",
+		"", false, true, 1, "bezahl|zahlung|kreditkarte|lastschrift|kasse|bestellung abschließen",
+		[]string{"Kann ich auch auf Rechnung bezahlen?"},
+		"ja, im Shop kannst du mit Karte, per Lastschrift und auf Rechnung bezahlen."},
+}
+
+var demoNames = strings.Split("Lena Vogt,Mehmet Aydın,Sabine Krüger,Paul Hartmann,Aylin Kaya,Jonas Weiß,Marta Nowak,Felix Baum,Greta Sommer,Omar Haddad,Ines Pohl,Karl Lorenz,Nora Feld,Tim Seidel,Elif Arslan,Hannah Busch,David Roth,Clara Engel,Moritz Lang,Sofia Rossi,Bernd Otto,Julia Frank,Emil Kraft,Anna Winter,Rolf Pabst,Mira Stein,Leon Graf,Ida Berger,Viktor Hahn,Selin Yıldız", ",")
+
+func demoMail(name string) string {
+	r := strings.NewReplacer(" ", ".", "ü", "ue", "ö", "oe", "ä", "ae", "ß", "ss", "ı", "i", "ğ", "g", "ş", "s")
+	return r.Replace(strings.ToLower(strings.ReplaceAll(name, "İ", "I"))) + "@mail.example"
+}
+
+func (s *Service) demo(ctx context.Context) error {
+	if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM request`); err != nil || n > 0 {
+		return err // it is there from last time
+	}
+	d := &demoWorld{s: s, topics: map[string]int64{}, r: rand.New(rand.NewPCG(7, 11))}
+	jana := demoPeople[0]
+	jana.Via, jana.Lang = who.Page, "de"
+	d.jana = who.With(ctx, jana)
+	d.agent = who.With(ctx, who.App(who.Auto, "de"))
+	return s.DB.Do(store.Begin(d.jana, &store.Act{Op: "demo", Title: words.T{De: "Beispiel angelegt", En: "Set up the example"}}), func(ctx context.Context, _ *store.Tx) error {
+		d.jana, d.agent = ctx, who.With(ctx, who.App(who.Auto, "de"))
+		if err := s.DB.SetSetting(ctx, "company", "Radwerk Lindner"); err != nil {
+			return err
+		}
+		if err := s.DB.Update(ctx, "house", 1, store.Set{"about": "Radwerk Lindner ist ein Fahrradladen mit Werkstatt und Onlineshop in Leipzig, seit 1998.", "voice": "Wir sagen du, schreiben kurz und freundlich und beginnen mit „Hallo“ und dem Vornamen. Kein Fachwort ohne Erklärung.", "website": "https://radwerk.example", "page": true}); err != nil {
+			return err
+		}
+		if _, err := s.DB.Insert(ctx, "box", store.Set{"address": "hallo@radwerk.example", "name": "Radwerk Lindner", "place": "cell", "at": store.Now()}); err != nil {
+			return err
+		}
+		if _, _, err := s.DB.Exec(ctx, `INSERT INTO x_box (box,read_at,learned) VALUES (1,?,?)`, store.Now(), `{"state":"done","read":196,"of":196,"topics":8,"at":"`+store.Now()+`"}`); err != nil {
+			return err
+		}
+		for _, f := range []func() error{d.found, d.past, d.now} {
+			if err := f(); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+type demoWorld struct {
+	s           *Service
+	jana, agent context.Context
+	topics      map[string]int64
+	r           *rand.Rand
+	n           int
+}
+
+func (d *demoWorld) found() error {
+	for _, t := range demoTopics {
+		set := store.Set{"title": t.title, "covers": t.covers, "tell": t.tell, "how": t.how, "released": t.released, "alone": t.alone, "origin": "mail", "at": ago(70 * 24 * time.Hour), "changed_at": ago(time.Duration(d.r.IntN(30*24)) * time.Hour)}
+		if t.released {
+			set["released_by"] = "Jana Lindner"
+		}
+		if t.alone {
+			set["alone_at"] = ago(41 * 24 * time.Hour)
+		}
+		id, err := d.s.DB.Insert(d.jana, "topic", set)
+		if err != nil {
+			return err
+		}
+		d.topics[t.title] = id
+		if err := d.s.index(d.jana, "topic", id, t.title, t.covers, t.tell); err != nil {
+			return err
+		}
+	}
+	for _, l := range []struct{ topic, what, by string }{{"Ersatzteile", "Ein Schlauch kostet jetzt 7,90 €.", "Tom Brandt"}, {"Werkstatt", "Das Rad kann schon am Abend vorher gebracht werden.", "Jana Lindner"}} {
+		d.n++
+		if _, err := d.s.DB.Insert(d.jana, "lesson", store.Set{"topic": d.topics[l.topic], "what": l.what, "by_name": l.by, "at": ago(time.Duration(d.n*26) * time.Hour)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func ago(d time.Duration) string { return store.Time(now().Add(-d)) }
+
+func (d *demoWorld) customer(name string) (int64, error) {
+	if id, err := store.One[int64](d.jana, d.s.DB, `SELECT id FROM customer WHERE name=?`, name); err == nil {
+		return id, nil
+	}
+	return d.s.DB.Insert(d.jana, "customer", store.Set{"name": name, "email": demoMail(name), "lang": "de", "at": ago(60 * 24 * time.Hour)})
+}
+
+type demoRequest struct {
+	name, topic, subject, text, gist string
+	ago                              time.Duration
+	channel                          Channel
+	urgent                           int
+	why                              string
+	lang                             string
+	kinds                            []gate.Kind
+}
+
+func (d *demoWorld) request(q demoRequest, state State) (Request, error) {
+	ctx, s := d.jana, d.s
+	c, err := d.customer(q.name)
+	if err != nil {
+		return Request{}, err
+	}
+	if q.channel == "" {
+		q.channel = ByMail
+	}
+	if q.lang == "" {
+		q.lang = "de"
+	}
+	at := ago(q.ago)
+	set := store.Set{"customer": c, "channel": q.channel, "subject": letter.Subject(q.subject), "gist": q.gist, "state": state, "lang": q.lang, "urgent": q.urgent, "urgent_why": q.why, "kinds": kindsOf(gate.Signs(q.text), q.kinds), "token": secret(), "at": at, "last_at": at}
+	if t := d.topics[q.topic]; t != 0 {
+		set["topic"] = t
+	}
+	if q.channel == ByMail {
+		set["box"] = 1
+	}
+	if state == You || state == Working {
+		set["waits_since"] = at
+	}
+	id, err := s.DB.Insert(ctx, "request", set)
+	if err != nil {
+		return Request{}, err
+	}
+	m, err := s.DB.Insert(ctx, "message", store.Set{"request": id, "dir": "in", "author": "customer", "by_name": q.name, "via": q.channel, "text": q.text, "subject": q.subject, "mail_id": secret() + "@mail.example", "at": at})
+	if err != nil {
+		return Request{}, err
+	}
+	if err := s.DB.Update(ctx, "request", id, store.Set{"read_to": m}); err != nil {
+		return Request{}, err
+	}
+	if err := s.reindex(ctx, id); err != nil {
+		return Request{}, err
+	}
+	return s.request(ctx, id)
+}
+
+// answered adds an answer after some time; by "" it was the agent.
+func (d *demoWorld) answered(r Request, text, draft, by string, after time.Duration) (int64, error) {
+	at := store.Time(store.Parse(r.At).Add(after))
+	set := store.Set{"request": r.ID, "dir": "out", "author": "agent", "via": "mail", "text": text, "draft": draft, "topic": r.Topic, "state": "sent", "at": at, "signature": d.s.ending(d.jana, r, who.Person{Name: by}, by == "")}
+	if by != "" {
+		set["author"], set["by_name"] = "person", by
+	}
+	id, err := d.s.DB.Insert(d.jana, "message", set)
+	if err != nil {
+		return 0, err
+	}
+	return id, d.s.DB.Update(d.jana, "request", r.ID, store.Set{"answered_at": at, "last_at": at, "waits_since": ""})
+}
+
+func call(name string) string { return strings.Split(name, " ")[0] }
+
+// past is ten weeks of ordinary days.
+func (d *demoWorld) past() error {
+	type at struct {
+		t   demoTopic
+		ago time.Duration
+	}
+	var all []at
+	for week := 9; week >= 0; week-- {
+		for _, t := range demoTopics {
+			n := t.perWeek + d.r.IntN(3) - 1
+			switch {
+			case t.title == "Ersatzteile" && week > 0:
+				n = 2 // what grows this week
+			case t.title == "Ersatzteile":
+				n = 9
+			case t.title == "Bezahlen im Shop":
+				n = week % 2
+			}
+			for range n {
+				all = append(all, at{t, time.Duration(week*7*24)*time.Hour + time.Duration(4*60+d.r.IntN(7*24*60-5*60))*time.Minute})
+			}
+		}
+	}
+	slices.SortStableFunc(all, func(a, b at) int { return int((b.ago - a.ago) / time.Second) })
+	for i, x := range all {
+		name, ask := demoNames[(i*7)%len(demoNames)], x.t.asks[i%len(x.t.asks)]
+		// People write in the daytime.
+		if h := now().Add(-x.ago).In(d.s.Config.Zone).Hour(); h < 7 {
+			x.ago -= 7 * time.Hour
+			if x.ago < 3*time.Hour {
+				x.ago = 3 * time.Hour
+			}
+		}
+		r, err := d.request(demoRequest{name: name, topic: x.t.title, subject: first(ask, 40), text: "Hallo,\n\n" + ask + "\n\nDanke und viele Grüße\n" + name, gist: strings.TrimSuffix(ask, "?"), ago: x.ago}, Done)
+		if err != nil {
+			return err
+		}
+		text := "Hallo " + call(name) + ",\n\n" + x.t.answer
+		by, draft, after := "", text, time.Duration(3+d.r.IntN(4))*time.Minute
+		if !x.t.alone || x.ago > 41*24*time.Hour {
+			by, after = []string{"Jana Lindner", "Tom Brandt"}[i%2], time.Duration(18+d.r.IntN(260))*time.Minute
+			if x.t.title != "Werkstatt" && i%6 == 0 {
+				draft = strings.Replace(text, x.t.answer, "danke für deine Nachricht. Das kläre ich gern für dich und melde mich, sobald ich mehr weiß.", 1)
+			}
+		}
+		if _, err := d.answered(r, text, draft, by, after); err != nil {
+			return err
+		}
+		set := store.Set{"done_at": store.Time(store.Parse(r.At).Add(after + 20*time.Hour))}
+		if i%3 == 0 {
+			set["happy"] = 1
+		}
+		if err := d.s.DB.Update(d.jana, "request", r.ID, set); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// now is what lies on the desk this morning: one of each thing a person decides.
+func (d *demoWorld) now() error {
+	s := d.s
+	ready := func(q demoRequest, text string, topics ...string) error {
+		r, err := d.request(q, Working)
+		if err != nil {
+			return err
+		}
+		w := Written{Request: r.ID, Text: text}
+		for _, t := range append([]string{q.topic}, topics...) {
+			w.Topics = append(w.Topics, d.topics[t])
+		}
+		if strings.Contains(text, "bis Donnerstag") {
+			w.Promise, w.PromiseDay = "Ein neues Paket schicken, falls es nicht auftaucht", day(now().AddDate(0, 0, 3))
+		}
+		_, err = s.prepareAnswer(d.agent, w)
+		return err
+	}
+	if err := ready(demoRequest{name: "Sabine Krüger", topic: "Werkstatt", subject: "Bremse", ago: 26 * time.Minute, urgent: 2, why: "Sie fährt heute noch damit", gist: "Die Vorderbremse greift nach unserer Durchsicht nicht mehr, sie wäre fast gestürzt",
+		text: "Guten Tag,\n\nmein Rad war letzte Woche bei euch zur Durchsicht. Heute früh hat die Vorderbremse plötzlich nicht mehr gegriffen, und ich bin an der Ampel gestürzt. Zum Glück habe ich mich nur leicht verletzt. Ich brauche das Rad heute Nachmittag wieder. Was soll ich jetzt tun?\n\nSabine Krüger"},
+		"Hallo Sabine,\n\ndas tut mir leid, und gut, dass dir nicht mehr passiert ist. Bitte fahr mit dem Rad nicht mehr.\n\nBring es heute vorbei oder ruf uns an unter 0341 5550120, dann holen wir es ab. Tom sieht sich die Bremse sofort an, und du bekommst so lange ein Leihrad."); err != nil {
+		return err
+	}
+	if err := ready(demoRequest{name: "Paul Hartmann", topic: "Rückgabe", subject: "Kinderrad zurückgeben", ago: 74 * time.Minute, gist: "Möchte ein ungefahrenes Kinderrad zurückgeben und sein Geld zurück",
+		text: "Hallo,\n\nwir haben vor zwei Wochen das Kinderrad in 16 Zoll bestellt (Bestellung 48213). Leider ist es zu groß, gefahren wurde es nicht. Kann ich es zurückschicken und bekomme ich mein Geld zurück?\n\nViele Grüße\nPaul Hartmann"},
+		"Hallo Paul,\n\nklar, das Kinderrad aus Bestellung 48213 kannst du zurückschicken. Was nicht gefahren wurde, nehmen wir 30 Tage lang zurück, und die Rücksendung ist kostenlos. Das Etikett bekommst du von uns per Mail.\n\nDein Geld ist spätestens 14 Tage nach dem Eingang wieder da. Wenn du magst, tauschen wir es auch gegen die kleinere Größe."); err != nil {
+		return err
+	}
+	if err := ready(demoRequest{name: "Mehmet Aydın", topic: "Ersatzteile", subject: "Bremsbeläge", ago: 2*time.Hour + 5*time.Minute, gist: "Fragt, welche Bremsbeläge an sein Stadtrad passen und ob sie da sind",
+		text: "Hallo Radwerk-Team,\n\nich brauche neue Bremsbeläge für mein Stadtrad von euch, Rahmennummer WR-20417. Habt ihr die da, und was kosten sie?\n\nDanke, Mehmet"},
+		"Hallo Mehmet,\n\nzu deiner Rahmennummer WR-20417 passen die Beläge für Felgenbremsen. Ein Paar kostet 14,90 €. Wir haben gerade noch 6 Paar da, du kannst sie heute bis 18:30 Uhr abholen.", "Öffnungszeiten"); err != nil {
+		return err
+	}
+	if err := ready(demoRequest{name: "Emily Carter", topic: "Probefahrt", lang: "en", subject: "Cargo bike test ride", ago: 3 * time.Hour, gist: "Möchte am Samstag mit ihrem Sohn ein Lastenrad Probe fahren",
+		text: "Hi there,\n\nwe'd love to try the cargo bike this Saturday with our son. Do we need an appointment, and does it cost anything?\n\nThanks,\nEmily"},
+		"Hi Emily,\n\na test ride is free and takes up to 45 minutes. Saturday works well: we are open from 10 to 15. Tell me what time suits you, and the cargo bike will be charged and ready.\n\nPlease bring an ID.", "Öffnungszeiten"); err != nil {
+		return err
+	}
+	lay := func(q demoRequest, kind, title, why string) error {
+		r, err := d.request(q, Working)
+		if err != nil {
+			return err
+		}
+		return s.lay(d.agent, r, kind, title, why)
+	}
+	if err := lay(demoRequest{name: "Greta Sommer", topic: "Versand", subject: "Lieferung in die Schweiz", ago: 48 * time.Minute, gist: "Fragt, ob wir ein Stadtrad nach Basel liefern",
+		text: "Hallo,\n\nliefert ihr auch in die Schweiz? Ich hätte gern das Stadtrad in Grün, nach Basel.\n\nLiebe Grüße\nGreta"},
+		"question", "Liefern wir Fahrräder in die Schweiz, und was kostet das?", "Greta möchte ein Stadtrad nach Basel. Zum Versand steht nur etwas über Deutschland und Österreich."); err != nil {
+		return err
+	}
+	if err := lay(demoRequest{name: "Rolf Pabst", topic: "Versand", subject: "Paket fehlt", ago: 5*time.Hour + 20*time.Minute, urgent: 1, why: "Es ist ein Geburtstagsgeschenk", gist: "Sein Paket mit einem Helm ist seit acht Tagen unterwegs",
+		text: "Guten Tag,\n\nmein Paket (Bestellung 48077) ist seit acht Tagen unterwegs, in der Sendungsverfolgung tut sich nichts mehr. Der Helm ist ein Geschenk für Samstag.\n\nMit freundlichen Grüßen\nRolf Pabst"},
+		"handover", "Bei der Post eine Nachforschung zu Bestellung 48077 stellen", "Das Paket hängt seit acht Tagen fest, und der Helm ist ein Geschenk für Samstag. Vielleicht legst du gleich einen zweiten zurück."); err != nil {
+		return err
+	}
+
+	// On its way out, by itself.
+	r, err := d.request(demoRequest{name: "Ines Pohl", topic: "Versand", subject: "Versandkosten", ago: 3 * time.Minute, gist: "Fragt, ab wann der Versand kostenlos ist", text: "Hallo, ab welchem Betrag ist der Versand bei euch kostenlos? LG Ines"}, Working)
+	if err != nil {
+		return err
+	}
+	if _, err = s.send(d.agent, Answer{Request: r.ID, Text: "Hallo Ines,\n\nab 80 € Bestellwert ist der Versand kostenlos, darunter kostet er 4,90 €. Dein Paket ist dann in 2 bis 4 Werktagen da.", Topics: []int64{d.topics["Versand"]}}, true); err != nil {
+		return err
+	}
+	// Answered, with a promise.
+	if r, err = d.request(demoRequest{name: "Karl Lorenz", topic: "Ersatzteile", subject: "Ladegerät", ago: 26 * time.Hour, gist: "Braucht ein neues Ladegerät für sein E-Bike", text: "Hallo, mein Ladegerät ist kaputt. Habt ihr das für das Tourenrad E3 da?\nKarl Lorenz"}, Waiting); err != nil {
+		return err
+	}
+	if _, err = d.answered(r, "Hallo Karl,\n\ndas Ladegerät für dein E3 ist bestellt. Ich melde mich, sobald es da ist, spätestens in zwei Tagen.", "", "Tom Brandt", 2*time.Hour); err != nil {
+		return err
+	}
+	if err = s.DB.Update(d.jana, "request", r.ID, store.Set{"due_at": day(now().AddDate(0, 0, 1)), "due_why": "Ladegerät für das E3 ist da", "owner": "tom"}); err != nil {
+		return err
+	}
+	for i, n := range []string{"Nora Feld", "Viktor Hahn"} {
+		if r, err = d.request(demoRequest{name: n, topic: "Öffnungszeiten", subject: "Samstag", ago: time.Duration(3+4*i) * time.Hour, gist: "Fragt, ob samstags offen ist", text: "Hallo, habt ihr am Samstag offen? " + n}, Waiting); err != nil {
+			return err
+		}
+		if _, err = d.answered(r, "Hallo "+call(n)+",\n\nja, Samstag sind wir von 10 bis 15 Uhr da. Du findest uns in der Kanalstraße 12, parken kannst du im Hof.", "x", "", 3*time.Minute); err != nil {
+			return err
+		}
+	}
+	for _, a := range []struct{ name, what, text string }{{"Vertrieb Medienkraft", "Werbung", "Sehr geehrte Damen und Herren, mit unserem Paket Premium steigern Sie Ihre Reichweite um 300 Prozent."}, {"Paketdienst", "Automatische Nachricht", "Ihre Abholung für morgen ist bestätigt."}} {
+		if r, err = d.request(demoRequest{name: a.name, subject: a.what, ago: 4 * time.Hour, gist: first(a.text, 90), text: a.text}, Aside); err != nil {
+			return err
+		}
+		if err = s.DB.Update(d.jana, "request", r.ID, store.Set{"why": a.what, "done_at": r.At}); err != nil {
+			return err
+		}
+	}
+
+	// Something broke this morning.
+	for i, n := range []string{"Clara Engel", "Moritz Lang", "Sofia Rossi", "Emil Kraft", "Mira Stein", "Leon Graf", "Selin Yıldız"} {
+		text := []string{"Hallo, ich komme im Shop nicht durch die Kasse. Nach der Kreditkarte bleibt die Seite weiß.", "Beim Bezahlen mit Karte passiert bei mir nichts, die Seite lädt ewig.", "Kann es sein, dass die Kreditkartenzahlung gerade nicht geht?"}[i%3]
+		if r, err = d.request(demoRequest{name: n, topic: "Bezahlen im Shop", subject: "Bezahlen klappt nicht", ago: time.Duration(20+i*17) * time.Minute, gist: "Kann im Shop nicht mit Karte bezahlen", urgent: 1, text: text + "\n\n" + n}, You); err != nil {
+			return err
+		}
+	}
+	pay := d.topics["Bezahlen im Shop"]
+	why := "Seit heute Vormittag bleibt die Seite nach der Eingabe der Kreditkarte weiß. Lastschrift und Rechnung nennt niemand, vermutlich hängt nur der Kartenanbieter."
+	end := "Beim Kartenanbieter nachsehen und so lange im Shop auf Lastschrift und Rechnung hinweisen."
+	if err = s.DB.Update(d.jana, "topic", pay, store.Set{"cause": why + " " + end}); err != nil {
+		return err
+	}
+	many, _ := json.Marshal(ManyIn{Topic: pay, Since: ago(3 * time.Hour), Text: "danke für deine Nachricht. Die Zahlung mit Karte klemmt gerade, wir sind dran.\n\nBis es wieder geht, kannst du im Shop per Lastschrift oder auf Rechnung bezahlen."})
+	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Op: "answerMany", Input: many, Kind: "sudden", Ref: topicRef(pay), Rank: 60, Title: "7 Menschen können seit heute Vormittag nicht mit Karte bezahlen", Why: why, Without: end}); err != nil {
+		return err
+	}
+	parts := d.topics["Ersatzteile"]
+	why, end = "Die meisten möchten wissen, welches Teil passt. Im Shop steht nicht, wo man die Rahmennummer findet.", "Auf jede Seite mit Ersatzteilen ein Bild setzen, das zeigt, wo die Rahmennummer steht."
+	if err = s.DB.Update(d.jana, "topic", parts, store.Set{"cause": why + " " + end}); err != nil {
+		return err
+	}
+	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Kind: "growing", Ref: topicRef(parts), Rank: 20, Title: "Immer mehr fragen nach „Ersatzteile“: 11 in dieser Woche statt 2", Why: why, Without: end}); err != nil {
+		return err
+	}
+	raw, _ := json.Marshal(map[string]any{"topic": d.topics["Werkstatt"], "alone": true})
+	_, err = s.Desk.Propose(d.agent, desk.Proposal{Op: "trustTopic", Input: raw, Kind: "trustTopic", Ref: topicRef(d.topics["Werkstatt"]), Rank: 10,
+		Title: "Darf ich „Werkstatt“ allein beantworten?", Why: "Die letzten 40 Antworten dazu gingen unverändert raus.", Without: "Ich zeige dir weiter jede Antwort."})
+	return err
+}
+
+var (
+	topicLine  = regexp.MustCompile(`(?m)^(\d+)\. ([^:\n]+): `)
+	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\nWhat we tell customers:\n(.*?)\nHow we go about it:`)
+	demoTurn   = regexp.MustCompile(`(?s)<(The customer|We answered|A colleague[^|>]*)[^>]*>\n(.*?)(?:\n<|\z)`)
+	demoFrom   = regexp.MustCompile(`from ([^,.\n]+)`)
+	demoEnds   = regexp.MustCompile(`[^.!?]+(?:\d\.\d+[^.!?]*)*[.!?]+`)
+	demoGreets = regexp.MustCompile(`(?i)^(hallo|guten tag|hi|moin|liebes|danke|viele grüße|liebe grüße|lg)\b[^.!?\n]*[,.!\n]?`)
+)
+
+// demoThink answers in the example where no model is connected: by words, enough to see how it goes.
+func demoThink(q thought) (string, any, string) {
+	turns := demoTurn.FindAllStringSubmatch(strings.ReplaceAll(q.text, "\n<", "\n\n<"), -1)
+	newest, told := q.text, ""
+	for _, t := range turns {
+		switch {
+		case t[1] == "The customer":
+			newest = strings.TrimSpace(t[2])
+		case strings.HasPrefix(t[1], "A colleague"):
+			told = strings.TrimSpace(t[2])
+		}
+	}
+	low := strings.ToLower(newest)
+	switch q.what {
+	case "sort":
+		out := Sorted{Request: true, Lang: "de", Gist: demoGist(newest)}
+		if strings.Contains(low, " the ") || strings.Contains(low, "do you") {
+			out.Lang = "en"
+		}
+		out.Thanks = strings.Contains(low, "danke") && len(low) < 60 && !strings.Contains(low, "?")
+		if strings.Contains(low, "nicht geholfen") || strings.Contains(low, "stimmt nicht") {
+			out.Helped = "no"
+		}
+		for _, t := range demoTopics {
+			if regexp.MustCompile(t.key).MatchString(low) {
+				for _, l := range topicLine.FindAllStringSubmatch(q.system, -1) {
+					if l[2] == t.title {
+						_, _ = fmt.Sscan(l[1], &out.Topic)
+					}
+				}
+				break
+			}
+		}
+		return "answer", out, ""
+	case "write":
+		name := "du"
+		if m := demoFrom.FindStringSubmatch(q.text); m != nil {
+			name = call(m[1])
+		}
+		if told != "" {
+			return "write", writeIn{Text: "Hallo " + name + ",\n\n" + strings.ToLower(told[:1]) + told[1:]}, ""
+		}
+		var say []string
+		var id int64
+		if m := demoSheet.FindStringSubmatch(q.text); m != nil {
+			_, _ = fmt.Sscan(m[1], &id)
+			for _, one := range demoEnds.FindAllString(m[3], -1) {
+				l, fits := strings.ToLower(one), 0
+				for _, w := range word.FindAllString(low, -1) {
+					if len(w) > 4 && !stop[w] && strings.Contains(l, strings.TrimRight(w[:min(len(w), 7)], "\xc3")) {
+						fits++
+					}
+				}
+				if fits > 0 && len(say) < 3 {
+					say = append(say, strings.TrimSpace(one))
+				}
+			}
+		}
+		if len(say) == 0 {
+			return "ask", askIn{Question: orElse(demoGist(newest), "Was antworten wir hier") + "?", Why: name + " wartet auf die Antwort, und in keinem Thema steht etwas dazu."}, ""
+		}
+		return "write", writeIn{Text: "Hallo " + name + ",\n\n" + strings.Join(say, " "), Topics: []int64{id}}, ""
+	case "second-look":
+		return "answer", Doubts{Statements: []string{}}, ""
+	case "learn":
+		m := demoSheet.FindStringSubmatch(q.text)
+		i := strings.Index(q.text, "about this request:\n")
+		if m == nil || i < 0 {
+			return "answer", kept{}, ""
+		}
+		what := strings.TrimSpace(q.text[i+len("about this request:\n"):])
+		return "answer", kept{Keep: true, What: first(what, 160), Tell: strings.TrimSpace(m[3] + " " + what)}, ""
+	case "gather":
+		return "answer", found{Topics: []foundTopic{}}, ""
+	case "cause":
+		return "answer", Cause{Cause: "Viele fragen dasselbe, der Grund steht in keiner der Anfragen.", End: "Die Antwort sichtbar auf die Website schreiben."}, ""
+	}
+	if q.round == 0 && slices.Contains(q.tools, "findRequests") {
+		ask := strings.Split(q.text, "\n\n[They are looking at")[0]
+		if regexp.MustCompile(`(?i)wartet|heute|zu tun|waiting|today`).MatchString(ask) {
+			return "findRequests", map[string]any{"waits": true, "limit": 5}, ""
+		}
+		return "findRequests", map[string]any{"text": ask, "limit": 5}, ""
+	}
+	var got Requests
+	if json.Unmarshal([]byte(q.last), &got) != nil || len(got.Requests) == 0 {
+		return "", nil, "Dazu finde ich hier nichts. Das ist das Beispiel: Ein echtes Modell ist nicht verbunden, deshalb verstehe ich nur einfache Fragen."
+	}
+	var b strings.Builder
+	b.WriteString("Das habe ich gefunden:\n\n")
+	for _, r := range got.Requests {
+		fmt.Fprintf(&b, "- [%s](#request/%d): %s\n", r.Name, r.ID, r.Gist)
+	}
+	return "", nil, b.String()
+}
+
+func demoGist(s string) string {
+	s = strings.TrimSpace(demoGreets.ReplaceAllString(strings.TrimSpace(s), ""))
+	for _, one := range demoEnds.FindAllString(s, -1) {
+		if strings.HasSuffix(one, "?") {
+			return first(strings.TrimSuffix(strings.TrimSpace(one), "?"), 120)
+		}
+	}
+	return first(s, 120)
+}
