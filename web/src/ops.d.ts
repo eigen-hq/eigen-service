@@ -917,7 +917,9 @@ export interface operations {
                             /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
                             op?: string;
                             /** @description what it runs with */
-                            input: unknown;
+                            input: {
+                                [key: string]: unknown;
+                            };
                             /** @description what sort of step it is, for its card */
                             kind: string;
                             title: string;
@@ -932,8 +934,11 @@ export interface operations {
                             talk?: number;
                             /** @description higher comes first */
                             rank: number;
-                            /** @description open, later, done, no, gone (no longer needed) or failed */
-                            state: string;
+                            /**
+                             * @description open, later, done, no, gone (no longer needed) or failed
+                             * @enum {string}
+                             */
+                            state: "open" | "later" | "done" | "no" | "gone" | "failed";
                             /** @description when it comes back, for later */
                             until?: string;
                             /** @description what the person said to it */
@@ -945,7 +950,9 @@ export interface operations {
                             decidedAt?: string;
                         };
                         /** @description what the operation answered */
-                        result?: unknown;
+                        result?: {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -1753,7 +1760,9 @@ export interface operations {
                         /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
                         op?: string;
                         /** @description what it runs with */
-                        input: unknown;
+                        input: {
+                            [key: string]: unknown;
+                        };
                         /** @description what sort of step it is, for its card */
                         kind: string;
                         title: string;
@@ -1768,8 +1777,11 @@ export interface operations {
                         talk?: number;
                         /** @description higher comes first */
                         rank: number;
-                        /** @description open, later, done, no, gone (no longer needed) or failed */
-                        state: string;
+                        /**
+                         * @description open, later, done, no, gone (no longer needed) or failed
+                         * @enum {string}
+                         */
+                        state: "open" | "later" | "done" | "no" | "gone" | "failed";
                         /** @description when it comes back, for later */
                         until?: string;
                         /** @description what the person said to it */
@@ -2056,8 +2068,12 @@ export interface operations {
                             row: number;
                             /** @description i: added, u: changed, d: removed */
                             kind: string;
-                            before?: unknown;
-                            after?: unknown;
+                            before?: {
+                                [key: string]: unknown;
+                            };
+                            after?: {
+                                [key: string]: unknown;
+                            };
                         }[];
                     };
                 };
@@ -2202,7 +2218,9 @@ export interface operations {
                         /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
                         op?: string;
                         /** @description what it runs with */
-                        input: unknown;
+                        input: {
+                            [key: string]: unknown;
+                        };
                         /** @description what sort of step it is, for its card */
                         kind: string;
                         title: string;
@@ -2217,8 +2235,11 @@ export interface operations {
                         talk?: number;
                         /** @description higher comes first */
                         rank: number;
-                        /** @description open, later, done, no, gone (no longer needed) or failed */
-                        state: string;
+                        /**
+                         * @description open, later, done, no, gone (no longer needed) or failed
+                         * @enum {string}
+                         */
+                        state: "open" | "later" | "done" | "no" | "gone" | "failed";
                         /** @description when it comes back, for later */
                         until?: string;
                         /** @description what the person said to it */
@@ -2353,7 +2374,9 @@ export interface operations {
                             /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
                             op?: string;
                             /** @description what it runs with */
-                            input: unknown;
+                            input: {
+                                [key: string]: unknown;
+                            };
                             /** @description what sort of step it is, for its card */
                             kind: string;
                             title: string;
@@ -2368,8 +2391,11 @@ export interface operations {
                             talk?: number;
                             /** @description higher comes first */
                             rank: number;
-                            /** @description open, later, done, no, gone (no longer needed) or failed */
-                            state: string;
+                            /**
+                             * @description open, later, done, no, gone (no longer needed) or failed
+                             * @enum {string}
+                             */
+                            state: "open" | "later" | "done" | "no" | "gone" | "failed";
                             /** @description when it comes back, for later */
                             until?: string;
                             /** @description what the person said to it */
@@ -2588,7 +2614,9 @@ export interface operations {
                                 /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
                                 op?: string;
                                 /** @description what it runs with */
-                                input: unknown;
+                                input: {
+                                    [key: string]: unknown;
+                                };
                                 /** @description what sort of step it is, for its card */
                                 kind: string;
                                 title: string;
@@ -2603,8 +2631,11 @@ export interface operations {
                                 talk?: number;
                                 /** @description higher comes first */
                                 rank: number;
-                                /** @description open, later, done, no, gone (no longer needed) or failed */
-                                state: string;
+                                /**
+                                 * @description open, later, done, no, gone (no longer needed) or failed
+                                 * @enum {string}
+                                 */
+                                state: "open" | "later" | "done" | "no" | "gone" | "failed";
                                 /** @description when it comes back, for later */
                                 until?: string;
                                 /** @description what the person said to it */
@@ -3242,7 +3273,9 @@ export interface operations {
                             /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
                             op?: string;
                             /** @description what it runs with */
-                            input: unknown;
+                            input: {
+                                [key: string]: unknown;
+                            };
                             /** @description what sort of step it is, for its card */
                             kind: string;
                             title: string;
@@ -3257,8 +3290,11 @@ export interface operations {
                             talk?: number;
                             /** @description higher comes first */
                             rank: number;
-                            /** @description open, later, done, no, gone (no longer needed) or failed */
-                            state: string;
+                            /**
+                             * @description open, later, done, no, gone (no longer needed) or failed
+                             * @enum {string}
+                             */
+                            state: "open" | "later" | "done" | "no" | "gone" | "failed";
                             /** @description when it comes back, for later */
                             until?: string;
                             /** @description what the person said to it */
@@ -3483,7 +3519,9 @@ export interface operations {
                         /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
                         op?: string;
                         /** @description what it runs with */
-                        input: unknown;
+                        input: {
+                            [key: string]: unknown;
+                        };
                         /** @description what sort of step it is, for its card */
                         kind: string;
                         title: string;
@@ -3498,8 +3536,11 @@ export interface operations {
                         talk?: number;
                         /** @description higher comes first */
                         rank: number;
-                        /** @description open, later, done, no, gone (no longer needed) or failed */
-                        state: string;
+                        /**
+                         * @description open, later, done, no, gone (no longer needed) or failed
+                         * @enum {string}
+                         */
+                        state: "open" | "later" | "done" | "no" | "gone" | "failed";
                         /** @description when it comes back, for later */
                         until?: string;
                         /** @description what the person said to it */

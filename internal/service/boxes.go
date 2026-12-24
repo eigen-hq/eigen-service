@@ -404,11 +404,7 @@ func (s *Service) read(ctx context.Context, b Box, stay bool) error {
 }
 
 func (s *Service) folder(ctx context.Context, b Box, c *mail.Conn, folder string, sent bool) error {
-	was, err := store.One[struct {
-		Valid int64 `json:"valid"`
-		Next  int64 `json:"next"`
-	}](ctx, s.DB, `SELECT valid, next FROM x_place WHERE box=? AND folder=?`, b.ID, folder)
-	p := mail.Place{Valid: uint32(was.Valid), Next: uint32(was.Next)}
+	p, err := store.One[mail.Place](ctx, s.DB, `SELECT valid, next FROM x_place WHERE box=? AND folder=?`, b.ID, folder)
 	begin := errors.Is(err, store.ErrNone)
 	if err != nil && !begin {
 		return err

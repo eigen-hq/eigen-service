@@ -15,9 +15,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/jobs"
-	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
-	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
 )
@@ -668,28 +666,25 @@ func (s *Service) secondLook(ctx context.Context, r Request, a Answer) ([]string
 }
 
 // decided hears what a person decided, so the agent learns from it.
-func (s *Service) decided(ctx context.Context, p desk.Proposal) {
+func (s *Service) decided(ctx context.Context, p desk.Proposal) error {
 	if p.State != "no" {
-		return
+		return nil
 	}
-	var err error
 	switch p.Op {
 	case "sendAnswer", "tellAgent":
 		// Not like this: with a reason the answer is written anew, without one the request stays with a person.
 		var a requestIn
-		if err = json.Unmarshal(p.Input, &a); err == nil && strings.TrimSpace(p.Answer) != "" {
-			_, err = s.tellAgent(ctx, TellIn{Request: a.Request, Text: p.Answer})
+		if err := json.Unmarshal(p.Input, &a); err != nil || strings.TrimSpace(p.Answer) == "" {
+			return err
 		}
+		_, err := s.tellAgent(ctx, TellIn{Request: a.Request, Text: p.Answer})
+		return err
 	case "trustTopic":
 		var in topicIn
-		if err = json.Unmarshal(p.Input, &in); err == nil {
-			err = s.DB.Update(ctx, "topic", in.Topic, store.Set{"asked_at": store.Now()})
+		if err := json.Unmarshal(p.Input, &in); err != nil {
+			return err
 		}
+		return s.DB.Update(ctx, "topic", in.Topic, store.Set{"asked_at": store.Now()})
 	}
-	if err != nil {
-		s.Log.Error("after a decision", "proposal", p.ID, "error", err)
-	}
+	return nil
 }
-
-var _ = op.Read
-var _ = who.Auto
