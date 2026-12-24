@@ -98,9 +98,6 @@
         {#if lead}<p class="lead">{lead}</p>{/if}{:else if !today.fault}<div class="wait" style:height="56px" style:max-width="520px"></div>{/if}
     </header>
     {#if today.fault && !v}<section class="card"><Fault fault={today.fault} again={today.again} /></section>{/if}
-    {#if v && !v.thinks}
-      <section class="card row2"><Mascot mood="sleep" size={44} /><div><p class="t-title">{t("Mir fehlt gerade das KI-Modell.", "I have no AI model right now.")}</p><p class="t2">{t("Anfragen kommen an und gehen nicht verloren. Bis ich wieder denken kann, antwortet ihr selbst.", "Requests arrive and none is lost. Until I can think again, you answer them yourselves.")}</p></div></section>
-    {/if}
     {#each v?.boxes.filter((b) => b.fault) ?? [] as b (b.id)}
       <section class="card need"><Fault fault={{ message: b.fault!.error, code: b.fault!.code ?? "", detail: b.fault!.detail ?? "", next: b.fault!.next ?? "", raw: b.fault!.raw ?? "" }}><a class="b p" href="/settings">{t(`Zu ${b.address}`, `To ${b.address}`)}</a></Fault></section>
     {/each}

@@ -2170,6 +2170,15 @@ export interface operations {
                         demo: boolean;
                         /** @description a model is connected, so the agent works */
                         model: boolean;
+                        /** @description why the agent does nothing right now; missing while it works */
+                        still?: {
+                            error: string;
+                            code: string;
+                            detail?: string;
+                            next?: string;
+                            operation?: string;
+                            raw?: string;
+                        };
                         /** @description spoken words can be written down */
                         speech: boolean;
                         /** @description other apps of the cell can be used from here */
@@ -2961,7 +2970,7 @@ export interface operations {
                         topics: number;
                         /** @description what it set aside since yesterday as no request */
                         aside: number;
-                        /** @description a model is connected */
+                        /** @description a model answers */
                         thinks: boolean;
                     };
                 };

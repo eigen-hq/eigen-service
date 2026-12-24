@@ -148,6 +148,7 @@
       <button type="button" class="b q l" onclick={() => (telling = false)}>{t("Doch nicht", "Never mind")}</button>
     </form>
   {:else}
+    {#if !unsure}<div class="veil" aria-hidden="true"><i></i></div>{/if}
     <div class={["acts", !unsure && "bar"]}>
       {#if letter}
         <button class="b p l" disabled={doing.now || !text.trim()} onclick={send}><Icon name={r?.email ? "up" : "check"} size={14} />{r?.email ? t("Senden", "Send") : t("Ist gesagt", "I told them")}</button>
@@ -176,6 +177,7 @@
 
 <style>
   .d {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s4);
@@ -321,15 +323,33 @@
   /* The yes stays in reach while one reads: above the line, as long as the card is in sight. Not on a
      phone, where it would cover what is to be read, and not where a fact in the answer stands nowhere:
      then one meets that first. */
+  .veil {
+    display: none;
+  }
   @media (min-width: 721px) {
     .bar {
       position: sticky;
       z-index: 2;
       bottom: 92px;
-      margin: 0 -10px -10px;
-      padding: 10px;
-      border-radius: 30px;
-      background: linear-gradient(var(--surface), var(--surface)), var(--bg-page);
+    }
+    /* What runs on below fades out before it, down to the lower edge of the window (as in the kit's Proposal). */
+    .veil {
+      position: absolute;
+      z-index: 1;
+      inset: 0 -4px;
+      display: flex;
+      align-items: flex-end;
+      overflow: clip;
+      pointer-events: none;
+    }
+    .veil i {
+      position: sticky;
+      bottom: 0;
+      flex: 1;
+      height: 156px;
+      margin-bottom: -92px;
+      background: linear-gradient(var(--shade, var(--surface)), var(--shade, var(--surface))), var(--bg-page);
+      mask: linear-gradient(transparent, #000 20px);
     }
   }
   .tells {

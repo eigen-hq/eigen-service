@@ -46,7 +46,7 @@ var demoTopics = []demoTopic{
 		[]string{"Habt ihr samstags offen?", "Wann habt ihr unter der Woche auf?", "Kann man bei euch parken?", "Habt ihr am Montag geöffnet?"},
 		"Dienstag bis Freitag sind wir von 10 bis 18:30 Uhr da, Samstag von 10 bis 15 Uhr. Du findest uns in der Kanalstraße 12, parken kannst du im Hof hinter dem Haus."},
 	{"Werkstatt", "Durchsicht, Reparatur, Termine und was sie kosten",
-		"Eine Durchsicht kostet 69 €, beim E-Bike 89 €. Einen Termin gibt es meist innerhalb von 10 Tagen, zu buchen unter radwerk.example/werkstatt oder am Telefon unter 0341 5550120. Das Rad kann am Abend vorher gebracht werden. Reparaturen unter 50 € machen wir ohne Rückfrage, sonst rufen wir vorher an.",
+		"Eine Durchsicht kostet 69 €, beim E-Bike 89 €. Einen Termin gibt es meist innerhalb von 10 Tagen, zu buchen unter radwerk.example/werkstatt oder am Telefon unter 030 23125 014. Das Rad kann am Abend vorher gebracht werden. Reparaturen unter 50 € machen wir ohne Rückfrage, sonst rufen wir vorher an.",
 		"Freitags keine E-Bikes annehmen, Tom hat dann frei.", false, true, 6, "werkstatt|durchsicht|inspektion|reparatur|reparier|wartung|termin",
 		[]string{"Was kostet bei euch eine Durchsicht für ein E-Bike?", "Wie schnell bekomme ich einen Termin in der Werkstatt?", "Kann ich mein Rad schon am Abend vorher bringen?", "Was kostet eine Inspektion?"},
 		"eine Durchsicht kostet 69 €, beim E-Bike 89 €. Termine gibt es meist innerhalb von 10 Tagen, du buchst sie unter radwerk.example/werkstatt. Dein Rad kannst du gern am Abend vorher bringen."},
@@ -306,7 +306,7 @@ func (d *demoWorld) now() error {
 	}
 	if err := ready(demoRequest{name: "Sabine Krüger", topic: "Werkstatt", subject: "Bremse", ago: 26 * time.Minute, urgent: 2, why: "Sie fährt heute noch damit", gist: "Die Vorderbremse greift nach unserer Durchsicht nicht mehr, sie wäre fast gestürzt",
 		text: "Guten Tag,\n\nmein Rad war letzte Woche bei euch zur Durchsicht. Heute früh hat die Vorderbremse plötzlich nicht mehr gegriffen, und ich bin an der Ampel gestürzt. Zum Glück habe ich mich nur leicht verletzt. Ich brauche das Rad heute Nachmittag wieder. Was soll ich jetzt tun?\n\nSabine Krüger"},
-		"Hallo Sabine,\n\ndas tut mir leid, und gut, dass dir nicht mehr passiert ist. Bitte fahr mit dem Rad nicht mehr.\n\nBring es heute vorbei oder ruf uns an unter 0341 5550120, dann holen wir es ab. Tom sieht sich die Bremse sofort an, und du bekommst so lange ein Leihrad."); err != nil {
+		"Hallo Sabine,\n\ndas tut mir leid, und gut, dass dir nicht mehr passiert ist. Bitte fahr mit dem Rad nicht mehr.\n\nBring es heute vorbei oder ruf uns an unter 030 23125 014, dann holen wir es ab. Tom sieht sich die Bremse sofort an, und du bekommst so lange ein Leihrad."); err != nil {
 		return err
 	}
 	if err := ready(demoRequest{name: "Paul Hartmann", topic: "Rückgabe", subject: "Kinderrad zurückgeben", ago: 74 * time.Minute, gist: "Möchte ein ungefahrenes Kinderrad zurückgeben und sein Geld zurück",
