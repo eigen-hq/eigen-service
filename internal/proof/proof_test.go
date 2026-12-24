@@ -75,3 +75,14 @@ func FuzzCheck(f *testing.F) {
 	f.Add("Am 3.3. um 9-18 Uhr, €4.90 übermorgen", "wolle.example 14 Tage")
 	f.Fuzz(func(t *testing.T, a, b string) { Check(a, []Source{{Text: b}}) })
 }
+
+func TestFreeKnowsWhatItMeans(t *testing.T) {
+	src := []Source{{Ref: "topic/1", Name: "Versand", Text: "Der Versand kostet 4,90 €. Ab 80 € ist er kostenlos. Eine Rückgabe kostet 5 €."}}
+	for answer, want := range map[string]State{"Ab 80 € ist der Versand kostenlos.": Proved, "Die Rückgabe ist kostenlos.": Open, "Zum Versand: Der kostet 4,90 €. Ab 80 € ist er gratis.": Proved} {
+		for _, f := range Check(answer, src) {
+			if f.Kind == "free" && f.State != want {
+				t.Errorf("%s: %+v", answer, f)
+			}
+		}
+	}
+}

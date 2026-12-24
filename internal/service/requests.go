@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -58,7 +57,7 @@ func (s *Service) requestOps() {
 					return Requests{}, err
 				}
 				like := "%" + strings.NewReplacer("%", "", "_", "").Replace(strings.TrimSpace(in.Text)) + "%"
-				add(`(r.id IN (`+list(ids)+`) OR c.name LIKE ? OR c.email LIKE ? OR CAST(r.id AS TEXT)=?)`, like, like, strings.Trim(in.Text, "# "))
+				add(`(r.id IN (`+numbers(ids)+`) OR c.name LIKE ? OR c.email LIKE ? OR CAST(r.id AS TEXT)=?)`, like, like, strings.Trim(in.Text, "# "))
 			}
 			if in.Email != "" {
 				add(`c.email=?`, strings.ToLower(strings.TrimSpace(in.Email)))
@@ -120,11 +119,11 @@ func (s *Service) requestOps() {
 				return r, err
 			}
 			note(ctx, r)
-			err = s.DB.Update(ctx, "request", r.ID, store.Set{"state": Working, "why": "", "done_at": "", "waits_since": store.Now(), "last_at": store.Now()})
+			err = s.DB.Update(ctx, "request", r.ID, store.Set{"state": Working, "why": "", "done_at": "", "read_to": 0, "waits_since": store.Now(), "last_at": store.Now()})
 			if err != nil {
 				return r, err
 			}
-			if err := s.look(ctx, r.ID, false); err != nil {
+			if err := s.look(ctx, r.ID); err != nil {
 				return r, err
 			}
 			return s.request(ctx, r.ID)
@@ -173,7 +172,7 @@ func (s *Service) requestOps() {
 		})
 }
 
-func list(ids []int64) string {
+func numbers(ids []int64) string {
 	out := make([]string, len(ids))
 	for i, id := range ids {
 		out[i] = itoa(id)
@@ -223,12 +222,12 @@ func (s *Service) whole(ctx context.Context, id int64) (Whole, error) {
 
 // NewRequest is a request someone puts in.
 type NewRequest struct {
-	Text    string `json:"text" jsonschema:"what they want, as told"`
-	Name    string `json:"name,omitempty"`
-	Email   string `json:"email,omitempty"`
-	Phone   string `json:"phone,omitempty"`
-	Company string `json:"company,omitempty"`
-	Subject string `json:"subject,omitempty"`
+	Text    string  `json:"text" jsonschema:"what they want, as told"`
+	Name    string  `json:"name,omitempty"`
+	Email   string  `json:"email,omitempty"`
+	Phone   string  `json:"phone,omitempty"`
+	Company string  `json:"company,omitempty"`
+	Subject string  `json:"subject,omitempty"`
 	Channel Channel `json:"channel,omitempty" jsonschema:"phone when left out"`
 }
 
@@ -355,7 +354,7 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 		}
 		note(ctx, r)
 		if r.State == Working {
-			return s.look(ctx, r.ID, false)
+			return s.look(ctx, r.ID)
 		}
 		return nil
 	})
@@ -441,7 +440,7 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 		}
 	}
 	if again {
-		if err := s.look(ctx, r.ID, true); err != nil {
+		if err := s.look(ctx, r.ID); err != nil {
 			return r, err
 		}
 	}
@@ -485,7 +484,7 @@ func (s *Service) due(ctx context.Context) error {
 			if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "agent", "text": words.T{De: "Heute fällig: " + r.DueWhy, En: "Due today: " + r.DueWhy}.In(s.Lang()), "at": store.Now()}); err != nil {
 				return err
 			}
-			return s.look(ctx, r.ID, true)
+			return s.look(ctx, r.ID)
 		})
 		if err != nil {
 			return err
@@ -526,5 +525,3 @@ func kindsOf(a, b []gate.Kind) []gate.Kind {
 	}
 	return out
 }
-
-var _ = fmt.Sprint

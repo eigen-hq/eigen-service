@@ -215,6 +215,12 @@ var (
 	reHalf    = rx(`[ap]\.m\.$`)
 )
 
+var free = map[string][]string{
+	"ship":   {"versand", "liefer", "porto", "zustell", "shipping", "delivery", "postage"},
+	"back":   {"rückgabe", "rücksend", "retour", "umtausch", "return", "exchange"},
+	"cancel": {"storn", "absag", "cancel"},
+}
+
 // claims finds what a text says that can be right or wrong. Longer things first, each character once.
 func claims(text string) []claim {
 	left := []byte(text)
@@ -406,15 +412,23 @@ func claims(text string) []claim {
 	})
 	low := strings.ToLower(text)
 	take(reFree, true, func(m []string) *claim {
-		// Free delivery is not a free return: what is free stands in the same sentence.
+		// Free delivery is not a free return: what is free stands in the same sentence, or ("it is
+		// free") was named last before it.
 		c, around, keys := &claim{kind: "free"}, strings.ToLower(passage(text, here)), []string{}
-		for key, names := range map[string]string{"ship": "versand|liefer|porto|zustell|shipping|delivery|postage", "back": "rückgabe|rücksend|retour|umtausch|return|exchange", "cancel": "storn|absag|cancel"} {
-			for _, n := range strings.Split(names, "|") {
+		before, last, named := low[max(0, here.from-260):here.from], -1, ""
+		for key, names := range free {
+			for _, n := range names {
 				if strings.Contains(around, n) {
 					keys = append(keys, "free:"+key)
 					break
 				}
+				if i := strings.LastIndex(before, n); i > last {
+					last, named = i, "free:"+key
+				}
 			}
+		}
+		if len(keys) == 0 && named != "" {
+			keys = []string{named}
 		}
 		if len(keys) == 0 {
 			keys = []string{"free"}

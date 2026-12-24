@@ -43,9 +43,9 @@ type Boxes struct {
 	Boxes []Box    `json:"boxes"`
 	Free  []string `json:"free" jsonschema:"shared mailboxes of the cell the app is let into and does not read yet"`
 	// What the person may still connect in the cell with one step.
-	Cell []CellBox `json:"cell" jsonschema:"shared mailboxes of the cell the app is not let into yet"`
-	Make bool      `json:"make" jsonschema:"this person can have a new shared mailbox made in the cell"`
-	Domain string  `json:"domain,omitempty" jsonschema:"the cell's mail domain"`
+	Cell   []CellBox `json:"cell" jsonschema:"shared mailboxes of the cell the app is not let into yet"`
+	Make   bool      `json:"make" jsonschema:"this person can have a new shared mailbox made in the cell"`
+	Domain string    `json:"domain,omitempty" jsonschema:"the cell's mail domain"`
 }
 
 // CellBox is a shared mailbox of the cell.

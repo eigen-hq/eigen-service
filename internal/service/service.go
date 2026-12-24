@@ -38,7 +38,7 @@ func App(ui fs.FS, version string) app.App {
 		Public:     func(_ *app.Kit, mux *http.ServeMux) { s.public(mux) },
 		Demo:       func(ctx context.Context, _ *app.Kit) error { return s.demo(ctx) },
 		DemoPeople: demoPeople,
-		DemoModel:  func(k *app.Kit) http.RoundTripper { return &demoModel{k: k} },
+		DemoModel:  func(_ *app.Kit) http.RoundTripper { return &demoModel{think: demoThink, slow: 1200 * time.Millisecond} },
 	}
 }
 
@@ -48,6 +48,7 @@ func (s *Service) setup() error {
 	op.Enum(s.R, ByMail, ByPage, ByPhone, ByAssistant)
 	s.houseOps()
 	s.boxOps()
+	s.siteOps()
 	s.topicOps()
 	s.requestOps()
 	s.answerOps()

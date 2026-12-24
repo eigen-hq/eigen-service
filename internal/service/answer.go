@@ -42,9 +42,9 @@ type Answer struct {
 
 // Sent is what became of an answer.
 type Sent struct {
-	Message int64  `json:"message"`
+	Message  int64  `json:"message"`
 	LeavesAt string `json:"leavesAt" jsonschema:"until then recallAnswer takes it back"`
-	Told    bool   `json:"told,omitempty" jsonschema:"there is no mail address: it counts as told by phone"`
+	Told     bool   `json:"told,omitempty" jsonschema:"there is no mail address: it counts as told by phone"`
 }
 
 // Checked is where the facts of an answer come from, and why it waits.
@@ -202,9 +202,23 @@ type Prepared struct {
 	Nowhere []string      `json:"nowhere" jsonschema:"facts in it that stand nowhere we can look up"`
 }
 
+// Written is an answer as it is written.
+type Written struct {
+	Request    int64   `json:"request"`
+	Text       string  `json:"text" jsonschema:"the whole answer as the customer reads it, from the greeting on, in their language, without closing words and name: those are added"`
+	Topics     []int64 `json:"topics,omitempty" jsonschema:"every topic a fact in it comes from, by number"`
+	Files      []int64 `json:"files,omitempty" jsonschema:"files to send along, by number"`
+	Promise    string  `json:"promise,omitempty" jsonschema:"what it promises we do later, in a few words; left out when it promises nothing"`
+	PromiseDay string  `json:"promiseDay,omitempty" jsonschema:"by which day (2026-01-31)"`
+}
+
 type strictKey struct{}
 
-func (s *Service) prepareAnswer(ctx context.Context, a Answer) (Prepared, error) {
+// strict makes prepareAnswer refuse facts that stand nowhere, so the agent puts them right first.
+func strict(ctx context.Context) context.Context { return context.WithValue(ctx, strictKey{}, true) }
+
+func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error) {
+	a := Answer{Request: w.Request, Text: w.Text, Topics: w.Topics, Files: w.Files, Promise: w.Promise, PromiseDay: w.PromiseDay}
 	var out Prepared
 	r, err := s.request(ctx, a.Request)
 	if err != nil {
@@ -330,6 +344,10 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		}
 	}
 	promised := store.Parse(a.PromiseDay)
+	law := false
+	for _, k := range r.Kinds {
+		law = law || k == gate.Privacy
+	}
 	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
 		if out.Message, err = s.DB.Insert(ctx, "message", set); err != nil {
 			return err
@@ -338,7 +356,9 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		if r.AnsweredAt == "" {
 			q["answered_at"] = store.Now()
 		}
-		q["due_at"], q["due_why"] = "", ""
+		if !law { // the law's day stays until the matter is closed
+			q["due_at"], q["due_why"] = "", ""
+		}
 		if a.Promise != "" && !promised.IsZero() {
 			q["due_at"], q["due_why"] = day(promised), a.Promise
 		}
@@ -361,7 +381,7 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		return s.Jobs.Add(ctx, "send", itoa(out.Message), sendJob{out.Message}, at)
 	})
 	if err == nil && a.Draft != "" && !byItself {
-		err = s.Jobs.Add(ctx, "learnFromChange", itoa(out.Message), sendJob{out.Message}, at.Add(time.Second))
+		err = s.Jobs.Add(ctx, "learn", itoa(out.Message), sendJob{out.Message}, at.Add(time.Second))
 	}
 	return out, err
 }
@@ -398,7 +418,7 @@ func (s *Service) recall(ctx context.Context, in struct {
 		if err := s.DB.Delete(ctx, "message", m.ID); err != nil {
 			return err
 		}
-		for _, k := range []string{"send", "learnFromChange"} {
+		for _, k := range []string{"send", "learn"} {
 			if _, err := s.Jobs.Drop(ctx, k, itoa(m.ID)); err != nil {
 				return err
 			}
@@ -564,7 +584,11 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 	}
 	me := who.From(ctx)
 	note(ctx, r)
-	if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": in.Text, "files": orNone(in.Files), "at": store.Now()}); err != nil {
+	id, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": in.Text, "files": orNone(in.Files), "topic": r.Topic, "at": store.Now()})
+	if err != nil {
+		return r, err
+	}
+	if err := s.Jobs.Add(ctx, "learn", itoa(id), sendJob{id}, now().Add(10*time.Second)); err != nil {
 		return r, err
 	}
 	if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
@@ -573,7 +597,7 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 	if err := s.DB.Update(ctx, "request", r.ID, store.Set{"state": Working, "why": "", "done_at": "", "last_at": store.Now()}); err != nil {
 		return r, err
 	}
-	if err := s.look(ctx, r.ID, true); err != nil {
+	if err := s.look(ctx, r.ID); err != nil {
 		return r, err
 	}
 	return s.request(ctx, r.ID)
@@ -624,28 +648,4 @@ func (s *Service) answerMany(ctx context.Context, in ManyIn) (ManyOut, error) {
 		}
 	}
 	return out, nil
-}
-
-// decided hears what a person decided, so the agent learns from it.
-func (s *Service) decided(ctx context.Context, p desk.Proposal) {
-	if p.State != "no" {
-		return
-	}
-	var err error
-	switch p.Op {
-	case "sendAnswer":
-		// Not this answer: the request stays with a person. With a reason, it is written anew.
-		var a Answer
-		if err = json.Unmarshal(p.Input, &a); err == nil && strings.TrimSpace(p.Answer) != "" {
-			_, err = s.tellAgent(ctx, TellIn{Request: a.Request, Text: p.Answer})
-		}
-	case "trustTopic":
-		var in topicIn
-		if err = json.Unmarshal(p.Input, &in); err == nil {
-			err = s.DB.Update(ctx, "topic", in.Topic, store.Set{"asked_at": store.Now()})
-		}
-	}
-	if err != nil {
-		s.Log.Error("after a decision", "proposal", p.ID, "error", err)
-	}
 }

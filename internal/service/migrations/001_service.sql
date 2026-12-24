@@ -66,6 +66,18 @@ CREATE TABLE topic (
   changed_at TEXT NOT NULL
 );
 
+-- What it learned, and from where, so a person can look and take it back.
+CREATE TABLE lesson (
+  id INTEGER PRIMARY KEY,
+  topic INTEGER NOT NULL,
+  request INTEGER NOT NULL DEFAULT 0,
+  what TEXT NOT NULL,                 -- in one sentence
+  by_name TEXT NOT NULL DEFAULT '',   -- whose words it was
+  act INTEGER NOT NULL DEFAULT 0,     -- undo takes it back
+  at TEXT NOT NULL
+);
+CREATE INDEX lesson_topic ON lesson(topic, id);
+
 CREATE TABLE request (
   id INTEGER PRIMARY KEY AUTOINCREMENT, -- the number customers see, never given twice
   customer INTEGER NOT NULL REFERENCES customer(id),
@@ -85,6 +97,7 @@ CREATE TABLE request (
   due_why TEXT NOT NULL DEFAULT '',
   waits_since TEXT NOT NULL DEFAULT '', -- since when they wait for us
   happy INTEGER NOT NULL DEFAULT 0,   -- 1 it helped, -1 it did not
+  read_to INTEGER NOT NULL DEFAULT 0, -- the last message the agent sorted
   token TEXT NOT NULL,                -- their own link to it
   at TEXT NOT NULL,
   last_at TEXT NOT NULL,

@@ -81,6 +81,7 @@ type Request struct {
 	WaitsSince string      `json:"waitsSince,omitempty" db:"waits_since" jsonschema:"since when the customer waits for us; empty: they do not"`
 	Happy      int         `json:"happy" jsonschema:"1: they said it helped, -1: it did not"`
 	Token      string      `json:"-" db:"token"`
+	ReadTo     int64       `json:"-" db:"read_to"`
 	At         string      `json:"at"`
 	LastAt     string      `json:"lastAt" db:"last_at"`
 	AnsweredAt string      `json:"answeredAt,omitempty" db:"answered_at"`
@@ -88,7 +89,7 @@ type Request struct {
 }
 
 const requests = `SELECT r.id, r.customer, c.name, c.email, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds,
-  r.urgent, r.urgent_why, r.lang, r.owner, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, r.waits_since, r.happy, r.token, r.at, r.last_at, r.answered_at, r.done_at
+  r.urgent, r.urgent_why, r.lang, r.owner, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, r.waits_since, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
   FROM request r JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic LEFT JOIN kit_person p ON p.sub=r.owner `
 
 func (s *Service) list(ctx context.Context, where string, args ...any) ([]Request, error) {
@@ -136,7 +137,7 @@ type Message struct {
 	Refs      []string     `json:"-" db:"refs,json"`
 	Draft     string       `json:"draft,omitempty" jsonschema:"what the agent had written, where a person changed it before sending"`
 	Topics    []int64      `json:"-" db:"topics,json"`
-	Topic     int64        `json:"-"`
+	Topic     int64        `json:"-" db:"topic"`
 	State     string       `json:"state,omitempty" jsonschema:"of an answer: leaving (it can still be recalled), sent or failed"`
 	SendAt    string       `json:"sendAt,omitempty" db:"send_at" jsonschema:"when it leaves"`
 	At        string       `json:"at"`
