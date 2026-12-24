@@ -69,6 +69,11 @@ func TestCheck(t *testing.T) {
 	if (Fact{State: Said, Kind: "money"}).Holds() || !(Fact{State: Said, Kind: "code"}).Holds() || (Fact{State: Open, Kind: "code"}).Holds() {
 		t.Error("what holds")
 	}
+	// A long sentence is cut at words, and the cut shows.
+	long := Source{Ref: "topic/2", Text: "Eine Durchsicht kostet 69 €, beim E-Bike 89 €, und einen Termin gibt es meist innerhalb von zehn Tagen, zu buchen unter der Nummer 0341 5550120 oder einfach im Laden bei uns in der Südvorstadt, wo das Rad auch schon am Abend vorher abgegeben werden kann."}
+	if q := Check("Ruf an: 0341 5550120", []Source{long})[0].Quote; q != "… und einen Termin gibt es meist innerhalb von zehn Tagen, zu buchen unter der Nummer 0341 5550120 oder einfach im Laden bei uns in der Südvorstadt, wo das Rad auch schon am Abend vorher abgegeben werden …" {
+		t.Errorf("cut: %q", q)
+	}
 }
 
 func FuzzCheck(f *testing.F) {

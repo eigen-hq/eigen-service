@@ -151,14 +151,28 @@ func units(s string) int {
 
 // passage is the sentence or line a fact stands in.
 func passage(text string, s span) string {
-	from, to := s.from, s.to
-	for from > 0 && text[from-1] != '\n' && s.from-from < 90 {
+	from, to, before, after := s.from, s.to, "", ""
+	for from > 0 && text[from-1] != '\n' {
+		if s.from-from >= 90 { // too far back: begin at a word, never inside one
+			for from < s.from && (text[from-1] != ' ' || strings.HasPrefix(text[from:], "€")) {
+				from++
+			}
+			before = "… "
+			break
+		}
 		if from >= 2 && text[from-1] == ' ' && strings.ContainsRune(".!?", rune(text[from-2])) && !digit(text, from-3) {
 			break
 		}
 		from--
 	}
-	for to < len(text) && text[to] != '\n' && to-s.to < 110 {
+	for to < len(text) && text[to] != '\n' {
+		if to-s.to >= 110 {
+			for to > s.to && text[to] != ' ' {
+				to--
+			}
+			after = " …"
+			break
+		}
 		if strings.ContainsRune(".!?", rune(text[to])) && (to+1 == len(text) || text[to+1] == ' ' || text[to+1] == '\n') && !digit(text, to-1) {
 			to++
 			break
@@ -171,7 +185,7 @@ func passage(text string, s span) string {
 	for to < len(text) && !utf8.RuneStart(text[to]) {
 		to--
 	}
-	return strings.TrimSpace(text[from:to])
+	return before + strings.TrimSpace(text[from:to]) + after
 }
 
 func digit(s string, i int) bool { return i >= 0 && i < len(s) && s[i] >= '0' && s[i] <= '9' }

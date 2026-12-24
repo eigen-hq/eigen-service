@@ -138,12 +138,13 @@ func (s *Service) askNew(ctx context.Context, r *http.Request) (any, error) {
 	if !h.Page {
 		return nil, fault.New(404, "closed", "Hier kann man gerade nicht fragen. | | Per Mail sind wir erreichbar.", "Nobody can ask here right now. | | Please write us a mail.")
 	}
-	var in struct{ Text, Name, Email, Website string }
+	var in struct{ Text, Name, Email, Trap string }
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		return nil, fault.Bad("Das kam nicht richtig an. | | Bitte noch einmal versuchen.", "That did not arrive in full. | | Please try again.").With(err)
 	}
-	if in.Website != "" {
-		return map[string]string{"token": secret()}, nil // a field nobody sees: only a machine fills it
+	if in.Trap != "" { // a field nobody sees. A browser may have filled it for a person, so this is said, and the page empties it
+		return nil, fault.New(400, "once-more", "Bitte noch einmal auf „Fragen“ drücken. | Ein verstecktes Feld war ausgefüllt, das sonst nur Automaten ausfüllen. | Der Text steht noch da.",
+			"Please press “Ask” once more. | A hidden field was filled in, which usually only machines do. | Your text is still there.")
 	}
 	in.Text = strings.TrimSpace(in.Text)
 	if in.Text == "" {

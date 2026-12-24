@@ -1,6 +1,7 @@
 <script lang="ts">
   // Where customers ask: one field, and the answer appears right here. The
-  // same address later shows how it went on.
+  // same address later shows how it went on. A card here carries data-seen
+  // itself: the frame that sets it as cards scroll in is not on this page.
   import { asFault, Fault as Wrong } from "@cell/app/api";
   import Aurora from "@cell/app/Aurora.svelte";
   import Avatar from "@cell/app/Avatar.svelte";
@@ -27,7 +28,7 @@
 
   let token = $state(location.pathname.split("/")[2] ?? "");
   let house = $state.raw<House>(), asked = $state.raw<Asked>(), fault = $state.raw<Wrong>();
-  let text = $state(""), name = $state(""), email = $state(""), website = $state(""), more = $state(""), step = $state(1), busy = $state(false);
+  let text = $state(""), name = $state(""), email = $state(""), trap = $state(""), more = $state(""), step = $state(1), busy = $state(false);
   let mailField = $state<HTMLInputElement>(), end = $state<HTMLElement>();
   const company = $derived(asked?.company || house?.company || "");
   $effect(() => {
@@ -76,11 +77,12 @@
     busy = true;
     fault = undefined;
     try {
-      const r = await get<{ token: string }>("new", { text, name, email, website });
+      const r = await get<{ token: string }>("new", { text, name, email, trap });
       history.replaceState(null, "", "/ask/" + r.token);
       token = r.token;
     } catch (x) {
       fault = asFault(x);
+      trap = "";
     } finally {
       busy = false;
     }
@@ -109,7 +111,7 @@
   <header><Avatar name={company || "?"} company size={36} /><b>{company}</b>{#if house?.website}<a class="lk small" href={/^https?:/.test(house.website) ? house.website : "https://" + house.website}>{t("Zur Website", "To the website")}</a>{/if}</header>
 
   {#if token}
-    {#if fault && !asked}<section class="card"><Fault {fault}><a class="b p" href="/ask">{t("Neue Frage stellen", "Ask a new question")}</a></Fault></section>
+    {#if fault && !asked}<section class="card" data-seen><Fault {fault}><a class="b p" href="/ask">{t("Neue Frage stellen", "Ask a new question")}</a></Fault></section>
     {:else if asked}
       <h1>{asked.state === "working" ? t("Moment, ich lese nach.", "One moment, I am looking it up.") : asked.state === "people" ? t("Das liest jetzt ein Mensch.", "A person is reading this now.") : asked.happy > 0 ? t("Schön, dass es geholfen hat.", "Good to hear it helped.") : asked.turns.some((x) => !x.mine) ? t("Hier ist die Antwort.", "Here is the answer.") : t("Danke, das ist angekommen.", "Thank you, it arrived.")}</h1>
       <ol aria-live="polite">
@@ -141,12 +143,12 @@
           <label class="field"><span>{t("E-Mail für die Antwort", "Email for the answer")}</span><input type="email" required autocomplete="email" bind:value={email} bind:this={mailField} /></label>
           <label class="field"><span>{t("Name", "Name")}</span><input autocomplete="name" bind:value={name} /></label>
         </div>
-        <input class="trap" tabindex="-1" autocomplete="off" aria-hidden="true" bind:value={website} name="website" />
+        <input class="trap" tabindex="-1" autocomplete="off" aria-hidden="true" bind:value={trap} name="leave-empty" />
       {/if}
       {#if fault}<Fault {fault} small />{/if}
       <div class="foot"><p class="small mute">{t("Zuerst antwortet unsere KI. Ein Mensch übernimmt, wenn sie unsicher ist oder wenn es gewünscht ist.", "Our AI answers first. A person takes over when it is unsure, or on request.")}</p><button class="b p l" disabled={!text.trim() || busy}>{step === 1 ? t("Weiter", "Next") : t("Fragen", "Ask")}<Icon name="arrow" size={14} /></button></div>
     </form>
-  {:else if fault}<section class="card"><Fault {fault} again={() => location.reload()} /></section>{/if}
+  {:else if fault}<section class="card" data-seen><Fault {fault} again={() => location.reload()} /></section>{/if}
 </main>
 
 <style>
