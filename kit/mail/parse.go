@@ -174,6 +174,9 @@ func Parse(raw []byte) (Mail, error) {
 		text = Plain(rich.String())
 	}
 	text = strings.ReplaceAll(text, "\r\n", "\n")
+	if m.Returned != nil {
+		m.Returned.words(text)
+	}
 	if forward.MatchString(m.Subject) {
 		m.Text = strings.TrimSpace(text) // what it brings along is new to who reads it
 	} else {

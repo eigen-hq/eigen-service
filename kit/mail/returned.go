@@ -69,6 +69,31 @@ func (r *Returned) status(raw []byte) {
 	}
 }
 
+// A domain without a mail server is the commonest slip of all.
+var noHost = regexp.MustCompile(`(?i)\bno mx\b|nxdomain|(domain|host)( name)? (was )?(not found|unknown|does(n't| not) exist)|(no such|unknown) (domain|host)`)
+
+// words reads the reason from the part for people. Some servers, Stalwart among them, put a bare 5.0.0
+// into the part for machines and say only here that there is no such domain.
+func (r *Returned) words(text string) {
+	if r.Why != "refused" {
+		return
+	}
+	for _, l := range strings.Split(text, "\n") {
+		for _, to := range r.To {
+			if !strings.Contains(strings.ToLower(l), to) {
+				continue
+			}
+			if !strings.Contains(r.Raw, " ") {
+				r.Raw = strings.TrimSpace(r.Raw + " " + strings.TrimSpace(l))
+			}
+			if noHost.MatchString(l) || noSuch.MatchString(l) {
+				r.Why, r.Raw = "gone", strings.TrimSpace(l)
+				return
+			}
+		}
+	}
+}
+
 // about reads which mail came back.
 func (r *Returned) about(raw []byte) {
 	h := head(raw)

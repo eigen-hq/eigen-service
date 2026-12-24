@@ -71,9 +71,6 @@ func (s *Service) cameBack(ctx context.Context, m Message, b Back) error {
 	}
 	return s.act(ctx, "bounced", words.T{De: "Antwort kam zurück", En: "An answer came back"}, func(ctx context.Context) error {
 		note(ctx, r)
-		if _, domain, _ := strings.Cut(b.To, "@"); b.Why == "refused" && !s.Demo && !takesMail(ctx, domain) {
-			b.Why = "gone" // the report does not say so: there is no such place at all
-		}
 		if b.Why == "full" && m.Tries < mostTries {
 			at := now().Add(time.Duration(m.Tries+1) * 24 * time.Hour)
 			b.Says, b.Again = words.T{De: "Das Postfach " + b.To + " ist voll.", En: "The mailbox " + b.To + " is full."}.In(s.Lang()), store.Time(at)

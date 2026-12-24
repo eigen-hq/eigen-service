@@ -7,6 +7,7 @@ import (
 )
 
 func TestReturned(t *testing.T) {
+	say := "<ben@kunde.example>"
 	report := func(status string) string {
 		return strings.ReplaceAll(`From: "Mail Delivery Subsystem" <mailer-daemon@cell.example>
 To: ida@morgenrot.example
@@ -19,7 +20,7 @@ Content-Type: multipart/report; report-type="delivery-status"; boundary="b1"
 Content-Type: text/plain; charset="utf-8"
 
 Your message could not be delivered to the following recipients:
-<ben@kunde.example>
+`+say+`
 
 --b1
 Content-Type: message/delivery-status
@@ -57,6 +58,18 @@ Hallo
 		}
 		if r := m.Returned; r.Why != c.why || !slices.Equal(r.To, c.to) || !slices.Equal(r.IDs, []string{"77@morgenrot.example"}) || len(m.Files) != 0 {
 			t.Errorf("%s: %+v", c.status, r)
+		}
+	}
+	// Only the words for people say why.
+	for line, why := range map[string]string{
+		"<ben@kunde.example> (failed to lookup 'kunde.example': no MX record found.)":           "gone",
+		"<ben@kunde.example> (failed to lookup 'kunde.example': timed out)":                     "refused",
+		"<ben@kunde.example> (host 'mx.kunde.example' rejected the message: we do not like it)": "refused",
+	} {
+		say = line
+		m, err := Parse([]byte(report("Final-Recipient: rfc822;ben@kunde.example\nAction: failed\nStatus: 5.0.0")))
+		if err != nil || m.Returned.Why != why || !strings.Contains(m.Returned.Raw, "kunde.example") {
+			t.Errorf("%s: %+v %v", line, m.Returned, err)
 		}
 	}
 	whole := report("")
