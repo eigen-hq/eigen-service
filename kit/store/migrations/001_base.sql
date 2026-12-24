@@ -17,7 +17,7 @@ CREATE TABLE kit_act (
 );
 CREATE INDEX kit_act_ref ON kit_act(ref, id);
 CREATE INDEX kit_act_undo ON kit_act(undo_of) WHERE undo_of IS NOT NULL;
-CREATE TRIGGER kit_act_keep_u BEFORE UPDATE ON kit_act BEGIN SELECT RAISE(ABORT, 'the log is only added to'); END;
+CREATE TRIGGER kit_act_keep_u BEFORE UPDATE ON kit_act WHEN (SELECT forget FROM kit_now) = 0 BEGIN SELECT RAISE(ABORT, 'the log is only added to'); END;
 CREATE TRIGGER kit_act_keep_d BEFORE DELETE ON kit_act BEGIN SELECT RAISE(ABORT, 'the log is only added to'); END;
 
 -- One row per changed row. An insert keeps no copy: the row is there. An
@@ -33,11 +33,13 @@ CREATE TABLE kit_change (
 );
 CREATE INDEX kit_change_act ON kit_change(act);
 CREATE INDEX kit_change_row ON kit_change(tbl, rid);
-CREATE TRIGGER kit_change_keep_u BEFORE UPDATE ON kit_change BEGIN SELECT RAISE(ABORT, 'the log is only added to'); END;
+CREATE TRIGGER kit_change_keep_u BEFORE UPDATE ON kit_change WHEN (SELECT forget FROM kit_now) = 0 BEGIN SELECT RAISE(ABORT, 'the log is only added to'); END;
 CREATE TRIGGER kit_change_keep_d BEFORE DELETE ON kit_change BEGIN SELECT RAISE(ABORT, 'the log is only added to'); END;
 
-CREATE TABLE kit_now (one INTEGER PRIMARY KEY CHECK (one = 1), act INTEGER NOT NULL);
-INSERT INTO kit_now VALUES (1, 0);
+-- The act under way, and whether someone's data is being forgotten: the one
+-- time the log is written over, its entries staying without their content.
+CREATE TABLE kit_now (one INTEGER PRIMARY KEY CHECK (one = 1), act INTEGER NOT NULL, forget INTEGER NOT NULL DEFAULT 0);
+INSERT INTO kit_now VALUES (1, 0, 0);
 
 CREATE TABLE kit_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 

@@ -1,0 +1,651 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/mail"
+	"github.com/eigen-hq/eigen-kit/op"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
+	"github.com/eigen-hq/eigen-service/internal/letter"
+	"github.com/eigen-hq/eigen-service/internal/proof"
+)
+
+const (
+	// personWait is how long a person can recall what they sent, agentWait how long anyone can stop
+	// what the agent sends by itself.
+	personWait = 20 * time.Second
+	agentWait  = 2 * time.Minute
+)
+
+// Answer is an answer, ready to send.
+type Answer struct {
+	Request int64   `json:"request"`
+	Text    string  `json:"text" jsonschema:"the whole answer as the customer reads it, from the greeting on, without closing words and name: those are added"`
+	Topics  []int64 `json:"topics,omitempty" jsonschema:"the topics its facts come from"`
+	Files   []int64 `json:"files,omitempty" jsonschema:"files to send along, by number"`
+	// A promise becomes a day on which the request comes back.
+	Promise    string `json:"promise,omitempty" jsonschema:"what the answer promises to do later, in a few words; empty when it promises nothing"`
+	PromiseDay string `json:"promiseDay,omitempty" jsonschema:"by which day (2026-01-31)"`
+	Draft      string `json:"draft,omitempty" jsonschema:"what the agent had written; leave it as it is"`
+	// Doubts are what the second look did not find anywhere.
+	Doubts []string `json:"doubts,omitempty" jsonschema:"what the second look found nowhere; leave it as it is"`
+}
+
+// Sent is what became of an answer.
+type Sent struct {
+	Message int64  `json:"message"`
+	LeavesAt string `json:"leavesAt" jsonschema:"until then recallAnswer takes it back"`
+	Told    bool   `json:"told,omitempty" jsonschema:"there is no mail address: it counts as told by phone"`
+}
+
+// Checked is where the facts of an answer come from, and why it waits.
+type Checked struct {
+	Facts  []proof.Fact  `json:"facts"`
+	Holds  []gate.Reason `json:"holds" jsonschema:"why it does not leave by itself; empty: it could"`
+	Doubts []string      `json:"doubts" jsonschema:"what the second look found nowhere"`
+	Ending string        `json:"ending" jsonschema:"what is added below the text when it leaves"`
+}
+
+func (s *Service) answerOps() {
+	op.Add(s.R, op.Op{Name: "prepareAnswer", Kind: op.Write, Title: words.T{De: "Antwort geschrieben", En: "Wrote an answer"},
+		About: "Lays an answer to a customer ready. Every price, date, number and link in it is looked up in the topics named and in the conversation; it says what stands nowhere. A person decides on it, or it leaves by itself where the topic allows that."},
+		s.prepareAnswer)
+	op.Add(s.R, op.Op{Name: "sendAnswer", Kind: op.Reach, Counter: "recallAnswer", Title: words.T{De: "Antwort gesendet", En: "Sent an answer"},
+		About: "Sends an answer to the customer, from the address they wrote to."},
+		func(ctx context.Context, in Answer) (Sent, error) { return s.send(ctx, in, false) },
+		op.Card(func(ctx context.Context, in Answer) (string, string) {
+			r, err := s.request(ctx, in.Request)
+			if err != nil {
+				return "", ""
+			}
+			return words.T{De: "Antwort an " + r.Name, En: "Answer to " + r.Name}.In(who.From(ctx).Lang), ref(r.ID)
+		}))
+	op.Add(s.R, op.Op{Name: "recallAnswer", Kind: op.Write, Title: words.T{De: "Antwort zurückgeholt", En: "Recalled an answer"},
+		About: "Takes back an answer that has not left yet. It lies ready again as it was."},
+		s.recall)
+	op.Add(s.R, op.Op{Name: "checkAnswer", Kind: op.Read, Title: words.T{De: "Antwort prüfen", En: "Check an answer"},
+		About: "Looks up where each fact of a text would come from, before it is sent."},
+		func(ctx context.Context, in Answer) (Checked, error) {
+			c, err := s.check(ctx, in)
+			if err != nil {
+				return Checked{}, err
+			}
+			return *c, nil
+		})
+	op.Add(s.R, op.Op{Name: "tellAgent", Kind: op.Write, Title: words.T{De: "Gesagt, was zu tun ist", En: "Said what to do"},
+		About: "Tells the agent of this app something about a request, in plain words: what to answer, what was done, what it asked for. It writes the answer anew with it, and asks whether the same holds for requests like it."},
+		s.tellAgent)
+	op.Add(s.R, op.Op{Name: "answerMany", Kind: op.Reach, Lasting: "Each customer has their mail.", Title: words.T{De: "Vielen geschrieben", En: "Wrote to many"},
+		About: "Writes the same news to everyone of several open requests, each with their name, in their own request. For an outage that is over or a delay everyone waits on. Find the requests first."},
+		s.answerMany,
+		op.Card(func(ctx context.Context, in ManyIn) (string, string) {
+			n := len(in.Requests)
+			return words.T{De: fmt.Sprintf("%d Menschen dasselbe schreiben", n), En: fmt.Sprintf("Write the same to %d people", n)}.In(who.From(ctx).Lang), ""
+		}))
+}
+
+// sources are what the facts of an answer may come from.
+func (s *Service) sources(ctx context.Context, r Request, topics []int64) ([]proof.Source, error) {
+	var out []proof.Source
+	seen := map[int64]bool{}
+	for _, id := range append([]int64{r.Topic}, topics...) {
+		if id == 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		t, err := s.topic(ctx, id)
+		if err != nil {
+			continue // the topic is gone since: it proves nothing
+		}
+		out = append(out, proof.Source{Ref: topicRef(t.ID), Name: t.Title, Text: t.Tell})
+	}
+	h, err := s.house(ctx)
+	if err != nil {
+		return nil, err
+	}
+	house := h.Website + "\n" + h.About + "\n" + s.Company(ctx)
+	if r.Box != 0 {
+		a, _ := store.One[string](ctx, s.DB, `SELECT address FROM box WHERE id=?`, r.Box)
+		house += "\n" + a
+	}
+	out = append(out, proof.Source{Ref: "house", Name: words.T{De: "Über uns", En: "About us"}.In(who.From(ctx).Lang), Text: house + "\n#" + itoa(r.ID)})
+	ms, err := s.messages(ctx, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range ms {
+		x := proof.Source{Ref: "message/" + itoa(m.ID), Name: m.ByName, Text: m.Subject + "\n" + m.Text}
+		switch {
+		case m.Dir == "in":
+			x.Said = true
+			x.Text += "\n" + m.Signature
+		case m.Dir == "out" && m.State == "failed":
+			continue
+		case m.Author == "agent" && m.Dir == "note":
+			continue
+		}
+		// What a colleague wrote, in an answer or a note, is our word.
+		out = append(out, x)
+	}
+	return out, nil
+}
+
+func (s *Service) checkCard(ctx context.Context, p desk.Proposal) (*Checked, error) {
+	var a Answer
+	if err := json.Unmarshal(p.Input, &a); err != nil {
+		return nil, err
+	}
+	return s.check(ctx, a)
+}
+
+func (s *Service) check(ctx context.Context, a Answer) (*Checked, error) {
+	r, err := s.request(ctx, a.Request)
+	if err != nil {
+		return nil, err
+	}
+	src, err := s.sources(ctx, r, a.Topics)
+	if err != nil {
+		return nil, err
+	}
+	facts := proof.Check(a.Text, src)
+	in := gate.In{Kinds: r.Kinds, Facts: facts, Owned: r.Owner != "", Unfounded: a.Doubts}
+	if t, err := s.topic(ctx, r.Topic); err == nil {
+		in.Topic, in.Released, in.Alone = true, t.Released, t.Alone
+	}
+	// What the other topics tell counts only once a person confirmed it, too.
+	for _, id := range a.Topics {
+		if t, err := s.topic(ctx, id); err == nil && !t.Released {
+			in.Released = false
+		}
+	}
+	ms, err := s.messages(ctx, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range ms {
+		switch {
+		case m.Dir == "out" && m.Author == "agent":
+			in.InARow++
+		case m.Dir == "out", m.Dir == "note" && m.Author == "person":
+			in.InARow = 0
+		case m.Dir == "in":
+			for _, f := range m.Files {
+				if !readable(f.Mime, f.Size) {
+					in.Unread++
+				}
+			}
+		}
+	}
+	lang := who.From(ctx).Lang
+	return &Checked{Facts: facts, Holds: gate.Holds(in, lang), Doubts: a.Doubts, Ending: s.ending(ctx, r, who.From(ctx), false)}, nil
+}
+
+// readable: a model can read it.
+func readable(mime string, size int64) bool {
+	return size < 5<<20 && (strings.HasPrefix(mime, "image/") && !strings.Contains(mime, "svg") || mime == "application/pdf" || strings.HasPrefix(mime, "text/"))
+}
+
+// Prepared says what became of a written answer.
+type Prepared struct {
+	Left    bool          `json:"left" jsonschema:"it leaves by itself"`
+	Card    int64         `json:"card,omitempty" jsonschema:"the card a person decides on"`
+	Holds   []gate.Reason `json:"holds" jsonschema:"why it waits for a person"`
+	Nowhere []string      `json:"nowhere" jsonschema:"facts in it that stand nowhere we can look up"`
+}
+
+type strictKey struct{}
+
+func (s *Service) prepareAnswer(ctx context.Context, a Answer) (Prepared, error) {
+	var out Prepared
+	r, err := s.request(ctx, a.Request)
+	if err != nil {
+		return out, err
+	}
+	a.Text = strings.TrimSpace(a.Text)
+	if a.Text == "" {
+		return out, fault.Bad("Die Antwort ist leer. | | ", "The answer is empty. | | ")
+	}
+	c, err := s.check(ctx, a)
+	if err != nil {
+		return out, err
+	}
+	for _, f := range c.Facts {
+		if f.State == proof.Open {
+			out.Nowhere = append(out.Nowhere, f.Text)
+		}
+	}
+	if strict, _ := ctx.Value(strictKey{}).(bool); strict && len(out.Nowhere) > 0 {
+		// The agent hears it once and may take it out or ask; what stays goes to a person, marked.
+		q := strings.Join(out.Nowhere, ", ")
+		return out, fault.New(409, "stands-nowhere",
+			"Das steht nirgends: "+q+". | Weder in den Themen noch im Gespräch. | Lass es weg, nenn das Thema, in dem es steht, oder frag jemanden aus dem Team.",
+			"This stands nowhere: "+q+". | Neither in the topics named nor in the conversation. | Leave it out, name the topic it stands in, or ask a colleague.")
+	}
+	out.Holds = c.Holds
+	me := who.From(ctx)
+	if me.Via != who.Auto {
+		out.Holds = append(out.Holds, gate.Reason{Code: "asked", Says: words.T{De: "Du wolltest es vorher sehen.", En: "You wanted to see it first."}.In(me.Lang)})
+	}
+	if len(out.Holds) == 0 {
+		if a.Doubts, err = s.secondLook(ctx, r, a); err != nil {
+			return out, err
+		}
+		if len(a.Doubts) > 0 {
+			if c, err = s.check(ctx, a); err != nil {
+				return out, err
+			}
+			out.Holds = c.Holds
+		}
+	}
+	a.Draft = a.Text
+	if len(out.Holds) == 0 {
+		_, err = s.send(store.Begin(ctx, &store.Act{Op: "sendAnswer", Title: words.T{De: "Selbst beantwortet", En: "Answered by itself"}, Counter: "recallAnswer"}), a, true)
+		out.Left = err == nil
+		return out, err
+	}
+	raw, err := json.Marshal(a)
+	if err != nil {
+		return out, err
+	}
+	lang := s.Lang()
+	p, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r),
+		Title: words.T{De: "Antwort an " + r.Name, En: "Answer to " + r.Name}.In(lang), Why: out.Holds[0].Says})
+	if err != nil {
+		return out, err
+	}
+	out.Card = p.ID
+	note(ctx, r)
+	return out, s.DB.Update(ctx, "request", r.ID, store.Set{"state": You, "last_at": store.Now()})
+}
+
+// rank puts what is grave first, then what is urgent.
+func rank(r Request) int {
+	n := 30 + 20*r.Urgent
+	for _, k := range r.Kinds {
+		switch k {
+		case gate.Danger:
+			n += 60
+		case gate.Law, gate.Unhappy, gate.Person:
+			n += 15
+		default:
+			n += 5
+		}
+	}
+	return n
+}
+
+// send takes an answer on its way. It leaves a little later, so it can be recalled.
+func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, error) {
+	me := who.From(ctx)
+	r, err := s.request(ctx, a.Request)
+	if err != nil {
+		return Sent{}, err
+	}
+	a.Text = strings.TrimSpace(a.Text)
+	if a.Text == "" {
+		return Sent{}, fault.Bad("Die Antwort ist leer. | | Schreib etwas, oder schließ die Anfrage ab.", "The answer is empty. | | Write something, or close the request.")
+	}
+	var last Message
+	ms, err := s.messages(ctx, r.ID)
+	if err != nil {
+		return Sent{}, err
+	}
+	for _, m := range ms {
+		if m.Dir == "out" && m.State == "leaving" {
+			return Sent{}, fault.New(409, "one-leaves", "Es geht gerade schon eine Antwort hinaus. | | Warte einen Moment, oder hol sie zurück.", "An answer is on its way out already. | | Wait a moment, or recall it.").Then("recallAnswer")
+		}
+		if m.Dir == "in" {
+			last = m
+		}
+	}
+	at, author, name := now().Add(personWait), "person", me.Name
+	if byItself {
+		at, author, name = now().Add(agentWait), "agent", ""
+	}
+	set := store.Set{"request": r.ID, "dir": "out", "author": author, "by_sub": me.Sub, "by_name": name, "text": a.Text, "signature": s.ending(ctx, r, me, byItself), "draft": a.Draft, "topic": r.Topic, "topics": orNone(a.Topics), "files": orNone(a.Files),
+		"subject": letter.WithNumber(orElse(last.Subject, r.Subject), r.ID), "state": "leaving", "send_at": store.Time(at), "at": store.Now()}
+	out := Sent{LeavesAt: store.Time(at)}
+	var box Box
+	switch {
+	case r.Email == "":
+		// Nobody to write to: the answer was told, by phone or in person.
+		set["state"], set["via"], set["send_at"] = "sent", "phone", ""
+		out.Told, out.LeavesAt = true, ""
+	case r.Channel == ByMail || r.Channel == ByPage || r.Channel == ByPhone || r.Channel == ByAssistant:
+		if box, err = s.boxFor(ctx, r); err != nil {
+			return Sent{}, err
+		}
+		set["via"], set["mail_id"] = "mail", mail.NewID(box.Address)
+		if last.MailID != "" {
+			set["refs"] = append(append([]string{}, last.Refs...), last.MailID)
+		}
+	}
+	promised := store.Parse(a.PromiseDay)
+	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+		if out.Message, err = s.DB.Insert(ctx, "message", set); err != nil {
+			return err
+		}
+		q := store.Set{"state": Waiting, "waits_since": "", "last_at": store.Now(), "done_at": ""}
+		if r.AnsweredAt == "" {
+			q["answered_at"] = store.Now()
+		}
+		q["due_at"], q["due_why"] = "", ""
+		if a.Promise != "" && !promised.IsZero() {
+			q["due_at"], q["due_why"] = day(promised), a.Promise
+		}
+		if r.Box == 0 && box.ID != 0 {
+			q["box"] = box.ID
+		}
+		if err := s.DB.Update(ctx, "request", r.ID, q); err != nil {
+			return err
+		}
+		note(ctx, r)
+		if err := s.reindex(ctx, r.ID); err != nil {
+			return err
+		}
+		if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
+			return err
+		}
+		if out.Told {
+			return nil
+		}
+		return s.Jobs.Add(ctx, "send", itoa(out.Message), sendJob{out.Message}, at)
+	})
+	if err == nil && a.Draft != "" && !byItself {
+		err = s.Jobs.Add(ctx, "learnFromChange", itoa(out.Message), sendJob{out.Message}, at.Add(time.Second))
+	}
+	return out, err
+}
+
+func orNone(l []int64) []int64 {
+	if l == nil {
+		return []int64{}
+	}
+	return l
+}
+
+type sendJob struct {
+	Message int64 `json:"message"`
+}
+
+// recall takes an answer back that has not left, and lays it ready again.
+func (s *Service) recall(ctx context.Context, in struct {
+	Message int64 `json:"message"`
+}) (Request, error) {
+	m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE id=? AND dir='out'`, in.Message)
+	if err != nil {
+		return Request{}, fault.Missing("Diese Antwort", "This answer").With(err)
+	}
+	if m.State != "leaving" {
+		return Request{}, fault.New(409, "left",
+			"Die Antwort ist schon draußen. | Eine Mail lässt sich nicht zurückholen. | Schreib eine zweite, die es richtigstellt.",
+			"The answer has left. | A mail cannot be taken back. | Write a second one that puts it right.").Then("sendAnswer")
+	}
+	r, err := s.request(ctx, m.Request)
+	if err != nil {
+		return r, err
+	}
+	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+		if err := s.DB.Delete(ctx, "message", m.ID); err != nil {
+			return err
+		}
+		for _, k := range []string{"send", "learnFromChange"} {
+			if _, err := s.Jobs.Drop(ctx, k, itoa(m.ID)); err != nil {
+				return err
+			}
+		}
+		since, _ := store.One[string](ctx, s.DB, `SELECT at FROM message WHERE request=? AND dir='in' AND id>coalesce((SELECT max(id) FROM message WHERE request=? AND dir='out'),0) ORDER BY id LIMIT 1`, r.ID, r.ID)
+		raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft, Promise: r.DueWhy, PromiseDay: r.DueAt})
+		if err != nil {
+			return err
+		}
+		note(ctx, r)
+		if _, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r),
+			Title: words.T{De: "Antwort an " + r.Name, En: "Answer to " + r.Name}.In(s.Lang()), Why: words.T{De: "Du hast sie zurückgeholt.", En: "You recalled it."}.In(s.Lang())}); err != nil {
+			return err
+		}
+		set := store.Set{"state": You, "waits_since": since, "due_at": "", "due_why": ""}
+		if n, _ := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request=? AND dir='out'`, r.ID); n == 0 {
+			set["answered_at"] = ""
+		}
+		return s.DB.Update(ctx, "request", r.ID, set)
+	})
+	if err != nil {
+		return r, err
+	}
+	return s.request(ctx, r.ID)
+}
+
+// deliver hands an answer to the mail server once its time is there.
+func (s *Service) deliver(ctx context.Context, in sendJob) error {
+	m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE id=?`, in.Message)
+	if err != nil || m.State != "leaving" {
+		return nil // recalled
+	}
+	r, err := s.request(ctx, m.Request)
+	if err != nil {
+		return err
+	}
+	out := mail.Out{ID: m.MailID, To: []mail.Who{{Name: r.Name, Address: r.Email}}, Subject: m.Subject, Text: m.Text + "\n\n" + m.Signature, Auto: m.Author == "agent"}
+	if out.To[0].Name == r.Email {
+		out.To[0].Name = ""
+	}
+	if n := len(m.Refs); n > 0 {
+		out.InReplyTo, out.References = m.Refs[n-1], m.Refs[:n-1]
+	}
+	// What came from the public page is not quoted: anyone can type anyone's address there, and we
+	// would carry their words to a stranger.
+	if last, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='in' AND via='mail' AND id<? ORDER BY id DESC LIMIT 1`, r.ID, m.ID); err == nil {
+		out.Text += "\n\n" + s.quote(last, r)
+	}
+	for _, id := range m.FileIDs {
+		f, data, err := s.Files.Read(ctx, id)
+		if err != nil {
+			return err
+		}
+		out.Files = append(out.Files, mail.Attachment{Name: f.Name, Mime: f.Mime, Data: data})
+	}
+	ctx = store.Begin(ctx, &store.Act{Op: "-"})
+	if s.Demo {
+		return s.DB.Update(ctx, "message", m.ID, store.Set{"state": "sent"})
+	}
+	b, err := s.boxFor(ctx, r)
+	if err != nil {
+		return s.stuck(ctx, r, m, err)
+	}
+	box, err := s.mailbox(b)
+	if err != nil {
+		return s.stuck(ctx, r, m, err)
+	}
+	raw, err := box.Send(ctx, out)
+	if err != nil {
+		if c := fault.Of(err).Code; c == "mail-refused" || c == "mailbox-refused" {
+			return s.stuck(ctx, r, m, err)
+		}
+		return err // the server is away: again in a while
+	}
+	if err := s.DB.Update(ctx, "message", m.ID, store.Set{"state": "sent", "at": store.Now()}); err != nil {
+		return err
+	}
+	if err := box.File(ctx, raw, m.MailID); err != nil {
+		s.Log.Warn("no copy in the sent folder", "request", r.ID, "error", err)
+	}
+	return nil
+}
+
+// stuck brings an answer that does not go out back to a person, with the reason.
+func (s *Service) stuck(ctx context.Context, r Request, m Message, cause error) error {
+	said := fault.Of(cause).Say(s.Lang())
+	s.Log.Warn("an answer did not go out", "request", r.ID, "error", cause)
+	raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft})
+	if err != nil {
+		return err
+	}
+	return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+		if err := s.DB.Update(ctx, "message", m.ID, store.Set{"state": "failed"}); err != nil {
+			return err
+		}
+		if err := s.DB.Update(ctx, "request", r.ID, store.Set{"state": You, "waits_since": store.Now()}); err != nil {
+			return err
+		}
+		_, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r) + 30,
+			Title: words.T{De: "Antwort an " + r.Name + " kam nicht an", En: "The answer to " + r.Name + " did not arrive"}.In(s.Lang()), Why: said.Error + " " + said.Next})
+		return err
+	})
+}
+
+func (s *Service) quote(m Message, r Request) string {
+	at := store.Parse(m.At).In(s.Config.Zone)
+	head := "On " + at.Format("2 January 2006 at 15:04") + ", " + m.ByName + " wrote:"
+	if r.Lang == "de" {
+		head = "Am " + at.Format("02.01.2006 um 15:04") + " schrieb " + m.ByName + ":"
+	}
+	lines := strings.Split(m.Text, "\n")
+	if len(lines) > 60 {
+		lines = append(lines[:60], "…")
+	}
+	return head + "\n> " + strings.Join(lines, "\n> ")
+}
+
+// endings are the closing words, and the line below an answer no person released, in the
+// customer's language. The law asks that people know when a machine wrote to them (AI Act, article
+// 50), and nothing here switches it off.
+var endings = map[string][2]string{
+	"de": {"Viele Grüße", "Diese Antwort hat unsere KI geschrieben. Lieber ein Mensch? Antworte einfach mit „Mensch“, oder hier: "},
+	"en": {"Kind regards", "Our AI wrote this answer. Rather a person? Just reply with “person”, or here: "},
+	"fr": {"Cordialement", "Cette réponse a été rédigée par notre IA. Vous préférez une personne ? Répondez simplement « person », ou ici : "},
+	"es": {"Saludos cordiales", "Esta respuesta la ha escrito nuestra IA. ¿Prefieres hablar con una persona? Responde «person», o aquí: "},
+	"it": {"Cordiali saluti", "Questa risposta è stata scritta dalla nostra IA. Preferisci una persona? Rispondi «person», oppure qui: "},
+	"nl": {"Met vriendelijke groet", "Dit antwoord is geschreven door onze AI. Liever een mens? Antwoord met “person”, of hier: "},
+	"pl": {"Pozdrawiamy", "Tę odpowiedź napisała nasza sztuczna inteligencja. Wolisz rozmowę z człowiekiem? Odpowiedz „person” albo tutaj: "},
+	"pt": {"Com os melhores cumprimentos", "Esta resposta foi escrita pela nossa IA. Prefere uma pessoa? Responda “person”, ou aqui: "},
+	"tr": {"Saygılarımızla", "Bu yanıtı yapay zekâmız yazdı. Bir insanla mı görüşmek istersiniz? “person” diye yanıtlayın ya da buradan: "},
+}
+
+// ending is what stands below an answer: from the person who released it, or from the AI, which says so.
+func (s *Service) ending(ctx context.Context, r Request, me who.Person, byItself bool) string {
+	e, ok := endings[r.Lang]
+	if !ok {
+		if e = endings["en"]; r.Lang == "" {
+			e = endings[s.Lang()]
+		}
+	}
+	house := s.Company(ctx)
+	if byItself {
+		return strings.TrimSpace(e[0]+"\n"+house) + "\n\n" + e[1] + s.Config.URL + "/ask/" + r.Token
+	}
+	return strings.TrimSpace(e[0] + "\n" + strings.TrimSpace(me.Name+"\n"+house))
+}
+
+// TellIn is something a colleague says about a request.
+type TellIn struct {
+	Request int64   `json:"request"`
+	Text    string  `json:"text" jsonschema:"what to answer, what was done, or the answer to what the agent asked, in plain words"`
+	Files   []int64 `json:"files,omitempty"`
+}
+
+func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
+	r, err := s.request(ctx, in.Request)
+	if err != nil {
+		return r, err
+	}
+	in.Text = strings.TrimSpace(in.Text)
+	if in.Text == "" {
+		return r, fault.Bad("Was soll ich wissen? | | Ein Satz genügt, zum Beispiel: Ja, das geht bis Freitag.", "What should I know? | | One sentence is enough, such as: Yes, that works by Friday.")
+	}
+	me := who.From(ctx)
+	note(ctx, r)
+	if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": in.Text, "files": orNone(in.Files), "at": store.Now()}); err != nil {
+		return r, err
+	}
+	if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
+		return r, err
+	}
+	if err := s.DB.Update(ctx, "request", r.ID, store.Set{"state": Working, "why": "", "done_at": "", "last_at": store.Now()}); err != nil {
+		return r, err
+	}
+	if err := s.look(ctx, r.ID, true); err != nil {
+		return r, err
+	}
+	return s.request(ctx, r.ID)
+}
+
+// ManyIn is one answer for many.
+type ManyIn struct {
+	Requests []int64 `json:"requests" jsonschema:"the requests' numbers"`
+	Text     string  `json:"text" jsonschema:"what everyone reads, after a greeting with their name, which is added"`
+	Done     bool    `json:"done,omitempty" jsonschema:"their requests are settled with it"`
+}
+
+type ManyOut struct {
+	Sent int      `json:"sent"`
+	Left []string `json:"left" jsonschema:"who got none, and why"`
+}
+
+var hello = map[string]string{"de": "Hallo", "en": "Hello", "fr": "Bonjour", "es": "Hola", "it": "Buongiorno", "nl": "Hallo", "pl": "Dzień dobry", "pt": "Olá", "tr": "Merhaba"}
+
+func (s *Service) answerMany(ctx context.Context, in ManyIn) (ManyOut, error) {
+	var out ManyOut
+	if strings.TrimSpace(in.Text) == "" || len(in.Requests) == 0 {
+		return out, fault.Bad("Wem soll ich was schreiben? | | Sag mir, um welche Anfragen es geht, und die Nachricht.", "What should I write to whom? | | Tell me which requests, and the message.")
+	}
+	for _, id := range in.Requests {
+		r, err := s.request(ctx, id)
+		if err != nil {
+			return out, err
+		}
+		h := hello[r.Lang]
+		if h == "" {
+			h = hello[s.Lang()]
+		}
+		name := r.Name
+		if strings.Contains(name, "@") {
+			name = ""
+		}
+		_, err = s.send(ctx, Answer{Request: id, Text: strings.TrimSpace(h+" "+name) + ",\n\n" + strings.TrimSpace(in.Text)}, false)
+		if err != nil {
+			out.Left = append(out.Left, r.Name+": "+fault.Of(err).Say(who.From(ctx).Lang).Error)
+			continue
+		}
+		out.Sent++
+		if in.Done {
+			if err := s.DB.Update(ctx, "request", id, store.Set{"state": Done, "done_at": store.Now()}); err != nil {
+				return out, err
+			}
+		}
+	}
+	return out, nil
+}
+
+// decided hears what a person decided, so the agent learns from it.
+func (s *Service) decided(ctx context.Context, p desk.Proposal) {
+	if p.State != "no" {
+		return
+	}
+	var err error
+	switch p.Op {
+	case "sendAnswer":
+		// Not this answer: the request stays with a person. With a reason, it is written anew.
+		var a Answer
+		if err = json.Unmarshal(p.Input, &a); err == nil && strings.TrimSpace(p.Answer) != "" {
+			_, err = s.tellAgent(ctx, TellIn{Request: a.Request, Text: p.Answer})
+		}
+	case "trustTopic":
+		var in topicIn
+		if err = json.Unmarshal(p.Input, &in); err == nil {
+			err = s.DB.Update(ctx, "topic", in.Topic, store.Set{"asked_at": store.Now()})
+		}
+	}
+	if err != nil {
+		s.Log.Error("after a decision", "proposal", p.ID, "error", err)
+	}
+}

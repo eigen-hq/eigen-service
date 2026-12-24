@@ -101,6 +101,9 @@ func (d *DB) migrate(ctx context.Context, parts []Part) error {
 		return err
 	}
 	for _, p := range parts {
+		if p.FS == nil {
+			continue // an app without tables of its own
+		}
 		var files []string
 		err := fs.WalkDir(p.FS, ".", func(path string, e fs.DirEntry, err error) error {
 			if err == nil && !e.IsDir() && strings.HasSuffix(path, ".sql") {

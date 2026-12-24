@@ -1,0 +1,343 @@
+package service
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/eigen-hq/eigen-kit/app"
+	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/op"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
+)
+
+// Topic is something customers ask about.
+type Topic struct {
+	ID         int64  `json:"id"`
+	Title      string `json:"title"`
+	Covers     string `json:"covers" jsonschema:"which questions belong to it, in one sentence"`
+	Tell       string `json:"tell" jsonschema:"what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here"`
+	How        string `json:"how,omitempty" jsonschema:"how we go about it here; never reaches a customer"`
+	Released   bool   `json:"released" jsonschema:"a person here confirmed what it tells customers"`
+	ReleasedBy string `json:"releasedBy,omitempty" db:"released_by"`
+	Alone      bool   `json:"alone" jsonschema:"the agent answers it without asking"`
+	AloneAt    string `json:"aloneAt,omitempty" db:"alone_at"`
+	AskedAt    string `json:"-" db:"asked_at"`
+	Origin     string `json:"origin,omitempty" jsonschema:"where it comes from: mail, website, answer or person"`
+	Cause      string `json:"cause,omitempty" jsonschema:"what makes people ask this, and what would end it"`
+	Gone       bool   `json:"-" db:"gone"`
+	At         string `json:"at"`
+	ChangedAt  string `json:"changedAt" db:"changed_at"`
+}
+
+// TopicLife is a topic with how it goes.
+type TopicLife struct {
+	Topic
+	Asked   int   `json:"asked" jsonschema:"requests in the last 90 days"`
+	ByAgent int   `json:"byAgent" jsonschema:"answers it gave alone in the last 90 days"`
+	ByUs    int   `json:"byUs" jsonschema:"answers a person released or wrote in the last 90 days"`
+	Changed int   `json:"changed" jsonschema:"how many of the agent's answers a person changed first"`
+	InARow  int   `json:"inARow" jsonschema:"answers in a row that went out unchanged"`
+	Needed  int   `json:"needed" jsonschema:"how many in a row it takes until the agent asks to answer alone"`
+	Weeks   []int `json:"weeks" jsonschema:"requests per week, the last 12, the oldest first"`
+}
+
+type Topics struct {
+	Topics []TopicLife `json:"topics"`
+}
+
+type topicIn struct {
+	Topic int64 `json:"topic" jsonschema:"the topic's number"`
+}
+
+// TopicChange changes what is given; without a topic it makes a new one.
+type TopicChange struct {
+	Topic    int64   `json:"topic,omitempty" jsonschema:"the topic's number; left out, a new one is made"`
+	Title    *string `json:"title,omitempty" jsonschema:"two or three words"`
+	Covers   *string `json:"covers,omitempty" jsonschema:"which questions belong to it, in one sentence"`
+	Tell     *string `json:"tell,omitempty" jsonschema:"all of what customers may be told, not only the new part"`
+	How      *string `json:"how,omitempty" jsonschema:"all of how we go about it here; never reaches a customer"`
+	Cause    *string `json:"cause,omitempty" jsonschema:"what makes people ask this, and what would end it"`
+	Released *bool   `json:"released,omitempty" jsonschema:"a person here confirms what it tells customers"`
+}
+
+const newTopic = `SELECT * FROM topic `
+
+func (s *Service) topic(ctx context.Context, id int64) (Topic, error) {
+	t, err := store.One[Topic](ctx, s.DB, newTopic+`WHERE id=? AND gone=0`, id)
+	if err != nil {
+		return t, fault.Missing("Dieses Thema", "This topic").With(err)
+	}
+	return t, nil
+}
+
+func (s *Service) topicOps() {
+	op.Add(s.R, op.Op{Name: "listTopics", Kind: op.Read, Title: words.T{De: "Themen ansehen", En: "See topics"},
+		About: "Everything customers ask about, the most asked first: what they are told, how we go about it, whether the agent answers alone, and how it goes. Use it to answer what we tell customers about something."},
+		func(ctx context.Context, _ app.None) (Topics, error) {
+			l, err := s.topics(ctx, 0)
+			return Topics{l}, err
+		})
+	op.Add(s.R, op.Op{Name: "getTopic", Kind: op.Read, Title: words.T{De: "Thema ansehen", En: "See a topic"},
+		About: "One topic in full, with how it goes."},
+		func(ctx context.Context, in topicIn) (TopicLife, error) {
+			l, err := s.topics(ctx, in.Topic)
+			if err != nil || len(l) == 0 {
+				return TopicLife{}, fault.Missing("Dieses Thema", "This topic").With(err)
+			}
+			return l[0], nil
+		})
+	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
+		About: "Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how."},
+		s.changeTopic)
+	op.Add(s.R, op.Op{Name: "trustTopic", Kind: op.Write, Title: words.T{De: "Geregelt, wer antwortet", En: "Settled who answers"},
+		About: "Lets the agent answer a topic by itself from now on, or makes it ask again. Only when the person says so for this topic. Some requests always go to a person all the same: law, personal data, cancellations, money back, danger."},
+		func(ctx context.Context, in struct {
+			Topic int64 `json:"topic"`
+			Alone bool  `json:"alone" jsonschema:"true: answer without asking; false: ask each time"`
+		}) (Topic, error) {
+			if who.From(ctx).Via == who.Auto {
+				return Topic{}, fault.New(403, "person-only", "Das entscheidet ein Mensch. | | ", "A person decides this. | | ")
+			}
+			t, err := s.topic(ctx, in.Topic)
+			if err != nil {
+				return t, err
+			}
+			set := store.Set{"alone": in.Alone, "changed_at": store.Now()}
+			if in.Alone {
+				if strings.TrimSpace(t.Tell) == "" {
+					return t, fault.New(409, "nothing-to-tell",
+						"Zu diesem Thema weiß ich noch nichts. | Was ich Kunden dazu sagen darf, ist leer. | Schreib es mir in einem Satz, dann kann ich allein antworten.",
+						"I know nothing about this topic yet. | What I may tell customers about it is empty. | Tell me in a sentence, then I can answer alone.").Then("changeTopic")
+				}
+				// Whoever lets it answer alone has said that what it tells is right.
+				set["alone_at"] = store.Now()
+				if !t.Released {
+					set["released"], set["released_by"] = true, who.From(ctx).Name
+				}
+			}
+			store.Note(ctx, topicRef(t.ID), t.Title)
+			if err := s.DB.Update(ctx, "topic", t.ID, set); err != nil {
+				return t, err
+			}
+			if err := s.Desk.Drop(ctx, topicRef(t.ID), "trustTopic"); err != nil {
+				return t, err
+			}
+			return s.topic(ctx, t.ID)
+		})
+	op.Add(s.R, op.Op{Name: "mergeTopics", Kind: op.Write, Title: words.T{De: "Themen zusammengelegt", En: "Merged topics"},
+		About: "Puts one topic into another when they are about the same: requests move along. Afterwards change the texts of the one that stays, if something of the other is missing there."},
+		func(ctx context.Context, in struct {
+			From int64 `json:"from" jsonschema:"the topic that goes"`
+			Into int64 `json:"into" jsonschema:"the topic that stays"`
+		}) (Topic, error) {
+			a, err := s.topic(ctx, in.From)
+			if err != nil {
+				return a, err
+			}
+			b, err := s.topic(ctx, in.Into)
+			if err != nil || a.ID == b.ID {
+				return b, err
+			}
+			store.Note(ctx, topicRef(b.ID), a.Title+" → "+b.Title)
+			err = s.DB.Do(ctx, func(ctx context.Context, tx *store.Tx) error {
+				for _, q := range []string{`UPDATE request SET topic=? WHERE topic=?`, `UPDATE message SET topic=? WHERE topic=?`} {
+					if _, err := tx.ExecContext(ctx, q, b.ID, a.ID); err != nil {
+						return err
+					}
+				}
+				return s.dropTopic(ctx, a)
+			})
+			return b, err
+		})
+	op.Add(s.R, op.Op{Name: "removeTopic", Kind: op.Write, Title: words.T{De: "Thema entfernt", En: "Removed a topic"},
+		About: "Takes a topic away. Its requests stay; new ones like them have no topic until one fits."},
+		func(ctx context.Context, in topicIn) (Topic, error) {
+			t, err := s.topic(ctx, in.Topic)
+			if err != nil {
+				return t, err
+			}
+			store.Note(ctx, topicRef(t.ID), t.Title)
+			return t, s.dropTopic(ctx, t)
+		})
+}
+
+func topicRef(id int64) string { return "topic/" + itoa(id) }
+
+func (s *Service) dropTopic(ctx context.Context, t Topic) error {
+	if err := s.DB.Update(ctx, "topic", t.ID, store.Set{"gone": true, "alone": false}); err != nil {
+		return err
+	}
+	if err := s.Desk.Drop(ctx, topicRef(t.ID), ""); err != nil {
+		return err
+	}
+	return s.index(ctx, "topic", t.ID)
+}
+
+func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error) {
+	me := who.From(ctx)
+	set := store.Set{"changed_at": store.Now()}
+	var t Topic
+	if in.Topic != 0 {
+		var err error
+		if t, err = s.topic(ctx, in.Topic); err != nil {
+			return t, err
+		}
+	} else if in.Title == nil || strings.TrimSpace(*in.Title) == "" {
+		return t, fault.Bad("Wie soll das Thema heißen? | | Zwei oder drei Wörter genügen.", "What is the topic called? | | Two or three words are enough.")
+	}
+	for k, v := range map[string]struct {
+		to  *string
+		now *string
+	}{"title": {in.Title, &t.Title}, "covers": {in.Covers, &t.Covers}, "tell": {in.Tell, &t.Tell}, "how": {in.How, &t.How}, "cause": {in.Cause, &t.Cause}} {
+		if v.to != nil && strings.TrimSpace(*v.to) != *v.now {
+			*v.now = strings.TrimSpace(*v.to)
+			set[k] = *v.now
+		}
+	}
+	// What a person writes is released by writing it. What an agent writes while a person talks to it
+	// is that person's word too. By itself it can only suggest: Auto reaches this through a card.
+	_, told := set["tell"]
+	switch {
+	case in.Released != nil:
+		set["released"] = *in.Released && me.Via != who.Auto
+	case told:
+		set["released"] = me.Sub != "" && me.Via != who.Auto
+	}
+	if r, _ := set["released"].(bool); r {
+		set["released_by"] = me.Name
+	}
+	var err error
+	if in.Topic == 0 {
+		set["at"], set["origin"] = store.Now(), origin(ctx)
+		store.Note(ctx, "", t.Title)
+		if t.ID, err = s.DB.Insert(ctx, "topic", set); err != nil {
+			return t, err
+		}
+	} else {
+		store.Note(ctx, topicRef(t.ID), t.Title)
+		if err = s.DB.Update(ctx, "topic", t.ID, set); err != nil {
+			return t, err
+		}
+	}
+	if err = s.index(ctx, "topic", t.ID, t.Title, t.Covers, t.Tell); err != nil {
+		return t, err
+	}
+	return s.topic(ctx, t.ID)
+}
+
+type originKey struct{}
+
+func origin(ctx context.Context) string {
+	if o, _ := ctx.Value(originKey{}).(string); o != "" {
+		return o
+	}
+	return "person"
+}
+
+func from(ctx context.Context, o string) context.Context {
+	return context.WithValue(ctx, originKey{}, o)
+}
+
+// topics are all (id 0) or one of them, with how they go.
+func (s *Service) topics(ctx context.Context, id int64) ([]TopicLife, error) {
+	ts, err := store.All[Topic](ctx, s.DB, newTopic+`WHERE gone=0 AND (?=0 OR id=?)`, id, id)
+	if err != nil {
+		return nil, err
+	}
+	type asked struct {
+		Topic int64  `json:"topic"`
+		At    string `json:"at"`
+	}
+	as, err := store.All[asked](ctx, s.DB, `SELECT topic, at FROM request WHERE topic IS NOT NULL AND state<>'aside' AND (?=0 OR topic=?) AND at>=?`, id, id, store.Time(now().AddDate(0, 0, -90)))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TopicLife, len(ts))
+	at := map[int64]*TopicLife{}
+	for i, t := range ts {
+		out[i] = TopicLife{Topic: t, Weeks: make([]int, 12), Needed: gate.Streak}
+		if t.AskedAt != "" {
+			out[i].Needed = gate.Longer
+		}
+		at[t.ID] = &out[i]
+		past, err := s.past(ctx, t.ID)
+		if err != nil {
+			return nil, err
+		}
+		out[i].InARow, _ = gate.Ready(past, store.Parse(t.AskedAt))
+	}
+	for _, a := range as {
+		if t := at[a.Topic]; t != nil {
+			t.Asked++
+			if w := 11 - int(now().Sub(store.Parse(a.At))/(7*24*time.Hour)); w >= 0 && w < 12 {
+				t.Weeks[w]++
+			}
+		}
+	}
+	type answered struct {
+		Topic   int64  `json:"topic"`
+		Author  string `json:"author"`
+		N       int    `json:"n"`
+		Changed int    `json:"changed"`
+	}
+	ns, err := store.All[answered](ctx, s.DB, `SELECT topic, author, count(*) AS n, coalesce(sum(draft<>'' AND draft<>text),0) AS changed FROM message WHERE dir='out' AND topic<>0 AND (?=0 OR topic=?) AND at>=? GROUP BY topic, author`, id, id, store.Time(now().AddDate(0, 0, -90)))
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range ns {
+		if t := at[n.Topic]; t != nil {
+			if n.Author == "agent" {
+				t.ByAgent += n.N
+			} else {
+				t.ByUs, t.Changed = t.ByUs+n.N, t.Changed+n.Changed
+			}
+		}
+	}
+	sortBy(out, func(a, b TopicLife) bool {
+		if a.Asked != b.Asked {
+			return a.Asked > b.Asked
+		}
+		return a.Title < b.Title
+	})
+	return out, nil
+}
+
+// past is how the agent's answers to a topic went, the newest first.
+func (s *Service) past(ctx context.Context, topic int64) ([]gate.Past, error) {
+	type p struct {
+		Text  string `json:"text"`
+		Draft string `json:"draft"`
+		Happy int    `json:"happy"`
+		At    string `json:"at"`
+	}
+	l, err := store.All[p](ctx, s.DB, `SELECT m.text, m.draft, r.happy, m.at FROM message m JOIN request r ON r.id=m.request WHERE m.topic=? AND m.dir='out' AND m.draft<>'' ORDER BY m.id DESC LIMIT 40`, topic)
+	var out []gate.Past
+	for _, x := range l {
+		out = append(out, gate.Past{Changed: changed(x.Draft, x.Text), Unhappy: x.Happy < 0, At: store.Parse(x.At)})
+	}
+	return out, err
+}
+
+// changed: more than a word or two differ, so the person knew better.
+func changed(draft, sent string) bool {
+	a, b := strings.Fields(strings.ToLower(draft)), strings.Fields(strings.ToLower(sent))
+	n := map[string]int{}
+	for _, w := range a {
+		n[w]++
+	}
+	for _, w := range b {
+		n[w]--
+	}
+	d := 0
+	for w, k := range n {
+		if k != 0 && strings.ContainsAny(w, "0123456789") {
+			return true // a number is never a matter of taste
+		}
+		d += max(k, -k)
+	}
+	return d > 4
+}

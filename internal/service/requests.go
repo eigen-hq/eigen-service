@@ -1,0 +1,530 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/mail"
+	"github.com/eigen-hq/eigen-kit/op"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
+	"github.com/eigen-hq/eigen-service/internal/letter"
+)
+
+// Requests is a list of them.
+type Requests struct {
+	Requests []Request `json:"requests"`
+}
+
+// Whole is a request with all around it.
+type Whole struct {
+	Request  Request         `json:"request"`
+	Customer Customer        `json:"customer"`
+	Messages []Message       `json:"messages"`
+	Cards    []desk.Proposal `json:"cards" jsonschema:"what waits for a decision here: an answer ready to send, a question, a step only a person takes"`
+	Check    *Checked        `json:"check,omitempty" jsonschema:"where the facts of the answer that waits come from, and why it waits"`
+	Topic    *Topic          `json:"topic,omitempty"`
+	Others   []Request       `json:"others" jsonschema:"the customer's other requests, the newest first"`
+}
+
+type requestIn struct {
+	Request int64 `json:"request" jsonschema:"the request's number"`
+}
+
+func (s *Service) requestOps() {
+	op.Add(s.R, op.Op{Name: "findRequests", Kind: op.Read, Title: words.T{De: "Anfragen suchen", En: "Find requests"},
+		About: "Finds customers' requests by words, customer, topic or state, the newest first. Use it to see what a customer has open with us, who else asked about something, or who waits longest (waits: true)."},
+		func(ctx context.Context, in struct {
+			Text  string `json:"text,omitempty" jsonschema:"words from the conversation, a name or an address"`
+			Email string `json:"email,omitempty" jsonschema:"only this customer's"`
+			Topic int64  `json:"topic,omitempty"`
+			State State  `json:"state,omitempty"`
+			Open  bool   `json:"open,omitempty" jsonschema:"only what is not finished"`
+			Waits bool   `json:"waits,omitempty" jsonschema:"only customers who wait for us now, the longest first"`
+			Since string `json:"since,omitempty" jsonschema:"only those that came from this day on (2026-01-31)"`
+			Limit int    `json:"limit,omitempty" jsonschema:"50 when left out, at most 200"`
+		}) (Requests, error) {
+			q, args := `WHERE 1=1`, []any{}
+			add := func(cond string, a ...any) { q += ` AND ` + cond; args = append(args, a...) }
+			if in.Text != "" {
+				ids, err := s.find(ctx, "request", in.Text, 200)
+				if err != nil {
+					return Requests{}, err
+				}
+				like := "%" + strings.NewReplacer("%", "", "_", "").Replace(strings.TrimSpace(in.Text)) + "%"
+				add(`(r.id IN (`+list(ids)+`) OR c.name LIKE ? OR c.email LIKE ? OR CAST(r.id AS TEXT)=?)`, like, like, strings.Trim(in.Text, "# "))
+			}
+			if in.Email != "" {
+				add(`c.email=?`, strings.ToLower(strings.TrimSpace(in.Email)))
+			}
+			if in.Topic != 0 {
+				add(`r.topic=?`, in.Topic)
+			}
+			if in.State != "" {
+				add(`r.state=?`, in.State)
+			}
+			if in.Open {
+				add(`r.state IN ('working','you','waiting')`)
+			}
+			if in.Since != "" {
+				add(`r.at>=?`, store.Time(store.Parse(in.Since)))
+			}
+			order := `r.last_at DESC`
+			if in.Waits {
+				add(`r.waits_since<>''`)
+				order = `r.waits_since`
+			}
+			if in.Limit <= 0 {
+				in.Limit = 50
+			}
+			l, err := s.list(ctx, q+` ORDER BY `+order+` LIMIT ?`, append(args, min(in.Limit, 200))...)
+			return Requests{l}, err
+		})
+	op.Add(s.R, op.Op{Name: "getRequest", Kind: op.Read, Title: words.T{De: "Anfrage ansehen", En: "See a request"},
+		About: "One request in full: the conversation, the customer, what waits for a decision, where each fact of the prepared answer comes from, and the customer's other requests."},
+		func(ctx context.Context, in requestIn) (Whole, error) { return s.whole(ctx, in.Request) })
+	op.Add(s.R, op.Op{Name: "createRequest", Kind: op.Write, Title: words.T{De: "Anfrage aufgenommen", En: "Took down a request"},
+		About: "Puts in a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. The answer goes to the customer's mail address; without one it is ready to be told by phone."},
+		s.createRequest)
+	op.Add(s.R, op.Op{Name: "changeRequest", Kind: op.Write, Title: words.T{De: "Anfrage geändert", En: "Changed a request"},
+		About: "Changes who takes care of a request, its topic, how urgent it is, or the day it comes back by itself. With another topic the answer is written anew."},
+		s.changeRequest)
+	op.Add(s.R, op.Op{Name: "closeRequest", Kind: op.Write, Title: words.T{De: "Abgeschlossen", En: "Closed a request"},
+		About: "Closes a request without another answer: it is settled, or (aside) it was no request at all, such as an advertisement. A new mail from the customer opens it again."},
+		func(ctx context.Context, in struct {
+			Request int64  `json:"request"`
+			Aside   bool   `json:"aside,omitempty" jsonschema:"it was no request at all"`
+			Why     string `json:"why,omitempty" jsonschema:"in a few words"`
+		}) (Request, error) {
+			r, err := s.request(ctx, in.Request)
+			if err != nil {
+				return r, err
+			}
+			state := Done
+			if in.Aside {
+				state = Aside
+			}
+			return s.close(ctx, r, state, in.Why)
+		})
+	op.Add(s.R, op.Op{Name: "reopenRequest", Kind: op.Write, Title: words.T{De: "Wieder geöffnet", En: "Opened again"},
+		About: "Opens a closed request again, or brings back one that was set aside. The agent takes a fresh look at it."},
+		func(ctx context.Context, in requestIn) (Request, error) {
+			r, err := s.request(ctx, in.Request)
+			if err != nil || r.State != Done && r.State != Aside {
+				return r, err
+			}
+			note(ctx, r)
+			err = s.DB.Update(ctx, "request", r.ID, store.Set{"state": Working, "why": "", "done_at": "", "waits_since": store.Now(), "last_at": store.Now()})
+			if err != nil {
+				return r, err
+			}
+			if err := s.look(ctx, r.ID, false); err != nil {
+				return r, err
+			}
+			return s.request(ctx, r.ID)
+		})
+	op.Add(s.R, op.Op{Name: "changeCustomer", Kind: op.Write, Title: words.T{De: "Kontakt geändert", En: "Changed a contact"},
+		About: "Changes a customer's name, address, phone, company, or the note about them that only colleagues see."},
+		func(ctx context.Context, in struct {
+			Customer int64   `json:"customer"`
+			Name     *string `json:"name,omitempty"`
+			Email    *string `json:"email,omitempty"`
+			Phone    *string `json:"phone,omitempty"`
+			Company  *string `json:"company,omitempty"`
+			Note     *string `json:"note,omitempty"`
+		}) (Customer, error) {
+			c, err := s.customer(ctx, in.Customer)
+			if err != nil {
+				return c, err
+			}
+			set := store.Set{}
+			for k, v := range map[string]*string{"name": in.Name, "email": in.Email, "phone": in.Phone, "company": in.Company, "note": in.Note} {
+				if v != nil {
+					set[k] = strings.TrimSpace(*v)
+				}
+			}
+			if e, ok := set["email"].(string); ok && e != "" {
+				a := letter.Address(e).Address
+				if a == "" {
+					return c, badAddress()
+				}
+				if o, err := store.One[int64](ctx, s.DB, `SELECT id FROM customer WHERE email=? AND id<>?`, a, c.ID); err == nil {
+					// The same person twice: their requests belong together.
+					if _, _, err := s.DB.Exec(ctx, `UPDATE request SET customer=? WHERE customer=?`, o, c.ID); err != nil {
+						return c, err
+					}
+					delete(set, "email")
+					c.ID = o
+				} else {
+					set["email"] = a
+				}
+			}
+			store.Note(ctx, "customer/"+itoa(c.ID), c.Called())
+			if err := s.DB.Update(ctx, "customer", c.ID, set); err != nil {
+				return c, err
+			}
+			return s.customer(ctx, c.ID)
+		})
+}
+
+func list(ids []int64) string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = itoa(id)
+	}
+	if len(out) == 0 {
+		return "0"
+	}
+	return strings.Join(out, ",")
+}
+
+func badAddress() *fault.Fault {
+	return fault.Bad("Das ist keine Mailadresse. | | Schreib sie ganz, zum Beispiel lena@beispiel.de.", "This is not a mail address. | | Write it in full, such as lena@example.com.")
+}
+
+func (s *Service) whole(ctx context.Context, id int64) (Whole, error) {
+	var w Whole
+	var err error
+	if w.Request, err = s.request(ctx, id); err != nil {
+		return w, err
+	}
+	r := w.Request
+	if w.Customer, err = s.customer(ctx, r.Customer); err != nil {
+		return w, err
+	}
+	if w.Messages, err = s.messages(ctx, id); err != nil {
+		return w, err
+	}
+	if w.Cards, err = s.cards(ctx, ref(id)); err != nil {
+		return w, err
+	}
+	for _, c := range w.Cards {
+		if c.Op == "sendAnswer" {
+			if w.Check, err = s.checkCard(ctx, c); err != nil {
+				return w, err
+			}
+			break
+		}
+	}
+	if r.Topic != 0 {
+		if t, err := s.topic(ctx, r.Topic); err == nil {
+			w.Topic = &t
+		}
+	}
+	w.Others, err = s.list(ctx, `WHERE r.customer=? AND r.id<>? ORDER BY r.last_at DESC LIMIT 20`, r.Customer, id)
+	return w, err
+}
+
+// NewRequest is a request someone puts in.
+type NewRequest struct {
+	Text    string `json:"text" jsonschema:"what they want, as told"`
+	Name    string `json:"name,omitempty"`
+	Email   string `json:"email,omitempty"`
+	Phone   string `json:"phone,omitempty"`
+	Company string `json:"company,omitempty"`
+	Subject string `json:"subject,omitempty"`
+	Channel Channel `json:"channel,omitempty" jsonschema:"phone when left out"`
+}
+
+func (s *Service) createRequest(ctx context.Context, in NewRequest) (Request, error) {
+	if strings.TrimSpace(in.Text) == "" {
+		return Request{}, fault.Bad("Worum geht es? | | Ein Satz genügt.", "What is it about? | | One sentence is enough.")
+	}
+	if in.Name == "" && in.Email == "" && in.Phone == "" {
+		return Request{}, fault.Bad("Wer fragt? | Ohne Namen, Adresse oder Nummer kann ich niemandem antworten. | Sag mir eines davon.", "Who is asking? | Without a name, an address or a number I can answer nobody. | Tell me one of them.")
+	}
+	if in.Email != "" {
+		if in.Email = letter.Address(in.Email).Address; in.Email == "" {
+			return Request{}, badAddress()
+		}
+	}
+	if in.Channel == "" {
+		in.Channel = ByPhone
+	}
+	return s.open(ctx, came{who: mail.Who{Name: in.Name, Address: in.Email}, phone: in.Phone, company: in.Company, channel: in.Channel, subject: in.Subject, text: in.Text, at: now()})
+}
+
+// came is something from a customer on its way in.
+type came struct {
+	who              mail.Who
+	phone, company   string
+	box              int64
+	channel          Channel
+	subject, text    string
+	signature, quote string
+	files            []int64
+	id               string
+	refs             []string
+	at               time.Time
+	request          int64  // the one it belongs to, 0: a new one
+	aside            string // why it is no request; empty: it is one
+	quiet            bool   // from long ago: nobody waits for an answer
+}
+
+// person finds or makes the customer.
+func (s *Service) person(ctx context.Context, c came) (Customer, error) {
+	a := strings.ToLower(strings.TrimSpace(c.who.Address))
+	q, arg := `email=?`, a
+	if a == "" {
+		if q, arg = `email='' AND phone=?`, c.phone; c.phone == "" {
+			q, arg = `email='' AND phone='' AND name=?`, c.who.Name
+		}
+	}
+	x, err := store.One[Customer](ctx, s.DB, `SELECT * FROM customer WHERE `+q+` LIMIT 1`, arg)
+	if err == nil {
+		set := store.Set{}
+		if x.Name == "" && c.who.Name != "" {
+			set["name"] = c.who.Name
+		}
+		if x.Phone == "" && c.phone != "" {
+			set["phone"] = c.phone
+		}
+		if x.Company == "" && c.company != "" {
+			set["company"] = c.company
+		}
+		if err := s.DB.Update(ctx, "customer", x.ID, set); err != nil {
+			return x, err
+		}
+		return s.customer(ctx, x.ID)
+	}
+	id, err := s.DB.Insert(ctx, "customer", store.Set{"name": c.who.Name, "email": a, "phone": c.phone, "company": c.company, "at": store.Now()})
+	if err != nil {
+		return x, err
+	}
+	return s.customer(ctx, id)
+}
+
+// open keeps what a customer wrote, in the request it belongs to or a new one, and has the agent look.
+func (s *Service) open(ctx context.Context, c came) (Request, error) {
+	var r Request
+	err := s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+		p, err := s.person(ctx, c)
+		if err != nil {
+			return err
+		}
+		at := store.Time(c.at)
+		if c.request == 0 {
+			set := store.Set{"customer": p.ID, "channel": c.channel, "subject": letter.Subject(c.subject), "gist": first(orElse(c.text, letter.Subject(c.subject)), 140), "state": Working, "token": secret(), "at": at, "last_at": at, "waits_since": at}
+			if c.box != 0 {
+				set["box"] = c.box
+			}
+			if c.aside != "" {
+				set["state"], set["why"], set["waits_since"] = Aside, c.aside, ""
+			}
+			if c.request, err = s.DB.Insert(ctx, "request", set); err != nil {
+				return err
+			}
+		} else {
+			old, err := s.request(ctx, c.request)
+			if err != nil {
+				return err
+			}
+			set := store.Set{"state": Working, "last_at": at, "done_at": "", "why": ""}
+			if old.WaitsSince == "" {
+				set["waits_since"] = at
+			}
+			if err := s.DB.Update(ctx, "request", old.ID, set); err != nil {
+				return err
+			}
+			// What was prepared does not know this yet.
+			if err := s.Desk.Drop(ctx, ref(old.ID), ""); err != nil {
+				return err
+			}
+		}
+		if c.files == nil {
+			c.files = []int64{}
+		}
+		if c.refs == nil {
+			c.refs = []string{}
+		}
+		if _, err := s.DB.Insert(ctx, "message", store.Set{"request": c.request, "dir": "in", "author": "customer", "by_name": p.Called(), "via": c.channel, "text": c.text, "signature": c.signature, "quote": c.quote,
+			"subject": c.subject, "files": c.files, "mail_id": c.id, "refs": c.refs, "at": at}); err != nil {
+			return err
+		}
+		if err := s.reindex(ctx, c.request); err != nil {
+			return err
+		}
+		if r, err = s.request(ctx, c.request); err != nil {
+			return err
+		}
+		note(ctx, r)
+		if r.State == Working {
+			return s.look(ctx, r.ID, false)
+		}
+		return nil
+	})
+	return r, err
+}
+
+func (s *Service) reindex(ctx context.Context, id int64) error {
+	r, err := s.request(ctx, id)
+	if err != nil {
+		return err
+	}
+	ts, err := store.All[string](ctx, s.DB, `SELECT text FROM message WHERE request=? ORDER BY id`, id)
+	if err != nil {
+		return err
+	}
+	return s.index(ctx, "request", id, append([]string{r.Name, r.Email, r.Subject, r.Gist}, ts...)...)
+}
+
+// RequestChange changes what is given.
+type RequestChange struct {
+	Request int64   `json:"request"`
+	Owner   *string `json:"owner,omitempty" jsonschema:"the colleague who takes it, by sub from listPeople; me: the person asking; empty: nobody in particular"`
+	Topic   *int64  `json:"topic,omitempty" jsonschema:"the topic it belongs to"`
+	Urgent  *int    `json:"urgent,omitempty" jsonschema:"0 not, 1 soon, 2 now"`
+	Due     *string `json:"due,omitempty" jsonschema:"the day it comes back by itself (2026-01-31); empty: none"`
+	DueWhy  *string `json:"dueWhy,omitempty" jsonschema:"what is due then, in a few words"`
+}
+
+func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request, error) {
+	r, err := s.request(ctx, in.Request)
+	if err != nil {
+		return r, err
+	}
+	set, again := store.Set{}, false
+	if in.Owner != nil {
+		o := *in.Owner
+		if o == "me" {
+			o = who.From(ctx).Sub
+		}
+		if o != "" {
+			if _, err := s.Auth.Get(ctx, o); err != nil {
+				return r, fault.Missing("Diesen Menschen", "This person").With(err)
+			}
+		}
+		set["owner"] = o
+	}
+	if in.Topic != nil && *in.Topic != r.Topic {
+		if *in.Topic == 0 {
+			set["topic"] = nil
+		} else {
+			t, err := s.topic(ctx, *in.Topic)
+			if err != nil {
+				return r, err
+			}
+			set["topic"] = t.ID
+			again = r.State == You || r.State == Working
+		}
+	}
+	if in.Urgent != nil {
+		set["urgent"] = max(0, min(2, *in.Urgent))
+	}
+	if in.Due != nil {
+		t := store.Parse(*in.Due)
+		if *in.Due != "" && t.IsZero() {
+			return r, fault.Bad("Wann soll das wiederkommen? | Ich habe keinen Tag verstanden. | Nenn einen Tag, zum Beispiel nächsten Montag.", "When should this come back? | I did not understand a day. | Name a day, such as next Monday.")
+		}
+		set["due_at"] = ""
+		if !t.IsZero() {
+			set["due_at"] = day(t)
+		}
+	}
+	if in.DueWhy != nil {
+		set["due_why"] = strings.TrimSpace(*in.DueWhy)
+	}
+	note(ctx, r)
+	if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
+		return r, err
+	}
+	if o, ok := set["owner"].(string); ok {
+		// What waits is theirs to decide.
+		if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET for_sub=? WHERE ref=? AND state IN ('open','later')`, o, ref(r.ID)); err != nil {
+			return r, err
+		}
+	}
+	if again {
+		if err := s.look(ctx, r.ID, true); err != nil {
+			return r, err
+		}
+	}
+	return s.request(ctx, r.ID)
+}
+
+func (s *Service) close(ctx context.Context, r Request, state State, why string) (Request, error) {
+	note(ctx, r)
+	set := store.Set{"state": state, "why": why, "waits_since": "", "done_at": store.Now()}
+	if state == Done {
+		set["due_at"], set["due_why"] = "", ""
+	}
+	if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
+		return r, err
+	}
+	if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
+		return r, err
+	}
+	if _, err := s.Jobs.Drop(ctx, "work", itoa(r.ID)); err != nil {
+		return r, err
+	}
+	return s.request(ctx, r.ID)
+}
+
+// due brings back what we promised for today, and closes what a customer left open for long.
+func (s *Service) due(ctx context.Context) error {
+	local := now().In(s.Config.Zone)
+	if local.Hour() < 7 {
+		return nil // a day begins when people do
+	}
+	l, err := s.list(ctx, `WHERE r.state='waiting' AND r.due_at<>'' AND r.due_at<=?`, day(local))
+	if err != nil {
+		return err
+	}
+	for _, r := range l {
+		err := s.act(ctx, "comeBack", words.T{De: "Zusage fällig", En: "A promise is due"}, func(ctx context.Context) error {
+			note(ctx, r)
+			if err := s.DB.Update(ctx, "request", r.ID, store.Set{"state": Working, "waits_since": store.Now()}); err != nil {
+				return err
+			}
+			if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "agent", "text": words.T{De: "Heute fällig: " + r.DueWhy, En: "Due today: " + r.DueWhy}.In(s.Lang()), "at": store.Now()}); err != nil {
+				return err
+			}
+			return s.look(ctx, r.ID, true)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	quiet := store.Time(now().AddDate(0, 0, -7))
+	l, err = s.list(ctx, `WHERE r.state='waiting' AND r.due_at='' AND r.last_at<? AND NOT EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.state='leaving')`, quiet)
+	if err != nil {
+		return err
+	}
+	for _, r := range l {
+		err := s.act(ctx, "closeRequest", words.T{De: "Abgeschlossen", En: "Closed a request"}, func(ctx context.Context) error {
+			_, err := s.close(ctx, r, Done, words.T{De: "Eine Woche nichts mehr gehört", En: "Nothing heard for a week"}.In(s.Lang()))
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// act does something by a rule as one act of the log.
+func (s *Service) act(ctx context.Context, name string, title words.T, f func(ctx context.Context) error) error {
+	return f(store.Begin(ctx, &store.Act{Op: name, Title: title}))
+}
+
+// kindsOf joins what the words gave away with what the model saw, the gravest first.
+func kindsOf(a, b []gate.Kind) []gate.Kind {
+	out := []gate.Kind{}
+	for _, k := range gate.Kinds {
+		for _, x := range append(append([]gate.Kind{}, a...), b...) {
+			if x == k {
+				out = append(out, k)
+				break
+			}
+		}
+	}
+	return out
+}
+
+var _ = fmt.Sprint

@@ -27,11 +27,15 @@ A person who presses a button on the page has said yes by pressing it.
 `Registry.Alone` lets the app's agent do a `reach` by itself where the person
 set it so.
 
+A card from a talk belongs to who asked. What the agent prepares by itself is
+everyone's, unless `Proposal.For` names someone.
+
 **Everything is logged and undone.** Triggers in the database write down every
 change with the operation, the person and the way it came in. Nobody has to
 think of it. `undo` takes back any act; an operation that must not be taken
 back says why (`Lasting`) or names the one that does it (`Counter`, such as
-`cancelInvoice`). The log is only added to.
+`cancelInvoice`). The log is only added to. `Forget`
+deletes a person's data for good: the entry stays, its content goes.
 
 ## Packages
 
@@ -52,6 +56,8 @@ back says why (`Lasting`) or names the one that does it (`Counter`, such as
 | `fault` | an error a person understands: what happened, why, what helps |
 | `live` | news to open pages |
 | `words` | a text in German and English |
+| `scan` | text, files and pictures out of a PDF; an app that uses it answers `scan.Command` first in its `main` |
+| `web` | the page's half: `@cell/app`, see [its README](web/README.md) |
 
 `app/app_test.go` is a whole small app and the shortest way to see how it fits.
 
@@ -68,7 +74,8 @@ back says why (`Lasting`) or names the one that does it (`Counter`, such as
 ## Tables
 
 Migrations are `NNN_name.sql` in the app's own folder and only added to. Every
-table has `id INTEGER PRIMARY KEY`. Money is whole cents, times are UTC as
+table has `id INTEGER PRIMARY KEY`, with `AUTOINCREMENT` where people link to
+it, so a number is never given twice. Money is whole cents, times are UTC as
 `store.Now()` writes them, a day is `2026-03-31`. Names that begin with `kit_`
 belong to the kit. Tables that begin with `x_` are not logged: state that can
 be read again, such as how far a mailbox is read.

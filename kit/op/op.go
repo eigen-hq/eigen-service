@@ -81,6 +81,10 @@ func Enum[T ~string](r *Registry, values ...T) {
 	r.types[reflect.TypeFor[T]()] = &jsonschema.Schema{Type: "string", Enum: vs}
 }
 
+// Shape says how a type that writes itself looks to the outside, such as a day
+// as text. Before the operations that use it.
+func Shape[T any](r *Registry, s *jsonschema.Schema) { r.types[reflect.TypeFor[T]()] = s }
+
 // Option adds to an operation what depends on its input's type.
 type Option[I any] func(*Op)
 

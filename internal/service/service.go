@@ -1,0 +1,75 @@
+// Package service is the app: requests come in, the agent reads and answers them, people decide
+// what it may do and look at what it is unsure of. docs/concept.md says why it is built this way.
+package service
+
+import (
+	"context"
+	"embed"
+	"io/fs"
+	"net/http"
+	"time"
+
+	"github.com/eigen-hq/eigen-kit/app"
+	"github.com/eigen-hq/eigen-kit/op"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-service/internal/gate"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Title is the product's name for people. It stands nowhere else.
+const Title = "Eigen Service"
+
+// Service is the app at work.
+type Service struct{ *app.Kit }
+
+// App puts the product together. ui is the built page.
+func App(ui fs.FS, version string) app.App {
+	var s *Service
+	return app.App{
+		Name: "service", Title: Title, Version: version, Migrations: migrations, UI: ui,
+		Setup: func(k *app.Kit) error {
+			s = &Service{k}
+			return s.setup()
+		},
+		Prompt:     func(ctx context.Context, _ *app.Kit) string { return s.prompt(ctx) },
+		Features:   func(ctx context.Context, _ *app.Kit) map[string]any { return s.features(ctx) },
+		Public:     func(_ *app.Kit, mux *http.ServeMux) { s.public(mux) },
+		Demo:       func(ctx context.Context, _ *app.Kit) error { return s.demo(ctx) },
+		DemoPeople: demoPeople,
+		DemoModel:  func(k *app.Kit) http.RoundTripper { return &demoModel{k: k} },
+	}
+}
+
+func (s *Service) setup() error {
+	op.Enum(s.R, gate.Kinds...)
+	op.Enum(s.R, Working, You, Waiting, Done, Aside)
+	op.Enum(s.R, ByMail, ByPage, ByPhone, ByAssistant)
+	s.houseOps()
+	s.boxOps()
+	s.topicOps()
+	s.requestOps()
+	s.answerOps()
+	s.todayOps()
+	s.work()
+	s.Jobs.Every("mail", time.Minute, s.readBoxes)
+	s.Jobs.Every("due", 5*time.Minute, s.due)
+	s.Jobs.Every("waves", 15*time.Minute, s.waves)
+	s.Jobs.Every("knowledge", 15*time.Minute, s.teach)
+	s.Desk.Decided = s.decided
+	return nil
+}
+
+// rule is the app itself acting by a fixed rule, in the company's language.
+func (s *Service) rule(ctx context.Context) context.Context {
+	return who.With(ctx, who.App(who.Rule, s.Lang()))
+}
+
+// auto is the agent acting with nobody there.
+func (s *Service) auto(ctx context.Context) context.Context {
+	return who.With(ctx, who.App(who.Auto, s.Lang()))
+}
+
+// now is a variable so the example can live through days.
+var now = time.Now

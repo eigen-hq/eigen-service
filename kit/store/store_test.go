@@ -131,3 +131,35 @@ func TestLogIsOnlyAddedTo(t *testing.T) {
 		}
 	}
 }
+
+func TestForgetLeavesTheEntryWithoutItsContent(t *testing.T) {
+	d := open(t)
+	ctx, a := act(t.Context(), "add")
+	id, err := d.Insert(ctx, "firm", Set{"name": "Ben Müller"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	Note(ctx, "firm/1", "Ben Müller")
+	ctx, b := act(t.Context(), "rename")
+	Note(ctx, "firm/1", "Ben Müller")
+	if err := d.Update(ctx, "firm", id, Set{"name": "Ben Kurz"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, _ = act(t.Context(), "forget")
+	if err := d.Forget(ctx, map[string][]int64{"firm": {id}}, "firm/1"); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := One[int](t.Context(), d, `SELECT (SELECT count(*) FROM kit_change WHERE before LIKE '%Ben%' OR after LIKE '%Ben%') + (SELECT count(*) FROM kit_act WHERE note LIKE '%Ben%') + (SELECT count(*) FROM firm)`); n != 0 {
+		t.Fatal("something of them is left")
+	}
+	if es, _ := d.Log(t.Context(), LogQuery{}, "en"); len(es) != 3 || es[1].ByName != "Marcel" {
+		t.Fatalf("the entries: %+v", es)
+	}
+	ctx, _ = act(t.Context(), "undo")
+	if u, err := d.Undo(ctx, b.ID()); err != nil || u.Back != 0 {
+		t.Fatalf("undone after all: %+v %v", u, err)
+	}
+	if _, err := d.write.ExecContext(t.Context(), `UPDATE kit_act SET note='x' WHERE id=?`, a.ID()); err == nil {
+		t.Fatal("the log can be written over")
+	}
+}

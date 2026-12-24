@@ -1,0 +1,572 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/eigen-hq/eigen-kit/app"
+	"github.com/eigen-hq/eigen-kit/auth"
+	"github.com/eigen-hq/eigen-kit/cell"
+	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/mail"
+	"github.com/eigen-hq/eigen-kit/op"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/letter"
+)
+
+// Box is a mailbox customers write to.
+type Box struct {
+	ID       int64       `json:"id"`
+	Address  string      `json:"address"`
+	Name     string      `json:"name" jsonschema:"the sender's name customers see"`
+	Place    string      `json:"place" jsonschema:"cell: a shared mailbox of the cell; own: a mailbox with any provider"`
+	IMAP     mail.Server `json:"-" db:"imap,json"`
+	SMTP     mail.Server `json:"-" db:"smtp,json"`
+	Login    string      `json:"-" db:"login"`
+	Password string      `json:"-" db:"password"`
+	At       string      `json:"at"`
+	ReadAt   string      `json:"readAt,omitempty" db:"read_at"`
+	Fault    *fault.Said `json:"fault,omitempty" db:"fault,json" jsonschema:"why it cannot be read right now"`
+	Learned  *Learned    `json:"learned,omitempty" db:"learned,json" jsonschema:"how far the agent is with reading old mail"`
+}
+
+const boxes = `SELECT b.*, coalesce(x.read_at,'') AS read_at, coalesce(x.fault,'') AS fault, coalesce(x.learned,'') AS learned FROM box b LEFT JOIN x_box x ON x.box=b.id `
+
+type Boxes struct {
+	Boxes []Box    `json:"boxes"`
+	Free  []string `json:"free" jsonschema:"shared mailboxes of the cell the app is let into and does not read yet"`
+	// What the person may still connect in the cell with one step.
+	Cell []CellBox `json:"cell" jsonschema:"shared mailboxes of the cell the app is not let into yet"`
+	Make bool      `json:"make" jsonschema:"this person can have a new shared mailbox made in the cell"`
+	Domain string  `json:"domain,omitempty" jsonschema:"the cell's mail domain"`
+}
+
+// CellBox is a shared mailbox of the cell.
+type CellBox struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+}
+
+func (s *Service) boxOps() {
+	op.Add(s.R, op.Op{Name: "listBoxes", Kind: op.Read, Title: words.T{De: "Postfächer ansehen", En: "See mailboxes"},
+		About: "The mailboxes customers write to, whether they can be read right now, and which could be connected."},
+		func(ctx context.Context, _ app.None) (Boxes, error) { return s.boxes(ctx) })
+	op.Add(s.R, op.Op{Name: "connectCellBox", Kind: op.Write, Admin: true, Title: words.T{De: "Postfach verbunden", En: "Connected a mailbox"},
+		About: "Connects a shared mailbox of the cell, such as contact@: the app reads what customers write there and answers from it. If there is none with this address, it is made. Needs an admin of the cell."},
+		s.connectCellBox)
+	op.Add(s.R, op.Op{Name: "connectBox", Kind: op.Write, Admin: true, Closed: words.T{De: "Ein Passwort gibst nur du selbst ein.", En: "Only you type a password."}.En, Title: words.T{De: "Postfach verbunden", En: "Connected a mailbox"},
+		About: "Connects a mailbox with any other provider, with its address and password. The servers are found by themselves where the provider names them."},
+		s.connectBox)
+	op.Add(s.R, op.Op{Name: "changeBox", Kind: op.Write, Admin: true, Title: words.T{De: "Postfach geändert", En: "Changed a mailbox"},
+		About: "Changes the sender's name customers see for a mailbox."},
+		func(ctx context.Context, in struct {
+			Box  int64  `json:"box"`
+			Name string `json:"name"`
+		}) (Box, error) {
+			if err := s.DB.Update(ctx, "box", in.Box, store.Set{"name": strings.TrimSpace(in.Name)}); err != nil {
+				return Box{}, err
+			}
+			return s.box(ctx, in.Box)
+		})
+	op.Add(s.R, op.Op{Name: "disconnectBox", Kind: op.Write, Admin: true, Title: words.T{De: "Postfach getrennt", En: "Disconnected a mailbox"},
+		About: "Stops reading a mailbox. The mail in it and the requests here stay."},
+		func(ctx context.Context, in struct {
+			Box int64 `json:"box"`
+		}) (Box, error) {
+			b, err := s.box(ctx, in.Box)
+			if err != nil {
+				return b, err
+			}
+			store.Note(ctx, "", b.Address)
+			return b, s.DB.Delete(ctx, "box", b.ID)
+		})
+}
+
+func (s *Service) box(ctx context.Context, id int64) (Box, error) {
+	b, err := store.One[Box](ctx, s.DB, boxes+`WHERE b.id=?`, id)
+	if err != nil {
+		return b, fault.Missing("Dieses Postfach", "This mailbox").With(err)
+	}
+	return b, nil
+}
+
+func (s *Service) boxes(ctx context.Context) (Boxes, error) {
+	var out Boxes
+	var err error
+	if out.Boxes, err = store.All[Box](ctx, s.DB, boxes+`ORDER BY b.id`); err != nil {
+		return out, err
+	}
+	have := map[string]bool{}
+	for _, b := range out.Boxes {
+		have[b.Address] = true
+	}
+	let := map[string]bool{}
+	if as, err := s.Cell.Shared(ctx); err == nil {
+		for _, a := range as {
+			if let[a] = true; !have[a] {
+				out.Free = append(out.Free, a)
+			}
+		}
+	}
+	if me := who.From(ctx); me.Admin && s.Cell.API != "" {
+		var c cellBoxes
+		if err := s.Cell.Call(ctx, http.MethodGet, "/v0/mailboxes", nil, &c); err == nil && c.Host != "" {
+			out.Make, out.Domain = true, c.Domain
+			for _, b := range c.Shared {
+				if !let[b.Address] && !have[b.Address] {
+					out.Cell = append(out.Cell, CellBox{b.Name, b.Address})
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// cellBoxes is what this app needs of the platform's listMailboxes.
+type cellBoxes struct {
+	Host   string `json:"host"`
+	Domain string `json:"domain"`
+	Shared []struct {
+		Name    string `json:"name"`
+		Address string `json:"address"`
+	} `json:"shared"`
+	MailApps []struct {
+		Name string `json:"name"`
+	} `json:"mailApps"`
+}
+
+// connectCellBox has the cell let the app into a shared mailbox, as the admin who asks, and reads it.
+func (s *Service) connectCellBox(ctx context.Context, in struct {
+	Address string `json:"address" jsonschema:"such as contact@example.com, or only contact"`
+	Name    string `json:"name,omitempty" jsonschema:"the sender's name customers see; the company's when left out"`
+}) (Box, error) {
+	local, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(in.Address)), "@")
+	if local == "" {
+		return Box{}, badAddress()
+	}
+	address := ""
+	if as, err := s.Cell.Shared(ctx); err == nil {
+		for _, a := range as {
+			if l, _, _ := strings.Cut(a, "@"); l == local {
+				address = a
+			}
+		}
+	}
+	if address == "" {
+		var c cellBoxes
+		if err := s.Cell.Call(ctx, http.MethodGet, "/v0/mailboxes", nil, &c); err != nil {
+			if errors.Is(err, cell.ErrOff) {
+				return Box{}, noCell()
+			}
+			return Box{}, err
+		}
+		for _, b := range c.Shared {
+			if b.Name == local {
+				address = b.Address
+			}
+		}
+		if address == "" {
+			var made struct {
+				Address string `json:"address"`
+			}
+			if err := s.Cell.Call(ctx, http.MethodPost, "/v0/shared-mailboxes", map[string]any{"name": local, "description": orElse(in.Name, Title)}, &made); err != nil {
+				return Box{}, err
+			}
+			address = made.Address
+		}
+		if err := s.Cell.Call(ctx, http.MethodPut, "/v0/shared-mailboxes/"+local+"/apps/"+s.App.Name, map[string]any{"sends": true}, nil); err != nil {
+			return Box{}, err
+		}
+	}
+	return s.keepBox(ctx, store.Set{"address": address, "name": orElse(in.Name, s.Company(ctx)), "place": "cell", "at": store.Now()})
+}
+
+func noCell() *fault.Fault {
+	return fault.New(409, "no-cell-mail",
+		"Hier gibt es keinen Mailserver der Zelle. | Er ist ausgeschaltet, oder diese App läuft ohne Zelle. | Verbinde ein Postfach bei deinem Anbieter, mit Adresse und Passwort.",
+		"There is no mail server of the cell here. | It is switched off, or this app runs without a cell. | Connect a mailbox with your provider, with its address and password.").Then("connectBox")
+}
+
+func (s *Service) connectBox(ctx context.Context, in struct {
+	Address  string       `json:"address"`
+	Password string       `json:"password"`
+	Name     string       `json:"name,omitempty" jsonschema:"the sender's name customers see; the company's when left out"`
+	Login    string       `json:"login,omitempty" jsonschema:"where the login is not the address"`
+	IMAP     *mail.Server `json:"imap,omitempty" jsonschema:"where the provider does not name its servers"`
+	SMTP     *mail.Server `json:"smtp,omitempty"`
+}) (Box, error) {
+	a := letter.Address(in.Address).Address
+	if a == "" {
+		return Box{}, badAddress()
+	}
+	b := mail.Box{User: orElse(in.Login, a), Password: in.Password, Address: a}
+	if in.IMAP != nil && in.SMTP != nil {
+		b.IMAP, b.SMTP = *in.IMAP, *in.SMTP
+	} else {
+		var err error
+		if b.IMAP, b.SMTP, err = mail.Find(ctx, a); err != nil {
+			return Box{}, err
+		}
+	}
+	if err := b.Check(ctx); err != nil {
+		return Box{}, err
+	}
+	sealed, err := auth.Seal(s.Auth.Box(), in.Password)
+	if err != nil {
+		return Box{}, err
+	}
+	return s.keepBox(ctx, store.Set{"address": a, "name": orElse(in.Name, s.Company(ctx)), "place": "own", "imap": b.IMAP, "smtp": b.SMTP, "login": b.User, "password": sealed, "at": store.Now()})
+}
+
+func (s *Service) keepBox(ctx context.Context, set store.Set) (Box, error) {
+	store.Note(ctx, "", set["address"].(string))
+	id, err := store.One[int64](ctx, s.DB, `SELECT id FROM box WHERE address=?`, set["address"])
+	if err == nil {
+		err = s.DB.Update(ctx, "box", id, set)
+	} else {
+		id, err = s.DB.Insert(ctx, "box", set)
+	}
+	if err != nil {
+		return Box{}, err
+	}
+	// Read it right away, and learn from what is in it.
+	if err := s.Jobs.Add(ctx, "readBox", itoa(id), boxJob{id}, time.Time{}); err != nil {
+		return Box{}, err
+	}
+	if err := s.Jobs.Add(ctx, "learnMail", itoa(id), boxJob{id}, now().Add(5*time.Second)); err != nil {
+		return Box{}, err
+	}
+	return s.box(ctx, id)
+}
+
+type boxJob struct {
+	Box int64 `json:"box"`
+}
+
+// mailbox opens the way into a box.
+func (s *Service) mailbox(b Box) (*mail.Box, error) {
+	if b.Place == "cell" {
+		x, err := s.Cell.SharedBox(b.Address, b.Name)
+		if errors.Is(err, cell.ErrOff) {
+			return nil, noCell()
+		}
+		return x, err
+	}
+	if b.Place == "app" {
+		x := *s.Cell.Post
+		x.Name = b.Name
+		return &x, nil
+	}
+	x := &mail.Box{IMAP: b.IMAP, SMTP: b.SMTP, User: b.Login, Address: b.Address, Name: b.Name}
+	return x, auth.Unseal(s.Auth.Box(), b.Password, &x.Password)
+}
+
+// boxFor is where an answer leaves from: the address they wrote to, else the first one.
+func (s *Service) boxFor(ctx context.Context, r Request) (Box, error) {
+	b, err := store.One[Box](ctx, s.DB, boxes+`ORDER BY b.id<>?, b.id LIMIT 1`, r.Box)
+	if err == nil {
+		return b, nil
+	}
+	if s.Demo {
+		return Box{Address: "hallo@wolle.example", Name: s.Company(ctx)}, nil
+	}
+	return b, fault.New(409, "no-box",
+		"Es ist noch kein Postfach verbunden. | Ohne eines weiß ich nicht, von welcher Adresse die Antwort kommen soll. | Verbinde das Postfach, an das eure Kunden schreiben.",
+		"No mailbox is connected yet. | Without one I do not know which address the answer should come from. | Connect the mailbox your customers write to.").Then("connectCellBox")
+}
+
+func (s *Service) ours(ctx context.Context) []string {
+	l, _ := store.All[string](ctx, s.DB, `SELECT address FROM box`)
+	if s.Cell.Post != nil {
+		l = append(l, s.Cell.Post.Address)
+	}
+	return l
+}
+
+// readBoxes reads every mailbox, and stays with it until the next round, so an answer to new mail
+// does not wait for a clock.
+func (s *Service) readBoxes(ctx context.Context) error {
+	if s.Demo {
+		return nil
+	}
+	l, err := store.All[Box](ctx, s.DB, boxes)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 58*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for _, b := range l {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.watch(ctx, b, true)
+		}()
+	}
+	wg.Wait()
+	return nil
+}
+
+func (s *Service) readBox(ctx context.Context, in boxJob) error {
+	b, err := s.box(ctx, in.Box)
+	if err != nil {
+		return nil // disconnected
+	}
+	s.watch(ctx, b, false)
+	return nil
+}
+
+// watch reads a mailbox and notes how it went; stay: it waits for more until ctx ends.
+func (s *Service) watch(ctx context.Context, b Box, stay bool) {
+	err := s.read(ctx, b, stay)
+	if ctx.Err() != nil {
+		err = nil // the round is over
+	}
+	keep := context.WithoutCancel(ctx)
+	was, said := "", ""
+	if b.Fault != nil {
+		was = b.Fault.Code
+	}
+	code := ""
+	if err != nil {
+		s.Log.Warn("reading a mailbox", "address", b.Address, "error", err)
+		f := fault.Of(err)
+		code = f.Code
+		raw, _ := json.Marshal(f.Say(s.Lang()))
+		said = string(raw)
+		_, _, err = s.DB.Exec(keep, `INSERT INTO x_box (box,fault) VALUES (?,?) ON CONFLICT(box) DO UPDATE SET fault=excluded.fault`, b.ID, said)
+	} else {
+		_, _, err = s.DB.Exec(keep, `INSERT INTO x_box (box,read_at) VALUES (?,?) ON CONFLICT(box) DO UPDATE SET read_at=excluded.read_at, fault=''`, b.ID, store.Now())
+	}
+	if err != nil {
+		s.Log.Error("mailbox", "error", err)
+	}
+	if code != was {
+		s.DB.Tell("box")
+	}
+}
+
+func (s *Service) read(ctx context.Context, b Box, stay bool) error {
+	x, err := s.mailbox(b)
+	if err != nil {
+		return err
+	}
+	c, err := x.Open(ctx)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	fs, err := c.Folders()
+	if err != nil {
+		return err
+	}
+	inbox, sent := mail.Role(fs, "inbox"), mail.Role(fs, "sent")
+	if inbox == "" {
+		return fault.New(404, "no-inbox",
+			"Ich sehe das Postfach "+b.Address+" nicht mehr. | Die App darf es in der Zelle nicht mehr lesen, oder es wurde entfernt. | Verbinde es neu.",
+			"I no longer see the mailbox "+b.Address+". | The app may no longer read it in the cell, or it was removed. | Connect it again.").Then("connectCellBox")
+	}
+	for {
+		for _, f := range []string{sent, inbox} { // ours first: an answer a colleague wrote elsewhere settles the question
+			if f == "" {
+				continue
+			}
+			if err := s.folder(ctx, b, c, f, f == sent); err != nil {
+				return err
+			}
+		}
+		if !stay {
+			return nil
+		}
+		if err := c.Wait(ctx, inbox, 50*time.Second); err != nil {
+			return err
+		}
+	}
+}
+
+func (s *Service) folder(ctx context.Context, b Box, c *mail.Conn, folder string, sent bool) error {
+	p, err := store.One[mail.Place](ctx, s.DB, `SELECT valid, next FROM x_place WHERE box=? AND folder=?`, b.ID, folder)
+	begin := errors.Is(err, store.ErrNone)
+	if err != nil && !begin {
+		return err
+	}
+	// What came in the last days before we were here may still be open; older mail is only learned from.
+	heads, at, err := c.Since(folder, p, now().AddDate(0, 0, -3))
+	if err != nil {
+		return err
+	}
+	for len(heads) > 0 {
+		n := min(len(heads), 20)
+		var uids []uint32
+		seen := map[uint32]bool{}
+		for _, h := range heads[:n] {
+			uids, seen[h.UID] = append(uids, h.UID), h.Seen
+		}
+		raws, err := c.Read(uids)
+		if err != nil {
+			return err
+		}
+		for _, r := range raws {
+			m, err := mail.Parse(r.Body)
+			if err != nil {
+				s.Log.Warn("a mail nobody can read", "address", b.Address, "uid", r.UID, "error", err)
+				continue
+			}
+			if m.At.IsZero() || m.At.After(now()) {
+				m.At = r.At
+			}
+			if err := s.mailCame(ctx, b, m, sent, begin); err != nil {
+				return err
+			}
+		}
+		if err := s.place(ctx, b, folder, mail.Place{Valid: at.Valid, Next: uids[n-1] + 1}); err != nil {
+			return err
+		}
+		heads = heads[n:]
+	}
+	return s.place(ctx, b, folder, at)
+}
+
+func (s *Service) place(ctx context.Context, b Box, folder string, p mail.Place) error {
+	_, _, err := s.DB.Exec(ctx, `INSERT INTO x_place VALUES (?,?,?,?) ON CONFLICT(box,folder) DO UPDATE SET valid=excluded.valid, next=excluded.next`, b.ID, folder, p.Valid, p.Next)
+	return err
+}
+
+// mailCame takes in one mail: from a customer, or an answer someone here wrote in their mail program.
+func (s *Service) mailCame(ctx context.Context, b Box, m mail.Mail, sent, begin bool) error {
+	ours := s.ours(ctx)
+	if m.ID != "" {
+		if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE mail_id=?`, m.ID); err != nil || n > 0 {
+			return err
+		}
+	}
+	belongs, answers, err := s.belongs(ctx, m, ours)
+	if err != nil {
+		return err
+	}
+	if sent {
+		if belongs == 0 {
+			return nil // to someone we do not know from here
+		}
+		return s.act(ctx, "answeredElsewhere", words.T{De: "Im Mailprogramm beantwortet", En: "Answered in a mail program"}, func(ctx context.Context) error {
+			return s.answeredElsewhere(ctx, belongs, m)
+		})
+	}
+	kind := letter.Sort(m, ours, answers)
+	switch kind {
+	case letter.Own:
+		return nil
+	case letter.AutoReply:
+		return nil // nobody is asking
+	case letter.Bounce:
+		return s.bounced(ctx, belongs, m)
+	}
+	c := came{who: letter.Customer(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, text: m.Text, signature: m.Signature, quote: m.Quote, id: m.ID, refs: append(append([]string{}, m.References...), m.InReplyTo...), at: m.At, request: belongs}
+	if c.who.Address == "" {
+		return nil
+	}
+	if kind == letter.Newsletter {
+		c.aside = words.T{De: "Ein Rundschreiben", En: "Sent to many"}.In(s.Lang())
+	}
+	for _, f := range m.Files {
+		if len(f.Data) == 0 || len(c.files) == 20 {
+			continue
+		}
+		x, err := s.Files.Put(ctx, f.Name, strings.NewReader(string(f.Data)))
+		if err != nil {
+			s.Log.Warn("an attachment was not kept", "name", f.Name, "error", err)
+			continue
+		}
+		c.files = append(c.files, x.ID)
+	}
+	return s.act(ctx, "receive", words.T{De: "Mail bekommen", En: "Got a mail"}, func(ctx context.Context) error {
+		_, err := s.open(ctx, c)
+		return err
+	})
+}
+
+// belongs finds the request a mail goes on with: what it answers, the number in its subject, or
+// the same person writing about the same thing within two weeks. answers: it answers a mail of ours.
+func (s *Service) belongs(ctx context.Context, m mail.Mail, ours []string) (id int64, answers bool, err error) {
+	for _, a := range letter.Answers(m) {
+		type hit struct {
+			Request int64  `json:"request"`
+			Dir     string `json:"dir"`
+		}
+		h, err := store.One[hit](ctx, s.DB, `SELECT request, dir FROM message WHERE mail_id=?`, a)
+		if err == nil {
+			return h.Request, h.Dir == "out", nil
+		}
+		if !errors.Is(err, store.ErrNone) {
+			return 0, false, err
+		}
+	}
+	from := letter.Customer(m, ours).Address
+	for _, n := range letter.Numbers(m.Subject) {
+		// A number alone proves little: it has to be theirs.
+		if x, err := store.One[int64](ctx, s.DB, `SELECT r.id FROM request r JOIN customer c ON c.id=r.customer WHERE r.id=? AND c.email=?`, n, from); err == nil {
+			return x, true, nil
+		}
+	}
+	if sub := letter.Subject(m.Subject); sub != "" {
+		if x, err := store.One[int64](ctx, s.DB, `SELECT r.id FROM request r JOIN customer c ON c.id=r.customer WHERE c.email=? AND r.subject=? AND r.channel='mail' AND r.state<>'aside' AND r.last_at>? ORDER BY r.id DESC LIMIT 1`, from, sub, store.Time(m.At.AddDate(0, 0, -14))); err == nil {
+			return x, false, nil
+		}
+	}
+	return 0, false, nil
+}
+
+// answeredElsewhere: a colleague answered from their own mail program.
+func (s *Service) answeredElsewhere(ctx context.Context, id int64, m mail.Mail) error {
+	r, err := s.request(ctx, id)
+	if err != nil {
+		return err
+	}
+	note(ctx, r)
+	if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "out", "author": "person", "by_name": m.From.Name, "via": "mail", "text": m.Text, "signature": m.Signature, "subject": m.Subject, "mail_id": m.ID,
+		"refs": append(append([]string{}, m.References...), m.InReplyTo...), "topic": r.Topic, "state": "sent", "at": store.Time(m.At)}); err != nil {
+		return err
+	}
+	set := store.Set{"last_at": store.Time(m.At)}
+	if r.WaitsSince != "" && r.WaitsSince <= store.Time(m.At) {
+		set["waits_since"], set["state"] = "", Waiting
+		if r.AnsweredAt == "" {
+			set["answered_at"] = store.Time(m.At)
+		}
+		if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
+			return err
+		}
+		if _, err := s.Jobs.Drop(ctx, "work", itoa(r.ID)); err != nil {
+			return err
+		}
+	}
+	return s.DB.Update(ctx, "request", r.ID, set)
+}
+
+// bounced: an answer of ours did not arrive.
+func (s *Service) bounced(ctx context.Context, id int64, m mail.Mail) error {
+	if id == 0 {
+		return nil
+	}
+	x, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='out' AND state='sent' ORDER BY id DESC LIMIT 1`, id)
+	if err != nil {
+		return nil
+	}
+	r, err := s.request(ctx, id)
+	if err != nil {
+		return err
+	}
+	return s.act(ctx, "bounced", words.T{De: "Antwort kam zurück", En: "An answer came back"}, func(ctx context.Context) error {
+		note(ctx, r)
+		return s.stuck(ctx, r, x, fault.New(502, "bounced",
+			"Die Mail kam zurück. | Der andere Mailserver hat sie nicht angenommen: "+first(m.Text, 200)+" | Vielleicht ist die Adresse vertippt. Gibt es eine Nummer, ruf kurz an.",
+			"The mail came back. | The other mail server did not take it: "+first(m.Text, 200)+" | Perhaps the address has a typo. If there is a number, give them a call."))
+	})
+}

@@ -52,6 +52,8 @@ type App struct {
 	MayRead func(ctx context.Context, p who.Person, ids []string) []string
 	// MayFile says whether the person in ctx may open a file; nil: whoever may open the app.
 	MayFile func(ctx context.Context, f files.File) error
+	// MayAct says whether the person in ctx may see this act of the log and take it back; nil: whoever may open the app.
+	MayAct func(ctx context.Context, e store.Entry) bool
 	// Demo fills an empty app with example data; DemoPeople are there then, the first one signed in.
 	Demo       func(ctx context.Context, k *Kit) error
 	DemoPeople []who.Person

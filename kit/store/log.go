@@ -3,9 +3,12 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
+
+	"modernc.org/sqlite"
 
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/words"
@@ -176,6 +179,9 @@ func (d *DB) Undo(ctx context.Context, act int64) (Undone, error) {
 	}
 	a.undoOf = act
 	Note(ctx, e.Ref, e.Note)
+	inUse := fault.New(409, "in-use",
+		"Das lässt sich nicht mehr einzeln zurücknehmen. | Seitdem ist Neues dazugekommen, das daran hängt. | Nimm zuerst die neueren Änderungen zurück oder lösche es.",
+		"This can no longer be taken back on its own. | Newer things have been added to it since. | Undo the newer changes first, or delete it.")
 	err = d.Do(ctx, func(ctx context.Context, tx *Tx) error {
 		if _, err := tx.ExecContext(ctx, `PRAGMA defer_foreign_keys=ON`); err != nil {
 			return err
@@ -204,12 +210,15 @@ func (d *DB) Undo(ctx context.Context, act int64) (Undone, error) {
 			return err
 		}
 		if len(left) > 0 {
-			return fault.New(409, "in-use",
-				"Das lässt sich nicht mehr einzeln zurücknehmen. | Seitdem ist Neues dazugekommen, das daran hängt. | Nimm zuerst die neueren Änderungen zurück oder lösche es.",
-				"This can no longer be taken back on its own. | Newer things have been added to it since. | Undo the newer changes first, or delete it.")
+			return inUse
 		}
 		return nil
 	})
+	// A rule of the app's own tables that holds what counts, such as an invoice that is out.
+	var se *sqlite.Error
+	if errors.As(err, &se) && se.Code()&0xff == 19 {
+		err = inUse.With(err)
+	}
 	u.Act = a.id
 	return u, err
 }
@@ -228,6 +237,9 @@ func (d *DB) back(ctx context.Context, tx *Tx, c Change) (bool, error) {
 		if err := json.Unmarshal(c.Before, &cols); err != nil {
 			return false, err
 		}
+	}
+	if c.Kind != "i" && len(cols) == 0 {
+		return false, nil // forgotten: there is nothing to bring back
 	}
 	var names []string
 	for k := range cols {
@@ -273,4 +285,45 @@ func (d *DB) back(ctx context.Context, tx *Tx, c Change) (bool, error) {
 		return err == nil, err
 	}
 	return false, nil
+}
+
+// Forget deletes rows for good, as the law asks for a person's data: the log
+// keeps that something was done, when and by whom, but no longer what it
+// said. refs are the things that go with them, such as person/12.
+func (d *DB) Forget(ctx context.Context, rows map[string][]int64, refs ...string) error {
+	return d.Do(ctx, func(ctx context.Context, tx *Tx) error {
+		if _, err := tx.ExecContext(ctx, `PRAGMA defer_foreign_keys=ON`); err != nil {
+			return err
+		}
+		for t, ids := range rows {
+			if _, ok := d.logged[t]; !ok {
+				return fmt.Errorf("no table %q to forget from", t)
+			}
+			for _, id := range ids {
+				if _, err := tx.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %q WHERE rowid=?`, t), id); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE kit_now SET forget=1`); err != nil {
+			return err
+		}
+		for t, ids := range rows {
+			for _, id := range ids {
+				if _, err := tx.ExecContext(ctx, `UPDATE kit_act SET note='' WHERE note<>'' AND id IN (SELECT act FROM kit_change WHERE tbl=? AND rid=?)`, t, id); err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx, `UPDATE kit_change SET before=NULL, after=NULL WHERE tbl=? AND rid=?`, t, id); err != nil {
+					return err
+				}
+			}
+		}
+		for _, r := range refs {
+			if _, err := tx.ExecContext(ctx, `UPDATE kit_act SET note='' WHERE ref=?`, r); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE kit_now SET forget=0`)
+		return err
+	})
 }

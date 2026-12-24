@@ -107,6 +107,22 @@ func (f *Files) Read(ctx context.Context, id int64) (File, []byte, error) {
 	return x, b, err
 }
 
+// Forget deletes a file for good, its content once nothing else has the same.
+func (f *Files) Forget(ctx context.Context, id int64) error {
+	x, err := f.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if _, _, err := f.db.Exec(ctx, `DELETE FROM kit_file WHERE id=?`, id); err != nil {
+		return err
+	}
+	n, err := store.One[int](ctx, f.db, `SELECT count(*) FROM kit_file WHERE sha256=?`, x.SHA256)
+	if err != nil || n > 0 {
+		return err
+	}
+	return os.Remove(f.Path(x.SHA256))
+}
+
 // Serve sends a file to the browser. Only pictures and PDFs open in the page, everything else downloads.
 func (f *Files) Serve(w http.ResponseWriter, r *http.Request, id int64) error {
 	x, err := f.Get(r.Context(), id)

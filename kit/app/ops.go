@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"slices"
 
+	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
@@ -87,15 +89,41 @@ func (k *Kit) operations() {
 		About: "What was done here, newest first: when, by whom, through what (page, chat, assistant, auto: the agent by itself, rule), and whether it was undone. Use it to answer what happened and to find the act to undo."},
 		func(ctx context.Context, in store.LogQuery) (Acts, error) {
 			es, err := k.DB.Log(ctx, in, who.From(ctx).Lang)
+			if k.App.MayAct != nil {
+				es = slices.DeleteFunc(es, func(e store.Entry) bool { return !k.App.MayAct(ctx, e) })
+			}
 			return Acts{es}, err
 		})
 	op.Add(k.R, op.Op{Name: "getAct", Kind: op.Read, Title: words.T{De: "Änderung im Einzelnen ansehen", En: "See one change in detail"},
 		About: "What one act changed, row by row, before and after."},
 		func(ctx context.Context, in actIn) (Changes, error) {
+			if err := k.mayAct(ctx, in.Act); err != nil {
+				return Changes{}, err
+			}
 			cs, err := k.DB.Changes(ctx, in.Act)
 			return Changes{cs}, err
 		})
 	op.Add(k.R, op.Op{Name: "undo", Kind: op.Write, Title: words.T{De: "Rückgängig", En: "Undo"},
 		About: "Takes back one act from listLog: everything it changed is as before. What someone changed again since stays. An undo can be undone too."},
-		func(ctx context.Context, in actIn) (store.Undone, error) { return k.DB.Undo(ctx, in.Act) })
+		func(ctx context.Context, in actIn) (store.Undone, error) {
+			if err := k.mayAct(ctx, in.Act); err != nil {
+				return store.Undone{}, err
+			}
+			return k.DB.Undo(ctx, in.Act)
+		})
+}
+
+// mayAct refuses an act this person has nothing to do with.
+func (k *Kit) mayAct(ctx context.Context, id int64) error {
+	if k.App.MayAct == nil {
+		return nil
+	}
+	es, err := k.DB.Log(ctx, store.LogQuery{Before: id + 1, Limit: 1}, who.From(ctx).Lang)
+	if err != nil {
+		return err
+	}
+	if len(es) == 0 || es[0].ID != id || !k.App.MayAct(ctx, es[0]) {
+		return fault.Missing("Diesen Eintrag", "This entry")
+	}
+	return nil
 }

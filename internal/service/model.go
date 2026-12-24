@@ -1,0 +1,193 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/files"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-service/internal/gate"
+)
+
+// State says who acts next on a request.
+type State string
+
+const (
+	Working State = "working" // the agent
+	You     State = "you"     // a person here
+	Waiting State = "waiting" // the customer, or the clock
+	Done    State = "done"
+	Aside   State = "aside" // it was no request
+)
+
+// Channel is how a request came.
+type Channel string
+
+const (
+	ByMail      Channel = "mail"
+	ByPage      Channel = "page"
+	ByPhone     Channel = "phone"
+	ByAssistant Channel = "assistant"
+)
+
+// Customer is someone who asked.
+type Customer struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Email   string `json:"email,omitempty"`
+	Phone   string `json:"phone,omitempty"`
+	Company string `json:"company,omitempty"`
+	Lang    string `json:"lang,omitempty"`
+	Note    string `json:"note,omitempty" jsonschema:"what is good to know about them; never told to them"`
+	At      string `json:"at"`
+}
+
+// Called is how we name them.
+func (c Customer) Called() string {
+	for _, s := range []string{c.Name, c.Email, c.Phone} {
+		if s != "" {
+			return s
+		}
+	}
+	return "?"
+}
+
+// Request is one matter of one customer.
+type Request struct {
+	ID         int64       `json:"id" jsonschema:"its number, which customers see too"`
+	Customer   int64       `json:"customer"`
+	Name       string      `json:"name" jsonschema:"the customer's name"`
+	Email      string      `json:"email,omitempty"`
+	Box        int64       `json:"-" db:"box"`
+	Channel    Channel     `json:"channel"`
+	Subject    string      `json:"subject,omitempty"`
+	Gist       string      `json:"gist" jsonschema:"what they want, in one sentence"`
+	Topic      int64       `json:"topic,omitempty"`
+	TopicTitle string      `json:"topicTitle,omitempty" db:"topic_title"`
+	State      State       `json:"state" jsonschema:"working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request"`
+	Why        string      `json:"why,omitempty" jsonschema:"why it is done or set aside"`
+	Kinds      []gate.Kind `json:"kinds" db:"kinds,json" jsonschema:"why a person always looks at this one"`
+	Urgent     int         `json:"urgent" jsonschema:"0 not, 1 soon, 2 now"`
+	UrgentWhy  string      `json:"urgentWhy,omitempty" db:"urgent_why"`
+	Lang       string      `json:"lang,omitempty"`
+	Owner      string      `json:"owner,omitempty" jsonschema:"the colleague who took it"`
+	OwnerName  string      `json:"ownerName,omitempty" db:"owner_name"`
+	DueAt      string      `json:"dueAt,omitempty" db:"due_at" jsonschema:"the day we promised something, or the law set"`
+	DueWhy     string      `json:"dueWhy,omitempty" db:"due_why"`
+	WaitsSince string      `json:"waitsSince,omitempty" db:"waits_since" jsonschema:"since when the customer waits for us; empty: they do not"`
+	Happy      int         `json:"happy" jsonschema:"1: they said it helped, -1: it did not"`
+	Token      string      `json:"-" db:"token"`
+	At         string      `json:"at"`
+	LastAt     string      `json:"lastAt" db:"last_at"`
+	AnsweredAt string      `json:"answeredAt,omitempty" db:"answered_at"`
+	DoneAt     string      `json:"doneAt,omitempty" db:"done_at"`
+}
+
+const requests = `SELECT r.id, r.customer, c.name, c.email, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds,
+  r.urgent, r.urgent_why, r.lang, r.owner, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, r.waits_since, r.happy, r.token, r.at, r.last_at, r.answered_at, r.done_at
+  FROM request r JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic LEFT JOIN kit_person p ON p.sub=r.owner `
+
+func (s *Service) list(ctx context.Context, where string, args ...any) ([]Request, error) {
+	l, err := store.All[Request](ctx, s.DB, requests+where, args...)
+	for i, r := range l {
+		if r.Name == "" {
+			l[i].Name = r.Email
+		}
+	}
+	return l, err
+}
+
+func (s *Service) request(ctx context.Context, id int64) (Request, error) {
+	l, err := s.list(ctx, `WHERE r.id=?`, id)
+	if err != nil || len(l) == 0 {
+		return Request{}, fault.Missing("Diese Anfrage", "This request").With(err)
+	}
+	return l[0], nil
+}
+
+func (s *Service) customer(ctx context.Context, id int64) (Customer, error) {
+	c, err := store.One[Customer](ctx, s.DB, `SELECT * FROM customer WHERE id=?`, id)
+	if err != nil {
+		return c, fault.Missing("Diesen Menschen", "This person").With(err)
+	}
+	return c, nil
+}
+
+// Message is one thing said in a request.
+type Message struct {
+	ID        int64        `json:"id"`
+	Request   int64        `json:"request"`
+	Dir       string       `json:"dir" jsonschema:"in: from the customer; out: our answer; note: between colleagues, never sent"`
+	Author    string       `json:"author" jsonschema:"customer, person or agent"`
+	BySub     string       `json:"-" db:"by_sub"`
+	ByName    string       `json:"byName,omitempty" db:"by_name"`
+	Via       string       `json:"via,omitempty"`
+	Text      string       `json:"text"`
+	Signature string       `json:"signature,omitempty"`
+	Quote     string       `json:"quote,omitempty"`
+	Subject   string       `json:"subject,omitempty"`
+	FileIDs   []int64      `json:"-" db:"files,json"`
+	Files     []files.File `json:"files" db:"-"`
+	MailID    string       `json:"-" db:"mail_id"`
+	Refs      []string     `json:"-" db:"refs,json"`
+	Draft     string       `json:"draft,omitempty" jsonschema:"what the agent had written, where a person changed it before sending"`
+	Topics    []int64      `json:"-" db:"topics,json"`
+	Topic     int64        `json:"-"`
+	State     string       `json:"state,omitempty" jsonschema:"of an answer: leaving (it can still be recalled), sent or failed"`
+	SendAt    string       `json:"sendAt,omitempty" db:"send_at" jsonschema:"when it leaves"`
+	At        string       `json:"at"`
+}
+
+func (s *Service) messages(ctx context.Context, request int64) ([]Message, error) {
+	l, err := store.All[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? ORDER BY id`, request)
+	for i, m := range l {
+		for _, id := range m.FileIDs {
+			f, err := s.Files.Get(ctx, id)
+			if err != nil {
+				return l, err
+			}
+			l[i].Files = append(l[i].Files, f)
+		}
+		if m.Draft == m.Text {
+			l[i].Draft = ""
+		}
+	}
+	return l, err
+}
+
+// House is how the company answers.
+type House struct {
+	About   string `json:"about" jsonschema:"what the company does, in a few sentences"`
+	Voice   string `json:"voice" jsonschema:"how we write to customers: tone, du or Sie, words we use or avoid"`
+	Website string `json:"website"`
+	Page    bool   `json:"page" jsonschema:"the public page where customers ask is on"`
+	Hello   string `json:"hello,omitempty" jsonschema:"what that page says at the top; empty: the usual words"`
+}
+
+func (s *Service) house(ctx context.Context) (House, error) {
+	return store.One[House](ctx, s.DB, `SELECT about, voice, website, page, hello FROM house`)
+}
+
+func ref(id int64) string { return fmt.Sprintf("request/%d", id) }
+
+// note names a request in the log.
+func note(ctx context.Context, r Request) { store.Note(ctx, ref(r.ID), r.Name) }
+
+// cards are the open steps, about one thing or (ref empty) all of them, the weightiest first.
+func (s *Service) cards(ctx context.Context, ref string) ([]desk.Proposal, error) {
+	return store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE state='open' AND (?='' OR ref=?) ORDER BY rank DESC, id`, ref, ref)
+}
+
+func first(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > n {
+		return strings.TrimSpace(string(r[:n-1])) + "…"
+	}
+	return s
+}
+
+func day(t time.Time) string { return t.Format("2006-01-02") }
