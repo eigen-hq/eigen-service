@@ -1,0 +1,48 @@
+name: check and release
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      # The runner's own Go fetches the version go.mod names.
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: test -z "$(gofmt -l main.go internal)" && go vet ./... && go test ./...
+      # The types of the page come from the program: a changed operation without them stops here.
+      - run: npm run gen && git diff --exit-code web/src/ops.d.ts
+      - run: npm run check
+  # A new version in package.json, on main, is a release: the image for amd64 and arm64, and a note
+  # with its digest, which the platform's catalog pins.
+  release:
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/eigen-hq/eigen-service
+        run: |
+          v=$(node -p 'require("./package.json").version')
+          if gh release view "v$v" >/dev/null 2>&1; then echo "v$v is out already"; exit 0; fi
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use >/dev/null
+          docker buildx build --platform linux/amd64,linux/arm64 --build-arg VERSION="$v" --provenance=false -t "$IMAGE:$v" --push .
+          digest=$(docker buildx imagetools inspect "$IMAGE:$v" --format '{{.Manifest.Digest}}')
+          gh release create "v$v" --target "$GITHUB_SHA" --title "v$v" --generate-notes --notes "Image: \`$IMAGE:$v@$digest\`"

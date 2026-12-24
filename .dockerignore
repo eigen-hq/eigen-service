@@ -1,0 +1,13 @@
+*
+!main.go
+!go.mod
+!go.sum
+!LICENSE
+!internal
+!kit
+!web
+!package.json
+!package-lock.json
+!svelte.config.js
+!tsconfig.json
+!vite.config.ts

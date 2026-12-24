@@ -85,9 +85,21 @@ func (s *Service) boxOps() {
 				return b, err
 			}
 			store.Note(ctx, "", b.Address)
-			return b, s.DB.Delete(ctx, "box", b.ID)
+			if err := s.DB.Delete(ctx, "box", b.ID); err != nil {
+				return b, err
+			}
+			// The cell need not let us in any longer. Where it does not answer, we read nothing all the same.
+			if local, _, _ := strings.Cut(b.Address, "@"); b.Place == "cell" && s.Cell.API != "" {
+				if err := s.Cell.Call(ctx, http.MethodDelete, "/v0/shared-mailboxes/"+local+"/apps/"+s.inCell(), nil, nil); err != nil {
+					s.Log.Warn("the cell still lets us into a mailbox", "address", b.Address, "error", err)
+				}
+			}
+			return b, nil
 		})
 }
+
+// inCell is the name this app has in the cell: the one of its login there.
+func (s *Service) inCell() string { return orElse(s.Cell.ClientID, s.App.Name) }
 
 func (s *Service) box(ctx context.Context, id int64) (Box, error) {
 	b, err := store.One[Box](ctx, s.DB, boxes+`WHERE b.id=?`, id)
@@ -181,7 +193,7 @@ func (s *Service) connectCellBox(ctx context.Context, in struct {
 			}
 			address = made.Address
 		}
-		if err := s.Cell.Call(ctx, http.MethodPut, "/v0/shared-mailboxes/"+local+"/apps/"+s.App.Name, map[string]any{"sends": true}, nil); err != nil {
+		if err := s.Cell.Call(ctx, http.MethodPut, "/v0/shared-mailboxes/"+local+"/apps/"+s.inCell(), map[string]any{"sends": true}, nil); err != nil {
 			return Box{}, err
 		}
 	}
