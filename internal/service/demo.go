@@ -235,7 +235,8 @@ func (d *demoWorld) past() error {
 	var all []at
 	for week := 9; week >= 0; week-- {
 		for _, t := range demoTopics {
-			n := t.perWeek + d.r.IntN(3) - 1
+			// A bike shop gets busier or quieter with the weeks.
+			n := t.perWeek*[]int{8, 10, 9, 13, 11, 9, 12, 8, 7, 6}[week]/10 + d.r.IntN(3) - 1
 			switch {
 			case t.title == "Ersatzteile" && week > 0:
 				n = 2 // what grows this week
@@ -413,12 +414,12 @@ var (
 	demoTurn   = regexp.MustCompile(`(?s)<(The customer|We answered|A colleague[^|>]*)[^>]*>\n(.*?)(?:\n<|\z)`)
 	demoFrom   = regexp.MustCompile(`from ([^,.\n]+)`)
 	demoEnds   = regexp.MustCompile(`[^.!?]+(?:\d\.\d+[^.!?]*)*[.!?]+`)
-	demoGreets = regexp.MustCompile(`(?i)^(hallo|guten tag|hi|moin|liebes|danke|viele grüße|liebe grüße|lg)\b[^.!?\n]*[,.!\n]?`)
+	demoGreets = regexp.MustCompile(`(?i)^(hallo|guten tag|hi|moin|liebes|danke|viele grüße|liebe grüße|lg)\b(?: [^\s,.!?]+)?(?:[,.!\n]|\z)`)
 )
 
 // demoThink answers in the example where no model is connected: by words, enough to see how it goes.
 func demoThink(q thought) (string, any, string) {
-	turns := demoTurn.FindAllStringSubmatch(strings.ReplaceAll(q.text, "\n<", "\n\n<"), -1)
+	turns := demoTurn.FindAllStringSubmatch(strings.ReplaceAll(q.text, "\n<", "\n<\n<"), -1)
 	newest, told := q.text, ""
 	for _, t := range turns {
 		switch {
@@ -439,6 +440,9 @@ func demoThink(q thought) (string, any, string) {
 		if strings.Contains(low, "nicht geholfen") || strings.Contains(low, "stimmt nicht") {
 			out.Helped = "no"
 		}
+		if strings.Contains(low, "mit einem menschen") {
+			out.Gist, out.Kinds = "", []gate.Kind{gate.Person}
+		}
 		for _, t := range demoTopics {
 			if regexp.MustCompile(t.key).MatchString(low) {
 				for _, l := range topicLine.FindAllStringSubmatch(q.system, -1) {
@@ -457,6 +461,9 @@ func demoThink(q thought) (string, any, string) {
 		}
 		if told != "" {
 			return "write", writeIn{Text: "Hallo " + name + ",\n\n" + strings.ToLower(told[:1]) + told[1:]}, ""
+		}
+		if strings.Contains(low, "mit einem menschen") {
+			return "write", writeIn{Text: "Hallo " + name + ",\n\nab jetzt schreibst du mit mir persönlich. Was möchtest du noch wissen?"}, ""
 		}
 		var say []string
 		var id int64
@@ -513,6 +520,9 @@ func demoThink(q thought) (string, any, string) {
 }
 
 func demoGist(s string) string {
+	if a, rest, ok := strings.Cut(s, "\n"); ok && strings.HasPrefix(a, "Subject: ") {
+		s = rest
+	}
 	s = strings.TrimSpace(demoGreets.ReplaceAllString(strings.TrimSpace(s), ""))
 	for _, one := range demoEnds.FindAllString(s, -1) {
 		if strings.HasSuffix(one, "?") {

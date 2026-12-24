@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/eigen-hq/eigen-kit/fault"
@@ -12,6 +13,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
 	"github.com/eigen-hq/eigen-service/internal/letter"
 )
 
@@ -91,7 +93,7 @@ func (s *Service) byToken(ctx context.Context, token string) (Request, error) {
 	id, err := store.One[int64](ctx, s.DB, `SELECT id FROM request WHERE token=?`, token)
 	if err != nil || len(token) < 20 {
 		return Request{}, fault.New(404, "no-such-request",
-			"Diese Anfrage finde ich nicht. | Vielleicht fehlt ein Stück des Links, oder sie wurde gelöscht. | Stell deine Frage einfach neu.",
+			"Diese Anfrage finde ich nicht. | Vielleicht fehlt ein Stück des Links, oder sie wurde gelöscht. | Am einfachsten ist eine neue Frage.",
 			"I cannot find this request. | Perhaps a part of the link is missing, or it was deleted. | Just ask again.")
 	}
 	return s.request(ctx, id)
@@ -101,7 +103,9 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 	out := Asked{Number: r.ID, Happy: r.Happy, Company: s.Company(ctx), Turns: []Spoken{}}
 	switch r.State {
 	case Working:
-		out.State = "working"
+		if out.State = "working"; slices.Contains(r.Kinds, gate.Person) {
+			out.State = "people" // the agent only prepares it
+		}
 	case You:
 		out.State = "people"
 	case Waiting:
@@ -132,18 +136,18 @@ func (s *Service) askNew(ctx context.Context, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if !h.Page {
-		return nil, fault.New(404, "closed", "Hier kann man gerade nicht fragen. | | Schreib uns bitte eine Mail.", "Nobody can ask here right now. | | Please write us a mail.")
+		return nil, fault.New(404, "closed", "Hier kann man gerade nicht fragen. | | Per Mail sind wir erreichbar.", "Nobody can ask here right now. | | Please write us a mail.")
 	}
 	var in struct{ Text, Name, Email, Website string }
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		return nil, fault.Bad("Das kam nicht richtig an. | | Versuch es bitte noch einmal.", "That did not arrive in full. | | Please try again.").With(err)
+		return nil, fault.Bad("Das kam nicht richtig an. | | Bitte noch einmal versuchen.", "That did not arrive in full. | | Please try again.").With(err)
 	}
 	if in.Website != "" {
 		return map[string]string{"token": secret()}, nil // a field nobody sees: only a machine fills it
 	}
 	in.Text = strings.TrimSpace(in.Text)
 	if in.Text == "" {
-		return nil, fault.Bad("Was möchtest du wissen? | | Ein Satz genügt.", "What would you like to know? | | One sentence is enough.")
+		return nil, fault.Bad("Worum geht es? | | Ein Satz genügt.", "What is it about? | | One sentence is enough.")
 	}
 	a := letter.Address(in.Email).Address
 	if a == "" {
@@ -168,7 +172,7 @@ func (s *Service) askMore(ctx context.Context, r *http.Request) (any, error) {
 		Person bool
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		return nil, fault.Bad("Das kam nicht richtig an. | | Versuch es bitte noch einmal.", "That did not arrive in full. | | Please try again.").With(err)
+		return nil, fault.Bad("Das kam nicht richtig an. | | Bitte noch einmal versuchen.", "That did not arrive in full. | | Please try again.").With(err)
 	}
 	in.Text = strings.TrimSpace(first2(in.Text, 8000))
 	switch {
@@ -201,8 +205,11 @@ func (s *Service) askMore(ctx context.Context, r *http.Request) (any, error) {
 			if err != nil {
 				return err
 			}
-			_, err = s.open(ctx, came{who: mail.Who{Name: c.Name, Address: c.Email}, phone: c.Phone, channel: ByPage, text: in.Text, at: now(), request: x.ID})
-			return err
+			if x, err = s.open(ctx, came{who: mail.Who{Name: c.Name, Address: c.Email}, phone: c.Phone, channel: ByPage, text: in.Text, at: now(), request: x.ID}); err != nil || !in.Person && in.Happy >= 0 {
+				return err
+			}
+			// Asked for a person: nothing read later may overlook it.
+			return s.DB.Update(ctx, "request", x.ID, store.Set{"kinds": kindsOf([]gate.Kind{gate.Person}, x.Kinds)})
 		})
 	}
 	if err != nil {

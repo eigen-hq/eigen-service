@@ -971,7 +971,11 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @description the requests' numbers */
-                    requests: number[];
+                    requests?: number[];
+                    /** @description in place of numbers: everyone who waits for an answer on this topic */
+                    topic?: number;
+                    /** @description with topic: only those who wrote since then */
+                    since?: string;
                     /** @description what everyone reads, after a greeting with their name, which is added */
                     text: string;
                     /** @description their requests are settled with it */
@@ -2707,6 +2711,49 @@ export interface operations {
                                 at: string;
                                 changedAt: string;
                             };
+                            /** @description everyone who waits because of the same */
+                            same?: {
+                                /** @description its number, which customers see too */
+                                id: number;
+                                customer: number;
+                                /** @description the customer's name */
+                                name: string;
+                                email?: string;
+                                /** @enum {string} */
+                                channel: "mail" | "page" | "phone" | "assistant";
+                                subject?: string;
+                                /** @description what they want, in one sentence */
+                                gist: string;
+                                topic?: number;
+                                topicTitle?: string;
+                                /**
+                                 * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
+                                 * @enum {string}
+                                 */
+                                state: "working" | "you" | "waiting" | "done" | "aside";
+                                /** @description why it is done or set aside */
+                                why?: string;
+                                /** @description why a person always looks at this one */
+                                kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                                /** @description 0 not, 1 soon, 2 now */
+                                urgent: number;
+                                urgentWhy?: string;
+                                lang?: string;
+                                /** @description the colleague who took it */
+                                owner?: string;
+                                ownerName?: string;
+                                /** @description the day we promised something, or the law set */
+                                dueAt?: string;
+                                dueWhy?: string;
+                                /** @description since when the customer waits for us; empty: they do not */
+                                waitsSince?: string;
+                                /** @description 1: they said it helped, -1: it did not */
+                                happy: number;
+                                at: string;
+                                lastAt: string;
+                                answeredAt?: string;
+                                doneAt?: string;
+                            }[];
                         }[];
                         /** @description decisions beyond those */
                         more: number;
@@ -2818,6 +2865,13 @@ export interface operations {
                             /** @description customers who said it did not */
                             not: number;
                         };
+                        /** @description the last 14 days, the oldest first */
+                        days: {
+                            day: string;
+                            /** @description answers it gave by itself */
+                            alone: number;
+                            byUs: number;
+                        }[];
                         /** @description what it answered by itself in the last day, the newest first */
                         lately: {
                             request: number;
@@ -2949,6 +3003,19 @@ export interface operations {
                         needed: number;
                         /** @description requests per week, the last 12, the oldest first */
                         weeks: number[];
+                        /** @description what it learned here, the newest first */
+                        lessons: {
+                            id: number;
+                            topic: number;
+                            /** @description the request it learned it in */
+                            request?: number;
+                            what: string;
+                            /** @description whose words it was */
+                            byName?: string;
+                            /** @description undo with this number takes it back */
+                            act?: number;
+                            at: string;
+                        }[];
                     };
                 };
             };

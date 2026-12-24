@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "gen": "go run . openapi > web/api.json && openapi-typescript web/api.json -o web/src/api.d.ts",
+    "gen": "go run . openapi > web/api.json && openapi-typescript web/api.json -o web/src/ops.d.ts",
     "check": "svelte-check --fail-on-warnings",
     "build": "vite build",
     "dev": "vite",

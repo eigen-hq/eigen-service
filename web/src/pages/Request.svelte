@@ -1,0 +1,329 @@
+<script lang="ts">
+  // One matter of one customer: what was said, what waits for a decision,
+  // and who they are.
+  import { ago, asFault, call, data, day, Doing, fileURL, first, go, t, talk, tell, time, wrong, type Me } from "@cell/app";
+  import Avatar from "@cell/app/Avatar.svelte";
+  import Fault from "@cell/app/Fault.svelte";
+  import Menu, { type Item } from "@cell/app/Menu.svelte";
+  import Sheet from "@cell/app/Sheet.svelte";
+  import Icon from "@cell/ui/Icon.svelte";
+  import Mascot from "@cell/ui/Mascot.svelte";
+  import { api, live, since, type Decision, type Message } from "../api.ts";
+  import Card from "../Decision.svelte";
+
+  let { id, me }: { id: number; me: Me } = $props();
+  const whole = data(() => api.getRequest({ request: id }), live);
+  const people = data(() => call<{ people: { sub: string; name: string }[] }>("listPeople"), ["kit_person"]);
+  const topics = data(() => api.listTopics(), ["topic"]);
+  const w = $derived(whole.value), r = $derived(w?.request), c = $derived(w?.customer);
+  const asked = $derived(w?.messages.findLast((m) => m.dir === "in")?.text ?? "");
+  let own = $state(false);
+  const cards = $derived.by<Decision[]>(() => {
+    if (!w || !r) return [];
+    const l = w.cards.map((card): Decision => ({ card, request: r, asked, check: card.kind === "sendAnswer" ? w.check : undefined, topic: w.topic }));
+    if (!l.length && (r.state === "you" || own)) l.push({ card: { id: 0, kind: "bare", title: r.gist, input: {}, ref: `request/${r.id}`, rank: 0, state: "open", at: r.lastAt }, request: r, asked } as Decision);
+    return l;
+  });
+  $effect(() => {
+    if (r) talk.ref = `request/${r.id}`;
+    return () => (talk.ref = "");
+  });
+  let quoted = $state<number[]>([]);
+  const doing = new Doing();
+  const change = (x: Omit<Parameters<typeof api.changeRequest>[0], "request">, did = "") =>
+    doing.do(async () => {
+      await api.changeRequest({ request: id, ...x });
+      if (did) tell(did, { undo: true });
+      await whole.again();
+    });
+  const cust = (x: Omit<Parameters<typeof api.changeCustomer>[0], "customer">) => api.changeCustomer({ customer: c!.id, ...x }).then(whole.again, wrong);
+  const recall = (m: Message) => doing.do(async () => (await api.recallAnswer({ message: m.id }), tell(t("Zurückgeholt.", "Recalled.")), await whole.again()));
+  const close = (aside: boolean) => doing.do(async () => (await api.closeRequest({ request: id, aside }), tell(aside ? t("Beiseitegelegt.", "Set aside.") : t("Abgeschlossen.", "Closed."), { undo: true }), await whole.again()));
+  const open = () => doing.do(async () => (await api.reopenRequest({ request: id }), await whole.again()));
+  const forget = () => doing.do(async () => (await api.forgetCustomer({ customer: c!.id }), (sure = false), tell(t("Alles gelöscht.", "All deleted.")), go("/requests")));
+  let sure = $state(false);
+  let words = $state("");
+  const say = () =>
+    doing.do(async () => {
+      await api.tellAgent({ request: id, text: words.trim() });
+      words = "";
+      await whole.again();
+    });
+  const items = $derived<Item[]>(
+    r
+      ? [
+          ...(r.state === "done" || r.state === "aside" ? [{ label: t("Wieder öffnen", "Open again"), press: open }] : [{ label: t("Abschließen", "Close"), press: () => close(false) }, { label: t("Ist keine Anfrage", "Is no request"), press: () => close(true) }]),
+          "-",
+          { label: t(`Alles über ${first(r.name)} löschen`, `Delete everything about ${first(r.name)}`), bad: true, press: () => (sure = true) },
+        ]
+      : [],
+  );
+  const by = (m: Message) => (m.dir === "in" ? (r?.name ?? "") : m.author === "agent" ? t("Von mir, allein beantwortet", "From me, answered alone") : m.byName || t("Jemand von euch", "One of you"));
+  const status = $derived(
+    !r ? "" : r.state === "working" ? t("Ich schreibe gerade die Antwort.", "I am writing the answer.") : r.state === "you" ? t(`Wartet seit ${since(r.waitsSince || r.lastAt)} auf uns.`, `Waiting for us for ${since(r.waitsSince || r.lastAt)}.`) : r.state === "waiting" ? (r.dueAt ? t(`Beantwortet. Ich melde mich ${day(r.dueAt)} wieder: ${r.dueWhy || "Zusage"}.`, `Answered. I come back ${day(r.dueAt)}: ${r.dueWhy || "a promise"}.`) : t(`Beantwortet. ${first(r.name)} ist am Zug.`, `Answered. It is ${first(r.name)}'s turn.`)) : r.state === "done" ? (r.happy > 0 ? t(`Erledigt. ${first(r.name)} sagt, es hat geholfen.`, `Done. ${first(r.name)} says it helped.`) : t("Erledigt.", "Done.")) : t(`Beiseitegelegt${r.why ? `: ${r.why}` : "."}`, `Set aside${r.why ? `: ${r.why}` : "."}`),
+  );
+  const how = $derived(!r ? "" : { mail: t("per Mail", "by mail"), page: t("über eure Seite", "through your page"), phone: t("am Telefon", "on the phone"), assistant: t("über einen Assistenten", "through an assistant") }[r.channel] ?? "");
+</script>
+
+<div class="page">
+  {#if whole.fault && !w}<section class="card"><Fault fault={whole.fault}><a class="b p" href="/requests">{t("Zu allen Anfragen", "To all requests")}</a></Fault></section>
+  {:else if !w || !r || !c}<div class="wait" style:height="420px"></div>
+  {:else}
+    <header class="head">
+      <p class="eyebrow">{t(`Anfrage ${r.id}`, `Request ${r.id}`)}, {how}</p>
+      <h1 class="headline long">{r.gist || r.subject || t("Neue Anfrage", "New request")}</h1>
+      <div class="acts"><p class="lead">{status}</p><Menu label={t("Mehr", "More")} {items}><Icon name="dots" size={16} /></Menu></div>
+    </header>
+    <div class="cols">
+      <div class="talk">
+        <ol>
+          {#each w.messages as m (m.id)}
+            <li class={m.dir} class:agent={m.author === "agent"}>
+              {#if m.dir !== "note"}<span class="face">{#if m.author === "agent"}<Mascot mood="neutral" size={32} />{:else}<Avatar name={m.dir === "in" ? r.name : m.byName || "?"} size={32} />{/if}</span>{/if}
+              <div class="msg">
+                <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}</span></p>
+                <div class="bub">
+                  <p class="text">{m.text}</p>
+                  {#if m.files?.length}<ul class="files">{#each m.files as f (f.id)}<li>{#if f.mime.startsWith("image/")}<a href={fileURL(f.id)} target="_blank" rel="noreferrer"><img src={fileURL(f.id)} alt={f.name} loading="lazy" /></a>{:else}<a class="tag" href={fileURL(f.id)} target="_blank" rel="noreferrer"><Icon name="clip" size={12} />{f.name}</a>{/if}</li>{/each}</ul>{/if}
+                  {#if quoted.includes(m.id)}<p class="quote">{[m.signature, m.quote, m.draft && t("Vorher stand da: ", "Before, it said: ") + m.draft].filter(Boolean).join("\n\n")}</p>{/if}
+                </div>
+                <p class="under small mute">
+                  {#if m.state === "leaving"}<span>{t("Geht gleich raus.", "Leaves in a moment.")}</span><button class="lk" onclick={() => recall(m)}>{t("Zurückholen", "Recall")}</button>
+                  {:else if m.state === "failed"}<span class="bad">{t("Kam nicht an.", "Did not arrive.")}</span>{/if}
+                  {#if m.signature || m.quote || m.draft}<button class="lk" onclick={() => (quoted = quoted.includes(m.id) ? quoted.filter((x) => x !== m.id) : [...quoted, m.id])}>{quoted.includes(m.id) ? t("Weniger", "Less") : m.draft ? t("Was geändert wurde", "What was changed") : t("Ganze Mail", "Whole mail")}</button>{/if}
+                </p>
+              </div>
+            </li>
+          {/each}
+        </ol>
+        {#each cards as d (d.card.id)}
+          <section class="card ready">{#if d.card.kind === "sendAnswer"}<p class="ct"><Mascot mood="neutral" size={24} />{t("Das würde ich antworten", "This is what I would answer")}</p>{/if}<Card {d} people={people.value?.people} bare gone={() => ((own = false), void whole.again())} /></section>
+        {:else}
+          {#if r.state === "working"}<section class="card row2"><Mascot mood="think" size={44} /><p class="t2">{t("Ich lese nach und schreibe. Das dauert meist unter einer Minute.", "I am looking things up and writing. It usually takes less than a minute.")}</p></section>
+          {:else}
+            <form class="say" onsubmit={(e) => (e.preventDefault(), words.trim() && void say())}>
+              <input class="in" bind:value={words} placeholder={t(`Was soll ich ${first(r.name)} noch schreiben?`, `What else should I write to ${first(r.name)}?`)} aria-label={t("Was soll ich schreiben?", "What should I write?")} />
+              <button class="b p l" disabled={!words.trim() || doing.now}>{t("Schreib das", "Write that")}</button>
+              <button type="button" class="b l" onclick={() => (own = true)}>{t("Selbst schreiben", "Write it myself")}</button>
+            </form>
+          {/if}
+        {/each}
+      </div>
+      <aside class="stack">
+        <section class="card who">
+          <div class="p"><Avatar name={c.name || c.email || "?"} company={!c.name && !!c.company} size={52} /><div><h2 class="t-title">{c.name || c.email || c.phone}</h2>{#if c.company}<p class="t2 small">{c.company}</p>{/if}</div></div>
+          <dl>
+            {#if c.email}<div><dt>{t("E-Mail", "Email")}</dt><dd><a class="lk" href="mailto:{c.email}">{c.email}</a></dd></div>{/if}
+            <div><dt>{t("Telefon", "Phone")}</dt><dd>{#if c.phone}<a class="lk" href="tel:{c.phone}">{c.phone}</a>{:else}<input class="bare" placeholder={t("Noch keins", "None yet")} aria-label={t("Telefon", "Phone")} onchange={(e) => cust({ phone: e.currentTarget.value })} />{/if}</dd></div>
+          </dl>
+          <label class="field"><span>{t("Gut zu wissen (sieht nur ihr)", "Good to know (only you see it)")}</span><textarea value={c.note ?? ""} placeholder={t("Mag es kurz, kommt seit Jahren", "Likes it short, has come for years")} onchange={(e) => cust({ note: e.currentTarget.value })}></textarea></label>
+        </section>
+        <section class="card">
+          <h2 class="ct"><Icon name="sliders" />{t("Diese Anfrage", "This request")}</h2>
+          <div class="set">
+            <label class="field"><span>{t("Thema", "Topic")}</span><select value={r.topic ?? 0} onchange={(e) => change({ topic: Number(e.currentTarget.value) }, t("Umgehängt.", "Moved."))}><option value={0} disabled>{t("Noch keins", "None yet")}</option>{#each topics.value?.topics ?? [] as x (x.id)}<option value={x.id}>{x.title}</option>{/each}</select></label>
+            <label class="field"><span>{t("Wer kümmert sich?", "Who takes care of it?")}</span><select value={r.owner ?? ""} onchange={(e) => change({ owner: e.currentTarget.value })}><option value="">{t("Alle", "Everyone")}</option>{#each people.value?.people ?? [] as p (p.sub)}<option value={p.sub}>{p.sub === me.person.sub ? t("Ich", "Me") : p.name}</option>{/each}</select></label>
+            <div class="field"><span>{t("Wie eilig?", "How urgent?")}</span><div class="seg" role="radiogroup" aria-label={t("Wie eilig?", "How urgent?")}>{#each [t("Normal", "Normal"), t("Bald", "Soon"), t("Sofort", "Now")] as l, i (i)}<button role="radio" aria-checked={r.urgent === i} onclick={() => change({ urgent: i })}>{l}</button>{/each}</div>{#if r.urgentWhy}<p class="small t2">{r.urgentWhy}</p>{/if}</div>
+            <label class="field"><span>{t("Wiedervorlage", "Comes back on")}</span><input type="date" value={r.dueAt?.slice(0, 10) ?? ""} onchange={(e) => change({ due: e.currentTarget.value })} /></label>
+          </div>
+        </section>
+        {#if w.others.length}
+          <section class="card">
+            <h2 class="ct"><Icon name="clock" />{t("Früher gefragt", "Asked before")}</h2>
+            <ul class="rows">{#each w.others.slice(0, 6) as o (o.id)}<li><a class="row" href="/requests/{o.id}"><span class="mid"><span class="cut b1">{o.gist || o.subject}</span><small class="mute">{ago(o.at)}</small></span></a></li>{/each}</ul>
+          </section>
+        {/if}
+      </aside>
+    </div>
+  {/if}
+</div>
+
+{#if sure && r}
+  <Sheet title={t(`Alles über ${r.name} löschen?`, `Delete everything about ${r.name}?`)} onclose={() => (sure = false)}>
+    <p class="t2">{t("Alle Anfragen, Nachrichten und Dateien verschwinden, auch aus dem Verlauf. Das lässt sich nicht zurücknehmen. Die Mails im Postfach selbst bleiben, die löscht ihr dort.", "All requests, messages and files go, also from the log. This cannot be undone. The mails in the mailbox itself stay; you delete them there.")}</p>
+    {#if doing.fault}<Fault fault={asFault(doing.fault)} small />{/if}
+    {#snippet foot()}<button class="b p l" disabled={doing.now} onclick={forget}>{t("Für immer löschen", "Delete for good")}</button><button class="b l" onclick={() => (sure = false)}>{t("Abbrechen", "Cancel")}</button>{/snippet}
+  </Sheet>
+{/if}
+
+<style>
+  .head .acts {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: var(--s6);
+    align-items: start;
+  }
+  .talk {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s5);
+  }
+  ol {
+    display: grid;
+    gap: var(--s5);
+  }
+  li:is(.in, .out) {
+    display: flex;
+    gap: 12px;
+    min-height: 0;
+    padding: 0;
+    background: none;
+  }
+  li.out {
+    flex-direction: row-reverse;
+  }
+  .face {
+    flex: none;
+    margin-top: 22px;
+  }
+  .msg {
+    min-width: 0;
+    max-width: 640px;
+  }
+  .by {
+    margin-bottom: 6px;
+    padding: 0 4px;
+  }
+  .out .by {
+    text-align: right;
+  }
+  .by b {
+    font-weight: 600;
+  }
+  .bub {
+    padding: 14px 18px;
+    border-radius: 6px 20px 20px 20px;
+    background: var(--field);
+    line-height: 1.55;
+  }
+  .out .bub {
+    border-radius: 20px 6px 20px 20px;
+    background: var(--ink);
+    color: var(--bg-page);
+  }
+  .out.agent .bub {
+    background: var(--shade);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--hl3);
+  }
+  .note {
+    justify-self: center;
+    max-width: 560px;
+    color: var(--t2);
+    text-align: center;
+  }
+  .note .bub {
+    padding: 0;
+    background: none;
+  }
+  .text,
+  .quote {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .quote {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--hl3);
+    opacity: 0.75;
+    font-size: var(--t-sm);
+  }
+  .files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .files img {
+    display: block;
+    max-width: min(280px, 100%);
+    max-height: 200px;
+    border-radius: 10px;
+  }
+  .under {
+    display: flex;
+    gap: 12px;
+    padding: 6px 4px 0;
+  }
+  .out .under {
+    justify-content: flex-end;
+  }
+  .under:empty {
+    display: none;
+  }
+  .bad {
+    color: var(--bad-ink);
+  }
+  .row2 {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .say {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .say .in {
+    flex: 1 1 260px;
+    min-height: 44px;
+  }
+  .say .b {
+    height: 44px;
+  }
+  .who {
+    display: grid;
+    gap: 18px;
+  }
+  .p {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .p > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  dl {
+    display: grid;
+    gap: 10px;
+  }
+  dt {
+    color: var(--mute);
+    font-size: var(--t-cap);
+  }
+  dd {
+    overflow-wrap: anywhere;
+  }
+  .bare {
+    width: 100%;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+  }
+  .set {
+    display: grid;
+    gap: 16px;
+  }
+  .set .seg {
+    justify-self: start;
+  }
+  .b1 {
+    display: block;
+    font-weight: 500;
+  }
+  @media (max-width: 1080px) {
+    .cols {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 720px) {
+    .face {
+      display: none;
+    }
+  }
+</style>

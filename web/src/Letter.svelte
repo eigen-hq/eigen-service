@@ -1,0 +1,237 @@
+<script lang="ts">
+  // An answer as the customer will read it. Every price, day and number in it
+  // is marked with where it stands; pressing one shows the place. Pressing
+  // the text lets one write in it, and the marks follow while one types.
+  import { pathOf, t } from "@cell/app";
+  import Icon from "@cell/ui/Icon.svelte";
+  import { tick, untrack } from "svelte";
+  import { api, type Checked, type Fact } from "./api.ts";
+
+  let { request, text, topics = [], check, change, still = false, place = "", ending = true }: { request: number; text: string; topics?: number[]; check?: Checked; change?: (text: string) => void; still?: boolean; place?: string; ending?: boolean } = $props();
+  let now = $state.raw<Checked>();
+  let checked = $state(""); // the text the marks belong to
+  let writing = $state(untrack(() => !still && !text));
+  let picked = $state.raw<Fact>();
+  let area = $state<HTMLTextAreaElement>();
+
+  const known = $derived(now ?? check);
+  const facts = $derived((known?.facts ?? []).filter((f) => text.slice(f.start, f.end) === f.text));
+  const open = $derived(facts.filter((f) => f.state === "open"));
+  const doubts = $derived((known?.doubts ?? []).filter((d) => text.includes(d)));
+
+  $effect(() => {
+    const s = text;
+    if (still || (!writing && check && checked === "" && s === untrack(() => text) && !untrack(() => now))) return;
+    if (s === untrack(() => checked)) return;
+    let on = true;
+    const w = setTimeout(async () => {
+      try {
+        const c = await api.checkAnswer({ request, text: s, topics });
+        if (on) (now = c), (checked = s), (picked = undefined);
+      } catch {
+        // The marks wait; sending checks again.
+      }
+    }, 350);
+    return () => ((on = false), clearTimeout(w));
+  });
+
+  type Part = { s: string; f?: Fact };
+  const parts = $derived.by(() => {
+    const out: Part[] = [];
+    let at = 0;
+    for (const f of facts) {
+      if (f.start < at) continue;
+      if (f.start > at) out.push({ s: text.slice(at, f.start) });
+      out.push({ s: f.text, f });
+      at = f.end;
+    }
+    out.push({ s: text.slice(at) });
+    return out;
+  });
+
+  async function write(e: MouseEvent) {
+    if (still) return;
+    // The caret lands where one pressed.
+    let to = text.length;
+    const p = document.caretPositionFromPoint?.(e.clientX, e.clientY);
+    const span = p?.offsetNode.parentElement?.closest<HTMLElement>("[data-from]");
+    if (p && span) to = Number(span.dataset.from) + p.offset;
+    writing = true;
+    await tick();
+    area?.focus();
+    area?.setSelectionRange(to, to);
+  }
+  let from = 0;
+  const starts = $derived(((from = 0), parts.map((p) => ((from += p.s.length), from - p.s.length))));
+  const says = (f: Fact) =>
+    f.state === "open" ? t("steht nirgends. Stimmt das?", "stands nowhere. Is it right?") : f.state === "said" ? t("hat der Kunde geschrieben", "the customer wrote it") : f.ref?.startsWith("message/") ? t("steht im Gespräch", "stands in the conversation") : t(`steht in „${f.name}“`, `stands in “${f.name}”`);
+</script>
+
+<div class="l" class:still>
+  {#if writing}
+    <div class="w">
+      <div class="paper mirror" aria-hidden="true">{#each parts as p, i (i)}{#if p.f}<mark class={p.f.state}>{p.s}</mark>{:else}{p.s}{/if}{/each}{"\u200b"}</div>
+      <textarea class="paper" bind:this={area} value={text} rows="3" aria-label={t("Antwort an den Kunden", "Answer to the customer")} placeholder={place || t("Schreib die Antwort …", "Write the answer …")} oninput={(e) => change?.(e.currentTarget.value)}></textarea>
+    </div>
+  {:else}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="paper read" onclick={write}>
+      {#each parts as p, i (i)}{#if p.f}<button type="button" class="f {p.f.state}" aria-pressed={picked === p.f} onmouseenter={() => (picked = p.f)} onfocus={() => (picked = p.f)} onclick={(e) => (e.stopPropagation(), (picked = p.f))}>{p.s}</button>{:else}<span data-from={starts[i]}>{p.s}</span>{/if}{/each}
+    </div>
+  {/if}
+  {#if ending && known?.ending}<div class="end">{known.ending.trim().replace(/\n+/g, still ? "\n" : ", ")}</div>{/if}
+  {#if !still}
+    <div class="src" aria-live="polite">
+      {#if picked && !writing}
+        <span class="dot {picked.state}"></span>
+        <span class="mid"><b>{picked.text}</b> {says(picked)}{#if picked.quote && picked.state !== "open"}<q>{picked.quote}</q>{/if}</span>
+        {#if picked.ref && pathOf(picked.ref)}<a class="lk" href={pathOf(picked.ref)}>{t("Öffnen", "Open")}</a>{/if}
+      {:else if open.length || doubts.length}
+        <span class="dot open"></span>
+        <span class="mid">{#if open.length}<b>{open.map((f) => f.text).join(", ")}</b> {open.length === 1 ? t("steht nirgends, wo ich nachsehen kann. Stimmt das?", "stands nowhere I can look it up. Is it right?") : t("stehen nirgends, wo ich nachsehen kann. Stimmt das?", "stand nowhere I can look them up. Are they right?")}{:else}{t("Beim zweiten Lesen unsicher:", "Unsure on second reading:")} <q>{doubts[0]}</q>{/if}</span>
+      {:else if facts.length}
+        <span class="dot proved"></span>
+        <span class="mid">{facts.length === 1 ? t("Eine Angabe, und ich weiß, woher sie stammt.", "One fact, and I know where it comes from.") : t(`${facts.length} Angaben, und ich weiß von jeder, woher sie stammt.`, `${facts.length} facts, and I know where each comes from.`)}</span>
+      {:else if known && text.trim()}
+        <span class="dot"></span><span class="mid">{t("Keine Zahlen, Tage oder Preise darin.", "No numbers, days or prices in it.")}</span>
+      {/if}
+      {#if !writing}<button type="button" class="b sm" onclick={write}><Icon name="write" size={14} />{t("Selbst ändern", "Change it")}</button>{/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .l {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: var(--r-md);
+    background: var(--field);
+  }
+  .paper {
+    padding: 16px 18px;
+    font-size: var(--t-lead);
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    letter-spacing: 0;
+  }
+  .read {
+    cursor: text;
+    user-select: text;
+  }
+  .still .read {
+    cursor: auto;
+  }
+  .w {
+    display: grid;
+  }
+  .w > * {
+    grid-area: 1 / 1;
+  }
+  .mirror {
+    color: transparent;
+    pointer-events: none;
+  }
+  textarea {
+    display: block;
+    width: 100%;
+    min-height: 120px;
+    margin: 0;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    resize: none;
+    overflow: hidden;
+    outline: none;
+  }
+  .l:has(textarea:focus-visible) {
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+  }
+  mark {
+    color: transparent;
+    background: none;
+  }
+  .f {
+    display: inline;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: none;
+    font: inherit;
+    text-align: inherit;
+    transition: background var(--d1) var(--ease);
+  }
+  .f:is(:hover, [aria-pressed="true"]) {
+    background: var(--tint2);
+  }
+  :is(.f, mark).proved {
+    text-decoration: underline 1.5px color-mix(in oklch, var(--ok) 70%, transparent);
+    text-underline-offset: 4px;
+  }
+  :is(.f, mark).said {
+    text-decoration: underline 1.5px dotted var(--mute);
+    text-underline-offset: 4px;
+  }
+  :is(.f, mark).open {
+    background: color-mix(in oklch, var(--warn) 22%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--warn) 22%, transparent);
+    border-radius: 2px;
+  }
+  .end {
+    padding: 0 18px 14px;
+    color: var(--mute);
+    line-height: 1.5;
+    white-space: pre-line;
+  }
+  .src {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 8px 10px 8px 18px;
+    border-top: 1px solid var(--hl);
+    color: var(--t2);
+    font-size: var(--t-sm);
+  }
+  .src .mid {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.4;
+  }
+  .src b {
+    color: var(--ink);
+  }
+  q {
+    margin-left: 6px;
+    color: var(--mute);
+    quotes: none;
+  }
+  .dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--mute);
+  }
+  .dot.proved {
+    background: var(--ok);
+  }
+  .dot.open {
+    background: var(--warn);
+  }
+  @media (max-width: 720px) {
+    .paper {
+      padding: 14px;
+    }
+    .end {
+      padding: 0 14px 12px;
+    }
+    .src {
+      flex-wrap: wrap;
+      padding-left: 14px;
+    }
+    .src .mid {
+      flex-basis: calc(100% - 40px);
+    }
+  }
+</style>

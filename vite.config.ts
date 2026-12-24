@@ -8,7 +8,7 @@ export default defineConfig({
   root: "web",
   plugins: [svelte()],
   // The page's own policy allows fonts and pictures only from itself: no data: addresses.
-  build: { outDir: "../dist", emptyOutDir: false, assetsInlineLimit: 0 },
+  build: { outDir: "../dist", emptyOutDir: true, assetsInlineLimit: 0, rollupOptions: { input: { index: "web/index.html", ask: "web/ask.html" } } },
   resolve: { preserveSymlinks: false },
-  server: { port: 5230, strictPort: true, proxy: { "/api": app, "/auth": app } },
+  server: { port: 5230, strictPort: true, proxy: { "/api": app, "/auth": app, "/ask/api": app } },
 });

@@ -214,7 +214,7 @@ func TestItAnswersAlone(t *testing.T) {
 	// It did not help: on this topic it asks again, and says so.
 	helped = "no"
 	w.mail("lena@kunde.example", "Re: Versand", "Das stimmt nicht, ich habe trotzdem gezahlt.", x.Messages[1].MailID)
-	if tt := do[TopicLife](w, "getTopic", map[string]any{"topic": ship.ID}); tt.Alone {
+	if tt := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); tt.Alone {
 		t.Fatal("still answers alone")
 	}
 	y := do[Whole](w, "getRequest", map[string]any{"request": x.Request.ID})
@@ -257,7 +257,7 @@ func TestItAsksAndLearns(t *testing.T) {
 		t.Fatalf("a colleague's word proves it: %+v", x.Check.Facts)
 	}
 	w.ok(w.s.learn(who.With(w.ctx, who.App(who.Rule, "de")), sendJob{x.Messages[1].ID}))
-	got := do[TopicLife](w, "getTopic", map[string]any{"topic": ship.ID})
+	got := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID})
 	d := do[Today](w, "getToday", app.None{})
 	if !strings.Contains(got.Tell, "12 €") || got.Released || len(d.Lessons) != 1 || d.Lessons[0].Act == 0 {
 		t.Fatalf("%+v %+v", got, d.Lessons)
@@ -266,7 +266,7 @@ func TestItAsksAndLearns(t *testing.T) {
 	if _, err := w.s.DB.Undo(store.Begin(w.ctx, &store.Act{Op: "undo"}), d.Lessons[0].Act); err != nil {
 		t.Fatal(err)
 	}
-	if got = do[TopicLife](w, "getTopic", map[string]any{"topic": ship.ID}); strings.Contains(got.Tell, "12 €") || !got.Released {
+	if got = do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); strings.Contains(got.Tell, "12 €") || !got.Released {
 		t.Fatalf("after undo: %+v", got)
 	}
 }
@@ -297,7 +297,7 @@ func TestTrustIsEarned(t *testing.T) {
 		t.Fatalf("%+v %+v", d.Decisions, d.Week)
 	}
 	do[any](w, "acceptProposal", map[string]any{"id": d.Decisions[0].Card.ID})
-	if got := do[TopicLife](w, "getTopic", map[string]any{"topic": ship.ID}); !got.Alone || got.InARow != gate.Streak {
+	if got := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); !got.Alone || got.InARow != gate.Streak {
 		t.Fatalf("%+v", got)
 	}
 }

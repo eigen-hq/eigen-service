@@ -1,0 +1,226 @@
+<script lang="ts">
+  // One topic: may it answer alone, what it tells, what it learned, and
+  // what would make the question go away.
+  import { ago, data, day, Doing, first, go, num, t, talk, tell, undo } from "@cell/app";
+  import Avatar from "@cell/app/Avatar.svelte";
+  import Fault from "@cell/app/Fault.svelte";
+  import Menu from "@cell/app/Menu.svelte";
+  import Sheet from "@cell/app/Sheet.svelte";
+  import Icon from "@cell/ui/Icon.svelte";
+  import Mascot from "@cell/ui/Mascot.svelte";
+  import { untrack } from "svelte";
+  import { api, live } from "../api.ts";
+
+  let { id }: { id: number } = $props();
+  const topic = data(() => api.getTopic({ topic: id }), ["topic", "lesson", "message"]);
+  const lately = data(() => api.findRequests({ topic: id, limit: 8 }), live);
+  const all = data(() => api.listTopics(), ["topic"]);
+  const x = $derived(topic.value);
+  $effect(() => {
+    talk.ref = `topic/${id}`;
+    return () => (talk.ref = "");
+  });
+  // What one is writing stays, whatever else changes meanwhile.
+  let says = $state(""), how = $state(""), title = $state(""), was = "";
+  $effect(() => {
+    const now = x && JSON.stringify([x.tell, x.how, x.title]);
+    if (!now || now === was) return;
+    untrack(() => ((was = now), (says = x!.tell), (how = x!.how ?? ""), (title = x!.title)));
+  });
+  const dirty = $derived(!!x && (says !== x.tell || how !== (x.how ?? "")));
+  const doing = new Doing();
+  const save = () =>
+    doing.do(async () => {
+      await api.changeTopic({ topic: id, tell: says, how, released: true });
+      tell(t("Gemerkt. Gilt ab der nächsten Antwort.", "Kept in mind. It counts from the next answer on."), { undo: true });
+      await topic.again();
+    }, true);
+  const confirm = () => doing.do(async () => (await api.changeTopic({ topic: id, released: true }), tell(t("Gut, damit antworte ich.", "Good, I answer with that."), { undo: true }), await topic.again()), true);
+  const trust = (alone: boolean) =>
+    doing.do(async () => {
+      await api.trustTopic({ topic: id, alone });
+      tell(alone ? t("Gut. Das beantworte ich ab jetzt allein.", "Good. From now on I answer this by myself.") : t("Gut. Ich zeige dir ab jetzt wieder jede Antwort.", "Good. From now on I show you each answer again."), { undo: true });
+      await topic.again();
+    }, true);
+  const rename = () => title.trim() && title !== x?.title && doing.do(async () => (await api.changeTopic({ topic: id, title: title.trim() }), await topic.again()));
+  let merging = $state(false), into = $state(0);
+  const merge = () => doing.do(async () => (await api.mergeTopics({ from: id, into }), tell(t("Zusammengelegt.", "Merged."), { undo: true }), go(`/topics/${into}`, true)), true);
+  const remove = () => doing.do(async () => (await api.removeTopic({ topic: id }), tell(t("Thema entfernt.", "Topic removed."), { undo: true }), go("/topics", true)));
+  const top = $derived(Math.max(1, ...(x?.weeks ?? [])));
+  const from = $derived(!x ? "" : ({ mail: t("Aus euren alten Antworten gelesen", "Read in your old answers"), website: t("Von eurer Website gelesen", "Read on your website"), answer: t("Aus einer Antwort gelernt", "Learned from an answer"), person: t("Von euch geschrieben", "Written by you") } as Record<string, string>)[x.origin ?? ""] ?? "");
+</script>
+
+<div class="page">
+  {#if topic.fault && !x}<section class="card"><Fault fault={topic.fault}><a class="b p" href="/topics">{t("Zu allen Themen", "To all topics")}</a></Fault></section>
+  {:else if !x}<div class="wait" style:height="420px"></div>
+  {:else}
+    <header class="head">
+      <div class="line"><input class="headline name" bind:value={title} aria-label={t("Name des Themas", "The topic's name")} onblur={rename} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} /><Menu label={t("Mehr", "More")} items={[{ label: t("Mit einem anderen zusammenlegen", "Merge with another"), press: () => (merging = true) }, "-", { label: t("Thema entfernen", "Remove the topic"), bad: true, press: remove }]}><Icon name="dots" size={16} /></Menu></div>
+      <p class="lead">{x.covers}</p>
+    </header>
+
+    {#if !x.released}
+      <section class="card ready call"><Mascot mood="think" size={52} /><div class="grow"><h2 class="t-title">{t("Stimmt das noch?", "Is this still right?")}</h2><p class="t2">{from}. {t("Lies kurz, was unten steht. Erst nach deinem Ja nutze ich es ohne Rückfrage.", "Have a quick look at what stands below. I use it without asking only after your yes.")}</p></div><button class="b p l" disabled={doing.now} onclick={dirty ? save : confirm}><Icon name="check" size={14} />{dirty ? t("So stimmt es", "Now it is right") : t("Ja, stimmt", "Yes, it is right")}</button></section>
+    {:else}
+      <section class="card call" class:ready={x.alone}>
+        <Mascot mood={x.alone ? "happy" : "listen"} size={52} />
+        <div class="grow">
+          <h2 class="t-title">{x.alone ? t("Das beantworte ich allein.", "I answer this by myself.") : t("Hier frage ich dich vorher.", "Here I ask you first.")}</h2>
+          <p class="t2">{x.alone ? t(`Seit ${day(x.aloneAt!)}. Beschwerden, Kündigungen, Rechtliches und was ich nicht belegen kann, kommt trotzdem zu dir.`, `Since ${day(x.aloneAt!)}. Complaints, cancellations, legal matters and what I cannot trace still come to you.`) : x.inARow ? t(`${x.inARow === 1 ? "Eine Antwort ging" : `${num(x.inARow)} Antworten hintereinander gingen`} unverändert raus. Nach ${num(x.needed)} frage ich, ob ich es übernehmen darf.`, `${x.inARow === 1 ? "One answer went" : `${num(x.inARow)} answers in a row went`} out unchanged. After ${num(x.needed)} I ask whether I may take it on.`) : t(`Wenn ${num(x.needed)} Antworten hintereinander unverändert rausgehen, frage ich, ob ich es übernehmen darf.`, `When ${num(x.needed)} answers in a row go out unchanged, I ask whether I may take it on.`)}</p>
+        </div>
+        <button class="sw" role="switch" aria-checked={x.alone} aria-label={t("Allein antworten", "Answer alone")} disabled={doing.now} onclick={() => trust(!x.alone)}></button>
+      </section>
+    {/if}
+    {#if doing.fault}<Fault fault={doing.fault} small />{/if}
+
+    <div class="grid2">
+      <div class="stack">
+        <section class="card">
+          <label class="field"><span>{t("Das sage ich Kunden", "This is what I tell customers")}</span><textarea class="big" bind:value={says} placeholder={t("Was stimmt: Preise, Tage, Regeln, Links", "What is true: prices, days, rules, links")}></textarea></label>
+          <label class="field gap"><span>{t("So machen wir es (sehen Kunden nie)", "How we do it (customers never see this)")}</span><textarea bind:value={how} placeholder={t("Bei Stammkunden sind wir großzügig, ab 200 Euro entscheidet Tom", "We are generous with regulars, above 200 euros Tom decides")}></textarea></label>
+          {#if dirty}<div class="acts save"><button class="b p l" disabled={doing.now} onclick={save}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => ((says = x.tell), (how = x.how ?? ""))}>{t("Verwerfen", "Discard")}</button></div>
+          {:else}<p class="small mute save">{from}{#if x.releasedBy}{from ? ", " : ""}{t(`bestätigt von ${first(x.releasedBy)}`, `confirmed by ${first(x.releasedBy)}`)}{/if}. {t("Du kannst es mir auch einfach unten sagen.", "You can also just tell me below.")}</p>{/if}
+        </section>
+        {#if x.lessons.length}
+          <section class="card">
+            <h2 class="ct"><Icon name="book" />{t("Dazugelernt", "Learned")}</h2>
+            <ul class="learn">{#each x.lessons as l (l.id)}<li><div><p>{l.what}</p><small class="mute">{l.byName ? t(`Von ${first(l.byName)}, `, `From ${first(l.byName)}, `) : ""}{ago(l.at)}{#if l.request}, <a class="lk" href="/requests/{l.request}">{t("bei dieser Anfrage", "in this request")}</a>{/if}</small></div>{#if l.act}<button class="b sm" onclick={() => undo(l.act!).then(topic.again)}>{t("Vergessen", "Forget")}</button>{/if}</li>{/each}</ul>
+          </section>
+        {/if}
+      </div>
+      <div class="stack">
+        <section class="card">
+          <h2 class="ct"><Icon name="chat" />{t("So oft wird gefragt", "How often they ask")}<span class="end">{t("12 Wochen", "12 weeks")}</span></h2>
+          <p class="t-num">{num(x.asked)}</p>
+          <p class="t2 small under">{t(`Anfragen in 90 Tagen. ${num(x.byAgent)} Antworten von mir allein, ${num(x.byUs)} mit euch, ${num(x.changed)} davon habt ihr geändert.`, `requests in 90 days. ${num(x.byAgent)} answers by me alone, ${num(x.byUs)} with you, ${num(x.changed)} of which you changed.`)}</p>
+          <div class="weeks" role="img" aria-label={t(`Anfragen je Woche: ${x.weeks.join(", ")}`, `Requests per week: ${x.weeks.join(", ")}`)}>{#each x.weeks as n, i (i)}<span title={String(n)}><i class:no={!n} style:height="{Math.max(3, (n / top) * 100)}%"></i></span>{/each}</div>
+          {#if x.cause}<div class="cause"><Icon name="spark" size={16} /><p>{x.cause}</p></div>{/if}
+        </section>
+        {#if lately.value?.requests.length}
+          <section class="card">
+            <h2 class="ct"><Icon name="team" />{t("Zuletzt gefragt", "Asked lately")}</h2>
+            <ul class="rows">{#each lately.value.requests as r (r.id)}<li><a class="row" href="/requests/{r.id}"><Avatar name={r.name} size={32} /><span class="mid"><span class="cut b1">{r.gist}</span><small class="mute">{r.name}, {ago(r.at)}</small></span></a></li>{/each}</ul>
+          </section>
+        {/if}
+      </div>
+    </div>
+  {/if}
+</div>
+
+{#if merging && x}
+  <Sheet title={t(`„${x.title}“ zusammenlegen`, `Merge “${x.title}”`)} onclose={() => (merging = false)}>
+    <label class="field"><span>{t("Wohin gehört es?", "Where does it belong?")}</span><select bind:value={into}><option value={0} disabled>{t("Thema wählen", "Choose a topic")}</option>{#each (all.value?.topics ?? []).filter((o) => o.id !== id) as o (o.id)}<option value={o.id}>{o.title}</option>{/each}</select></label>
+    {#if doing.fault}<Fault fault={doing.fault} small />{/if}
+    {#snippet foot()}<button class="b p l" disabled={!into || doing.now} onclick={merge}>{t("Zusammenlegen", "Merge")}</button><button class="b l" onclick={() => (merging = false)}>{t("Abbrechen", "Cancel")}</button>{/snippet}
+  </Sheet>
+{/if}
+
+<style>
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .name {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    margin: 0 -8px;
+    padding: 2px 8px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: inherit;
+    text-overflow: ellipsis;
+  }
+  .name:hover {
+    background: var(--field);
+  }
+  .call {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .call .t2 {
+    max-width: 68ch;
+    margin-top: 4px;
+    line-height: 1.45;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .big {
+    min-height: 168px;
+  }
+  .gap {
+    margin-top: 18px;
+  }
+  .save {
+    margin-top: 14px;
+  }
+  .learn {
+    display: grid;
+    gap: 14px;
+  }
+  .learn li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .learn li > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .under {
+    margin: 4px 0 var(--s4);
+  }
+  .weeks {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 4px;
+    height: 96px;
+  }
+  .weeks span {
+    display: flex;
+    align-items: flex-end;
+  }
+  .weeks i {
+    display: block;
+    width: 100%;
+    border-radius: 5px;
+    background: var(--vizg, var(--grad));
+  }
+  .weeks .no {
+    background: var(--field);
+  }
+  .cause {
+    display: flex;
+    gap: 10px;
+    margin-top: var(--s4);
+    padding: 12px 16px;
+    border-radius: var(--r-md);
+    background: var(--field);
+    line-height: 1.45;
+  }
+  .cause :global(svg) {
+    margin-top: 2px;
+  }
+  .b1 {
+    display: block;
+    font-weight: 500;
+  }
+  small {
+    display: block;
+    font-size: var(--t-cap);
+  }
+  @media (max-width: 720px) {
+    .call {
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .call .grow {
+      flex-basis: calc(100% - 70px);
+    }
+  }
+</style>

@@ -217,7 +217,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		return out, err
 	}
 	if out.Lately, err = store.All[Sent1](ctx, s.DB, `SELECT r.id AS request, CASE WHEN c.name<>'' THEN c.name ELSE c.email END AS name, r.gist, coalesce(t.title,'') AS topic, r.happy, m.at FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic
-		WHERE m.dir='out' AND m.author='agent' AND m.state='sent' AND m.at>=? ORDER BY m.id DESC LIMIT 60`, store.Time(now().AddDate(0, 0, -1))); err != nil {
+		WHERE m.dir='out' AND m.author='agent' AND m.state='sent' AND m.at>=? ORDER BY m.at DESC, m.id DESC LIMIT 60`, store.Time(now().AddDate(0, 0, -1))); err != nil {
 		return out, err
 	}
 	if out.Lessons, err = store.All[Lesson](ctx, s.DB, `SELECT l.* FROM lesson l JOIN topic t ON t.id=l.topic WHERE t.gone=0 AND l.at>=? ORDER BY l.id DESC LIMIT 10`, store.Time(now().AddDate(0, 0, -7))); err != nil {

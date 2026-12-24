@@ -45,6 +45,12 @@ type TopicLife struct {
 	Weeks   []int `json:"weeks" jsonschema:"requests per week, the last 12, the oldest first"`
 }
 
+// TopicWhole is a topic with what the agent learned for it.
+type TopicWhole struct {
+	TopicLife
+	Lessons []Lesson `json:"lessons" jsonschema:"what it learned here, the newest first"`
+}
+
 type Topics struct {
 	Topics []TopicLife `json:"topics"`
 }
@@ -83,12 +89,14 @@ func (s *Service) topicOps() {
 		})
 	op.Add(s.R, op.Op{Name: "getTopic", Kind: op.Read, Title: words.T{De: "Thema ansehen", En: "See a topic"},
 		About: "One topic in full, with how it goes."},
-		func(ctx context.Context, in topicIn) (TopicLife, error) {
+		func(ctx context.Context, in topicIn) (TopicWhole, error) {
 			l, err := s.topics(ctx, in.Topic)
 			if err != nil || len(l) == 0 {
-				return TopicLife{}, fault.Missing("Dieses Thema", "This topic").With(err)
+				return TopicWhole{}, fault.Missing("Dieses Thema", "This topic").With(err)
 			}
-			return l[0], nil
+			out := TopicWhole{TopicLife: l[0]}
+			out.Lessons, err = store.All[Lesson](ctx, s.DB, `SELECT * FROM lesson WHERE topic=? ORDER BY id DESC LIMIT 20`, in.Topic)
+			return out, err
 		})
 	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
 		About: "Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how."},

@@ -325,6 +325,9 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 	at, author, name := now().Add(personWait), "person", me.Name
 	if byItself {
 		at, author, name = now().Add(agentWait), "agent", ""
+		if last.Via == string(ByPage) {
+			at = now() // someone sits in front of the page and waits
+		}
 	}
 	set := store.Set{"request": r.ID, "dir": "out", "author": author, "by_sub": me.Sub, "by_name": name, "text": a.Text, "signature": s.ending(ctx, r, me, byItself), "draft": a.Draft, "topic": r.Topic, "topics": orNone(a.Topics), "files": orNone(a.Files),
 		"subject": letter.WithNumber(orElse(last.Subject, r.Subject), r.ID), "state": "leaving", "send_at": store.Time(at), "at": store.Now()}
