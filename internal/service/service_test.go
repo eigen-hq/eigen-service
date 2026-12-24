@@ -90,7 +90,7 @@ func (w *world) mail(from, subject, text string, more ...string) {
 	for _, r := range more {
 		m.InReplyTo = append(m.InReplyTo, r)
 	}
-	w.ok(w.s.mailCame(who.With(w.ctx, who.App(who.Rule, "de")), w.box, m, false, false))
+	w.ok(w.s.mailCame(who.With(w.ctx, who.App(who.Rule, "de")), w.box, m, false))
 	w.idle()
 }
 

@@ -275,7 +275,7 @@ func (s *Service) boxFor(ctx context.Context, r Request) (Box, error) {
 		return b, nil
 	}
 	if s.Demo {
-		return Box{Address: "hallo@wolle.example", Name: s.Company(ctx)}, nil
+		return Box{Address: "hallo@radwerk.example", Name: s.Company(ctx)}, nil
 	}
 	return b, fault.New(409, "no-box",
 		"Es ist noch kein Postfach verbunden. | Ohne eines weiß ich nicht, von welcher Adresse die Antwort kommen soll. | Verbinde das Postfach, an das eure Kunden schreiben.",
@@ -392,7 +392,11 @@ func (s *Service) read(ctx context.Context, b Box, stay bool) error {
 }
 
 func (s *Service) folder(ctx context.Context, b Box, c *mail.Conn, folder string, sent bool) error {
-	p, err := store.One[mail.Place](ctx, s.DB, `SELECT valid, next FROM x_place WHERE box=? AND folder=?`, b.ID, folder)
+	was, err := store.One[struct {
+		Valid int64 `json:"valid"`
+		Next  int64 `json:"next"`
+	}](ctx, s.DB, `SELECT valid, next FROM x_place WHERE box=? AND folder=?`, b.ID, folder)
+	p := mail.Place{Valid: uint32(was.Valid), Next: uint32(was.Next)}
 	begin := errors.Is(err, store.ErrNone)
 	if err != nil && !begin {
 		return err
@@ -422,7 +426,7 @@ func (s *Service) folder(ctx context.Context, b Box, c *mail.Conn, folder string
 			if m.At.IsZero() || m.At.After(now()) {
 				m.At = r.At
 			}
-			if err := s.mailCame(ctx, b, m, sent, begin); err != nil {
+			if err := s.mailCame(ctx, b, m, sent); err != nil {
 				return err
 			}
 		}
@@ -440,13 +444,27 @@ func (s *Service) place(ctx context.Context, b Box, folder string, p mail.Place)
 }
 
 // mailCame takes in one mail: from a customer, or an answer someone here wrote in their mail program.
-func (s *Service) mailCame(ctx context.Context, b Box, m mail.Mail, sent, begin bool) error {
-	ours := s.ours(ctx)
-	if m.ID != "" {
-		if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE mail_id=?`, m.ID); err != nil || n > 0 {
-			return err
-		}
+func (s *Service) mailCame(ctx context.Context, b Box, m mail.Mail, sent bool) error {
+	if s.knows(ctx, m) {
+		return nil
 	}
+	err := s.takeMail(ctx, b, m, sent)
+	if err != nil && s.knows(ctx, m) {
+		return nil // another reader was faster: a mailbox just connected, or a mail to two of our addresses
+	}
+	return err
+}
+
+func (s *Service) knows(ctx context.Context, m mail.Mail) bool {
+	if m.ID == "" {
+		return false
+	}
+	n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE mail_id=?`, m.ID)
+	return err == nil && n > 0
+}
+
+func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) error {
+	ours := s.ours(ctx)
 	belongs, answers, err := s.belongs(ctx, m, ours)
 	if err != nil {
 		return err

@@ -135,7 +135,7 @@
           </aside>
         {/if}
       </div>
-    {:else if v && v.thinks}
+    {:else if v && v.thinks && !v.drafts && !reading}
       <section class="card"><Empty mood="happy" title={t("Für dich ist nichts zu tun.", "There is nothing for you to do.")} text={t("Was hereinkommt, beantworte ich. Wenn ich dich brauche, steht es hier.", "I answer what comes in. When I need you, it stands here.")} /></section>
     {/if}
 
@@ -157,7 +157,7 @@
 
     {#if v}
       <div class="grid2">
-        <section class="card">
+        {#if v.days.some((d) => d.alone || d.byUs)}<section class="card">
           <h2 class="ct"><Icon name="ai" />{t("Ohne dich erledigt", "Done without you")}<span class="end">{t("7 Tage", "7 days")}</span></h2>
           <p class="t-num">{share} %</p>
           <p class="t2 under">{t(`${num(v.week.alone)} von ${num(v.week.alone + v.week.byUs)} Antworten gab ich allein.`, `I gave ${num(v.week.alone)} of ${num(v.week.alone + v.week.byUs)} answers by myself.`)}{#if v.week.minutes >= 0}{" "}{t(`Bis zur ersten Antwort vergehen meist ${minutes(v.week.minutes)}.`, `The first answer usually takes ${minutes(v.week.minutes)}.`)}{/if}</p>
@@ -167,7 +167,7 @@
             <div><dd>{num(v.week.changed)}</dd><dt>{t("habt ihr vorher geändert", "you changed first")}</dt></div>
             <div><dd>{num(v.week.helped)}<span class="mute">{t(` von ${num(v.week.helped + v.week.not)}`, ` of ${num(v.week.helped + v.week.not)}`)}</span></dd><dt>{t("sagten: hat geholfen", "said: it helped")}</dt></div>
           </dl>
-        </section>
+        </section>{/if}
         <div class="stack">
           {#if v.lately.length}
             <section class="card">

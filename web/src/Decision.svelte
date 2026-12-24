@@ -90,7 +90,7 @@
     {:else if kind === "bare"}
       <p class="why"><Icon name="info" size={16} /><span>{t("Dazu habe ich noch keine Antwort geschrieben.", "I have not written an answer to this yet.")}</span></p>
     {/if}
-    <Letter request={r.id} {text} topics={input.topics ?? []} check={d.check} change={(x) => (text = x)} />
+    <Letter request={r.id} {text} topics={input.topics ?? []} check={d.check} change={(x) => (text = x)} ending={!!r.email} place={r.email ? "" : t("Was hast du gesagt?", "What did you tell them?")} />
     {#if input.promise}<p class="small t2 promise"><Icon name="calendar" size={14} />{t(`Darin versprichst du etwas bis ${day(input.promiseDay)}: ${input.promise}. Ich erinnere dich.`, `It promises something by ${day(input.promiseDay)}: ${input.promise}. I will remind you.`)}</p>{/if}
   {:else if kind === "question"}
     <div class="ask">
@@ -149,7 +149,7 @@
   {:else}
     <div class="acts">
       {#if letter}
-        <button class="b p l" disabled={doing.now || !text.trim()} onclick={send}><Icon name="up" size={14} />{r?.email ? t("Senden", "Send") : t("Ist gesagt", "I told them")}</button>
+        <button class="b p l" disabled={doing.now || !text.trim()} onclick={send}><Icon name={r?.email ? "up" : "check"} size={14} />{r?.email ? t("Senden", "Send") : t("Ist gesagt", "I told them")}</button>
         <button class="b l" disabled={doing.now} onclick={tellMe}><Icon name="ai" size={14} />{t("Sag, was anders soll", "Say what to change")}</button>
       {:else if kind === "question" || kind === "handover"}
         <button class="b l" onclick={() => (own = true)}><Icon name="write" size={14} />{t("Selbst antworten", "Answer it myself")}</button>

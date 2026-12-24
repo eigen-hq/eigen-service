@@ -1,7 +1,7 @@
 <script lang="ts">
   // Everyone who asked. Who waits stands on one line of time, so one sees at
   // a glance whether anyone waits too long.
-  import { ago, at, data, Doing, go, num, shortDay, t, tell } from "@cell/app";
+  import { at, data, Doing, go, num, shortDay, t, tell } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Empty from "@cell/app/Empty.svelte";
   import Fault from "@cell/app/Fault.svelte";
@@ -106,7 +106,7 @@
               <span class="mid"><span class="cut b1">{r.gist || r.subject || t("Neue Anfrage", "New request")}</span><small class="cut">{r.name}{#if r.topicTitle}, {r.topicTitle}{/if}</small></span>
               {#if r.urgent && r.state !== "done"}<span class="tag hot2">{r.urgentWhy ? r.urgentWhy : t("Eilt", "Urgent")}</span>{/if}
               <span class="who small t2 cut">{who(r)}</span>
-              <span class="when small mute">{r.waitsSince ? since(r.waitsSince) : ago(r.lastAt)}</span>
+              <span class="when small mute">{since(r.waitsSince || r.lastAt)}</span>
             </a>
           </li>
         {/each}

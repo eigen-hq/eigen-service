@@ -35,11 +35,10 @@
       tell(t("Gemerkt. Gilt ab der nächsten Antwort.", "Kept in mind. It counts from the next answer on."), { undo: true });
       await topic.again();
     }, true);
-  const confirm = () => doing.do(async () => (await api.changeTopic({ topic: id, released: true }), tell(t("Gut, damit antworte ich.", "Good, I answer with that."), { undo: true }), await topic.again()), true);
+  const confirm = () => doing.do(async () => (await api.changeTopic({ topic: id, released: true }), await topic.again()), true);
   const trust = (alone: boolean) =>
     doing.do(async () => {
       await api.trustTopic({ topic: id, alone });
-      tell(alone ? t("Gut. Das beantworte ich ab jetzt allein.", "Good. From now on I answer this by myself.") : t("Gut. Ich zeige dir ab jetzt wieder jede Antwort.", "Good. From now on I show you each answer again."), { undo: true });
       await topic.again();
     }, true);
   const rename = () => title.trim() && title !== x?.title && doing.do(async () => (await api.changeTopic({ topic: id, title: title.trim() }), await topic.again()));
@@ -92,7 +91,7 @@
         <section class="card">
           <h2 class="ct"><Icon name="chat" />{t("So oft wird gefragt", "How often they ask")}<span class="end">{t("12 Wochen", "12 weeks")}</span></h2>
           <p class="t-num">{num(x.asked)}</p>
-          <p class="t2 small under">{t(`Anfragen in 90 Tagen. ${num(x.byAgent)} Antworten von mir allein, ${num(x.byUs)} mit euch, ${num(x.changed)} davon habt ihr geändert.`, `requests in 90 days. ${num(x.byAgent)} answers by me alone, ${num(x.byUs)} with you, ${num(x.changed)} of which you changed.`)}</p>
+          <p class="t2 small under">{t("Anfragen in 90 Tagen.", "requests in 90 days.")} {x.byAgent ? t(`${num(x.byAgent)} Antworten gab ich allein, ${num(x.byUs)} gingen über euch.`, `I gave ${num(x.byAgent)} answers alone, ${num(x.byUs)} went through you.`) : x.byUs ? t(`${num(x.byUs)} Antworten gingen über euch.`, `${num(x.byUs)} answers went through you.`) : ""}{x.changed ? " " + t(`${num(x.changed)} davon habt ihr vorher geändert.`, `You changed ${num(x.changed)} of them first.`) : ""}</p>
           <div class="weeks" role="img" aria-label={t(`Anfragen je Woche: ${x.weeks.join(", ")}`, `Requests per week: ${x.weeks.join(", ")}`)}>{#each x.weeks as n, i (i)}<span title={String(n)}><i class:no={!n} style:height="{Math.max(3, (n / top) * 100)}%"></i></span>{/each}</div>
           {#if x.cause}<div class="cause"><Icon name="spark" size={16} /><p>{x.cause}</p></div>{/if}
         </section>

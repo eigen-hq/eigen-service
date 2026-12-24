@@ -412,7 +412,7 @@ var (
 	topicLine  = regexp.MustCompile(`(?m)^(\d+)\. ([^:\n]+): `)
 	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\nWhat we tell customers:\n(.*?)\nHow we go about it:`)
 	demoTurn   = regexp.MustCompile(`(?s)<(The customer|We answered|A colleague[^|>]*)[^>]*>\n(.*?)(?:\n<|\z)`)
-	demoFrom   = regexp.MustCompile(`from ([^,.\n]+)`)
+	demoFrom   = regexp.MustCompile(`number \d+, by \w+, from ([^,.\n]+)`)
 	demoEnds   = regexp.MustCompile(`[^.!?]+(?:\d\.\d+[^.!?]*)*[.!?]+`)
 	demoGreets = regexp.MustCompile(`(?i)^(hallo|guten tag|hi|moin|liebes|danke|viele grüße|liebe grüße|lg)\b(?: [^\s,.!?]+)?(?:[,.!\n]|\z)`)
 )
