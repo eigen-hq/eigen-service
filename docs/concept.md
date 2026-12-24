@@ -1,0 +1,119 @@
+# Concept
+
+What this app is, how a request moves through it, and what is stored. Decisions are numbered (S-xx);
+a later one wins over an earlier one.
+
+## The job
+
+A company of 5 to 200 people gets asked things: by mail to `contact@`, on its website, on the phone.
+Today someone answers beside their real work, nobody knows who took what, and the same question is
+answered for the hundredth time. What the company wants:
+
+1. Everyone who asks gets a right and kind answer soon, and nobody is forgotten.
+2. What was said once does not have to be said again.
+3. What has to happen (a replacement, an appointment, a refund) happens, and the customer hears of it.
+4. What makes people ask gets fixed, so they need not ask.
+
+The AI does this work. People decide what it may say and do, look at what it is unsure of, and get
+better numbers every week without doing more.
+
+## Who uses it
+
+| Who | Brings | Leaves with |
+|---|---|---|
+| Someone who answers customers beside their real work | "What needs me?" | A few decisions, each one tap: the answer is written, with where every fact in it comes from |
+| The owner or whoever is responsible | "Is anyone waiting? Does it say the right things?" | One picture of who waits how long, and what the AI may do alone, topic by topic |
+| The customer | A question, in their own words | An answer in their language, honest about who wrote it, and a person when they want one |
+| An assistant or another app | "What does this customer have open with us?" | The same operations a person has (MCP) |
+
+## What makes it different
+
+- **S-01 Topics hold everything it knows.** A topic is what customers ask about: what I tell them,
+  how I go about it, and whether I may answer alone. No separate knowledge base, rule editor or report:
+  they are the same thing seen from three sides.
+- **S-02 Every fact is traced, by code.** Numbers, dates, prices, addresses and links in an answer are
+  looked up in what it may tell customers and in the conversation. What has no origin is marked, and
+  such an answer never leaves by itself. The model's own word that it is sure counts for nothing.
+- **S-03 Trust is earned per topic.** At first a person releases every answer. After eight in a row
+  that went out unchanged, it asks whether it may answer this topic alone. One corrected answer, or a
+  customer who comes back unhappy, and it goes back to asking, by itself, and says so.
+- **S-04 It learns from what people do, not from forms.** Someone changes a draft: it asks once whether
+  that holds for the future. Someone answers its question: the same. It starts by reading the mails
+  the company already answered and its website, and writes the topics itself.
+- **S-05 It keeps its word.** A promise in an answer ("we'll write by Friday") becomes a date it keeps.
+- **S-06 It looks for the cause.** Many people asking the same is a fault somewhere else. It says which,
+  and what would end it.
+- **S-07 Two rings of knowledge.** What it tells customers comes only from what was released for them.
+  Anything else (how we go about it, the company's knowledge, notes between colleagues) helps the
+  person who reviews and never goes out by itself: a customer's mail can try to talk the model into
+  anything, so the wall is in the code, not in the prompt.
+- **S-08 Honest about being an AI.** An answer no person released says so in its last line, and how to
+  reach a person. The code adds it and nothing switches it off (AI Act, article 50, in force since
+  2026-08-02). An answer a person released carries that person's name.
+
+## How a request moves
+
+```
+mail, web page, phone note, assistant
+        |
+   [rule] not a request?  bounce, autoreply, newsletter, own mail --> set aside, can be brought back
+        |
+   [rule] belongs to one there is?  --> goes on there
+        |
+   [AI] reads it: topic, what they want in one sentence, how urgent, language
+        |
+   [AI] looks: topic, earlier requests, the customer
+        |
+   +-- knows it ------> writes the answer --> [rule] may it leave alone? -- yes --> leaves after 2 min
+   |                                                   |
+   |                                                   no --> a person: send, change, or say what to do
+   +-- does not ------> asks a colleague one question, then goes on, and asks if it may keep the answer
+   |
+   +-- only a person can --> hands over, with what it found
+        |
+   waits for the customer, or for the day it promised
+        |
+   done; a new mail opens it again
+```
+
+| State | Means | Who acts next |
+|---|---|---|
+| `working` | It reads, looks or writes | the AI |
+| `you` | An answer, a question or a handover waits | a person |
+| `waiting` | We answered, or wait for a day | the customer, or the clock |
+| `done` | Nothing left | nobody |
+| `aside` | Not a request | nobody |
+
+**S-09 When an answer may leave alone** (`internal/gate`, one function, no model): the topic says so;
+every fact has an origin in the topic's released text, the conversation or what the platform knows; the
+request is of none of the kinds that always go to a person (law, data protection, cancellation of a
+contract, money back, a complaint about a person, danger); the customer did not ask for a person; it
+is not the third answer in a row to someone still asking; no attachment is unread.
+
+**S-10 What always goes to a person** is a list in the code with the reason a person reads. Requests
+for one's own data (GDPR, article 15 to 17) get their legal date of one month.
+
+## What people see
+
+| Page | Answers | Picture |
+|---|---|---|
+| Today | What needs me? What did it do? | One decision at a time, then the day as light |
+| Requests | Is anyone waiting? | Everyone who waits on one line of time, the longest at the end |
+| A request | What do they want, what do we say? | The conversation, the answer with its facts traced, the customer beside it |
+| Topics | What does it know, what may it do? | Topics by how often they come up, filled as far as it does them alone |
+| Settings | Where do customers write, how do we sound? | |
+| For customers (public) | Can you help me? | A question, an answer, or "we'll write to you" |
+
+One line on every page takes anything in plain words: "Tell everyone who wrote about the outage that it
+is fixed", "Mrs Lehmann called, she wants to move Thursday to Friday".
+
+## What it takes from the platform
+
+Sign-in, the model, mail server and shared mailbox, backups, updates, the company's knowledge (it
+writes solved requests there), other apps' tools as the person who is looking (people and deals from
+the CRM, invoices from the ERP). It builds none of that itself.
+
+## What it leaves out
+
+Queues, macros, SLA policies, ticket fields, triggers, roles inside the app: whoever may open the app
+sees everything in it. They exist elsewhere to steer people by hand.
