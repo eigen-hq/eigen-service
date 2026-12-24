@@ -1,0 +1,107 @@
+package gate
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/eigen-hq/eigen-service/internal/proof"
+)
+
+func codes(rs []Reason) (out []string) {
+	for _, r := range rs {
+		out = append(out, r.Code)
+	}
+	return out
+}
+
+func TestHolds(t *testing.T) {
+	good := In{Alone: true, Released: true, Topic: true, Facts: []proof.Fact{{Kind: "money", State: proof.Proved}, {Kind: "code", State: proof.Said}}}
+	if r := Holds(good, "de"); len(r) != 0 {
+		t.Fatalf("a proved answer to a trusted topic waits: %v", r)
+	}
+	for want, change := range map[string]func(*In){
+		"not-alone":    func(i *In) { i.Alone = false },
+		"not-released": func(i *In) { i.Released = false },
+		"no-topic":     func(i *In) { i.Topic = false },
+		"open-facts":   func(i *In) { i.Facts = append(i.Facts, proof.Fact{Kind: "money", State: proof.Said}) },
+		"unfounded":    func(i *In) { i.Unfounded = []string{"x"} },
+		"unread":       func(i *In) { i.Unread = 1 },
+		"again":        func(i *In) { i.InARow = 2 },
+		"owned":        func(i *In) { i.Owned = true },
+		"law":          func(i *In) { i.Kinds = []Kind{Law} },
+	} {
+		in := good
+		in.Facts = slices.Clone(good.Facts)
+		change(&in)
+		if got := codes(Holds(in, "en")); !slices.Equal(got, []string{want}) {
+			t.Errorf("%s: %v", want, got)
+		}
+	}
+	for _, k := range Kinds {
+		if Why[k].De == "" || Why[k].En == "" {
+			t.Error("no words for", k)
+		}
+	}
+}
+
+func TestSigns(t *testing.T) {
+	for text, want := range map[string][]Kind{
+		"Ich möchte mein Abo kündigen.":                      {Cancel},
+		"Wenn das nicht klappt, gehe ich zum Anwalt.":        {Law},
+		"Bitte löschen Sie alle meine Daten.":                {Privacy},
+		"Auskunft nach Art. 15 DSGVO":                        {Privacy},
+		"Ich will mein Geld zurück!":                         {Money},
+		"Please refund my order.":                            {Money},
+		"Der Akku ist explodiert, mein Sohn ist verletzt.":   {Danger},
+		"Kann ich bitte mit einem echten Menschen sprechen?": {Person},
+		"Mensch": {Person},
+		"Mensch, das ging ja schnell! Wann habt ihr auf?":                            nil,
+		"Wann kommt meine Bestellung?":                                               nil,
+		"Habt ihr das Garn in Feuerrot?":                                             nil,
+		"Ich habe die Anleitung nicht verstanden, wie viele Maschen schlage ich an?": nil,
+	} {
+		if got := Signs(text); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", text, got, want)
+		}
+	}
+}
+
+func TestDue(t *testing.T) {
+	day := func(s string) time.Time { d, _ := time.Parse("2006-01-02", s); return d }
+	for came, want := range map[string]string{"2026-12-24": "2027-01-24", "2026-01-31": "2026-02-28", "2026-03-31": "2026-04-30", "2026-12-31": "2027-01-31"} {
+		if got := Due(Privacy, day(came)).Format("2006-01-02"); got != want {
+			t.Errorf("%s: %s, want %s", came, got, want)
+		}
+	}
+	if !Due(Law, day("2026-12-24")).IsZero() {
+		t.Error("a day the law does not set")
+	}
+}
+
+func TestReady(t *testing.T) {
+	now := time.Now()
+	past := func(n int) (out []Past) {
+		for i := range n {
+			out = append(out, Past{At: now.Add(-time.Duration(i) * time.Hour)})
+		}
+		return out
+	}
+	if n, ok := Ready(past(7), time.Time{}); ok || n != 7 {
+		t.Error("seven are enough", n)
+	}
+	if _, ok := Ready(past(8), time.Time{}); !ok {
+		t.Error("eight are not enough")
+	}
+	p := past(30)
+	p[3].Changed = true
+	if n, ok := Ready(p, time.Time{}); ok || n != 3 {
+		t.Error("a changed answer ends the row", n)
+	}
+	if _, ok := Ready(past(30), now.Add(-10*time.Hour)); ok {
+		t.Error("asks again soon after a no")
+	}
+	if _, ok := Ready(past(30), now.Add(-25*time.Hour)); !ok {
+		t.Error("never asks again after a no")
+	}
+}

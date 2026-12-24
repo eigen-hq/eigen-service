@@ -1,0 +1,77 @@
+package proof
+
+import (
+	"testing"
+	"unicode/utf16"
+)
+
+func TestCheck(t *testing.T) {
+	topic := Source{Ref: "topic/1", Name: "Versand", Text: "Wir versenden mit DHL. Die Lieferung dauert 2 bis 3 Werktage und kostet 4,90 €, ab 50 Euro ist sie versandkostenfrei. " +
+		"Rückgabe innerhalb von 14 Tagen, Formular: https://www.wolle.example/rueckgabe/\nÖffnungszeiten: Mo-Fr 9-18 Uhr, Samstag 10.00 bis 14:00 Uhr. Am 24. Dezember geschlossen.\nTelefon 030 / 123 45 67. Garantie: zwei Jahre."}
+	said := Source{Ref: "message/1", Name: "Lena", Said: true, Text: "Meine Bestellung AB-10422 vom 12.12.2026 kam nie an, ich will 500 € zurück. Meine Nummer ist 0171 5551234."}
+	for _, c := range []struct {
+		in    string
+		facts map[string]State // text: state, all of them
+	}{
+		{"Deine Lieferung braucht zwei bis drei Werktage und kostet 4,90 Euro.", map[string]State{"zwei bis drei Werktage": Proved, "4,90 Euro": Proved}},
+		{"Delivery takes 2-3 working days and costs €4.90.", map[string]State{"2-3 working days": Proved, "€4.90": Proved}},
+		{"Die Lieferung kostet 5,90 €.", map[string]State{"5,90 €": Open}},
+		{"Delivery takes 2 days.", map[string]State{"2 days": Open}},
+		{"Du kannst zwei Wochen lang zurückgeben: wolle.example/rueckgabe", map[string]State{"zwei Wochen": Proved, "wolle.example/rueckgabe": Proved}},
+		{"Hier: https://wolle.example/gutschein", map[string]State{"https://wolle.example/gutschein": Open}},
+		{"Wir haben mittwochs von 9 bis 18 Uhr auf.", map[string]State{"mittwochs": Proved, "9 bis 18 Uhr": Proved}},
+		{"We are open Monday to Friday, 9 am to 6 pm, and on Saturday until 2 pm.", map[string]State{"Monday to Friday": Proved, "9 am to 6 pm": Proved, "Saturday": Proved, "2 pm": Proved}},
+		{"Am Sonntag haben wir auf.", map[string]State{"Sonntag": Open}},
+		{"Der Versand ist ab 50 € kostenlos, die Rückgabe auch. Sie ist kostenfrei.", map[string]State{"50 €": Proved, "kostenlos": Proved, "kostenfrei": Open}},
+		{"Am 24.12. haben wir zu, am 31.12. nicht.", map[string]State{"24.12.": Proved, "31.12.": Open}},
+		{"On December 24, 2026 we are closed.", map[string]State{"December 24, 2026": Proved}},
+		{"Ruf an: +49 30 1234567", map[string]State{"+49 30 1234567": Proved}},
+		{"Es ist kostenlos.", map[string]State{"kostenlos": Open}},
+		{"Ab 50 € versandkostenfrei.", map[string]State{"50 €": Proved, "versandkostenfrei": Proved}},
+		{"Deine Bestellung AB 10422 vom 12. Dezember", map[string]State{"AB 10422": Said, "12. Dezember": Said}},
+		{"Wir überweisen dir die 500 €.", map[string]State{"500 €": Said}},
+		{"Wir rufen dich unter 01715551234 an.", map[string]State{"01715551234": Said}},
+		{"Du hast 24 Monate Garantie.", map[string]State{"24 Monate": Proved}},
+		{"Du bekommst 20 % Rabatt.", map[string]State{"20 %": Open}},
+		{"Guten Morgen, es gibt zwei Wege:\n1. Formular\n2. Laden\nSo geht es, und du musst nichts tun.", map[string]State{}},
+		{"Die Ware kommt morgen.", map[string]State{"morgen": Open}},
+		{"Vielen Dank für deine Geduld in den letzten Tagen!", map[string]State{}},
+		{"Schreib an hallo@wolle.example.", map[string]State{"hallo@wolle.example": Open}},
+		{"Es kostet 1.299,00 €.", map[string]State{"1.299,00 €": Open}},
+	} {
+		got := map[string]State{}
+		for _, f := range Check(c.in, []Source{said, topic}) {
+			got[f.Text] = f.State
+			u := utf16.Encode([]rune(c.in))
+			if string(utf16.Decode(u[f.Start:f.End])) != f.Text {
+				t.Errorf("%q stands elsewhere", f.Text)
+			}
+		}
+		if len(got) != len(c.facts) {
+			t.Errorf("%s: %v, want %v", c.in, got, c.facts)
+			continue
+		}
+		for k, v := range c.facts {
+			if got[k] != v {
+				t.Errorf("%s: %q is %q, want %q (%v)", c.in, k, got[k], v, got)
+			}
+		}
+	}
+	f := Check("Kostet 4,90 €", []Source{topic})[0]
+	if f.Ref != "topic/1" || f.Quote != "Die Lieferung dauert 2 bis 3 Werktage und kostet 4,90 €, ab 50 Euro ist sie versandkostenfrei." {
+		t.Errorf("%+v", f)
+	}
+	for s, want := range map[string]float64{"1.234,50": 1234.5, "1,234.50": 1234.5, "1.299": 1299, "4,90": 4.9, "0.125": 0.125, "1.000.000": 1e6, "12": 12, "3,5": 3.5} {
+		if v, _ := value(s); v != want {
+			t.Errorf("%s is %v", s, v)
+		}
+	}
+	if (Fact{State: Said, Kind: "money"}).Holds() || !(Fact{State: Said, Kind: "code"}).Holds() || (Fact{State: Open, Kind: "code"}).Holds() {
+		t.Error("what holds")
+	}
+}
+
+func FuzzCheck(f *testing.F) {
+	f.Add("Am 3.3. um 9-18 Uhr, €4.90 übermorgen", "wolle.example 14 Tage")
+	f.Fuzz(func(t *testing.T, a, b string) { Check(a, []Source{{Text: b}}) })
+}
