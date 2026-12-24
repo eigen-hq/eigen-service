@@ -12,7 +12,7 @@
   import { tick } from "svelte";
 
   type House = { company: string; hello: string; open: boolean; website: string };
-  type Asked = { number: number; state: "working" | "people" | "answered" | "done"; turns: { mine: boolean; by?: string; ai?: boolean; text: string; at: string }[]; mail?: string; happy: number; company: string };
+  type Asked = { number: number; state: "working" | "people" | "answered" | "done"; turns: { mine: boolean; by?: string; ai?: boolean; text: string; at: string }[]; mail?: string; lost?: boolean; happy: number; company: string };
   async function get<O>(path: string, body?: object): Promise<O> {
     let res: Response;
     try {
@@ -66,8 +66,11 @@
     return () => ((on = false), clearTimeout(wait), document.removeEventListener("visibilitychange", back));
   });
 
-  async function send(e: SubmitEvent) {
-    e.preventDefault();
+  // An address nothing arrives at, or one letter away from one everybody knows: asked before, not after.
+  let doubt = $state.raw<{ at: string; meant?: string; dead?: boolean }>(), other = $state(""), moved = $state(false);
+  const swap = (a: string) => ((email = a), (doubt = undefined), void ask());
+  const send = (e: SubmitEvent) => (e.preventDefault(), ask());
+  async function ask(sure = false) {
     if (step === 1) {
       step = 2;
       await tick();
@@ -77,7 +80,11 @@
     busy = true;
     fault = undefined;
     try {
-      const r = await get<{ token: string }>("new", { text, name, email, trap });
+      const r = await get<{ token: string; meant?: string; dead?: boolean }>("new", { text, name, email, trap, sure });
+      if (!r.token) {
+        doubt = { at: email, ...r };
+        return;
+      }
       history.replaceState(null, "", "/ask/" + r.token);
       token = r.token;
     } catch (x) {
@@ -92,7 +99,8 @@
     fault = undefined;
     try {
       asked = await get<Asked>("at/" + token, body);
-      more = "";
+      moved = "email" in body;
+      more = other = "";
       looks = 0;
       void tick().then(() => end?.scrollIntoView({ block: "end", behavior: "smooth" }));
     } catch (x) {
@@ -125,7 +133,19 @@
         {:else if asked.state === "people"}<li class="think"><Mascot mood="listen" size={44} /><p class="t2">{asked.mail ? t(`Die Antwort erscheint hier und geht an ${asked.mail}.`, `The answer appears here and goes to ${asked.mail}.`) : t("Die Antwort erscheint hier.", "The answer appears here.")}</p></li>{/if}
       </ol>
       {#if last && !last.mine && asked.state === "answered" && !asked.happy}
-        <div class="acts"><button class="b p l" disabled={busy} onclick={() => tell({ happy: 1 })}><Icon name="check" size={14} />{t("Das hat geholfen", "That helped")}</button>{#if last.ai}<button class="b l" disabled={busy} onclick={() => tell({ person: true })}>{t("Lieber mit einem Menschen", "Rather a person")}</button>{:else}<button class="b l" disabled={busy} onclick={() => tell({ happy: -1 })}>{t("Das hat nicht geholfen", "That did not help")}</button>{/if}</div>
+        <div class="acts"><button class={["b l", !asked.lost && "p"]} disabled={busy} onclick={() => tell({ happy: 1 })}><Icon name="check" size={14} />{t("Das hat geholfen", "That helped")}</button>{#if last.ai}<button class="b l" disabled={busy} onclick={() => tell({ person: true })}>{t("Lieber mit einem Menschen", "Rather a person")}</button>{:else}<button class="b l" disabled={busy} onclick={() => tell({ happy: -1 })}>{t("Das hat nicht geholfen", "That did not help")}</button>{/if}</div>
+      {/if}
+      {#if asked.lost}
+        <form class="lost" onsubmit={(e) => (e.preventDefault(), other.trim() && void tell({ email: other.trim() }))}>
+          <Mascot mood="worry" size={44} />
+          <div>
+            <p class="b1">{t(`Unsere Mail an ${asked.mail} kam nicht an.`, `Our mail to ${asked.mail} did not arrive.`)}</p>
+            <p class="t2">{t("Die Antwort steht hier. Mit der richtigen Adresse schicken wir sie noch einmal.", "The answer is here. With the right address we send it once more.")}</p>
+            <div class="more"><input class="in" type="email" autocomplete="email" bind:value={other} placeholder={t("Richtige Mailadresse", "The right mail address")} aria-label={t("Richtige Mailadresse", "The right mail address")} /><button class="b p l" disabled={!other.trim() || busy}>{t("Dorthin schicken", "Send it there")}</button></div>
+          </div>
+        </form>
+      {:else if moved}
+        <p class="moved" role="status"><Icon name="check" size={16} />{t(`Danke. Die Antwort geht jetzt an ${asked.mail}.`, `Thank you. The answer now goes to ${asked.mail}.`)}</p>
       {/if}
       {#if fault}<Fault {fault} small />{/if}
       <form class="more" onsubmit={(e) => (e.preventDefault(), more.trim() && void tell({ text: more }))}><input class="in" bind:value={more} placeholder={t("Noch etwas dazu schreiben", "Write something more")} aria-label={t("Noch etwas dazu schreiben", "Write something more")} /><button class="b l" disabled={!more.trim() || busy}>{t("Senden", "Send")}</button></form>
@@ -145,8 +165,21 @@
         </div>
         <input class="trap" tabindex="-1" autocomplete="off" aria-hidden="true" bind:value={trap} name="leave-empty" />
       {/if}
+      {#if doubt && doubt.at === email}
+        <div class="lost" role="alert">
+          <Mascot mood="think" size={44} />
+          <div>
+            <p class="b1">{doubt.meant ? t(`Ist ${doubt.meant} gemeint?`, `Did you mean ${doubt.meant}?`) : t("Stimmt die Mailadresse?", "Is the mail address right?")}</p>
+            <p class="t2">{doubt.dead ? t(`Bei ${email.split("@")[1]} kommt keine Mail an, unsere Antwort ginge verloren.`, `No mail arrives at ${email.split("@")[1]}, our answer would be lost.`) : t(`Da steht ${email}. Nur mit der richtigen Adresse kommt die Antwort an.`, `It says ${email}. The answer only arrives with the right address.`)}</p>
+            <div class="acts">
+              {#if doubt.meant}<button type="button" class="b p l" disabled={busy} onclick={() => swap(doubt!.meant!)}>{t("Ja, genau", "Yes, exactly")}</button>{:else}<button type="button" class="b p l" onclick={() => ((doubt = undefined), mailField?.focus(), mailField?.select())}>{t("Adresse ändern", "Change the address")}</button>{/if}
+              <button type="button" class="b l" disabled={busy} onclick={() => ask(true)}>{t("Sie stimmt so", "It is right as it is")}</button>
+            </div>
+          </div>
+        </div>
+      {/if}
       {#if fault}<Fault {fault} small />{/if}
-      <div class="foot"><p class="small mute">{t("Zuerst antwortet unsere KI. Ein Mensch übernimmt, wenn sie unsicher ist oder wenn es gewünscht ist.", "Our AI answers first. A person takes over when it is unsure, or on request.")}</p><button class="b p l" disabled={!text.trim() || busy}>{step === 1 ? t("Weiter", "Next") : t("Fragen", "Ask")}<Icon name="arrow" size={14} /></button></div>
+      <div class="foot"><p class="small mute">{t("Zuerst antwortet unsere KI. Ein Mensch übernimmt, wenn sie unsicher ist oder wenn es gewünscht ist.", "Our AI answers first. A person takes over when it is unsure, or on request.")}</p><button class="b p l" disabled={!text.trim() || busy || doubt?.at === email}>{step === 1 ? t("Weiter", "Next") : t("Fragen", "Ask")}<Icon name="arrow" size={14} /></button></div>
     </form>
   {:else if fault}<section class="card" data-seen><Fault {fault} again={() => location.reload()} /></section>{/if}
 </main>
@@ -267,6 +300,33 @@
     background: var(--ink);
     color: var(--bg-page);
   }
+  .lost {
+    display: flex;
+    gap: 14px;
+    padding: 16px;
+    border-radius: var(--r-md);
+    background: var(--field);
+    line-height: 1.45;
+  }
+  .lost > div {
+    display: grid;
+    flex: 1;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .lost :is(.more, .acts) {
+    margin-top: 8px;
+  }
+  .b1 {
+    font-weight: 600;
+  }
+  .moved {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    overflow-wrap: anywhere;
+  }
   .think {
     display: flex;
     align-items: center;
@@ -286,6 +346,13 @@
     height: 44px;
   }
   @media (max-width: 560px) {
+    .lost .more {
+      flex-wrap: wrap;
+    }
+    .lost .more .b {
+      width: 100%;
+      justify-content: center;
+    }
     .foot {
       flex-wrap: wrap;
       padding-left: 8px;

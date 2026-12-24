@@ -342,8 +342,28 @@ func (d *demoWorld) now() error {
 		return err
 	}
 
+	// Answered, but the address on the page had a typo: the mail came back.
+	r, err := d.request(demoRequest{name: "Lina Paulsen", topic: "Probefahrt", channel: ByPage, ago: 95 * time.Minute, gist: "Möchte das Tourenrad E3 am Freitag Probe fahren", text: "Kann ich das Tourenrad E3 am Freitag Probe fahren, und muss ich etwas mitbringen?"}, Waiting)
+	if err != nil {
+		return err
+	}
+	if err = s.DB.Update(d.jana, "customer", r.Customer, store.Set{"email": "lina.paulsen@gmial.com"}); err != nil {
+		return err
+	}
+	id, err := d.answered(r, "Hallo Lina,\n\nFreitag passt gut, eine Probefahrt ist kostenlos und dauert bis zu 45 Minuten. Bring bitte einen Ausweis mit, das E3 steht geladen bereit.", "", "Jana Lindner", 31*time.Minute)
+	if err != nil {
+		return err
+	}
+	m, err := store.One[Message](d.agent, s.DB, `SELECT * FROM message WHERE id=?`, id)
+	if err != nil {
+		return err
+	}
+	if err = s.cameBack(d.agent, m, Back{Why: "gone", To: "lina.paulsen@gmial.com", Raw: "550 5.1.1 The email account that you tried to reach does not exist"}); err != nil {
+		return err
+	}
+
 	// On its way out, by itself.
-	r, err := d.request(demoRequest{name: "Ines Pohl", topic: "Versand", subject: "Versandkosten", ago: 3 * time.Minute, gist: "Fragt, ab wann der Versand kostenlos ist", text: "Hallo, ab welchem Betrag ist der Versand bei euch kostenlos? LG Ines"}, Working)
+	r, err = d.request(demoRequest{name: "Ines Pohl", topic: "Versand", subject: "Versandkosten", ago: 3 * time.Minute, gist: "Fragt, ab wann der Versand kostenlos ist", text: "Hallo, ab welchem Betrag ist der Versand bei euch kostenlos? LG Ines"}, Working)
 	if err != nil {
 		return err
 	}

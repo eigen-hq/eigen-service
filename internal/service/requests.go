@@ -149,20 +149,10 @@ func (s *Service) requestOps() {
 				}
 			}
 			if e, ok := set["email"].(string); ok && e != "" {
-				a := letter.Address(e).Address
-				if a == "" {
-					return c, badAddress()
+				if c, err = s.address(ctx, c, e); err != nil {
+					return c, err
 				}
-				if o, err := store.One[int64](ctx, s.DB, `SELECT id FROM customer WHERE email=? AND id<>?`, a, c.ID); err == nil {
-					// The same person twice: their requests belong together.
-					if _, _, err := s.DB.Exec(ctx, `UPDATE request SET customer=? WHERE customer=?`, o, c.ID); err != nil {
-						return c, err
-					}
-					delete(set, "email")
-					c.ID = o
-				} else {
-					set["email"] = a
-				}
+				delete(set, "email")
 			}
 			store.Note(ctx, "customer/"+itoa(c.ID), c.Called())
 			if err := s.DB.Update(ctx, "customer", c.ID, set); err != nil {

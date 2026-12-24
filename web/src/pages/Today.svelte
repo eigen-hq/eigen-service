@@ -56,7 +56,7 @@
   const icon = (k: string): IconName | undefined => ({ sudden: "warn", growing: "spark", trustTopic: "check", keep: "book" })[k] as IconName | undefined;
   const sort = (d: Decision) =>
     ({
-      sendAnswer: t("Antwort liegt bereit", "Answer is ready"),
+      sendAnswer: d.check?.back ? t("Antwort kam nicht an", "Answer did not arrive") : t("Antwort liegt bereit", "Answer is ready"),
       question: t("Ich brauche eine Auskunft", "I need to know something"),
       handover: t("Das kannst nur du", "Only you can do this"),
       bare: t("Noch ohne Antwort", "No answer yet"),

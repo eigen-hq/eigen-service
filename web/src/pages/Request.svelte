@@ -62,6 +62,7 @@
   const status = $derived(
     !r ? "" : r.state === "working" ? t("Ich schreibe gerade die Antwort.", "I am writing the answer.") : r.state === "you" ? t(`Wartet seit ${since(r.waitsSince || r.lastAt)} auf uns.`, `Waiting for us for ${since(r.waitsSince || r.lastAt)}.`) : r.state === "waiting" ? (r.dueAt ? t(`Beantwortet. Ich melde mich ${day(r.dueAt)} wieder: ${r.dueWhy || "Zusage"}.`, `Answered. I come back ${day(r.dueAt)}: ${r.dueWhy || "a promise"}.`) : t(`Beantwortet. ${first(r.name)} ist am Zug.`, `Answered. It is ${first(r.name)}'s turn.`)) : r.state === "done" ? (r.happy > 0 ? t(`Erledigt. ${first(r.name)} sagt, es hat geholfen.`, `Done. ${first(r.name)} says it helped.`) : t("Erledigt.", "Done.")) : t(`Beiseitegelegt${r.why ? `: ${r.why}` : "."}`, `Set aside${r.why ? `: ${r.why}` : "."}`),
   );
+  const pending = $derived(w?.messages.findLast((m) => m.dir === "out")?.back);
   const how = $derived(!r ? "" : { mail: t("per Mail", "by mail"), page: t("über eure Seite", "through your page"), phone: t("am Telefon", "on the phone"), assistant: t("über einen Assistenten", "through an assistant") }[r.channel] ?? "");
 </script>
 
@@ -72,7 +73,7 @@
     <header class="head">
       <p class="eyebrow">{t(`Anfrage ${r.id}`, `Request ${r.id}`)}, {how}</p>
       <h1 class="headline long">{r.gist || r.subject || t("Neue Anfrage", "New request")}</h1>
-      <div class="acts"><p class="lead">{status}</p><Menu label={t("Mehr", "More")} {items}><Icon name="dots" size={16} /></Menu></div>
+      <div class="acts"><p class="lead">{r.state === "waiting" && pending?.again ? t(`Noch nicht angekommen. ${pending.says} Ich versuche es ${day(pending.again)} noch einmal.`, `Not there yet. ${pending.says} I try again ${day(pending.again)}.`) : status}</p><Menu label={t("Mehr", "More")} {items}><Icon name="dots" size={16} /></Menu></div>
     </header>
     <div class="cols">
       <div class="talk">
@@ -85,19 +86,19 @@
                 <div class="bub">
                   <p class="text">{m.text}</p>
                   {#if m.files?.length}<ul class="files">{#each m.files as f (f.id)}<li>{#if f.mime.startsWith("image/")}<a href={fileURL(f.id)} target="_blank" rel="noreferrer"><img src={fileURL(f.id)} alt={f.name} loading="lazy" /></a>{:else}<a class="tag" href={fileURL(f.id)} target="_blank" rel="noreferrer"><Icon name="clip" size={12} />{f.name}</a>{/if}</li>{/each}</ul>{/if}
-                  {#if quoted.includes(m.id)}<p class="quote">{[m.signature, m.quote, m.draft && t("Vorher stand da: ", "Before, it said: ") + m.draft].filter(Boolean).join("\n\n")}</p>{/if}
+                  {#if quoted.includes(m.id)}<p class="quote">{[m.signature, m.quote, m.draft && t("Vorher stand da: ", "Before, it said: ") + m.draft, m.back?.raw && t("Der Mailserver sagt: ", "The mail server says: ") + m.back.raw].filter(Boolean).join("\n\n")}</p>{/if}
                 </div>
                 <p class="under small mute">
                   {#if m.state === "leaving"}<span>{t("Geht gleich raus.", "Leaves in a moment.")}</span><button class="lk" onclick={() => recall(m)}>{t("Zurückholen", "Recall")}</button>
-                  {:else if m.state === "failed"}<span class="bad">{t("Kam nicht an.", "Did not arrive.")}</span>{/if}
-                  {#if m.signature || m.quote || m.draft}<button class="lk" onclick={() => (quoted = quoted.includes(m.id) ? quoted.filter((x) => x !== m.id) : [...quoted, m.id])}>{quoted.includes(m.id) ? t("Weniger", "Less") : m.draft ? t("Was geändert wurde", "What was changed") : t("Ganze Mail", "Whole mail")}</button>{/if}
+                  {:else if m.state === "failed"}<span class="lost"><b class="bad">{t("Kam nicht an.", "Did not arrive.")}</b> {m.back?.says}{#if m.back?.again}{" "}{t(`Ich versuche es ${day(m.back.again)} noch einmal.`, `I try again ${day(m.back.again)}.`)}{/if}</span>{/if}
+                  {#if m.signature || m.quote || m.draft || m.back?.raw}<button class="lk" onclick={() => (quoted = quoted.includes(m.id) ? quoted.filter((x) => x !== m.id) : [...quoted, m.id])}>{quoted.includes(m.id) ? t("Weniger", "Less") : m.draft ? t("Was geändert wurde", "What was changed") : t("Ganze Mail", "Whole mail")}</button>{/if}
                 </p>
               </div>
             </li>
           {/each}
         </ol>
         {#each cards as d (d.card.id)}
-          <section class="card ready">{#if d.card.kind === "sendAnswer"}<p class="ct"><Mascot mood="neutral" size={24} />{t("Das würde ich antworten", "This is what I would answer")}</p>{/if}<Card {d} people={people.value?.people} bare gone={() => ((own = false), void whole.again())} /></section>
+          <section class="card ready">{#if d.card.kind === "sendAnswer"}<p class="ct"><Mascot mood="neutral" size={24} />{w.check?.back ? t(`Das kam bei ${first(r.name)} noch nicht an`, `${first(r.name)} has not received this yet`) : t("Das würde ich antworten", "This is what I would answer")}</p>{/if}<Card {d} people={people.value?.people} bare gone={() => ((own = false), void whole.again())} /></section>
         {:else}
           {#if r.state === "working"}<section class="card row2"><Mascot mood="think" size={44} /><p class="t2">{t("Ich lese nach und schreibe. Das dauert meist unter einer Minute.", "I am looking things up and writing. It usually takes less than a minute.")}</p></section>
           {:else}
@@ -255,7 +256,15 @@
   .under:empty {
     display: none;
   }
+  .under .lk {
+    white-space: nowrap;
+  }
+  .lost {
+    max-width: 52ch;
+    overflow-wrap: anywhere;
+  }
   .bad {
+    font-weight: 600;
     color: var(--bad-ink);
   }
   .row2 {

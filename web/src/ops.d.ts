@@ -1352,6 +1352,8 @@ export interface operations {
                     request: number;
                     /** @description the whole answer as the customer reads it, from the greeting on, without closing words and name: those are added */
                     text: string;
+                    /** @description another mail address of theirs, where the one we have leads nowhere; it is kept */
+                    to?: string;
                     /** @description the topics its facts come from */
                     topics?: number[];
                     /** @description files to send along, by number */
@@ -1399,6 +1401,21 @@ export interface operations {
                         }[];
                         /** @description what the second look found nowhere */
                         doubts: string[];
+                        /** @description the last answer did not arrive: nobody has read it */
+                        back?: {
+                            /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; here: it never left us */
+                            why: string;
+                            /** @description the address it was for */
+                            to?: string;
+                            /** @description the reason and what helps, for a person */
+                            says: string;
+                            /** @description the address they probably meant */
+                            meant?: string;
+                            /** @description when it goes out once more by itself */
+                            again?: string;
+                            /** @description what the mail server said */
+                            raw?: string;
+                        };
                         /** @description what is added below the text when it leaves */
                         ending: string;
                     };
@@ -2373,6 +2390,21 @@ export interface operations {
                             draft?: string;
                             /** @description of an answer: leaving (it can still be recalled), sent or failed */
                             state?: string;
+                            /** @description why it did not arrive */
+                            back?: {
+                                /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; here: it never left us */
+                                why: string;
+                                /** @description the address it was for */
+                                to?: string;
+                                /** @description the reason and what helps, for a person */
+                                says: string;
+                                /** @description the address they probably meant */
+                                meant?: string;
+                                /** @description when it goes out once more by itself */
+                                again?: string;
+                                /** @description what the mail server said */
+                                raw?: string;
+                            };
                             /** @description when it leaves */
                             sendAt?: string;
                             at: string;
@@ -2441,6 +2473,21 @@ export interface operations {
                             }[];
                             /** @description what the second look found nowhere */
                             doubts: string[];
+                            /** @description the last answer did not arrive: nobody has read it */
+                            back?: {
+                                /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; here: it never left us */
+                                why: string;
+                                /** @description the address it was for */
+                                to?: string;
+                                /** @description the reason and what helps, for a person */
+                                says: string;
+                                /** @description the address they probably meant */
+                                meant?: string;
+                                /** @description when it goes out once more by itself */
+                                again?: string;
+                                /** @description what the mail server said */
+                                raw?: string;
+                            };
                             /** @description what is added below the text when it leaves */
                             ending: string;
                         };
@@ -2726,6 +2773,21 @@ export interface operations {
                                 }[];
                                 /** @description what the second look found nowhere */
                                 doubts: string[];
+                                /** @description the last answer did not arrive: nobody has read it */
+                                back?: {
+                                    /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; here: it never left us */
+                                    why: string;
+                                    /** @description the address it was for */
+                                    to?: string;
+                                    /** @description the reason and what helps, for a person */
+                                    says: string;
+                                    /** @description the address they probably meant */
+                                    meant?: string;
+                                    /** @description when it goes out once more by itself */
+                                    again?: string;
+                                    /** @description what the mail server said */
+                                    raw?: string;
+                                };
                                 /** @description what is added below the text when it leaves */
                                 ending: string;
                             };
@@ -3980,6 +4042,8 @@ export interface operations {
                     request: number;
                     /** @description the whole answer as the customer reads it, from the greeting on, without closing words and name: those are added */
                     text: string;
+                    /** @description another mail address of theirs, where the one we have leads nowhere; it is kept */
+                    to?: string;
                     /** @description the topics its facts come from */
                     topics?: number[];
                     /** @description files to send along, by number */

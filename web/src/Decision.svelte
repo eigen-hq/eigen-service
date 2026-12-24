@@ -20,6 +20,10 @@
   let own = $state(false); // answering by hand where the agent had only a question
   const letter = $derived(kind === "sendAnswer" || kind === "bare" || own);
   const holds = $derived(d.check?.holds ?? []);
+  // The last answer came back: this one needs an address that works.
+  const back = $derived(kind === "sendAnswer" && d.check?.back?.why !== "here" ? d.check?.back : undefined);
+  let to = $state(untrack(() => d.check?.back?.meant || (d.check?.back?.why === "gone" ? "" : (d.request?.email ?? ""))));
+  const nowhere = $derived(!!back && (!/^\S+@\S+\.\S+$/.test(to.trim()) || (back.why === "gone" && to.trim().toLowerCase() === back.to)));
   const grave = $derived(["danger", "law", "privacy", "staff", "press", "cancel"].includes(holds[0]?.code ?? ""));
   // What they wrote, without the empty lines of a letter.
   const asked = $derived((d.asked ?? "").trim().replace(/\n\s*\n+/g, "\n"));
@@ -29,7 +33,8 @@
   const send = () =>
     doing.do(async () => {
       const { id, name, email } = r!;
-      if (kind === "sendAnswer" && card.id) await call("acceptProposal", { id: card.id, changes: text !== input.text ? { text } : undefined });
+      const changes = { ...(text !== input.text && { text }), ...(back && to.trim() !== email && { to: to.trim() }) };
+      if (kind === "sendAnswer" && card.id) await call("acceptProposal", { id: card.id, changes: Object.keys(changes).length ? changes : undefined });
       else await api.sendAnswer({ request: id, text });
       gone?.();
       const m = (await api.getRequest({ request: id })).messages.findLast((x: Message) => x.dir === "out");
@@ -53,16 +58,17 @@
     x.setHours(7, 0, 0, 0);
     return settle(() => call("postponeProposal", { id: card.id, until: x.toISOString().replace(/\.\d+Z/, "Z") }), t(`Kommt ${day(x.toISOString())} wieder.`, `Comes back ${day(x.toISOString())}.`), { undo: true });
   };
-  const close = (aside: boolean) => settle(() => api.closeRequest({ request: r!.id, aside }), aside ? t("Beiseitegelegt.", "Set aside.") : t("Abgeschlossen, ohne Antwort.", "Closed without an answer."), { undo: true });
+  const close = (aside: boolean, did = aside ? t("Beiseitegelegt.", "Set aside.") : t("Abgeschlossen, ohne Antwort.", "Closed without an answer.")) => settle(() => api.closeRequest({ request: r!.id, aside }), did, { undo: true });
   const give = (p: { sub: string; name: string }) => settle(() => api.changeRequest({ request: r!.id, owner: p.sub }), t(`Liegt jetzt bei ${first(p.name)}.`, `${first(p.name)} has it now.`), { undo: true });
   const ways = $derived<Item[]>([
+    ...(back && r ? [{ label: t("Am Telefon geklärt", "Settled on the phone"), press: () => close(false, t("Gut, abgeschlossen.", "Good, closed.")) } as Item] : []),
     ...(card.id ? [{ label: t("Morgen wieder", "Again tomorrow"), press: () => later(1) } as Item] : []),
     ...(r ? people.filter((p) => p.sub !== r.owner).slice(0, 6).map((p): Item => ({ label: t(`An ${first(p.name)} geben`, `Give it to ${first(p.name)}`), press: () => give(p) })) : []),
     ...(r ? (["-", { label: t("Braucht keine Antwort", "Needs no answer"), press: () => close(false) }, { label: t("Ist keine Anfrage", "Is no request"), press: () => close(true) }] as Item[]) : []),
   ]);
   const tellMe = () => ((telling = true), setTimeout(() => field?.focus()));
   const keys = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && letter && !telling) (e.preventDefault(), void send());
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && letter && !telling && !nowhere) (e.preventDefault(), void send());
   };
 </script>
 
@@ -86,10 +92,15 @@
   {/if}
 
   {#if letter && r}
-    {#if holds.length && kind === "sendAnswer"}
+    {#if back && bare}
+      <!-- It stands below the message that came back. -->
+    {:else if holds.length && kind === "sendAnswer"}
       <p class="why" class:grave><Icon name={grave ? "warn" : "info"} size={16} /><span>{holds[0]!.says}{#if grave}{" "}{t("Lies sie bitte genau.", "Please read it closely.")}{/if}</span></p>
     {:else if kind === "bare"}
       <p class="why"><Icon name="info" size={16} /><span>{t("Dazu habe ich noch keine Antwort geschrieben.", "I have not written an answer to this yet.")}</span></p>
+    {/if}
+    {#if back}
+      <label class="field to"><span>{back.why === "gone" ? t("Richtige Adresse", "The right address") : t("Noch einmal an", "Once more to")}</span><input type="email" autocomplete="off" bind:value={to} placeholder={t("name@beispiel.de", "name@example.com")} /></label>
     {/if}
     <Letter request={r.id} {text} topics={input.topics ?? []} check={d.check} change={(x) => (text = x)} bind:unsure ending={!!r.email} place={r.email ? "" : t("Was hast du gesagt?", "What did you tell them?")} />
     {#if input.promise}<p class="small t2 promise"><Icon name="calendar" size={14} />{t(`Darin versprichst du etwas bis ${day(input.promiseDay)}: ${input.promise}. Ich erinnere dich.`, `It promises something by ${day(input.promiseDay)}: ${input.promise}. I will remind you.`)}</p>{/if}
@@ -151,7 +162,7 @@
     {#if !unsure}<div class="veil" aria-hidden="true"><i></i></div>{/if}
     <div class={["acts", !unsure && "bar"]}>
       {#if letter}
-        <button class="b p l" disabled={doing.now || !text.trim()} onclick={send}><Icon name={r?.email ? "up" : "check"} size={14} />{r?.email ? t("Senden", "Send") : t("Ist gesagt", "I told them")}</button>
+        <button class="b p l" disabled={doing.now || !text.trim() || nowhere} onclick={send}><Icon name={r?.email ? "up" : "check"} size={14} />{r?.email ? t("Senden", "Send") : t("Ist gesagt", "I told them")}</button>
         <button class="b l" disabled={doing.now} onclick={tellMe}><Icon name="ai" size={14} />{t("Sag, was anders soll", "Say what to change")}</button>
       {:else if kind === "question" || kind === "handover"}
         <button class="b l" onclick={() => (own = true)}><Icon name="write" size={14} />{t("Selbst antworten", "Answer it myself")}</button>
@@ -262,6 +273,9 @@
   }
   .grave :global(svg) {
     color: var(--warn);
+  }
+  .to {
+    max-width: 420px;
   }
   .promise {
     display: flex;

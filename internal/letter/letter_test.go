@@ -76,16 +76,20 @@ func TestBelongs(t *testing.T) {
 	}
 }
 
-func TestBetween(t *testing.T) {
-	for quote, want := range map[string]string{
-		"Am 3.12. schrieb Radwerk <a@b.example>:\n> Welche Größe hat der Rahmen?\n\n56 cm\n\n> Und wann passt es?\n\nFreitag,\nam liebsten früh.\n\n> Viele Grüße": "56 cm\n\nFreitag,\nam liebsten früh.",
-		"Am 3.12. schrieb Radwerk <a@b.example>:\n> Eine lange Zeile, die das Programm\numbricht\n> und weiter geht es.":                                           "",
-		"On 3 Dec, Shop wrote:\n> Hello\n>\n> Regards\n\nSent from my phone\nSome Company Ltd":                                                                     "",
-		"Von: Radwerk\nGesendet: Montag\nAn: Mia\n\nHallo Mia,\n\nwelche Größe hat der Rahmen?":                                                                    "",
-		"> > ältere Frage\n>\n> On 1 Dec, Mia wrote:\n\nAm 2.12. schrieb Mia:\n\n> noch eine\n\nJa, gern.":                                                         "Ja, gern.",
+func TestMeant(t *testing.T) {
+	for in, want := range map[string]string{
+		"lena@gmial.com": "lena@gmail.com", "lena@gmail.con": "lena@gmail.com", "lena@gmail.co": "lena@gmail.com", "lena@hotmal.de": "lena@hotmail.de", "Lena@t-onlin.de": "lena@t-online.de", "lena@webb.de": "lena@web.de?",
+		"lena@gmail.com": "", "lena@radwerk.example": "", "lena@kunde.de": "", "lena": "",
 	} {
-		if got := Between(quote); got != want {
-			t.Errorf("%q:\n got %q\nwant %q", quote, got, want)
+		got, sure := Meant(in)
+		if got != "" && !sure {
+			got += "?"
 		}
+		if got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+	if got := Addresses("Schreibt bitte an Lena@Kunde.de, nicht an lena@kunde.de. Oder mailto:a.b@x.example."); len(got) != 2 || got[0] != "lena@kunde.de" || got[1] != "a.b@x.example" {
+		t.Error(got)
 	}
 }

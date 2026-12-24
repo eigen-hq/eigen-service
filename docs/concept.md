@@ -95,6 +95,14 @@ for one's own data (GDPR, article 15 to 17) get their legal date of one month. P
 below their greeting and between the lines they quote: that counts like the rest. In a signature only a
 line about themselves ("I", "my") counts, so a lawyer who asks for opening hours is no legal matter.
 
+**S-11 An answer that comes back was read by nobody.** A full mailbox is a matter of time: the answer goes
+out again by itself after one day and after two more. An address that does not exist needs another one.
+Whoever asked on the page sees there that the mail did not arrive and puts the address right, and the
+answer follows without anyone here. Everyone else comes to a person as a card with the reason, the
+address they probably meant (one they named themselves, or a provider missed by a letter) and their phone
+number. The agent never sends to a guessed address: it may be a stranger's. Better still, it does not
+happen: before a question is sent, the page asks about an address nothing arrives at.
+
 ## What people see
 
 | Page | Answers | Picture |

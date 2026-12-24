@@ -27,6 +27,7 @@ type workJob struct {
 func (s *Service) work() {
 	jobs.Handle(s.Jobs, "work", 3, 6, s.workOn)
 	jobs.Handle(s.Jobs, "send", 4, 8, s.deliver)
+	jobs.Handle(s.Jobs, "again", 1, 8, s.again)
 	jobs.Handle(s.Jobs, "readBox", 2, 3, s.readBox)
 	jobs.Handle(s.Jobs, "learn", 1, 4, s.learn)
 	jobs.Handle(s.Jobs, "learnMail", 1, 4, s.learnMail)
@@ -167,7 +168,7 @@ func (s *Service) talkOf(r Request, ms []Message) string {
 		case m.Dir == "note":
 			by = "A colleague, only to you: " + m.ByName
 		case m.Dir == "out" && m.State == "failed":
-			continue
+			by = "We answered, but this never reached them, so say it again where it still matters"
 		case m.Dir == "out":
 			by = "We answered"
 		}

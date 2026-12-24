@@ -116,7 +116,7 @@ func TestLiveMail(t *testing.T) {
 	_, err = mia.Send(ctx, mail.Out{To: []mail.Who{{Address: "kontakt@svc.test"}}, Subject: m.Subject, InReplyTo: m.ID, References: m.InReplyTo, Text: "Und nach Österreich?\n\nDanke für die schnelle Antwort.\nMein alter Rahmen ist gebrochen, es eilt.\n\nAm 24.12.2026 um 20:10 schrieb Radwerk Lindner <kontakt@svc.test>:\n> Hallo Mia,\n> der Versand kostet 4,90 €.\n>\n> Welche Größe hat der Rahmen?\n\n56 cm"})
 	w.ok(err)
 	until("her reply in the same request", 15*time.Second, func() bool { return find() && len(x.Messages) == 3 && len(x.Cards) == 1 })
-	if q := x.Messages[2]; q.Text != "Und nach Österreich?\n\nDanke für die schnelle Antwort.\nMein alter Rahmen ist gebrochen, es eilt.\n\n56 cm" || q.Quote == "" {
+	if q := x.Messages[2]; q.Text != "Und nach Österreich?\n\nDanke für die schnelle Antwort.\nMein alter Rahmen ist gebrochen, es eilt.\n\n> Welche Größe hat der Rahmen?\n56 cm" || q.Quote == "" {
 		t.Fatalf("%+v", q)
 	}
 
@@ -131,6 +131,17 @@ func TestLiveMail(t *testing.T) {
 	until("answered elsewhere", 70*time.Second, func() bool { return find() && x.Request.State == Waiting && len(x.Cards) == 0 })
 	if l := x.Messages[len(x.Messages)-1]; l.Dir != "out" || l.Text != "Ja, für 9,90 €." {
 		t.Fatalf("%+v", l)
+	}
+
+	// An answer to an address that does not exist comes back, and the request says so.
+	lost := do[Request](w, "createRequest", map[string]any{"text": "Ab wann ist der Versand umsonst?", "name": "Lena", "email": "lena" + run + "@nowhere.invalid"})
+	do[Sent](w, "sendAnswer", Answer{Request: lost.ID, Text: "Ab 80 €."})
+	w.ok(w.s.deliver(ctx, sendJob{w.out().ID}))
+	until("came back", 90*time.Second, func() bool { m := w.out(); return m.State == "failed" })
+	if o := w.out(); o.Back == nil || o.Back.Why != "gone" || o.Back.To != "lena"+strings.ToLower(run)+"@nowhere.invalid" {
+		t.Fatalf("%+v", o.Back)
+	} else {
+		t.Logf("the report says %+v", *o.Back)
 	}
 	if b, _ := w.s.box(ctx, id); b.Fault != nil || b.ReadAt == "" {
 		t.Errorf("the mailbox: %+v", b)

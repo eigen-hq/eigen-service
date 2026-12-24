@@ -30,6 +30,7 @@ const (
 type Answer struct {
 	Request int64   `json:"request"`
 	Text    string  `json:"text" jsonschema:"the whole answer as the customer reads it, from the greeting on, without closing words and name: those are added"`
+	To      string  `json:"to,omitempty" jsonschema:"another mail address of theirs, where the one we have leads nowhere; it is kept"`
 	Topics  []int64 `json:"topics,omitempty" jsonschema:"the topics its facts come from"`
 	Files   []int64 `json:"files,omitempty" jsonschema:"files to send along, by number"`
 	// A promise becomes a day on which the request comes back.
@@ -52,6 +53,7 @@ type Checked struct {
 	Facts  []proof.Fact  `json:"facts"`
 	Holds  []gate.Reason `json:"holds" jsonschema:"why it does not leave by itself; empty: it could"`
 	Doubts []string      `json:"doubts" jsonschema:"what the second look found nowhere"`
+	Back   *Back         `json:"back,omitempty" jsonschema:"the last answer did not arrive: nobody has read it"`
 	Ending string        `json:"ending" jsonschema:"what is added below the text when it leaves"`
 }
 
@@ -187,7 +189,12 @@ func (s *Service) check(ctx context.Context, a Answer) (*Checked, error) {
 		}
 	}
 	lang := who.From(ctx).Lang
-	return &Checked{Facts: facts, Holds: gate.Holds(in, lang), Doubts: a.Doubts, Ending: s.ending(ctx, r, who.From(ctx), false)}, nil
+	out := &Checked{Facts: facts, Holds: gate.Holds(in, lang), Doubts: a.Doubts, Ending: s.ending(ctx, r, who.From(ctx), false)}
+	if b := backOf(ms); b != nil && b.Again == "" {
+		out.Back = b
+		out.Holds = append([]gate.Reason{{Code: "back", Says: words.T{De: "Die letzte Antwort kam nicht an. ", En: "The last answer did not arrive. "}.In(lang) + b.Says}}, out.Holds...)
+	}
+	return out, nil
 }
 
 // readable: a model can read it.
@@ -309,6 +316,18 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 	if a.Text == "" {
 		return Sent{}, fault.Bad("Die Antwort ist leer. | | Schreib etwas, oder schließ die Anfrage ab.", "The answer is empty. | | Write something, or close the request.")
 	}
+	if a.To != "" && !strings.EqualFold(a.To, r.Email) {
+		c, err := s.customer(ctx, r.Customer)
+		if err != nil {
+			return Sent{}, err
+		}
+		if _, err = s.address(ctx, c, a.To); err != nil {
+			return Sent{}, err
+		}
+		if r, err = s.request(ctx, r.ID); err != nil {
+			return Sent{}, err
+		}
+	}
 	var last Message
 	ms, err := s.messages(ctx, r.ID)
 	if err != nil {
@@ -321,6 +340,11 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		if m.Dir == "in" {
 			last = m
 		}
+	}
+	if b := backOf(ms); b != nil && b.Why == "gone" && b.To == r.Email {
+		return Sent{}, fault.New(409, "address-gone",
+			"An "+b.To+" kommt nichts an. | Diese Adresse gibt es nicht, die letzte Antwort kam zurück. | Trag die richtige ein, oder ruf kurz an.",
+			"Nothing arrives at "+b.To+". | There is no such address, the last answer came back. | Put in the right one, or give them a call.").Then("changeCustomer")
 	}
 	at, author, name := now().Add(personWait), "person", me.Name
 	if byItself {
@@ -504,27 +528,6 @@ func (s *Service) deliver(ctx context.Context, in sendJob) error {
 		s.Log.Warn("no copy in the sent folder", "request", r.ID, "error", err)
 	}
 	return nil
-}
-
-// stuck brings an answer that does not go out back to a person, with the reason.
-func (s *Service) stuck(ctx context.Context, r Request, m Message, cause error) error {
-	said := fault.Of(cause).Say(s.Lang())
-	s.Log.Warn("an answer did not go out", "request", r.ID, "error", cause)
-	raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft})
-	if err != nil {
-		return err
-	}
-	return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
-		if err := s.DB.Update(ctx, "message", m.ID, store.Set{"state": "failed"}); err != nil {
-			return err
-		}
-		if err := s.DB.Update(ctx, "request", r.ID, store.Set{"state": You, "waits_since": store.Now()}); err != nil {
-			return err
-		}
-		_, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r) + 30,
-			Title: words.T{De: "Antwort an " + r.Name + " kam nicht an", En: "The answer to " + r.Name + " did not arrive"}.In(s.Lang()), Why: said.Error + " " + said.Next})
-		return err
-	})
 }
 
 func (s *Service) quote(m Message, r Request) string {

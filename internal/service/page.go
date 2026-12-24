@@ -26,6 +26,7 @@ type Asked struct {
 	State   string   `json:"state"` // working, people, answered, done
 	Turns   []Spoken `json:"turns"`
 	Mail    string   `json:"mail,omitempty"` // where we write to, in part
+	Lost    bool     `json:"lost,omitempty"` // the answer stands here, but the mail with it did not arrive
 	Happy   int      `json:"happy"`
 	Company string   `json:"company"`
 }
@@ -117,15 +118,21 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 		out.Mail = n[:1] + "…@" + d
 	}
 	ms, err := s.messages(ctx, r.ID)
+	b := backOf(ms)
 	for _, m := range ms {
 		switch {
 		case m.Dir == "in" && m.Via == string(ByPage):
 			out.Turns = append(out.Turns, Spoken{Mine: true, Text: m.Text, At: m.At})
-		case m.Dir == "out" && m.State != "failed" && m.State != "leaving" && r.Channel == ByPage:
+		case m.Dir == "out" && m.State == "failed" && (r.Channel != ByPage || m.Back == nil || m.Back.Why == "here" || b == nil):
+			// It never left us, or another one took its place.
+		case m.Dir == "out" && (m.State != "leaving" || m.Tries > 0) && r.Channel == ByPage: // sent once more: it stood here before
 			out.Turns = append(out.Turns, Spoken{By: strings.Split(m.ByName, " ")[0], AI: m.Author == "agent", Text: m.Text, At: m.At})
 		case m.Dir == "out" && m.State == "leaving":
 			out.State = "working" // it is nearly there
 		}
+	}
+	if n := len(out.Turns); b != nil && b.Why != "here" && n > 0 && !out.Turns[n-1].Mine {
+		out.State, out.Lost = "answered", true // they can read it here
 	}
 	return out, err
 }
@@ -138,7 +145,10 @@ func (s *Service) askNew(ctx context.Context, r *http.Request) (any, error) {
 	if !h.Page {
 		return nil, fault.New(404, "closed", "Hier kann man gerade nicht fragen. | | Per Mail sind wir erreichbar.", "Nobody can ask here right now. | | Please write us a mail.")
 	}
-	var in struct{ Text, Name, Email, Trap string }
+	var in struct {
+		Text, Name, Email, Trap string
+		Sure                    bool // the address is right as it is
+	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		return nil, fault.Bad("Das kam nicht richtig an. | | Bitte noch einmal versuchen.", "That did not arrive in full. | | Please try again.").With(err)
 	}
@@ -153,6 +163,11 @@ func (s *Service) askNew(ctx context.Context, r *http.Request) (any, error) {
 	a := letter.Address(in.Email).Address
 	if a == "" {
 		return nil, badAddress()
+	}
+	if !in.Sure {
+		if d := s.doubt(ctx, a); d != nil {
+			return d, nil
+		}
 	}
 	var out Request
 	err = s.act(ctx, "receive", words.T{De: "Frage über die Seite", En: "A question on the page"}, func(ctx context.Context) error {
@@ -169,6 +184,7 @@ func (s *Service) askMore(ctx context.Context, r *http.Request) (any, error) {
 	}
 	var in struct {
 		Text   string
+		Email  string // where the answer goes instead
 		Happy  int
 		Person bool
 	}
@@ -177,6 +193,8 @@ func (s *Service) askMore(ctx context.Context, r *http.Request) (any, error) {
 	}
 	in.Text = strings.TrimSpace(first2(in.Text, 8000))
 	switch {
+	case in.Email != "":
+		err = s.elsewhere(ctx, x, in.Email)
 	case in.Happy > 0:
 		err = s.act(ctx, "happy", words.T{De: "Hat geholfen", En: "It helped"}, func(ctx context.Context) error {
 			note(ctx, x)

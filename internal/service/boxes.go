@@ -472,6 +472,9 @@ func (s *Service) knows(ctx context.Context, m mail.Mail) bool {
 }
 
 func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) error {
+	if m.Returned != nil {
+		return s.returned(ctx, m)
+	}
 	ours := s.ours(ctx)
 	belongs, answers, err := s.belongs(ctx, m, ours)
 	if err != nil {
@@ -495,9 +498,6 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 		return s.bounced(ctx, belongs, m)
 	}
 	c := came{who: letter.Customer(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, text: m.Text, signature: m.Signature, quote: m.Quote, id: m.ID, refs: append(append([]string{}, m.References...), m.InReplyTo...), at: m.At, request: belongs}
-	if x := letter.Between(m.Quote); x != "" {
-		c.text += "\n\n" + x
-	}
 	if c.who.Address == "" {
 		return nil
 	}
@@ -579,23 +579,15 @@ func (s *Service) answeredElsewhere(ctx context.Context, id int64, m mail.Mail) 
 	return s.DB.Update(ctx, "request", r.ID, set)
 }
 
-// bounced: an answer of ours did not arrive.
+// bounced: a mail server says in its own words that an answer of ours did not arrive.
 func (s *Service) bounced(ctx context.Context, id int64, m mail.Mail) error {
-	if id == 0 {
-		return nil
-	}
 	x, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='out' AND state='sent' ORDER BY id DESC LIMIT 1`, id)
 	if err != nil {
-		return nil
+		return nil // nothing of ours
 	}
 	r, err := s.request(ctx, id)
 	if err != nil {
 		return err
 	}
-	return s.act(ctx, "bounced", words.T{De: "Antwort kam zurück", En: "An answer came back"}, func(ctx context.Context) error {
-		note(ctx, r)
-		return s.stuck(ctx, r, x, fault.New(502, "bounced",
-			"Die Mail kam zurück. | Der andere Mailserver hat sie nicht angenommen: "+first(m.Text, 200)+" | Vielleicht ist die Adresse vertippt. Gibt es eine Nummer, ruf kurz an.",
-			"The mail came back. | The other mail server did not take it: "+first(m.Text, 200)+" | Perhaps the address has a typo. If there is a number, give them a call."))
-	})
+	return s.cameBack(ctx, x, Back{Why: "refused", To: r.Email, Raw: first(m.Text, 400)})
 }

@@ -139,6 +139,8 @@ type Message struct {
 	Topics    []int64      `json:"-" db:"topics,json"`
 	Topic     int64        `json:"-" db:"topic"`
 	State     string       `json:"state,omitempty" jsonschema:"of an answer: leaving (it can still be recalled), sent or failed"`
+	Back      *Back        `json:"back,omitempty" db:"back,json" jsonschema:"why it did not arrive"`
+	Tries     int          `json:"-" db:"tries"` // how often it went out once more
 	SendAt    string       `json:"sendAt,omitempty" db:"send_at" jsonschema:"when it leaves"`
 	At        string       `json:"at"`
 }

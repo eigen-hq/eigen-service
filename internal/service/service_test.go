@@ -385,3 +385,114 @@ func TestForgetting(t *testing.T) {
 		t.Fatal("still in the log", n, err)
 	}
 }
+
+// report is what a mail server says about a mail of ours.
+func (w *world) report(m Message, to, why string) {
+	w.Helper()
+	b := &mail.Returned{IDs: []string{m.MailID}, To: []string{}, Why: why, Raw: "550 no"}
+	if to != "" {
+		b.To = append(b.To, to)
+	}
+	w.ok(w.s.mailCame(who.With(w.ctx, who.App(who.Rule, "de")), w.box, mail.Mail{ID: mail.NewID("d@kunde.example"), From: mail.Who{Address: "mailer-daemon@kunde.example"}, At: time.Now(), Returned: b, Header: map[string][]string{}}, false))
+	w.idle()
+}
+
+// out is the last answer, as the database has it.
+func (w *world) out() Message {
+	w.Helper()
+	m, err := store.One[Message](w.ctx, w.s.DB, `SELECT * FROM message WHERE dir='out' ORDER BY id DESC LIMIT 1`)
+	w.ok(err)
+	return m
+}
+
+func (w *world) sent(request int64, text, to string) Message {
+	w.Helper()
+	do[Sent](w, "sendAnswer", Answer{Request: request, Text: text, To: to})
+	w.ok(w.s.deliver(w.ctx, sendJob{w.out().ID}))
+	return w.out()
+}
+
+func TestAnAnswerThatComesBack(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	w.mail("lena@gmial.com", "Versand", "Ab wann ist der Versand umsonst?")
+	id := w.only().Request.ID
+	m := w.sent(id, "Ab 80 €.", "")
+	w.report(m, "", "")
+	if x := w.only(); x.Request.State != Waiting || w.out().State != "sent" {
+		t.Fatalf("a late mail is no lost one: %+v", x.Request)
+	}
+	// The mailbox is full: it goes out again by itself, twice, and then a person hears of it.
+	for i := range 3 {
+		w.report(m, "lena@gmial.com", "full")
+		x := w.only()
+		if m = w.out(); m.State != "failed" || m.Back == nil || (m.Back.Again != "") != (i < 2) || (x.Request.State == Waiting) != (i < 2) {
+			t.Fatalf("%d: %+v %+v", i, m, x.Request)
+		}
+		old := m.MailID
+		if i < 2 {
+			w.ok(w.s.again(w.ctx, sendJob{m.ID}))
+			w.idle()
+			if m = w.out(); m.State != "sent" || m.Back != nil || m.MailID == old {
+				t.Fatalf("not sent again: %+v", m)
+			}
+		}
+	}
+	// There is no such address: a person hears why, and nothing leaves for it any more.
+	m = w.sent(id, "Ab 80 €.", "")
+	w.report(m, "lena@gmial.com", "gone")
+	x := w.only()
+	if x.Request.State != You || len(x.Cards) != 1 || x.Check == nil || x.Check.Back == nil || x.Check.Back.Meant != "lena@gmail.com" || x.Check.Holds[0].Code != "back" || !strings.Contains(x.Cards[0].Why, "lena@gmail.com") {
+		t.Fatalf("%+v %+v %+v", x.Request, x.Cards, x.Check)
+	}
+	if _, err := op.Call[Sent](w.ctx, w.s.R, "sendAnswer", Answer{Request: id, Text: "Ab 80 €."}); err == nil {
+		t.Fatal("it left for an address that does not exist")
+	}
+	w.sent(id, "Ab 80 €.", "lena@gmail.com")
+	if x = w.only(); x.Customer.Email != "lena@gmail.com" || x.Request.State != Waiting || len(x.Cards) != 0 {
+		t.Fatalf("%+v %+v", x.Customer, x.Request)
+	}
+}
+
+func TestThePageAsksForTheRightAddress(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	w.s.Demo = false
+	was := takesMail
+	takesMail = func(_ context.Context, domain string) bool { return domain != "kunde.exmaple" }
+	defer func() { takesMail = was }()
+	for in, want := range map[string]Doubt{"lena@kunde.exmaple": {Dead: true}, "lena@gmial.com": {Meant: "lena@gmail.com"}} {
+		if d := w.s.doubt(w.ctx, in); d == nil || *d != want {
+			t.Errorf("%s: %+v", in, d)
+		}
+	}
+	if d := w.s.doubt(w.ctx, "lena@kunde.example"); d != nil {
+		t.Errorf("%+v", d)
+	}
+	w.s.Demo = true
+	r, err := w.s.open(w.ctx, came{who: mail.Who{Name: "Lena", Address: "lena@kunde.exmaple"}, channel: ByPage, text: "Ab wann ist der Versand umsonst?", at: time.Now()})
+	w.ok(err)
+	w.idle()
+	w.report(w.sent(r.ID, "Ab 80 €.", ""), "lena@kunde.exmaple", "gone")
+	see := func() Asked {
+		r, err := w.s.request(w.ctx, r.ID)
+		w.ok(err)
+		a, err := w.s.asked(w.ctx, r)
+		w.ok(err)
+		return a
+	}
+	if a := see(); !a.Lost || a.State != "answered" || len(a.Turns) != 2 {
+		t.Fatalf("the answer is gone from the page: %+v", a)
+	}
+	r, err = w.s.request(w.ctx, r.ID)
+	w.ok(err)
+	if w.s.elsewhere(w.ctx, r, "lena@kunde.exmaple") == nil {
+		t.Fatal("the same address again")
+	}
+	w.ok(w.s.elsewhere(w.ctx, r, "lena@kunde.example"))
+	w.idle()
+	x := w.only()
+	if a := see(); a.Lost || len(a.Turns) != 2 || x.Customer.Email != "lena@kunde.example" || x.Request.State != Waiting || len(x.Cards) != 0 || w.out().State != "sent" {
+		t.Fatalf("%+v %+v %+v", a, x.Request, x.Cards)
+	}
+}
