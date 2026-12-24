@@ -112,11 +112,11 @@ func TestLiveMail(t *testing.T) {
 		t.Fatalf("Mia got %+v", m)
 	}
 
-	// Mia answers, and it lands in the same request, without what it quotes.
-	_, err = mia.Send(ctx, mail.Out{To: []mail.Who{{Address: "kontakt@svc.test"}}, Subject: m.Subject, InReplyTo: m.ID, References: m.InReplyTo, Text: "Und nach Österreich?\n\nAm 24.12.2026 um 20:10 schrieb Radwerk Lindner <kontakt@svc.test>:\n> Hallo Mia,\n> der Versand kostet 4,90 €"})
+	// Mia answers, and it lands in the same request: all of her words, without what she quotes.
+	_, err = mia.Send(ctx, mail.Out{To: []mail.Who{{Address: "kontakt@svc.test"}}, Subject: m.Subject, InReplyTo: m.ID, References: m.InReplyTo, Text: "Und nach Österreich?\n\nDanke für die schnelle Antwort.\nMein alter Rahmen ist gebrochen, es eilt.\n\nAm 24.12.2026 um 20:10 schrieb Radwerk Lindner <kontakt@svc.test>:\n> Hallo Mia,\n> der Versand kostet 4,90 €.\n>\n> Welche Größe hat der Rahmen?\n\n56 cm"})
 	w.ok(err)
 	until("her reply in the same request", 15*time.Second, func() bool { return find() && len(x.Messages) == 3 && len(x.Cards) == 1 })
-	if q := x.Messages[2]; q.Text != "Und nach Österreich?" || q.Quote == "" {
+	if q := x.Messages[2]; q.Text != "Und nach Österreich?\n\nDanke für die schnelle Antwort.\nMein alter Rahmen ist gebrochen, es eilt.\n\n56 cm" || q.Quote == "" {
 		t.Fatalf("%+v", q)
 	}
 

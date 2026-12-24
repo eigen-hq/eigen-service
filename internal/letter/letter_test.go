@@ -75,3 +75,17 @@ func TestBelongs(t *testing.T) {
 		}
 	}
 }
+
+func TestBetween(t *testing.T) {
+	for quote, want := range map[string]string{
+		"Am 3.12. schrieb Radwerk <a@b.example>:\n> Welche Größe hat der Rahmen?\n\n56 cm\n\n> Und wann passt es?\n\nFreitag,\nam liebsten früh.\n\n> Viele Grüße": "56 cm\n\nFreitag,\nam liebsten früh.",
+		"Am 3.12. schrieb Radwerk <a@b.example>:\n> Eine lange Zeile, die das Programm\numbricht\n> und weiter geht es.":                                           "",
+		"On 3 Dec, Shop wrote:\n> Hello\n>\n> Regards\n\nSent from my phone\nSome Company Ltd":                                                                     "",
+		"Von: Radwerk\nGesendet: Montag\nAn: Mia\n\nHallo Mia,\n\nwelche Größe hat der Rahmen?":                                                                    "",
+		"> > ältere Frage\n>\n> On 1 Dec, Mia wrote:\n\nAm 2.12. schrieb Mia:\n\n> noch eine\n\nJa, gern.":                                                         "Ja, gern.",
+	} {
+		if got := Between(quote); got != want {
+			t.Errorf("%q:\n got %q\nwant %q", quote, got, want)
+		}
+	}
+}

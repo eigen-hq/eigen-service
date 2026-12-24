@@ -181,7 +181,7 @@ func (s *Service) talkOf(r Request, ms []Message) string {
 		}
 		b.WriteString(t + "\n")
 		if m.Dir == "in" && m.Signature != "" {
-			b.WriteString(first(m.Signature, 400) + "\n")
+			b.WriteString(first(m.Signature, 1500) + "\n")
 		}
 		for _, f := range m.Files {
 			fmt.Fprintf(&b, "[attached: %s]\n", f.Name)
@@ -221,12 +221,14 @@ func (s *Service) sort(ctx context.Context, r Request, ms []Message, last int64)
 		return false, err
 	}
 	var text strings.Builder
+	var below []gate.Kind
 	answered := false
 	old := r.Kinds
 	for _, m := range ms {
 		switch {
 		case m.Dir == "in" && m.ID > r.ReadTo:
 			text.WriteString(m.Subject + "\n" + m.Text + "\n")
+			below = append(below, gate.SignsBelow(m.Signature)...)
 		case m.Dir == "out" && m.State != "failed":
 			answered = true
 			if m.Author == "person" { // a person has spoken to them
@@ -234,7 +236,7 @@ func (s *Service) sort(ctx context.Context, r Request, ms []Message, last int64)
 			}
 		}
 	}
-	found := append(gate.Signs(text.String()), x.Kinds...)
+	found := slices.Concat(gate.Signs(text.String()), below, x.Kinds)
 	if answered && x.Helped == "no" {
 		found = append(found, gate.Unhappy)
 	}

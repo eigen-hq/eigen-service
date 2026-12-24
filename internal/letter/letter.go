@@ -163,3 +163,40 @@ func has(list []string, s string) bool {
 	}
 	return false
 }
+
+var (
+	quoteHead = regexp.MustCompile(`(?i)\b(schrieb|wrote|a écrit|escribió|ha scritto|schreef)\b.*:\s*$`)
+	addedBy   = regexp.MustCompile(`(?i)^(--$|_{5,}|(von meinem|sent from|gesendet (mit|von)|get outlook|envoyé de)\b|(virenfrei|virus-free)\b)`)
+)
+
+// Between is what somebody wrote between the lines they quote: answers under each of our questions.
+// Only a paragraph of its own counts, since long quoted lines often break without their mark. A quote
+// without marks (Outlook) says nothing about who wrote what, so nothing is taken from it.
+func Between(quote string) string {
+	var out, run []string
+	marked, apart := false, false
+	end := func() {
+		if len(run) > 0 {
+			out = append(out, strings.Join(run, "\n"))
+			run = nil
+		}
+	}
+	for _, l := range strings.Split(quote, "\n") {
+		t := strings.TrimSpace(l)
+		switch {
+		case strings.HasPrefix(t, ">"):
+			end()
+			marked, apart = true, strings.Trim(t, "> ") == ""
+		case t == "":
+			end()
+			apart = true
+		case marked && addedBy.MatchString(t):
+			end()
+			return strings.Join(out, "\n\n") // what a program adds, and nothing of theirs after it
+		case marked && (apart || len(run) > 0) && !quoteHead.MatchString(t):
+			run = append(run, t)
+		}
+	}
+	end()
+	return strings.Join(out, "\n\n")
+}

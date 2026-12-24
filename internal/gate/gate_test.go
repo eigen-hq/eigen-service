@@ -105,3 +105,18 @@ func TestReady(t *testing.T) {
 		t.Error("never asks again after a no")
 	}
 }
+
+func TestSignsBelow(t *testing.T) {
+	for text, want := range map[string][]Kind{
+		"Viele Grüße\nMax\n\nAch ja, ich bin deswegen gestürzt und habe mich verletzt.":                                              {Danger},
+		"Best regards\nAnn\n\nBy the way, my lawyer has a copy of this.":                                                             {Law},
+		"Mit freundlichen Grüßen\nDr. Eva Klein\ni. A. Rechtsanwältin\nKlein & Partner, gerichtlich zugelassen":                      nil,
+		"Beste Grüße\nJan Roth\nKrankenhaus St. Georg, Einkauf\nDatenschutzbeauftragte: Ute Marx\nWir verarbeiten Daten nach DSGVO.": nil,
+		"Regards\nSue\nPS I was in hospital because of it":                                                                           {Danger},
+		"Regards\nTom Imeson\nPolice supplies Ltd, Miami":                                                                            nil,
+	} {
+		if got := SignsBelow(text); !slices.Equal(got, want) {
+			t.Errorf("%q: %v, want %v", text, got, want)
+		}
+	}
+}

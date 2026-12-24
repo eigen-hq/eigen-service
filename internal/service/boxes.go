@@ -495,6 +495,9 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 		return s.bounced(ctx, belongs, m)
 	}
 	c := came{who: letter.Customer(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, text: m.Text, signature: m.Signature, quote: m.Quote, id: m.ID, refs: append(append([]string{}, m.References...), m.InReplyTo...), at: m.At, request: belongs}
+	if x := letter.Between(m.Quote); x != "" {
+		c.text += "\n\n" + x
+	}
 	if c.who.Address == "" {
 		return nil
 	}

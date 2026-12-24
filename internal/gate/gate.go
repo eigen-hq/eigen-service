@@ -75,6 +75,21 @@ func Signs(text string) []Kind {
 	return out
 }
 
+// mine is a line somebody wrote about themselves. A title, an address or a disclaimer has no "I".
+var mine = rx(`(^|[^\p{L}])(ich|mich|mir|mein(e[mnrs]?)?|me|my)([^\p{L}]|$)|(^|[^\p{L}])(?-i:I)[ '’]`)
+
+// SignsBelow reads what stands under a mail's closing words. Some go on writing there, so their own
+// lines count; "Attorney at law" and "Data protection officer" in a signature do not.
+func SignsBelow(signature string) []Kind {
+	var own []string
+	for _, l := range strings.Split(signature, "\n") {
+		if mine.MatchString(l) {
+			own = append(own, l)
+		}
+	}
+	return Signs(strings.Join(own, "\n"))
+}
+
 // Due is the day the law sets for an answer, the zero time when it sets none.
 func Due(k Kind, came time.Time) time.Time {
 	if k != Privacy {

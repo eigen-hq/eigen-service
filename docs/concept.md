@@ -91,7 +91,9 @@ contract, money back, a complaint about a person, danger); the customer did not 
 is not the third answer in a row to someone still asking; no attachment is unread.
 
 **S-10 What always goes to a person** is a list in the code with the reason a person reads. Requests
-for one's own data (GDPR, article 15 to 17) get their legal date of one month.
+for one's own data (GDPR, article 15 to 17) get their legal date of one month. People go on writing
+below their greeting and between the lines they quote: that counts like the rest. In a signature only a
+line about themselves ("I", "my") counts, so a lawyer who asks for opening hours is no legal matter.
 
 ## What people see
 
