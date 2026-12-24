@@ -496,3 +496,37 @@ func TestThePageAsksForTheRightAddress(t *testing.T) {
 		t.Fatalf("%+v %+v %+v", a, x.Request, x.Cards)
 	}
 }
+
+// A model that refused what was asked is asked again later, not every few minutes.
+func TestItCatchesUp(t *testing.T) {
+	w := start(t)
+	url := w.s.AI.URL
+	w.s.AI.URL = ""
+	w.mail("lena@kunde.example", "Versand", "Ab wann ist der Versand umsonst?")
+	id := w.only().Request.ID
+	w.s.AI.URL = url
+	ship := w.topic("Versand", shipping, false)
+	w.think = func(q thought) (string, any, string) {
+		if q.what == "sort" {
+			return "answer", sorts(ship.ID), ""
+		}
+		return "write", writeIn{Text: "Hallo Lena, ab 80 € ist er kostenlos.", Topics: []int64{ship.ID}}, ""
+	}
+	for _, c := range []struct {
+		ago   time.Duration
+		cards int
+	}{{10 * time.Minute, 0}, {21 * time.Minute, 1}} {
+		_, _, err := w.s.DB.Exec(w.ctx, `DELETE FROM kit_job WHERE kind='work'`)
+		w.ok(err)
+		_, _, err = w.s.DB.Exec(w.ctx, `INSERT INTO kit_job (kind,key,payload,state,run_at,at) VALUES ('work',?,'{}','failed',?,?)`, itoa(id), store.Time(time.Now().Add(-c.ago)), store.Now())
+		w.ok(err)
+		w.ok(w.s.catchUp(w.ctx))
+		w.idle()
+		if x := w.only(); len(x.Cards) != c.cards {
+			t.Fatalf("%s after it gave up: %d cards", c.ago, len(x.Cards))
+		}
+	}
+	if n, err := store.One[int](w.ctx, w.s.DB, `SELECT count(*) FROM kit_job WHERE state='failed'`); err != nil || n != 0 {
+		t.Fatal("it goes on counting", n, err)
+	}
+}

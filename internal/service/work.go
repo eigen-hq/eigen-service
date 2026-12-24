@@ -40,19 +40,39 @@ func (s *Service) look(ctx context.Context, id int64) error {
 	return s.Jobs.Add(ctx, "work", itoa(id), workJob{id}, time.Time{})
 }
 
-// catchUp goes over what came while no model answered.
+// catchUp goes over what was given up while no model answered, or while it refused what we ask: after
+// twenty minutes, then ever more seldom, for four days. A model that answers but never usefully
+// costs money each time.
 func (s *Service) catchUp(ctx context.Context) error {
 	if !s.AI.Ready() {
 		return nil
 	}
-	l, err := s.list(ctx, `WHERE r.state='you' AND r.waits_since<>'' AND r.read_to=0
+	type left struct {
+		ID   int64  `json:"id"`
+		N    int    `json:"n"`
+		Last string `json:"last"`
+	}
+	since := store.Time(now().AddDate(0, 0, -4))
+	l, err := store.All[left](ctx, s.DB, `SELECT id, n, last FROM (SELECT r.id, r.read_to,
+			(SELECT count(*) FROM kit_job j WHERE j.kind='work' AND j.key=CAST(r.id AS TEXT) AND j.state='failed') AS n,
+			(SELECT coalesce(max(run_at),'') FROM kit_job j WHERE j.kind='work' AND j.key=CAST(r.id AS TEXT) AND j.state='failed') AS last
+		FROM request r WHERE r.state='you' AND r.waits_since>?
 		AND NOT EXISTS (SELECT 1 FROM proposal p WHERE p.ref='request/'||r.id AND p.state IN ('open','later'))
-		AND NOT EXISTS (SELECT 1 FROM kit_job j WHERE j.kind='work' AND j.key=CAST(r.id AS TEXT) AND j.state IN ('waiting','running'))`)
+		AND NOT EXISTS (SELECT 1 FROM kit_job j WHERE j.kind='work' AND j.key=CAST(r.id AS TEXT) AND j.state IN ('waiting','running')))
+		WHERE read_to=0 OR n>0`, since)
+	if err != nil {
+		return err
+	}
 	for _, r := range l {
+		if r.N > 0 && now().Sub(store.Parse(r.Last)) < time.Duration(r.N)*20*time.Minute {
+			continue
+		}
 		if err := s.look(ctx, r.ID); err != nil {
 			return err
 		}
 	}
+	// Old mail and the website are read on from where that ended.
+	_, _, err = s.DB.Exec(ctx, `UPDATE OR REPLACE kit_job SET state='waiting', run_at=? WHERE state='failed' AND kind IN ('learnMail','learnSite') AND run_at<? AND at>?`, store.Now(), store.Time(now().Add(-time.Hour)), since)
 	return err
 }
 
@@ -68,7 +88,8 @@ func (s *Service) workOn(ctx context.Context, in workJob) error {
 		err = ai.None()
 	}
 	if err == nil {
-		return nil
+		_, _, err = s.DB.Exec(ctx, `DELETE FROM kit_job WHERE kind='work' AND key=? AND state='failed'`, itoa(r.ID))
+		return err
 	}
 	if r.State == Working {
 		// Nobody waits for a model: a person can answer it by hand meanwhile.

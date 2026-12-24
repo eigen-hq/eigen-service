@@ -28,6 +28,7 @@ type thought struct {
 
 func (d *demoModel) RoundTrip(r *http.Request) (*http.Response, error) {
 	var in struct {
+		Choice   any `json:"tool_choice"`
 		Messages []struct {
 			Role    string          `json:"role"`
 			Content json.RawMessage `json:"content"`
@@ -47,6 +48,9 @@ func (d *demoModel) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, err
+	}
+	if _, forced := in.Choice.(map[string]any); forced || in.Choice == "required" { // as newer models do
+		return &http.Response{StatusCode: 400, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"tool_choice: type \"tool\" and \"any\" are not supported for this model"}}`)), Request: r}, nil
 	}
 	var q thought
 	for _, m := range in.Messages {
