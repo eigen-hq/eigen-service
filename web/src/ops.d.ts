@@ -395,7 +395,7 @@ export interface paths {
         put?: never;
         /**
          * Take down a request
-         * @description Takes down a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. It goes to the customer's mail address; without one it is ready to be told by phone.
+         * @description Takes down a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. It goes to the customer's mail address; without one it is ready to be told by phone. With settled it is only kept, for what was answered on the spot.
          */
         post: operations["createRequest"];
         delete?: never;
@@ -2633,6 +2633,8 @@ export interface operations {
                         call?: boolean;
                         /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                         writes?: boolean;
+                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                        sayFirst?: string;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -2923,6 +2925,13 @@ export interface operations {
                             day: string;
                             text: string;
                         };
+                        /** @description what someone here has said about it since and is not in it yet: this is the text from before */
+                        missing?: {
+                            /** @description their words */
+                            said: string;
+                            /** @description the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again */
+                            writing?: boolean;
+                        };
                     };
                 };
             };
@@ -3003,6 +3012,8 @@ export interface operations {
                         call?: boolean;
                         /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                         writes?: boolean;
+                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                        sayFirst?: string;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -3302,6 +3313,8 @@ export interface operations {
                     owner?: string;
                     /** @description by which day someone calls back or does it. Left out: the day the text names for it */
                     due?: string;
+                    /** @description they have their answer already and nothing is left to do: it is only kept, nobody calls back and no answer is written */
+                    settled?: boolean;
                     /** @description instead of name and address: their number, name or mail address; somebody only the CRM or the ERP knows comes along with their address */
                     customer?: number | string;
                 };
@@ -3354,6 +3367,8 @@ export interface operations {
                         call?: boolean;
                         /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                         writes?: boolean;
+                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                        sayFirst?: string;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -3996,6 +4011,8 @@ export interface operations {
                             call?: boolean;
                             /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                             writes?: boolean;
+                            /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                            sayFirst?: string;
                             /** @description what an answer that has left still has someone do */
                             todo?: string;
                             /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -4084,6 +4101,8 @@ export interface operations {
                             /** @description a person here confirmed what the topic tells customers */
                             sure: boolean;
                         }[];
+                        /** @description the words tell of danger: what the customer has to hear before anything else */
+                        sayFirst?: string;
                     };
                 };
             };
@@ -4599,7 +4618,9 @@ export interface operations {
                             alone: number;
                             /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
-                            /** @description of those, how many a person changed first */
+                            /** @description of those, how many were given on the phone */
+                            phone: number;
+                            /** @description of byUs, how many a person changed first */
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
@@ -4624,7 +4645,9 @@ export interface operations {
                             alone: number;
                             /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
-                            /** @description of those, how many a person changed first */
+                            /** @description of those, how many were given on the phone */
+                            phone: number;
+                            /** @description of byUs, how many a person changed first */
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
@@ -4812,6 +4835,8 @@ export interface operations {
                             call?: boolean;
                             /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                             writes?: boolean;
+                            /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                            sayFirst?: string;
                             /** @description what an answer that has left still has someone do */
                             todo?: string;
                             /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -5031,6 +5056,13 @@ export interface operations {
                                 day: string;
                                 text: string;
                             };
+                            /** @description what someone here has said about it since and is not in it yet: this is the text from before */
+                            missing?: {
+                                /** @description their words */
+                                said: string;
+                                /** @description the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again */
+                                writing?: boolean;
+                            };
                         };
                         topic?: {
                             id: number;
@@ -5124,6 +5156,8 @@ export interface operations {
                             call?: boolean;
                             /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                             writes?: boolean;
+                            /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                            sayFirst?: string;
                             /** @description what an answer that has left still has someone do */
                             todo?: string;
                             /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -5148,6 +5182,8 @@ export interface operations {
                             /** @description looked for with alone: how the answer it gave by itself begins */
                             answer?: string;
                         }[];
+                        /** @description the next day somebody is here, 2026-01-31: what is put off best comes back then */
+                        next: string;
                     };
                 };
             };
@@ -5334,6 +5370,8 @@ export interface operations {
                                 call?: boolean;
                                 /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                                 writes?: boolean;
+                                /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                                sayFirst?: string;
                                 /** @description what an answer that has left still has someone do */
                                 todo?: string;
                                 /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -5451,6 +5489,13 @@ export interface operations {
                                     day: string;
                                     text: string;
                                 };
+                                /** @description what someone here has said about it since and is not in it yet: this is the text from before */
+                                missing?: {
+                                    /** @description their words */
+                                    said: string;
+                                    /** @description the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again */
+                                    writing?: boolean;
+                                };
                             };
                             topic?: {
                                 id: number;
@@ -5544,6 +5589,8 @@ export interface operations {
                                 call?: boolean;
                                 /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                                 writes?: boolean;
+                                /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                                sayFirst?: string;
                                 /** @description what an answer that has left still has someone do */
                                 todo?: string;
                                 /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -5660,6 +5707,8 @@ export interface operations {
                             call?: boolean;
                             /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                             writes?: boolean;
+                            /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                            sayFirst?: string;
                             /** @description what an answer that has left still has someone do */
                             todo?: string;
                             /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -5705,7 +5754,9 @@ export interface operations {
                             alone: number;
                             /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
-                            /** @description of those, how many a person changed first */
+                            /** @description of those, how many were given on the phone */
+                            phone: number;
+                            /** @description of byUs, how many a person changed first */
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
@@ -5730,7 +5781,9 @@ export interface operations {
                             alone: number;
                             /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
-                            /** @description of those, how many a person changed first */
+                            /** @description of those, how many were given on the phone */
+                            phone: number;
+                            /** @description of byUs, how many a person changed first */
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
@@ -5755,7 +5808,9 @@ export interface operations {
                             alone: number;
                             /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
-                            /** @description of those, how many a person changed first */
+                            /** @description of those, how many were given on the phone */
+                            phone: number;
+                            /** @description of byUs, how many a person changed first */
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
@@ -5788,6 +5843,8 @@ export interface operations {
                             gist: string;
                             topic: string;
                             happy: number;
+                            /** @description a person here read it and said that it was not right */
+                            wrong?: boolean;
                             at: string;
                         }[];
                         /** @description one answer it gave by itself that is worth a person's look now; judgeAnswer says how it was */
@@ -5868,6 +5925,8 @@ export interface operations {
                         aside: number;
                         /** @description a model answers */
                         thinks: boolean;
+                        /** @description the next day somebody is here, 2026-01-31: what is put off best comes back then */
+                        next: string;
                     };
                 };
             };
@@ -6227,6 +6286,8 @@ export interface operations {
                         call?: boolean;
                         /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                         writes?: boolean;
+                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                        sayFirst?: string;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -6331,6 +6392,8 @@ export interface operations {
                         call?: boolean;
                         /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                         writes?: boolean;
+                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                        sayFirst?: string;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -7375,6 +7438,8 @@ export interface operations {
                         call?: boolean;
                         /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                         writes?: boolean;
+                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                        sayFirst?: string;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -7477,6 +7542,8 @@ export interface operations {
                         call?: boolean;
                         /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                         writes?: boolean;
+                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                        sayFirst?: string;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -7905,6 +7972,8 @@ export interface operations {
                         call?: boolean;
                         /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                         writes?: boolean;
+                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                        sayFirst?: string;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -8130,6 +8199,8 @@ export interface operations {
                         call?: boolean;
                         /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                         writes?: boolean;
+                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                        sayFirst?: string;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -8679,6 +8750,8 @@ export interface operations {
                         call?: boolean;
                         /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                         writes?: boolean;
+                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                        sayFirst?: string;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -8849,7 +8922,7 @@ export interface operations {
                 "application/json": {
                     /** @description its number, #12, or the customer when they have one open */
                     request: number | string;
-                    /** @description what to answer, what was done, or the answer to what the agent asked, in plain words */
+                    /** @description what to answer, what was done, or the answer to what the agent asked, in plain words. Empty only to have it try once more what was said and is not in the answer yet (missing) */
                     text: string;
                     files?: number[];
                     /** @description a text of their own the person had begun: it is changed as they say, and kept as they wrote it where they say nothing */
@@ -8908,6 +8981,8 @@ export interface operations {
                         call?: boolean;
                         /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                         writes?: boolean;
+                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                        sayFirst?: string;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -9287,6 +9362,13 @@ export interface operations {
                                 day: string;
                                 text: string;
                             };
+                            /** @description what someone here has said about it since and is not in it yet: this is the text from before */
+                            missing?: {
+                                /** @description their words */
+                                said: string;
+                                /** @description the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again */
+                                writing?: boolean;
+                            };
                         };
                     };
                 };
@@ -9498,6 +9580,8 @@ export interface operations {
                         call?: boolean;
                         /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
                         writes?: boolean;
+                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+                        sayFirst?: string;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */

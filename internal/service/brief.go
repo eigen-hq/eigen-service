@@ -227,6 +227,7 @@ type lineCheck struct {
 	Rights  string     `json:"rights,omitempty"`
 	Copies  []mail.Who `json:"copies,omitempty"`
 	Files   []string   `json:"files,omitempty"`
+	Missing *Missing   `json:"missing,omitempty"`
 }
 
 type lineFact struct {
@@ -239,7 +240,7 @@ func briefCheck(c *Checked, facts bool) *lineCheck {
 	if c == nil {
 		return nil
 	}
-	l := &lineCheck{Typed: c.Typed, Rights: c.Rights, Copies: c.Copies, Files: each(c.Files, func(f files.File) string { return f.Name })}
+	l := &lineCheck{Typed: c.Typed, Rights: c.Rights, Copies: c.Copies, Files: each(c.Files, func(f files.File) string { return f.Name }), Missing: c.Missing}
 	if facts || c.Was != "" {
 		l.To = c.To
 	}
@@ -446,27 +447,31 @@ func (s *Service) briefWhole(ctx context.Context, w Whole) any {
 		out.Topic = &topic{t.ID, t.Title, t.Tell, t.How, t.Released, t.Alone}
 	}
 	if w.Request.State == Working {
-		out.Says = s.writing(w.Request)
+		out.Says = s.writing(ctx, w.Request)
 	}
 	return out
 }
 
 // writing says how it stands with a new answer.
-func (s *Service) writing(r Request) string {
+func (s *Service) writing(ctx context.Context, r Request) string {
+	before := ""
+	if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM proposal WHERE ref=? AND op='sendAnswer' AND state IN ('open','later')`, ref(r.ID)); err == nil && n > 0 {
+		before = " The answer from before is there again, without what was said."
+	}
 	switch {
 	case s.AI.Still() != nil:
-		return "No model answers right now, so no new text comes for a while. What lay ready before is there again. With the words the person said, sendAnswer does it now."
+		return "No model answers right now, so no new text comes for a while." + before + " With the words the person said, sendAnswer does it now."
 	case now().Sub(store.Parse(r.LastAt)) > stuckFor:
-		return "It has been writing for too long. What lay ready before is there again. With the words the person said, sendAnswer does it now."
+		return "It has been writing for too long." + before + " With the words the person said, sendAnswer does it now."
 	}
 	return "It writes the answer anew, which takes about a minute. getRequest shows it then. Tell the person that nothing has been sent yet."
 }
 
-func (s *Service) briefTold(_ context.Context, r Request) any {
+func (s *Service) briefTold(ctx context.Context, r Request) any {
 	return struct {
 		lineRequest
 		Says string `json:"says"`
-	}{lineOfRequest(r), s.writing(r)}
+	}{lineOfRequest(r), s.writing(ctx, r)}
 }
 
 type lineFile struct {

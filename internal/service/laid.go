@@ -205,11 +205,19 @@ func (s *Service) record(ctx context.Context, topic int64) words.T {
 // app shows around it. The address and the files stand in the title.
 func (s *Service) readAnswer(ctx context.Context, a Answer) string {
 	out := also(ctx, a.Text, a.Ours)
-	c, err := s.check(ctx, a)
+	// The one that lies ready is read with what was said of it since.
+	at, err := store.One[string](ctx, s.DB, `SELECT at FROM proposal WHERE ref=? AND op='sendAnswer' AND state IN ('open','later') AND json_extract(input,'$.text')=? ORDER BY id DESC LIMIT 1`, ref(a.Request), a.Text)
+	if err != nil {
+		at = store.Now()
+	}
+	c, err := s.checkLaid(ctx, a, at)
 	if err != nil {
 		return out
 	}
 	var more []words.T
+	if c.Missing != nil {
+		more, c.Holds = append(more, words.T{De: c.Holds[0].Says, En: c.Holds[0].Says}), c.Holds[1:]
+	}
 	if len(c.Copies) > 0 {
 		var to []string
 		for _, w := range c.Copies {

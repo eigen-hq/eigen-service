@@ -370,6 +370,11 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 	_, told := set["tell"]
 	_, gives := set["files"]
 	switch {
+	case in.Released != nil && *in.Released && t.Tell == "":
+		if len(set) == 1 { // a yes to nothing
+			return t, nothingToTell()
+		}
+		set["released"] = false
 	case in.Released != nil:
 		set["released"] = *in.Released && read
 	case told || gives && (t.Released || !read):

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What holds for a while. What is about today stands in one line above the question and opens on a press;
+  // What holds for a while. What is about today stands in two lines at most above the question and opens on a press;
   // the rest waits below it.
   import { t } from "./words.ts";
   import Icon from "@cell/ui/Icon.svelte";
@@ -9,7 +9,7 @@
   let open = $state(false), long = $state(false);
   /** Only what does not fit has something to open. */
   const fits = (n: HTMLElement) => {
-    const o = new ResizeObserver(() => !open && (long = n.scrollWidth > n.clientWidth + 1));
+    const o = new ResizeObserver(() => !open && (long = n.scrollHeight > n.clientHeight + 1));
     o.observe(n);
     return () => o.disconnect();
   };
@@ -47,13 +47,15 @@
   .line p {
     flex: 1;
     min-width: 0;
+    display: -webkit-box;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
   }
   .line.open p {
-    white-space: normal;
-    overflow-wrap: anywhere;
+    display: block;
   }
   button {
     display: grid;

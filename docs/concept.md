@@ -345,7 +345,7 @@ the rest, and Ctrl+Z outside a text takes back the last step, all of it for an a
 while nobody types, and one switch turns them off for whoever talks to the computer (WCAG 2.1.4). We leave out what
 others do here: a palette of commands. The line at the bottom takes words.
 
-**S-64 A count is said as what is still missing.** "3 of 8 right" was read as a bad grade; "5 more, then I ask you" is
+**S-64 A count is said as what is still missing.** *Refined by S-106.* "3 of 8 right" was read as a bad grade; "5 more, then I ask you" is
 what it means. Topics begin with what wants a yes. Switching off answering alone, or "keep showing me each", is a "not
 yet" for the agent: it takes the longer streak before it asks again.
 
@@ -445,7 +445,7 @@ the words, someone who wants a person or a call, what a colleague marked urgent,
 longer than four minutes. When the prepared answer comes, the same card fills up; whoever is typing there keeps their
 words and hears that the other is ready too. Today says how many need a person and how many the agent is still at.
 
-**S-85 A call is a call.** Whoever left no address, or is to be called back, gets no letter: the card says whom to call, the
+**S-85 A call is a call.** *Refined by S-105.* Whoever left no address, or is to be called back, gets no letter: the card says whom to call, the
 number, who does it and by when, and below it what can be said. "We spoke" takes one sentence that stays inside; a day
 in it is the day it comes back, else it is settled. "No answer" brings it back in an hour or two, at the latest the next
 working morning. The same is one press on every request, for whoever just called without being asked. What such an
@@ -480,7 +480,7 @@ settled, until someone has them forgotten; the page lists them, the one with new
 number: the next question goes where the last one went because its link says so to the server, and the page shows where
 in part, with a way to change it.
 
-**S-91 A card is called what its yes does.** Whoever says yes on the phone or to their assistant hears the title and
+**S-91 A card is called what its yes does.** *Refined by S-104.* Whoever says yes on the phone or to their assistant hears the title and
 nothing else: "Write to Mehmet Aydın: we have 6 pairs left … (“6” stands nowhere)", "Done? Write on the pages …",
 "May I answer “Shipping” by myself again?". The news that led to it ("7 people cannot pay by card") heads the card on the
 page and begins its reason everywhere else. Where a title alone may be taken for something else, `yes` says it: a question is
@@ -564,6 +564,23 @@ wants it. What we say about by when is made in all nine by the server, for the p
 A sentence without its translation does not build, and a fault the page can show fails a test. The company's own texts,
 its answers and notices, stay in its two languages (S-15), and an answer comes in the language the question was in. These
 translations are fixed words nobody approves one by one, so they address nobody and promise nothing the German does not.
+
+**S-104 What people say is never lost, and what they confirm is all there.** Somebody says what an answer lacks, and no new one
+comes: the old one lies there again, but with what was said on top, "Try again" as its button and "Send all the same" beside it. It
+does not count as ready and never leaves alone, and an assistant hears the same. Whoever rewrites has the old answer before them
+and changes only what was asked for: the apology and what we offered stay word for word. A text one says yes to is never cut:
+where it is too long for a title it stands below it, whole. A card somebody just asked for in the talk is the first on Today.
+
+**S-105 Answered on the spot is answered.** A call noted with "Answered already", or with a note that ends so ("told her both"),
+is kept and done with: nobody calls back, nothing is written, and it counts as answered on the phone; Today says in one line
+what the day came to. While a colleague types, the form shows a sentence for each thing the caller asks, three at most. Where
+the words tell of danger, code puts above them what to say first: stop using it, and 112 with fire, smoke or anyone hurt. The
+card says it, too, until somebody has spoken to them. What is still to be done after an answer goes to a colleague or to a day
+like any other card, and what is put off comes back on a day somebody is here.
+
+**S-106 No question without something to say yes to.** A topic with no text asks what holds, and nothing can confirm it. After an
+answer that was not right the agent does not ask at once whether it may go on alone: the count begins anew, and the message
+says that every answer on this topic is shown first again.
 
 ## What people see
 

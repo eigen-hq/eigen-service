@@ -77,7 +77,8 @@ type Numbers struct {
 	Came    int `json:"came" jsonschema:"requests that came"`
 	Alone   int `json:"alone" jsonschema:"answers it gave by itself"`
 	ByUs    int `json:"byUs" jsonschema:"answers a person released, wrote or gave on the phone"`
-	Changed int `json:"changed" jsonschema:"of those, how many a person changed first"`
+	Phone   int `json:"phone" jsonschema:"of those, how many were given on the phone"`
+	Changed int `json:"changed" jsonschema:"of byUs, how many a person changed first"`
 	Minutes int `json:"minutes" jsonschema:"until the first answer, half of them faster; -1: none yet"`
 	Helped  int `json:"helped" jsonschema:"customers who said it helped, of those who said anything at all"`
 	Not     int `json:"not" jsonschema:"customers who said it did not"`
@@ -111,6 +112,7 @@ type Today struct {
 	Topics    int        `json:"topics"`
 	Aside     int        `json:"aside" jsonschema:"what it set aside since yesterday as no request"`
 	Thinks    bool       `json:"thinks" jsonschema:"a model answers"`
+	Next      string     `json:"next" jsonschema:"the next day somebody is here, 2026-01-31: what is put off best comes back then"`
 }
 
 // Sent1 is one answer in the list of what it did.
@@ -121,6 +123,7 @@ type Sent1 struct {
 	Gist    string `json:"gist"`
 	Topic   string `json:"topic"`
 	Happy   int    `json:"happy"`
+	Wrong   bool   `json:"wrong,omitempty" jsonschema:"a person here read it and said that it was not right"`
 	At      string `json:"at"`
 	Text    string `json:"-" db:"text"`
 }
@@ -134,7 +137,7 @@ func (s *Service) todayOps() {
 const shown = 40 // decisions with all around them
 
 func (s *Service) today(ctx context.Context) (Today, error) {
-	out := Today{Thinks: s.AI.Still() == nil}
+	out := Today{Thinks: s.AI.Still() == nil, Next: s.nextDay(ctx)}
 	me := who.From(ctx)
 	cards, err := s.cards(ctx, "")
 	if err != nil {
@@ -194,6 +197,9 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 			if !s.lies(d.Lies) {
 				continue
 			}
+		}
+		if c.Talk != 0 && c.By == me.Sub && now().Sub(store.Parse(c.At)) < time.Hour {
+			d.Card.Rank = 1000 // they have just asked for it, and look for it here
 		}
 		out.Decisions = append(out.Decisions, d)
 	}
@@ -326,7 +332,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 	if out.Days, err = s.days(ctx, midnight); err != nil {
 		return out, err
 	}
-	if out.Lately, err = store.All[Sent1](ctx, s.DB, `SELECT m.id AS message, r.id AS request, CASE WHEN c.name<>'' THEN c.name ELSE c.email END AS name, r.gist, coalesce(t.title,'') AS topic, r.happy, m.at, m.text FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic
+	if out.Lately, err = store.All[Sent1](ctx, s.DB, `SELECT m.id AS message, r.id AS request, CASE WHEN c.name<>'' THEN c.name ELSE c.email END AS name, r.gist, coalesce(t.title,'') AS topic, r.happy, m.seen=-1 AS wrong, m.at, m.text FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic
 		WHERE m.dir='out' AND m.author='agent' AND m.state='sent' AND m.at>=? ORDER BY m.at DESC, m.id DESC LIMIT 60`, store.Time(now().AddDate(0, 0, -1))); err != nil {
 		return out, err
 	}
@@ -395,7 +401,7 @@ func (s *Service) days(ctx context.Context, midnight time.Time) ([]Day, error) {
 		At     string `json:"at"`
 		Author string `json:"author"`
 	}
-	l, err := store.All[row](ctx, s.DB, `SELECT at, author FROM message WHERE (dir='out' AND state<>'failed' OR dir='called' AND via='reached') AND at>=?`, store.Time(midnight.AddDate(0, 0, -13)))
+	l, err := store.All[row](ctx, s.DB, `SELECT at, author FROM (SELECT at, author FROM message WHERE dir='out' AND state<>'failed' UNION ALL `+onPhone+`) WHERE at>=?`, store.Time(midnight.AddDate(0, 0, -13)))
 	out := make([]Day, 14)
 	at := map[string]*Day{}
 	for i := range out {
@@ -433,12 +439,16 @@ func split(ref string) (kind string, id int64) {
 // list behind it does.
 const upset = `(r.happy<0 OR EXISTS (SELECT 1 FROM json_each(r.kinds) k WHERE k.value IN ('complaint','staff','unhappy')))`
 
+// onPhone are the answers given on the phone: in a call of ours, or on the spot in one of theirs.
+const onPhone = `SELECT at, author FROM message WHERE dir='called' AND via='reached' UNION ALL SELECT at, 'person' AS author FROM request WHERE channel='phone' AND answered_at=at`
+
 func (s *Service) numbers(ctx context.Context, from, to time.Time) (Numbers, error) {
 	a, b := store.Time(from), store.Time(to)
 	n, err := store.One[Numbers](ctx, s.DB, `SELECT
 		(SELECT count(*) FROM request WHERE state<>'aside' AND channel<>'us' AND at>=? AND at<?) AS came,
 		(SELECT count(*) FROM message WHERE dir='out' AND author='agent' AND state<>'failed' AND at>=? AND at<?) AS alone,
-		(SELECT count(*) FROM message WHERE (dir='out' AND author='person' AND state<>'failed' OR dir='called' AND via='reached') AND at>=? AND at<?) AS byUs,
+		(SELECT count(*) FROM message WHERE dir='out' AND author='person' AND state<>'failed' AND at>=? AND at<?) AS byUs,
+		(SELECT count(*) FROM (`+onPhone+`) WHERE at>=? AND at<?) AS phone,
 		(SELECT count(*) FROM message WHERE dir='out' AND author='person' AND draft<>'' AND draft<>text AND at>=? AND at<?) AS changed,
 		-1 AS minutes,
 		(SELECT count(*) FROM request WHERE happy=1 AND last_at>=? AND last_at<?) AS helped,
@@ -446,10 +456,11 @@ func (s *Service) numbers(ctx context.Context, from, to time.Time) (Numbers, err
 		(SELECT count(*) FROM request r WHERE r.joined=0 AND r.state<>'aside' AND r.at>=? AND r.at<? AND `+upset+`) AS upset,
 		(SELECT count(*) FROM message WHERE seen<>0 AND seen_at>=? AND seen_at<?) AS read,
 		(SELECT count(*) FROM message WHERE seen<>0 AND seen=-1 AND seen_at>=? AND seen_at<?) AS wrong,
-		(SELECT coalesce(sum(n),0) FROM x_served WHERE day>=? AND day<=?) AS served`, a, b, a, b, a, b, a, b, a, b, a, b, store.Time(s.begins(op.Day(s.dayOf(from)))), b, a, b, a, b, s.dayOf(from), s.dayOf(to.Add(-time.Second)))
+		(SELECT coalesce(sum(n),0) FROM x_served WHERE day>=? AND day<=?) AS served`, a, b, a, b, a, b, a, b, a, b, a, b, a, b, store.Time(s.begins(op.Day(s.dayOf(from)))), b, a, b, a, b, s.dayOf(from), s.dayOf(to.Add(-time.Second)))
 	if err != nil {
 		return n, err
 	}
+	n.ByUs += n.Phone
 	type span struct {
 		At       string `json:"at"`
 		Answered string `json:"answered"`

@@ -95,16 +95,18 @@ func (s *Service) waiting(ctx context.Context) ([]app.Waiting, error) {
 		N     int    `json:"n"`
 		ID    int64  `json:"id"`
 		Title string `json:"title"`
+		Tell  string `json:"tell"`
 		At    string `json:"at"`
 	}
-	d, err := store.One[drafts](ctx, s.DB, `SELECT count(*) AS n, coalesce(min(id),0) AS id, coalesce(min(title),'') AS title, coalesce(min(changed_at),'') AS at FROM topic WHERE gone=0 AND released=0 AND tell<>''`)
+	d, err := store.One[drafts](ctx, s.DB, `SELECT count(*) AS n, coalesce(min(id),0) AS id, coalesce(min(title),'') AS title, coalesce(min(tell),'') AS tell, coalesce(min(changed_at),'') AS at FROM topic WHERE gone=0 AND released=0 AND tell<>''`)
 	if err != nil {
 		return nil, err
 	}
 	why := words.T{De: "Bis dahin liest jemand jede Antwort dazu, bevor sie rausgeht.", En: "Until then someone reads every answer on it before it leaves."}.In(me.Lang)
 	switch {
 	case d.N == 1:
-		out = append(out, app.Waiting{Ref: topicRef(d.ID), At: d.At, Title: words.T{De: "Stimmt, was in „" + d.Title + "“ steht?", En: "Is what “" + d.Title + "” says right?"}.In(me.Lang), Why: why})
+		out = append(out, app.Waiting{Ref: topicRef(d.ID), At: d.At, Title: words.T{De: "Stimmt, was in „" + d.Title + "“ steht?", En: "Is what “" + d.Title + "” says right?"}.In(me.Lang),
+			Why: words.T{De: "Darin steht: „" + first(d.Tell, 600) + "“ ", En: "It says: “" + first(d.Tell, 600) + "” "}.In(me.Lang) + why})
 	case d.N > 1:
 		out = append(out, app.Waiting{Ref: "topics/new", At: d.At, Title: words.T{De: "Stimmt, was in " + strconv.Itoa(d.N) + " Themen steht?", En: "Is what " + strconv.Itoa(d.N) + " topics say right?"}.In(me.Lang), Why: why})
 	}

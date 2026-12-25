@@ -94,7 +94,7 @@ export const unproved = (d: Decision) => (d.card.kind === "sendAnswer" ? [...(d.
 /** What a decision asks of the person, in a few words. */
 export const needs = (d: Decision): string =>
   ({
-    sendAnswer: d.request?.call ? t("Bitte anrufen", "Please call") : unproved(d).length ? t(many(unproved(d).length, "Eine Angabe bitte prüfen", `${unproved(d).length} Angaben bitte prüfen`), many(unproved(d).length, "Please check one fact", `Please check ${unproved(d).length} facts`)) : d.check?.back ? t("Antwort kam nicht an", "Answer did not arrive") : d.check?.first ? t("Nachricht liegt bereit", "Message is ready") : t("Antwort liegt bereit", "Answer is ready"),
+    sendAnswer: d.request?.call ? t("Bitte anrufen", "Please call") : d.check?.missing ? (d.check.missing.writing ? t("Ich schreibe sie um", "I am changing it") : t("Deine Änderung fehlt noch", "Your change is still missing")) : unproved(d).length ? t(many(unproved(d).length, "Eine Angabe bitte prüfen", `${unproved(d).length} Angaben bitte prüfen`), many(unproved(d).length, "Please check one fact", `Please check ${unproved(d).length} facts`)) : d.check?.back ? t("Antwort kam nicht an", "Answer did not arrive") : d.check?.first ? t("Nachricht liegt bereit", "Message is ready") : t("Antwort liegt bereit", "Answer is ready"),
     question: t("Ich brauche eine Auskunft", "I need to know something"),
     handover: d.request?.call ? t("Bitte anrufen", "Please call") : t("Das kannst nur du", "Only you can do this"),
     askOutside: t("Darf ich nachfragen?", "May I ask them?"),

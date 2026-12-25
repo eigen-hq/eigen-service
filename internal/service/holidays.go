@@ -286,7 +286,15 @@ func (s *Service) holidayOps() {
 			if n.Text == "" {
 				return words.T{De: l.names().De + ": Wir sind da wie immer", En: l.names().En + ": we are there as usual"}.In(who.From(ctx).Lang), ""
 			}
-			return words.T{De: "Kunden sagen: " + first(n.Text, 160), En: "Tell customers: " + first(n.Text, 160)}.In(who.From(ctx).Lang), ""
+			if !brief(n.Text) { // what a yes confirms is never cut: it stands below
+				return words.T{De: l.names().De + ": Das sage ich Kunden", En: l.names().En + ": this is what I tell customers"}.In(who.From(ctx).Lang), ""
+			}
+			return words.T{De: "Kunden sagen: " + n.Text, En: "Tell customers: " + n.Text}.In(who.From(ctx).Lang), ""
+		}), op.Reads(func(_ context.Context, in HolidaysIn) string {
+			if _, n, err := s.feastsMeant(in); err == nil && !brief(n.Text) {
+				return n.Text
+			}
+			return "" // the title says it
 		}), op.Try(func(_ context.Context, in HolidaysIn) error { _, _, err := s.feastsMeant(in); return err }))
 }
 

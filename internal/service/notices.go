@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/fault"
@@ -160,10 +161,13 @@ func (s *Service) noticeOps() {
 			case to != "":
 				span = words.T{De: a.De + " bis " + b.De, En: a.En + " to " + b.En}
 			}
-			return words.T{De: "Kunden sagen, " + span.De + ": " + first(in.Text, 160), En: "Tell customers, " + span.En + ": " + first(in.Text, 160)}.Both(), ""
+			if text := strings.TrimSpace(in.Text); brief(text) {
+				span.De, span.En = span.De+": "+text, span.En+": "+text
+			}
+			return words.T{De: "Kunden sagen, " + span.De, En: "Tell customers, " + span.En}.Both(), ""
 		}), op.Reads(func(ctx context.Context, in noticeIn) string {
 			also := s.saidAlready(ctx, in).In(who.From(ctx).Lang)
-			if first(in.Text, 160) == strings.TrimSpace(in.Text) {
+			if brief(in.Text) {
 				return also // the title says the rest
 			}
 			return strings.TrimSpace(in.Text + "\n\n" + also)
@@ -194,6 +198,9 @@ func (s *Service) noticeOps() {
 			return words.T{De: "Kunden nicht mehr sagen: " + first(n.Text, 160), En: "No longer tell customers: " + first(n.Text, 160)}.Both(), ""
 		}))
 }
+
+// brief: a title can say it whole. What is longer stands below it, never cut in the middle: a yes confirms every word.
+func brief(text string) bool { return utf8.RuneCountInString(strings.TrimSpace(text)) <= 160 }
 
 type noticeIn struct {
 	Notice int64  `json:"notice,omitempty" jsonschema:"the notice's number, to change it"`

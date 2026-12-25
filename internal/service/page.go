@@ -485,7 +485,7 @@ func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 		if tel = letter.Phone(in.Email); tel == "" {
 			return nil, noWhere()
 		}
-		if err := s.lacks(tel); err != nil {
+		if err := s.missing(tel); err != nil {
 			return nil, err
 		}
 	}
@@ -525,8 +525,8 @@ func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 	return map[string]string{"token": out.Token}, err
 }
 
-// lacks asks about a number that cannot be one: whoever types it in a hurry would wait for a call that never comes.
-func (s *Service) lacks(tel string) error {
+// missing asks about a number that cannot be one: whoever types it in a hurry would wait for a call that never comes.
+func (s *Service) missing(tel string) error {
 	if !letter.Lacks(tel, s.Config.Zone.String() == "Europe/Berlin") {
 		return nil
 	}
@@ -642,8 +642,8 @@ func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 	case a.Shut:
 		err = fault.New(409, "by-mail-now", "Hier geht es per Mail weiter. | Unsere Antwort kommt an "+a.Mail+", damit sie niemand sonst liest. | Was noch fehlt, passt in eine Antwort darauf. Für etwas anderes ist hier Platz für eine neue Frage.",
 			"This goes on by mail. | Our answer comes to "+a.Mail+", so nobody else reads it. | Write there what is missing, or ask a new question here.")
-	case in.Email != "" && letter.Address(in.Email).Address == "" && letter.Phone(in.Email) != "" && s.lacks(letter.Phone(in.Email)) != nil:
-		err = s.lacks(letter.Phone(in.Email))
+	case in.Email != "" && letter.Address(in.Email).Address == "" && letter.Phone(in.Email) != "" && s.missing(letter.Phone(in.Email)) != nil:
+		err = s.missing(letter.Phone(in.Email))
 	case in.Email != "" && letter.Address(in.Email).Address == "" && letter.Phone(in.Email) != "" && !a.Unsent:
 		// Our mail with this link is out, and it may lie with someone else: a number is something they say now.
 		return s.more(ctx, x, moreIn{Person: true, Key: in.Key, Text: sayings[tongueOf(ctx)].call + letter.Phone(in.Email)})

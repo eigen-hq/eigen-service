@@ -138,7 +138,7 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 	}
 	if m.Dir == "out" && t.Alone {
 		err := s.act(ctx, "trustTopic", words.T{De: "Fragt wieder", En: "Asks again"}, func(ctx context.Context) error {
-			return s.askAgain(ctx, t.ID, words.T{De: "Du hast meine letzte Antwort geändert. Seitdem zeige ich dir wieder jede.", En: "You changed my last answer. Since then I show you each one again."})
+			return s.askAgain(ctx, t.ID, r.ID, words.T{De: "Die letzte habt ihr geändert.", En: "You changed the last one."})
 		})
 		if err != nil {
 			return err

@@ -82,13 +82,33 @@ func (s *Service) layBack(ctx context.Context, r Request) error {
 	return err
 }
 
-// saidAfter is what somebody here told the agent about a request after an answer was laid ready.
-func (s *Service) saidAfter(ctx context.Context, request int64, at string) (string, error) {
-	l, err := store.All[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='note' AND author='person' ORDER BY id DESC LIMIT 1`, request)
-	if err != nil || len(l) == 0 || !store.Parse(l[0].At).After(store.Parse(at)) {
-		return "", err
+// saidAfter parts a conversation: what was there when an answer was laid ready, and what somebody here has told the agent
+// since and is not in it.
+func saidAfter(ms []Message, at string) (had []Message, said string) {
+	var l []string
+	for _, m := range ms {
+		if m.Dir == "note" && m.Author == "person" && store.Parse(m.At).After(store.Parse(at)) {
+			l = append(l, m.Text)
+		} else {
+			had = append(had, m)
+		}
 	}
-	return first(l[0].Text, 160), nil
+	return had, strings.Join(l, " ")
+}
+
+// rewrites is the answer that lay ready when somebody here said something about it. Whoever does not see it writes
+// another one, and loses what was good in it. Empty: there is none, or they gave a text of their own along.
+func (s *Service) rewrites(ctx context.Context, r Request, ms []Message) string {
+	p, err := store.One[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE ref=? AND op='sendAnswer' AND state IN ('open','later','timed','failed') ORDER BY id DESC LIMIT 1`, ref(r.ID))
+	if err != nil {
+		return ""
+	}
+	if _, said := saidAfter(ms, p.At); said == "" || slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "note" && m.Draft != "" && m.At > p.At }) {
+		return ""
+	}
+	var a Answer
+	_ = json.Unmarshal(p.Input, &a)
+	return a.Text
 }
 
 // catchUp goes over what was given up while no model answered, or while it refused what we ask: after
@@ -108,7 +128,8 @@ func (s *Service) catchUp(ctx context.Context) error {
 			(SELECT count(*) FROM kit_job j WHERE j.kind='work' AND j.key=CAST(r.id AS TEXT) AND j.state='failed') AS n,
 			(SELECT coalesce(max(run_at),'') FROM kit_job j WHERE j.kind='work' AND j.key=CAST(r.id AS TEXT) AND j.state='failed') AS last
 		FROM request r WHERE r.state IN ('you','working') AND CASE WHEN r.channel='us' AND r.waits_since='' THEN r.last_at ELSE r.waits_since END>?
-		AND NOT EXISTS (SELECT 1 FROM proposal p WHERE p.ref='request/'||r.id AND p.state IN ('open','later','timed','failed'))
+		AND NOT EXISTS (SELECT 1 FROM proposal p WHERE p.ref='request/'||r.id AND p.state IN ('open','later','timed','failed')
+			AND NOT (p.op='sendAnswer' AND p.state='open' AND EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.dir='note' AND m.author='person' AND m.at>p.at))) -- what was said of it is not in it yet
 		AND NOT EXISTS (SELECT 1 FROM kit_job j WHERE j.kind='work' AND j.key=CAST(r.id AS TEXT) AND j.state IN ('waiting','running')))
 		WHERE read_to=0 OR n>0 OR state='working'`, since) // working, and nothing on its way: closing it was taken back
 	if err != nil {
@@ -211,17 +232,17 @@ type Sorted struct {
 	Gist    string `json:"gist" jsonschema:"what they want, in one short sentence in the company's language, as one colleague tells another, over the whole conversation: an order number from an earlier message stays in it. No name"`
 	Lang    string `json:"lang" jsonschema:"the language they write in: de, en, fr ..."`
 	Ours    string `json:"ours,omitempty" jsonschema:"only when that is another language than the company's: their newest message in full, in the company's language, without comments. A dialect of it is no other language. Colleagues read it in place of the original"`
-	Name    string `json:"name,omitempty" jsonschema:"their name as they sign, or as a colleague's note names them. Do they sign with less than stands in From (Lena for Lena Vogt)? Then that of From. Else leave it out"`
+	Name    string `json:"name,omitempty" jsonschema:"their name as they sign, whoever stands in From, or as a colleague's note names them. Do they sign with less than stands in From (Lena for Lena Vogt)? Then that of From. Else leave it out"`
 	Phone   string `json:"phone,omitempty" jsonschema:"their phone number, when they give one"`
 	Company string `json:"company,omitempty" jsonschema:"the company they write for, when they say so"`
 	Topic   int64  `json:"topic,omitempty" jsonschema:"the number of the topic that fits; when several do, that of what they mainly need, not of what they demand for it; of equal ones the first asked. Leave it out when none does"`
-	Wave    bool   `json:"wave,omitempty" jsonschema:"only where a line says \"Many write about topic … because of this\": they write because of just that"`
+	Wave    bool   `json:"wave,omitempty" jsonschema:"only where a line says \"Many write about topic … because of this\": they write because of just that and ask nothing else"`
 	// A new kind of question founds its topic by itself.
 	NewTopic  string      `json:"newTopic,omitempty" jsonschema:"only when no topic fits and others will ask this too: a name for a new one, two or three words, in the company's language, wide enough for questions like it"`
 	NewCovers string      `json:"newCovers,omitempty" jsonschema:"which questions the new topic covers, in one sentence"`
 	Urgent    int         `json:"urgent" jsonschema:"how soon someone has to be at it. 0: as usual. 1: they need an answer or something done within the next three days, or it costs them something, or our shop, website or phone is broken, or something we sold or repaired cannot be used, or they ask about something long overdue. 2: today, because tomorrow is too late or they need something done by tomorrow (an order to stop before it ships), someone may get hurt, or our shop is broken and leaves them, by what they write, no other way to order or pay"`
 	UrgentWhy string      `json:"urgentWhy,omitempty" jsonschema:"what makes it urgent, in a few words, in the company's language"`
-	Kinds     []gate.Kind `json:"kinds,omitempty" jsonschema:"only those that clearly apply. danger: someone is or may get hurt. law: a lawyer, an authority, a threat to sue. privacy: rights over their own data. cancel: wants out of a contract or an order; sending something back is not that. money: wants money back or damages, or was charged too much; asking how returns work is not that. complaint: complains about us or what we sold, or is angry with us, or says that what we sold or repaired is faulty; only asking about something late is not that. staff: complains about a person here. press: a journalist. person: asks for a human, or to be called"`
+	Kinds     []gate.Kind `json:"kinds,omitempty" jsonschema:"only those that clearly apply. danger: someone is or may get hurt. law: a lawyer or an authority in a matter of law, a threat to sue; a lawyer who only wants an invoice is not that. privacy: rights over their own data. cancel: wants out of a contract or an order; sending something back is not that. money: wants money back or damages, or was charged too much; asking how returns work is not that. complaint: complains about us or what we sold, or is angry with us, or says that what we sold or repaired is faulty; only asking about something late is not that. staff: complains about a person here. press: a journalist. person: asks for a human, or to be called"`
 
 	news *Heard // see noted
 }
@@ -601,11 +622,12 @@ func (s *Service) unhappy(ctx context.Context, r Request) error {
 	if err != nil || n == 0 {
 		return err
 	}
-	return s.askAgain(ctx, r.Topic, words.T{De: "In #" + itoa(r.ID) + " hat meine Antwort nicht geholfen. Seitdem zeige ich dir wieder jede.", En: "My answer in #" + itoa(r.ID) + " did not help. Since then I show you each one again."})
+	return s.askAgain(ctx, r.Topic, r.ID, words.T{De: "Die in #" + itoa(r.ID) + " hat nicht geholfen.", En: "The one in #" + itoa(r.ID) + " did not help."})
 }
 
-// askAgain ends answering alone on a topic, and says so with the way back.
-func (s *Service) askAgain(ctx context.Context, topic int64, why words.T) error {
+// askAgain ends answering alone on a topic. It says so where one sees what it learned, and asks whether it may again only
+// after as many right answers as the topic says: right after a wrong one that would be too soon.
+func (s *Service) askAgain(ctx context.Context, topic, request int64, why words.T) error {
 	t, err := s.topic(ctx, topic)
 	if err != nil || !t.Alone {
 		return nil
@@ -614,10 +636,8 @@ func (s *Service) askAgain(ctx context.Context, topic int64, why words.T) error 
 	if err := s.DB.Update(ctx, "topic", t.ID, store.Set{"alone": false, "asked_at": store.Now()}); err != nil {
 		return err
 	}
-	raw, _ := json.Marshal(map[string]any{"topic": t.ID})
-	_, err = s.Desk.Propose(ctx, desk.Proposal{Op: "trustTopic", Input: raw, Kind: "trustTopic", Ref: topicRef(t.ID), Rank: 15,
-		Title: words.T{De: "Darf ich „" + t.Title + "“ wieder allein beantworten?", En: "May I answer “" + t.Title + "” by myself again?"}.Both(), Why: why.Both() + " " + s.record(ctx, t.ID).Both(),
-		Without: words.T{De: "Ich zeige dir weiter jede Antwort.", En: "I go on showing you each answer."}.Both()})
+	what := words.T{De: "Bei „" + t.Title + "“ zeige ich dir wieder jede Antwort vorher. " + why.De, En: "On “" + t.Title + "” I show you each answer first again. " + why.En}
+	_, err = s.DB.Insert(ctx, "lesson", store.Set{"topic": t.ID, "request": request, "at": store.Now(), "what": what.Both()})
 	return err
 }
 
@@ -678,13 +698,13 @@ You end with one of these, once, and say nothing beside it:
 
 How an answer reads:
 - It begins with what was asked. Then the one thing they need next, before they have to ask, where there is one. Not what only stands beside it in the same text: whoever asks what shipping costs has not asked how long it takes. Nothing else either: no "thank you for your message", no "we apologize for any inconvenience", no filler.
-- One person writes to another: warm, plain, short. In the language of the customer, in the voice described below, to the name they sign with, else the one it came from; where neither is a person's name, greet without one. Two to six sentences are usually right.
+- One person writes to another: warm, plain, short. In the language of the customer, in the voice described below, to the name they sign with, whoever it came from; unsigned, to the one it came from; where neither is a person's name, greet without one. Two to six sentences are usually right.
 - Everything it says about the company, a price, a day, a rule, a promise, stands in a topic's text, in what is true right now, or in the conversation. A colleague's note is true and goes first: say what follows from it as our own word and no more than it says (they have to ask the supplier: not that they already do), no topic has to say it too, and name its days as they did, counted from the day they wrote it. What stands nowhere you do not say, not even as "usually" or "should"; what a word means you may explain. Each number, date, price, address and link is looked up afterwards by a program; a sum or a difference of our own prices may stand there too, with its parts (7,90 € + 4,90 € = 12,80 €). With an amount only they named, say what we add to it ("4,90 € shipping on top"). A span stays a span ("in 2 bis 4 Werktagen"): you do not work out the day it ends on. That Sundays and public holidays do not count you may say in words, and that it takes longer over them, not by how much; does it get tight for a day they need it by, say that, and what they can do now.
 - Days, prices and amounts only the customer named are left out where it does without them: "your order" is enough. A day they ask about stays.
 - A file listed under a topic goes along (files) where they need it for what they asked, or for what you ask of them, and the text says that it is attached. A price, a day or a yes needs none. Another file you do not have: does it take one, a colleague sends it (besides).
 - "Today" and "tomorrow" have their day beside them ("heute, Freitag," / "tomorrow, 26 December,"): the answer may leave or be read a day later. A weekday may have its date beside it.
 - What stands under "How we go about it", and that a colleague told you something, is for you alone: act by it, never quote or mention it. Would the customer run into it? Then name only what works for them (the days it does), and say so in before. Do they ask for it straight out? Say in half a sentence that this stays with us, and help with the rest.
-- They have to be upset for a reason? Say in one sentence that you see it, own what is known to be ours, then help. Was our last answer wrong? Say so in half a sentence and put it right.
+- They are hurt, or upset for a reason? Say in one sentence that you are sorry, own what is known to be ours, then help. Was our last answer wrong? Say so in half a sentence and put it right.
 
 `
 
@@ -813,6 +833,9 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 		b.WriteString(". They want their data deleted. A colleague deletes all we hold here right after your answer has left, so it may say that we do it now; what the law has us keep, such as invoices, stays that long")
 	}
 	fmt.Fprintf(&b, ". Now it is %s%s.\n\n%s", now().In(s.Config.Zone).Format("Monday, 2 January 2006, 15:04"), s.free(ctx), s.talkOf(ms, !alone))
+	if was := s.rewrites(ctx, r, ms); was != "" {
+		fmt.Fprintf(&b, "<Your answer that lies ready; what a colleague said since is about it>\n%s\n\nChange in it what they ask for and keep all else word for word, above all an apology and what we offered.\n", was)
+	}
 	user := ai.Msg{Role: "user", Text: b.String()}
 	if user.Files, err = s.attached(ctx, ms); err != nil {
 		return false, err

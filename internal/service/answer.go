@@ -91,6 +91,13 @@ type Checked struct {
 	Speaks   string        `json:"speaks,omitempty" jsonschema:"the words that say something is attached; without a file it was forgotten"`
 	Copies   []mail.Who    `json:"copies,omitempty" jsonschema:"who gets a copy, because the customer copied them in"`
 	Promises *Noted        `json:"promises,omitempty" jsonschema:"the text says that we do something by this day, and nothing is noted for it: with promise and promiseDay it comes back then"`
+	Missing  *Missing      `json:"missing,omitempty" jsonschema:"what someone here has said about it since and is not in it yet: this is the text from before"`
+}
+
+// Missing is what an answer from before does not know.
+type Missing struct {
+	Said    string `json:"said" jsonschema:"their words"`
+	Writing bool   `json:"writing,omitempty" jsonschema:"the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again"`
 }
 
 func (s *Service) answerOps() {
@@ -260,15 +267,28 @@ func (s *Service) checkCard(ctx context.Context, p desk.Proposal) (*Checked, err
 	if err := json.Unmarshal(p.Input, &a); err != nil {
 		return nil, err
 	}
-	c, err := s.check(ctx, a)
+	return s.checkLaid(ctx, a, p.At)
+}
+
+// checkLaid checks an answer as it was laid ready then. What was said of it since is no reason for it, and proves nothing
+// in it: it is what is still missing.
+func (s *Service) checkLaid(ctx context.Context, a Answer, at string) (*Checked, error) {
+	r, err := s.request(ctx, a.Request)
 	if err != nil {
 		return nil, err
 	}
-	said, err := s.saidAfter(ctx, a.Request, p.At)
-	if said != "" {
-		c.Holds = append([]gate.Reason{{Code: "older", Says: words.T{De: "Sie ist noch von vorher. Seitdem hieß es hier: „" + said + "“", En: "It is from before. Since then someone here said: “" + said + "”"}.In(who.From(ctx).Lang)}}, c.Holds...)
+	ms, err := s.messages(ctx, r.ID)
+	if err != nil {
+		return nil, err
 	}
-	return c, err
+	had, said := saidAfter(ms, at)
+	c, err := s.checkIn(ctx, r, had, a)
+	if err != nil || said == "" {
+		return c, err
+	}
+	c.Missing = &Missing{Said: said, Writing: r.State == Working}
+	c.Holds = append([]gate.Reason{{Code: "older", Says: words.T{De: "Das ist noch nicht drin: „" + said + "“", En: "This is not in it yet: “" + said + "”"}.In(who.From(ctx).Lang)}}, c.Holds...)
+	return c, nil
 }
 
 func (s *Service) check(ctx context.Context, a Answer) (*Checked, error) {
@@ -1263,7 +1283,7 @@ func (s *Service) ending(ctx context.Context, r Request, me who.Person, byItself
 // TellIn is something a colleague says about a request.
 type TellIn struct {
 	Request int64   `json:"request"`
-	Text    string  `json:"text" jsonschema:"what to answer, what was done, or the answer to what the agent asked, in plain words"`
+	Text    string  `json:"text" jsonschema:"what to answer, what was done, or the answer to what the agent asked, in plain words. Empty only to have it try once more what was said and is not in the answer yet (missing)"`
 	Files   []int64 `json:"files,omitempty"`
 	Draft   string  `json:"draft,omitempty" jsonschema:"a text of their own the person had begun: it is changed as they say, and kept as they wrote it where they say nothing"`
 	Word
@@ -1292,12 +1312,20 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 		return r, err
 	}
 	in.Text = strings.TrimSpace(in.Text)
-	if in.Text == "" {
+	again := false
+	if in.Text == "" && len(in.Files) == 0 {
+		if again, err = s.lacks(ctx, r.ID); err != nil {
+			return r, err
+		}
+	}
+	if in.Text == "" && !again {
 		return r, fault.Bad("Was soll ich wissen? | | Ein Satz genügt, zum Beispiel: Ja, das geht bis Freitag.", "What should I know? | | One sentence is enough, such as: Yes, that works by Friday.")
 	}
 	note(ctx, r)
-	if err := s.heard(ctx, r, in.Text, in.Files, strings.TrimSpace(in.Draft)); err != nil {
-		return r, err
+	if !again {
+		if err := s.heard(ctx, r, in.Text, in.Files, strings.TrimSpace(in.Draft)); err != nil {
+			return r, err
+		}
 	}
 	if err := s.putBy(ctx, r); err != nil {
 		return r, err
@@ -1318,6 +1346,11 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 		return r, err
 	}
 	return s.request(ctx, r.ID)
+}
+
+// lacks: somebody said something about the answer that lies ready, and it is not in it.
+func (s *Service) lacks(ctx context.Context, request int64) (bool, error) {
+	return store.One[bool](ctx, s.DB, `SELECT EXISTS (SELECT 1 FROM proposal p JOIN message m ON m.request=?1 WHERE p.ref='request/'||?1 AND p.op='sendAnswer' AND p.state IN ('open','later') AND m.dir='note' AND m.author='person' AND m.at>p.at)`, request)
 }
 
 // heard keeps what a colleague says about a request, and has the agent learn from it.

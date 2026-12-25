@@ -170,9 +170,9 @@
             </li>{/if}
           {/each}
         </ol>
-        {#each todos as d (d.card.id)}<section class="card ready"><Card {d} bare {gone} /></section>{/each}
+        {#each todos as d (d.card.id)}<section class="card ready"><Card {d} bare people={people.value?.people} next={w?.next} {gone} /></section>{/each}
         {#each cards as d (d.card.id)}
-          <section class={["card", d.card.state !== "timed" && "ready"]}>{#if d.card.kind === "sendAnswer" && !(r.call && !r.later)}<p class="ct"><Mascot mood="neutral" size={24} />{d.card.state === "later" ? backAt(d.card.until ?? "") : d.card.state === "timed" ? t(`Geht ${onDay(d.card.until ?? "")} um ${time(d.card.until ?? "")} raus`, `Leaves ${onDay(d.card.until ?? "")} at ${time(d.card.until ?? "")}`) : w.check?.back ? t(`Das kam bei ${first(r.name)} noch nicht an`, `${first(r.name)} has not received this yet`) : tells ? t("Das würde ich schreiben", "This is what I would write") : t("Das würde ich antworten", "This is what I would answer")}</p>{/if}<Card {d} people={people.value?.people} bare write={pressed || (typing && !!words.trim())} passed={d.card.id ? undefined : passed} {gone} /></section>
+          <section class={["card", d.card.state !== "timed" && "ready"]}>{#if d.card.kind === "sendAnswer" && !(r.call && !r.later)}<p class="ct"><Mascot mood="neutral" size={24} />{d.card.state === "later" ? backAt(d.card.until ?? "") : d.card.state === "timed" ? t(`Geht ${onDay(d.card.until ?? "")} um ${time(d.card.until ?? "")} raus`, `Leaves ${onDay(d.card.until ?? "")} at ${time(d.card.until ?? "")}`) : w.check?.back ? t(`Das kam bei ${first(r.name)} noch nicht an`, `${first(r.name)} has not received this yet`) : tells ? t("Das würde ich schreiben", "This is what I would write") : t("Das würde ich antworten", "This is what I would answer")}</p>{/if}<Card {d} people={people.value?.people} next={w?.next} bare write={pressed || (typing && !!words.trim())} passed={d.card.id ? undefined : passed} {gone} /></section>
         {:else}
           {#if settled && r.state !== "working"}
             {#if next}

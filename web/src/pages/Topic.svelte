@@ -41,11 +41,12 @@
   });
   // On a phone what one looks up while a customer waits stands first; who answers comes after it.
   const phone = new MediaQuery("max-width: 720px");
-  const asks = $derived(!!x?.released && !x.alone && x.inARow >= x.needed);
+  const asks = $derived(!!x?.released && !!x.tell && !x.alone && x.inARow >= x.needed);
   const doing = new Doing();
+  let field = $state<HTMLTextAreaElement>();
   const save = () =>
     doing.do(async () => {
-      const now = await api.changeTopic({ topic: id, tell: says, how, released: true });
+      const now = await api.changeTopic({ topic: id, tell: says, how, released: !!says.trim() || undefined });
       tell(turning(now) ? `${t("Gemerkt.", "Kept in mind.")} ${turning(now)}` : t("Gemerkt. Gilt ab der nächsten Antwort.", "Kept in mind. It counts from the next answer on."), { undo: true });
       await topic.again();
     }, true);
@@ -92,7 +93,9 @@
       </section>
     {/if}
     {/snippet}
-    {#if !x.released}
+    {#if !x.tell}
+      <section class="card ready call"><Mascot mood="listen" size={52} /><div class="grow"><h2 class="t-title">{t("Hier fehlt noch, was gilt.", "What holds is missing here.")}</h2><p class="t2">{t("Danach wird gefragt, und ich weiß noch nichts dazu. Schreib unten in einem Satz, was ich Kunden sagen darf.", "People ask about it, and I know nothing yet. Write below in one sentence what I may tell customers.")}</p></div>{#if says.trim()}<button class="b p l" disabled={doing.now} onclick={save}><Icon name="check" size={14} />{t("Merken", "Keep it")}</button>{:else}<button class="b p l" onclick={() => field?.focus()}><Icon name="write" size={14} />{t("Aufschreiben", "Write it down")}</button>{/if}</section>
+    {:else if !x.released}
       <section class="card ready call"><Mascot mood="think" size={52} /><div class="grow"><h2 class="t-title">{t("Stimmt das noch?", "Is this still right?")}</h2><p class="t2">{from}. {t("Lies kurz, was unten steht. Erst nach deinem Ja nutze ich es ohne Rückfrage.", "Have a quick look at what stands below. I use it without asking only after your yes.")}</p></div><button class="b p l" disabled={doing.now} onclick={dirty ? save : confirm}><Icon name="check" size={14} />{dirty ? t("So stimmt es", "Now it is right") : t("Ja, stimmt", "Yes, it is right")}</button></section>
     {:else if !phone.current}{@render alone()}
     {/if}
@@ -101,7 +104,7 @@
     <div class="grid2">
       <div class="stack">
         <section class="card">
-          <label class="field"><span>{t("Das sage ich Kunden", "This is what I tell customers")}</span><textarea class="big" bind:value={says} placeholder={t("Was stimmt: Preise, Tage, Regeln, Links", "What is true: prices, days, rules, links")}></textarea></label>
+          <label class="field"><span>{t("Das sage ich Kunden", "This is what I tell customers")}</span><textarea class="big" bind:this={field} bind:value={says} placeholder={t("Was stimmt: Preise, Tage, Regeln, Links", "What is true: prices, days, rules, links")}></textarea></label>
           {#if !dirty && turning(x)}<p class="small t2 turns"><Icon name="calendar" size={14} /><span>{turning(x)} {x.turns?.some((c) => c.old) && t("Den alten Preis nehme ich dann selbst aus dem Text.", "I then take the old price out of the text myself.") || ""}</span></p>{/if}
           {#if says !== x.tell}<div class="fix"><Spell text={says} change={(t) => (says = t)} /></div>{/if}
           <label class="field gap"><span>{t("So machen wir es (sehen Kunden nie)", "How we do it (customers never see this)")}</span><textarea bind:value={how} placeholder={t("Bei Stammkunden sind wir großzügig, ab 200 Euro entscheidet Tom", "We are generous with regulars, above 200 euros Tom decides")}></textarea></label>
