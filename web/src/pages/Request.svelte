@@ -130,7 +130,7 @@
             {:else}<li class={{ in: "theirs", told: "theirs", note: "note", handed: "note" }[m.dir] ?? "ours"} class:agent={m.author === "agent"} class:outside={m.dir === "asked" || m.dir === "told"}>
               {#if m.dir !== "note" && m.dir !== "handed"}<span class="face">{#if m.author === "agent"}<Mascot mood="neutral" size={32} />{:else}<Avatar name={m.dir === "in" ? r.name : (m.dir === "told" && m.who?.name) || m.byName || "?"} company={m.dir === "told"} size={32} />{/if}</span>{/if}
               <div class="msg">
-                <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}{#if m.dir === "between"}, {t("schon mal Bescheid gegeben", "word in the meantime")}{/if}{#if m.cc?.length}, {t("Kopie an", "copy to")} {m.cc.map((x) => x.name || x.address).join(", ")}{/if}{#if m.came}, {t(`Anfrage ${m.came}`, `request ${m.came}`)}{/if}{#if m.dir === "told" || m.dir === "asked" || m.dir === "handed"}, {t("seht nur ihr", "only you see it")}{/if}</span></p>
+                <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}{#if m.dir === "between"}, {t("schon mal Bescheid gegeben", "word in the meantime")}{/if}{#if m.cc?.length}, {t("Kopie an", "copy to")} {m.cc.map((x) => x.name || x.address).join(", ")}{/if}{#if m.via === "doubt"}, {t("Absender nicht bestätigt", "sender not confirmed")}{/if}{#if m.came}, {t(`Anfrage ${m.came}`, `request ${m.came}`)}{/if}{#if m.dir === "told" || m.dir === "asked" || m.dir === "handed"}, {t("seht nur ihr", "only you see it")}{/if}</span></p>
                 <div class="bub">
                   <Quote text={m.text} ours={m.ours} lang={r.lang} />
                   <Attached files={m.files ?? []} />

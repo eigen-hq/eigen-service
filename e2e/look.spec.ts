@@ -1,7 +1,7 @@
 // Every page as people meet it: at a desk and on a phone, in both tones, by
 // keyboard, with a screen reader, with larger letters (WCAG 2.2 AA).
 import { audit } from "@cell/ui/a11y";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./hands.ts";
 
 const find = async (page: Page, text: string) => (await (await page.request.post("/api/findRequests", { data: { text } })).json()).requests[0];
 const pages: Record<string, string | ((page: Page) => Promise<string>)> = {

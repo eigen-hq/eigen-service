@@ -5,9 +5,15 @@
   let tail = $state<HTMLElement>();
   $effect(() => {
     if (read || !tail) return;
-    const o = new IntersectionObserver((l) => (read = l.some((e) => e.isIntersecting)), { rootMargin: `0px 0px -${under}px` });
+    let stays: ReturnType<typeof setTimeout>;
+    // What only rushes past, on the way to somewhere else, was not read.
+    const o = new IntersectionObserver((l) => {
+      clearTimeout(stays);
+      if (l.at(-1)!.isIntersecting) stays = setTimeout(() => (read = true), 400);
+      else read = false;
+    }, { rootMargin: `0px 0px -${under}px` });
     o.observe(tail);
-    return () => o.disconnect();
+    return () => (clearTimeout(stays), o.disconnect());
   });
   /** Scrolls on by what fits on the screen, at most to the end. */
   export function on() {

@@ -129,7 +129,8 @@
     const bar = document.querySelector(".who")?.getBoundingClientRect().bottom ?? 0, top = deck?.getBoundingClientRect().top ?? 0;
     if (top < bar) scrollBy({ top: top - bar - 16, behavior: moves() ? "smooth" : "auto" });
   };
-  const pick = (k: string) => ((passed = undefined), (picked = k), void tick().then(bring));
+  /** Who presses one with the keyboard is taken there and hears which it is. A mouse goes there by itself, and the arrows stay in the row. */
+  const pick = (k: string, byKeys = false) => ((passed = undefined), (picked = k), void tick().then(() => (byKeys && deck?.querySelector("article")?.focus({ preventScroll: true }), bring())));
   /** On from this one to the next. */
   function go(k: string) {
     const i = all.findIndex((d) => key(d) === k), next = all[i + 1] ?? all.find((d) => key(d) !== k);
@@ -234,7 +235,7 @@
             <ul class="queue" data-walk="cards" use:more={"y"} use:reach>
               {#each all as d (key(d))}
                 <li>
-                  <button class="row" class:on={d === now} aria-current={d === now} data-row onclick={() => pick(key(d))}>
+                  <button class="row" class:on={d === now} aria-current={d === now} data-row onclick={(e) => pick(key(d), e.isTrusted && !e.detail)}>
                     {#if d.request}<Avatar name={d.request.name} size={32} />{:else}<span class="ic"><Icon name={signs[d.card.kind] ?? "ai"} size={16} /></span>{/if}
                     <span class="mid"><span class="two b1">{called(d)}</span><small class="cut"><span class:ask={unproved(d).length}>{!d.request && d.card.kind === "keep" && d.card.why ? d.card.why : needs(d)}</span>{#if d.request?.waitsSince}, {since(d.request.waitsSince, clock)}{/if}</small></span>
                     {#if unsent.get(key(d))}<span class="tag">{t("Entwurf", "Draft")}</span>{:else if unseen.includes(key(d))}<span class="tag new">{t("Neu", "New")}</span>{/if}

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./hands.ts";
 
 // One after the other: each is a step of the same first day.
 test.describe.configure({ mode: "default" });

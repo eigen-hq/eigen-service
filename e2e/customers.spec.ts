@@ -1,5 +1,5 @@
 import { deflateSync } from "node:zlib";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./hands.ts";
 
 // What customers do on the page where they ask, on a phone (docs/stories.md). Each has an address of their own.
 test.beforeEach(({ context }, info) => context.setExtraHTTPHeaders({ "X-Forwarded-For": `10.0.${info.workerIndex}.${info.line % 250}` }));

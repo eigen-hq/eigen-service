@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "./hands.ts";
 
 // What the people of a shop do with it, one story each (docs/stories.md). The names are the example's.
 const said = (page: Page) => page.locator(".toasts");
@@ -513,7 +513,7 @@ test("T25 what one looked for is still there on the way back, and the next who w
   await page.getByRole("radio", { name: "Erledigt" }).click();
   await expect(page).toHaveURL(/show=done/);
   await expect(page.locator("a[data-row]").first()).toContainText(/Erledigt|Hat geholfen/);
-  await page.locator("a[data-row]").nth(12).scrollIntoViewIfNeeded();
+  await page.locator("a[data-row]").nth(12).focus();
   const y = await page.evaluate(() => scrollY);
   expect(y).toBeGreaterThan(100);
   await page.locator("a[data-row]").nth(12).click();
