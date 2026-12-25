@@ -28,10 +28,16 @@
       await again();
       onclose();
     }, true);
+  /** The keyboard goes along into it, and back to where one came from. */
+  const along = (form: HTMLElement) => {
+    const was = document.activeElement as HTMLElement | null, around = form.parentElement;
+    form.querySelector<HTMLElement>("input, button")?.focus();
+    return () => setTimeout(() => document.activeElement === document.body && (was?.isConnected && was !== document.body ? was : around?.querySelector<HTMLElement>("button"))?.focus());
+  };
 </script>
 
-<form class="open" onsubmit={(e) => (e.preventDefault(), void open())}>
-  {#if asks.name}<label class="field"><span>{t("Wie heißt ihr? So steht es oben auf der Seite.", "What are you called? It stands at the top of the page.")}</span><!-- svelte-ignore a11y_autofocus --><input autofocus bind:value={name} autocomplete="organization" maxlength="120" /></label>{/if}
+<form class="open" {@attach along} onsubmit={(e) => (e.preventDefault(), void open())}>
+  {#if asks.name}<label class="field"><span>{t("Wie heißt ihr? So steht es oben auf der Seite.", "What are you called? It stands at the top of the page.")}</span><input bind:value={name} autocomplete="organization" maxlength="120" /></label>{/if}
   {#if asks.imprint || asks.privacy}
     <p class="t2">{asks.imprint && asks.privacy ? t("Impressum und Datenschutzerklärung fehlen noch. Auf eine Seite für Kunden gehören beide, meist stehen sie schon auf eurer Website.", "The imprint and the privacy notice are still missing. A page for customers needs both, and mostly they already stand on your website.") : asks.imprint ? t("Das Impressum fehlt noch. Auf eine Seite für Kunden gehört es dazu.", "The imprint is still missing. A page for customers needs one.") : t("Die Datenschutzerklärung fehlt noch. Auf eine Seite für Kunden gehört sie dazu.", "The privacy notice is still missing. A page for customers needs one.")}</p>
     {#if h.website && !looked}<div><button type="button" class="b" disabled={doing.now} onclick={look}>{t("Auf eurer Website nachsehen", "Look on your website")}</button></div>{/if}
