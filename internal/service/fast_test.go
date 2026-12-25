@@ -51,6 +51,7 @@ func TestStaysFast(t *testing.T) {
 		see("getToday", 400*time.Millisecond, map[string]any{}),
 		see("findRequests", 50*time.Millisecond, map[string]any{}),
 		see("findRequests", 900*time.Millisecond, map[string]any{"text": "Paket 4711"}),
+		see("getNumbers", 3*time.Second, map[string]any{"from": time.Now().AddDate(-1, 0, 0).Format(time.DateOnly)}),
 		see("listTopics", 600*time.Millisecond, map[string]any{}),
 		see("getTopic", 200*time.Millisecond, map[string]any{"topic": first}),
 		see("getRequest", 50*time.Millisecond, map[string]any{"request": 25000}),

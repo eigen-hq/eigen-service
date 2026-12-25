@@ -236,6 +236,11 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		}
 	}
 	in.Stray = len(strays(a.Files, ts, r.Topic)) > 0
+	if r.Maybe != 0 {
+		if o, err := s.itself(ctx, r.Maybe); err == nil {
+			in.Twice = o.WaitsSince != ""
+		}
+	}
 	theirs := false // files that came from them
 	for _, m := range ms {
 		in.Relayed, in.Doubtful = in.Relayed || m.Via == relayed, in.Doubtful || m.Via == doubtful

@@ -38,6 +38,7 @@ func TestCheck(t *testing.T) {
 		{"Vielen Dank für deine Geduld in den letzten Tagen!", map[string]State{}},
 		{"Schreib an hallo@wolle.example.", map[string]State{"hallo@wolle.example": Open}},
 		{"Die Feiertage und das Wochenende zählen dabei nicht mit, weekends don't count.", map[string]State{}},
+		{"Es dauert länger, weil die Feiertage und der Sonntag nicht mitzählen.", map[string]State{}},
 		{"Am Wochenende haben wir auf.", map[string]State{"Wochenende": Open}},
 		{"Es kostet 1.299,00 €.", map[string]State{"1.299,00 €": Open}},
 	} {

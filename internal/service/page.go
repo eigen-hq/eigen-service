@@ -35,6 +35,7 @@ type Asked struct {
 	Company string   `json:"company"`
 	Usually int      `json:"usually,omitempty"` // how many minutes a person here usually takes, where one is on it
 	ByMail  bool     `json:"byMail,omitempty"`  // they wrote a mail: what was said stands there, not here
+	Shut    bool     `json:"shut,omitempty"`    // it goes on by mail alone: see parted
 }
 
 // Spoken is one thing said.
@@ -148,14 +149,28 @@ func (s *Service) byToken(ctx context.Context, token string) (Request, error) {
 			"Diese Anfrage finde ich nicht. | Vielleicht fehlt ein Stück des Links, oder sie wurde gelöscht. | Am einfachsten ist eine neue Frage.",
 			"I cannot find this request. | Perhaps a part of the link is missing, or it was deleted. | Just ask again.")
 	}
-	return s.request(ctx, id)
+	return s.itself(ctx, id)
 }
 
 func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 	out := Asked{Number: r.ID, Happy: r.Happy, Company: s.Company(ctx), Turns: []Spoken{}, ByMail: r.Channel == ByMail}
-	switch r.State {
+	until, err := s.parted(ctx, r)
+	if err != nil {
+		return out, err
+	}
+	of, own := r, int64(0) // where its messages lie, and what they are marked with there
+	if r.Joined != 0 {
+		if of, err = s.request(ctx, r.ID); err != nil {
+			return out, err
+		}
+		own = r.ID
+	}
+	if out.Shut = until != "" && (r.Joined != 0 || r.Channel == ByPage); out.Shut {
+		out.ByMail = true
+	}
+	switch of.State {
 	case Working:
-		if out.State = "working"; slices.Contains(r.Kinds, gate.Person) {
+		if out.State = "working"; slices.Contains(of.Kinds, gate.Person) {
 			out.State = "people" // the agent only prepares it
 		}
 	case You:
@@ -168,7 +183,8 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 	if n, d, ok := strings.Cut(r.Email, "@"); ok {
 		out.Mail = n[:1] + "…@" + d
 	}
-	ms, err := s.messages(ctx, r.ID)
+	ms, err := s.messages(ctx, of.ID)
+	ms = slices.DeleteFunc(ms, func(m Message) bool { return m.Came != own || until != "" && m.Dir != "in" && m.At > until })
 	b := backOf(ms)
 	judged := false // whether what they said about our answer still holds
 	here := true    // whoever wrote last did so on this page. What we answer to a mail is for its sender, not for who has this link.
@@ -248,7 +264,7 @@ func (s *Service) askNew(ctx context.Context, r *http.Request) (any, error) {
 // ask takes in a question, or answers with a doubt about the address (see doubt).
 func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 	if x := s.arrived(ctx, in.Key); x != 0 { // it is here already, only our word about it got lost
-		if r, err := s.request(ctx, x); err == nil {
+		if r, err := s.itself(ctx, x); err == nil {
 			return map[string]string{"token": r.Token}, nil
 		}
 	}
@@ -286,7 +302,7 @@ func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 		return out.ID, err
 	})
 	if err == nil && out.ID == 0 { // sent twice in the same moment
-		out, err = s.request(ctx, s.arrived(ctx, in.Key))
+		out, err = s.itself(ctx, s.arrived(ctx, in.Key))
 	}
 	return map[string]string{"token": out.Token}, err
 }
@@ -353,9 +369,15 @@ func (s *Service) askMore(ctx context.Context, r *http.Request) (any, error) {
 
 func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 	in.Text = strings.TrimSpace(in.Text)
-	err := tooLong(in.Text)
+	a, err := s.asked(ctx, x)
+	if err == nil {
+		err = tooLong(in.Text)
+	}
 	switch {
 	case err != nil:
+	case a.Shut:
+		err = fault.New(409, "by-mail-now", "Hier geht es per Mail weiter. | Unsere Antwort kommt an "+a.Mail+", damit sie niemand sonst liest. | Schreib uns dort, was noch fehlt, oder stell hier eine neue Frage.",
+			"This goes on by mail. | Our answer comes to "+a.Mail+", so nobody else reads it. | Write there what is missing, or ask a new question here.")
 	case in.Email != "":
 		err = s.elsewhere(ctx, x, in.Email)
 	case in.Happy > 0:
@@ -402,7 +424,7 @@ func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if x, err = s.request(ctx, x.ID); err != nil {
+	if x, err = s.itself(ctx, x.ID); err != nil {
 		return nil, err
 	}
 	return s.asked(ctx, x)

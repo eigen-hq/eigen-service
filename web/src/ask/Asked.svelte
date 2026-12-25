@@ -92,9 +92,9 @@
   const add = () => (more.trim() || files.list.length) && more.length <= MOST && void tell({ text: more, files: files.keys });
   const last = $derived(asked?.turns.at(-1));
   // Whoever wrote a mail comes here from its last line: did it help, or rather a person?
-  const judge = $derived(!!asked && asked.state === "answered" && !asked.happy && (asked.byMail ? !last?.mine : !!last && !last.mine));
+  const judge = $derived(!!asked && !asked.shut && asked.state === "answered" && !asked.happy && (asked.byMail ? !last?.mine : !!last && !last.mine));
   const head = $derived(
-    !asked ? "" : asked.happy > 0 && asked.state !== "working" && asked.state !== "people" ? t("Schön, dass es geholfen hat.", "Good to hear it helped.") : asked.state === "working" ? t("Moment, ich lese nach.", "One moment, I am looking it up.") : asked.state === "people" ? t("Das liest jetzt ein Mensch.", "A person is reading this now.") : asked.byMail && judge ? t("Hat unsere Antwort geholfen?", "Did our answer help?") : asked.turns.some((x) => !x.mine) ? t("Hier ist die Antwort.", "Here is the answer.") : t("Danke, das ist angekommen.", "Thank you, it arrived."),
+    !asked ? "" : asked.shut ? (asked.state === "working" || asked.state === "people" ? t("Wir antworten dir per Mail.", "We answer you by mail.") : t("Unsere Antwort ist in der Mail.", "Our answer is in the mail.")) : asked.happy > 0 && asked.state !== "working" && asked.state !== "people" ? t("Schön, dass es geholfen hat.", "Good to hear it helped.") : asked.state === "working" ? t("Moment, ich lese nach.", "One moment, I am looking it up.") : asked.state === "people" ? t("Das liest jetzt ein Mensch.", "A person is reading this now.") : asked.byMail && judge ? t("Hat unsere Antwort geholfen?", "Did our answer help?") : asked.turns.some((x) => !x.mine) ? t("Hier ist die Antwort.", "Here is the answer.") : t("Danke, das ist angekommen.", "Thank you, it arrived."),
   );
   const wait = $derived(asked?.usually ? t(` Meist dauert das ${about(asked.usually)}.`, ` It usually takes ${about(asked.usually)}.`) : "");
 </script>
@@ -103,6 +103,7 @@
 {:else if asked}
   <h1 tabindex="-1" bind:this={head1}>{head}</h1>
   {#if asked.byMail && !asked.turns.length && judge}<p class="t2 lead">{t("Sie steht in unserer Mail. Hier zeigen wir sie nicht, damit sie niemand sonst liest.", "It is in our mail. We do not show it here, so nobody else reads it.")}</p>{/if}
+  {#if asked.shut}<p class="t2 lead">{t(`Sie geht an ${asked.mail}. Hier zeigen wir sie nicht, damit sie niemand sonst liest. Fehlt noch etwas, antworte einfach auf die Mail.`, `It goes to ${asked.mail}. We do not show it here, so nobody else reads it. If something is missing, just reply to the mail.`)}</p>{/if}
   <ol aria-live="polite">
     {#each asked.turns as x, i (i)}
       <li class:mine={x.mine}>
@@ -110,13 +111,14 @@
         <div class="bub">{#each parts(x.text) as p, k (k)}{#if k % 2}<a href={p} rel="noreferrer" target="_blank">{p}</a>{:else}{p}{/if}{/each}{#if x.files?.length}<ul class="files">{#each x.files as f (f.id)}{@const at = `/ask/api/at/${token}/file/${f.id}`}<li>{#if f.mime.startsWith("image/")}<a href={at} target="_blank" rel="noreferrer"><img src={at} alt={f.name} loading="lazy" /></a>{:else}<a class="file" href={at} target="_blank" rel="noreferrer"><Icon name="clip" size={14} />{f.name}</a>{/if}</li>{/each}</ul>{/if}</div>
       </li>
     {/each}
-    {#if asked.state === "working"}<li class="think"><Mascot mood="think" size={44} /><p class="t2">{t("Das dauert meist unter einer Minute. Die Antwort kommt auch per Mail, die Seite kann also zu.", "It usually takes less than a minute. The answer comes by mail too, so the page can be closed.")}</p></li>
+    {#if asked.shut}<!-- said above -->
+    {:else if asked.state === "working"}<li class="think"><Mascot mood="think" size={44} /><p class="t2">{t("Das dauert meist unter einer Minute. Die Antwort kommt auch per Mail, die Seite kann also zu.", "It usually takes less than a minute. The answer comes by mail too, so the page can be closed.")}</p></li>
     {:else if asked.state === "people"}<li class="think"><Mascot mood="listen" size={44} /><p class="t2">{asked.byMail ? t(`Die Antwort kommt per Mail an ${asked.mail}.`, `The answer comes by mail to ${asked.mail}.`) : asked.mail ? t(`Die Antwort erscheint hier und geht an ${asked.mail}.`, `The answer appears here and goes to ${asked.mail}.`) : t("Die Antwort erscheint hier.", "The answer appears here.")}{wait}</p></li>{/if}
   </ol>
   {#if judge}
     <div class="acts"><button class={["b l", !asked.lost && "p"]} disabled={busy} onclick={() => tell({ happy: 1 })}><Icon name="check" size={14} />{t("Das hat geholfen", "That helped")}</button>{#if last?.ai || asked.byMail}<button class="b l" disabled={busy} onclick={() => tell({ person: true, ...along() })}>{t("Lieber mit einem Menschen", "Rather a person")}</button>{:else}<button class="b l" disabled={busy} onclick={() => tell({ happy: -1, ...along() })}>{t("Das hat nicht geholfen", "That did not help")}</button>{/if}</div>
   {/if}
-  {#if asked.lost}
+  {#if asked.lost && !asked.shut}
     <form class="lost" onsubmit={(e) => (e.preventDefault(), other.trim() && void tell({ email: other.trim() }))}>
       <Mascot mood="worry" size={44} />
       <div>
@@ -129,12 +131,12 @@
     <p class="moved" role="status"><Icon name="check" size={16} />{t(`Danke. Die Antwort geht jetzt an ${asked.mail}.`, `Thank you. The answer now goes to ${asked.mail}.`)}</p>
   {/if}
   {#if fault}<Fault {fault} small />{/if}
-  <form class="on" onsubmit={(e) => (e.preventDefault(), add())}>
+  {#if !asked.shut}<form class="on" onsubmit={(e) => (e.preventDefault(), add())}>
     <Clip {files} list />
     {#if without && files.bad.length}<Without {files} {busy} go={() => tell(without!, true)} />{/if}
     {#if more.length > MOST}<p class="small long" role="status">{t(`Das sind ${num(more.length)} Zeichen, ${num(MOST)} gehen auf einmal. Lass etwas weg, oder häng es als Datei an.`, `That is ${num(more.length)} characters, ${num(MOST)} work at once. Leave something out, or attach it as a file.`)}</p>{/if}
     <div class="more"><textarea class="in" rows="1" bind:value={more} onpaste={files.paste} onkeydown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && (e.preventDefault(), add())} placeholder={t("Noch etwas dazu", "Something more")} aria-label={t("Noch etwas dazu schreiben", "Write something more")}></textarea><Clip {files} /><button class="b l" disabled={(!more.trim() && !files.list.length) || more.length > MOST || files.busy || busy}>{t("Senden", "Send")}</button></div>
-  </form>
+  </form>{/if}
   <p class="small mute foot" bind:this={end}><span>{t(`Anfrage ${asked.number}. Diese Seite sieht nur, wer den Link hat.`, `Request ${asked.number}. Only people with the link see this page.`)}</span><button class="lk" onclick={anew}>{t("Etwas anderes fragen", "Ask something else")}</button></p>
 {:else}<div class="wait" style:height="220px"></div>{/if}
 

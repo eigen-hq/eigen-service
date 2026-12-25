@@ -287,11 +287,6 @@ func (s *Service) mailbox(b Box) (*mail.Box, error) {
 		}
 		return x, err
 	}
-	if b.Place == "app" {
-		x := *s.Cell.Post
-		x.Name = b.Name
-		return &x, nil
-	}
 	x := &mail.Box{IMAP: b.IMAP, SMTP: b.SMTP, User: b.Login, Address: b.Address, Name: b.Name}
 	return x, auth.Unseal(s.Auth.Box(), b.Password, &x.Password)
 }
@@ -698,7 +693,7 @@ func (s *Service) belongs(ctx context.Context, m mail.Mail, ours []string) (id i
 	from := letter.Customer(m, ours).Address
 	for _, n := range letter.Numbers(m.Subject) {
 		// A number alone proves little: it has to be theirs.
-		if x, err := store.One[int64](ctx, s.DB, `SELECT r.id FROM request r JOIN customer c ON c.id=r.customer WHERE r.id=? AND c.email=?`, n, from); err == nil {
+		if x, err := store.One[int64](ctx, s.DB, `SELECT CASE r.joined WHEN 0 THEN r.id ELSE r.joined END FROM request r JOIN customer c ON c.id=r.customer WHERE r.id=? AND c.email=?`, n, from); err == nil {
 			return x, true, nil
 		}
 	}

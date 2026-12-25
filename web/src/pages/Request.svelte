@@ -11,6 +11,7 @@
   import { api, live, since, tongue, type Decision, type Message } from "../api.ts";
   import Attached from "../Attached.svelte";
   import Card from "../Decision.svelte";
+  import { join, part } from "../join.ts";
   import Judge from "../Judge.svelte";
   import Quote from "../Quote.svelte";
 
@@ -58,7 +59,14 @@
   const close = (aside: boolean) => doing.do(async () => (await api.closeRequest({ request: id, aside }), tell(aside ? t("Beiseitegelegt.", "Set aside.") : t("Abgeschlossen.", "Closed."), { undo: true }), await whole.again()));
   const open = () => doing.do(async () => (await api.reopenRequest({ request: id }), await whole.again()));
   const forget = () => doing.do(async () => (await api.forgetCustomer({ customer: c!.id }), (sure = false), tell(t("Alles gelöscht.", "All deleted.")), go("/requests")));
-  let sure = $state(false);
+  let sure = $state(false), joining = $state(false);
+  // A number that was joined to another leads there.
+  $effect(() => {
+    if (r && r.id !== id) void go(`/requests/${r.id}`, true);
+  });
+  // What waits for us is the likeliest.
+  const near = $derived(w?.others.toSorted((a, b) => +!!b.waitsSince - +!!a.waitsSince).slice(0, 8) ?? []);
+  const came = $derived([...new Set(w?.messages.map((m) => m.came ?? 0).filter(Boolean))]);
   // Everything about them in one file: for them, when they ask what we know.
   const collect = () =>
     doing.do(async () => {
@@ -77,6 +85,8 @@
     r
       ? [
           ...(r.state === "done" || r.state === "aside" ? [{ label: t("Wieder öffnen", "Open again"), press: open }] : [{ label: t("Abschließen", "Close"), press: () => close(false) }, ...(begun ? [] : [{ label: t("Ist keine Anfrage", "Is no request"), press: () => close(true) }])]),
+          ...(w?.others.length ? [{ label: t("Mit einer anderen zusammenlegen", "Join with another one"), press: () => (joining = true) }] : []),
+          ...came.map((n) => ({ label: t(`Anfrage ${n} wieder trennen`, `Part request ${n} again`), press: () => void doing.do(async () => (await part(n), await whole.again())) })),
           "-",
           { label: t("Auskunft: alles, was wir gespeichert haben", "All we hold about them, as a file"), press: collect },
           { label: t(`Alles über ${first(r.name)} löschen`, `Delete everything about ${first(r.name)}`), bad: true, press: () => (sure = true) },
@@ -109,7 +119,7 @@
             {:else}<li class={{ in: "theirs", note: "note" }[m.dir] ?? "ours"} class:agent={m.author === "agent"}>
               {#if m.dir !== "note"}<span class="face">{#if m.author === "agent"}<Mascot mood="neutral" size={32} />{:else}<Avatar name={m.dir === "in" ? r.name : m.byName || "?"} size={32} />{/if}</span>{/if}
               <div class="msg">
-                <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}{#if m.dir === "between"}, {t("schon mal Bescheid gegeben", "word in the meantime")}{/if}{#if m.cc?.length}, {t("Kopie an", "copy to")} {m.cc.map((x) => x.name || x.address).join(", ")}{/if}</span></p>
+                <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}{#if m.dir === "between"}, {t("schon mal Bescheid gegeben", "word in the meantime")}{/if}{#if m.cc?.length}, {t("Kopie an", "copy to")} {m.cc.map((x) => x.name || x.address).join(", ")}{/if}{#if m.came}, {t(`Anfrage ${m.came}`, `request ${m.came}`)}{/if}</span></p>
                 <div class="bub">
                   <Quote text={m.text} ours={m.ours} lang={r.lang} />
                   <Attached files={m.files ?? []} />
@@ -172,6 +182,14 @@
   {/if}
 </div>
 
+{#if joining && r}
+  <Sheet title={t("Was gehört dazu?", "What belongs to this?")} onclose={() => (joining = false)}>
+    <p class="t2">{t(`Daraus wird ein Gespräch, und ${first(r.name)} bekommt eine Antwort auf beides.`, `They become one conversation, and ${first(r.name)} gets one answer to both.`)}</p>
+    <ul class="rows near">{#each near as o (o.id)}<li><button class="row" disabled={doing.now} onclick={() => doing.do(async () => (await join(r.id, o.id), (joining = false), await whole.again()))}><span class="mid"><span class="cut b1">{o.gist || o.subject}</span><small class="mute">{t("Anfrage", "Request")} {o.id}, {ago(o.at)}{o.waitsSince ? t(", wartet auf uns", ", waiting for us") : ""}</small></span></button></li>{/each}</ul>
+    {#if doing.fault}<Fault fault={asFault(doing.fault)} small />{/if}
+  </Sheet>
+{/if}
+
 {#if sure && r}
   <Sheet title={t(`Alles über ${r.name} löschen?`, `Delete everything about ${r.name}?`)} onclose={() => (sure = false)}>
     <p class="t2">{t("Alle Anfragen, Nachrichten und Dateien verschwinden, auch aus dem Verlauf. Das lässt sich nicht zurücknehmen. Die Mails im Postfach selbst bleiben, die löscht ihr dort.", "All requests, messages and files go, also from the log. This cannot be undone. The mails in the mailbox itself stay; you delete them there.")}</p>
@@ -181,6 +199,9 @@
 {/if}
 
 <style>
+  .near {
+    margin-top: var(--s3);
+  }
   .head .acts {
     flex-wrap: nowrap;
     justify-content: space-between;

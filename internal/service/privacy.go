@@ -75,7 +75,7 @@ type keepIn struct {
 
 // old is a settled request nothing has happened in since a time, or something that was no request at
 // all, such as advertising, since another.
-const old = `(state='done' AND last_at<?1 AND done_at<?1 OR state='aside' AND last_at<?2 AND done_at<?2)`
+const old = `joined=0 AND (state='done' AND last_at<?1 AND done_at<?1 OR state='aside' AND last_at<?2 AND done_at<?2)`
 
 // noRequest: whoever set something aside by mistake notices within a month.
 func noRequest() string { return store.Time(now().AddDate(0, 0, -30)) }
@@ -128,6 +128,16 @@ func (s *Service) forgetCustomer(ctx context.Context, in customerIn) (Requests, 
 func (s *Service) forget(ctx context.Context, rs []Request, customers ...int64) error {
 	return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
 		rows, refs, ids := map[string][]int64{}, []string{}, []int64{}
+		for _, r := range rs {
+			ids = append(ids, r.ID)
+		}
+		// What was joined to one of them goes with it.
+		if more, err := s.list(ctx, `WHERE r.joined IN (`+numbers(ids)+`) AND r.id NOT IN (`+numbers(ids)+`)`); err != nil {
+			return err
+		} else {
+			rs = append(slices.Clone(rs), more...)
+		}
+		ids = nil
 		for _, r := range rs {
 			ids, refs = append(ids, r.ID), append(refs, ref(r.ID))
 		}
@@ -210,7 +220,7 @@ func (s *Service) collectCustomer(ctx context.Context, in customerIn) (Collected
 	if err != nil {
 		return out, err
 	}
-	rs, err := s.list(ctx, `WHERE r.customer=? ORDER BY r.id`, c.ID)
+	rs, err := s.list(ctx, `WHERE r.customer=? AND r.joined=0 ORDER BY r.id`, c.ID)
 	if err != nil {
 		return out, err
 	}

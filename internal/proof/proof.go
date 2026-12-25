@@ -387,7 +387,7 @@ var (
 	reListNo  = regexp.MustCompile(`(?m)^\s*\d{1,2}[.)]\s`)
 	reNumWord = rx(words1)
 	reLess    = rx(`mehr|weniger|unterschied|differenz|sparst|sparen|teurer|günstiger|billiger|fehlen|draufzahl\pL*|more|less|difference|save|cheaper|short of`)
-	reCounts  = rx(`(?:zähl\pL*|rechne\pL*)[^.!?\n]*(?:nicht|ohne)|(?:not|n't) count|ne compt\pL* pas|no cuentan?|non contano`)
+	reCounts  = rx(`(?:zähl\pL*|rechne\pL*)[^.!?\n]*(?:nicht|ohne)|nicht mit(?:ge)?(?:zähl|rechne)\pL*|(?:not|n't) count|ne compt\pL* pas|no cuentan?|non contano`)
 	reStop    = regexp.MustCompile(`\pL\.$`)
 	reHalf    = rx(`[ap]\.m\.$`)
 )

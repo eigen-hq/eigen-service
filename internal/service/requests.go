@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,15 +50,19 @@ func (s *Service) requestOps() {
 			Since string `json:"since,omitempty" jsonschema:"only those that came from this day on (2026-01-31)"`
 			Limit int    `json:"limit,omitempty" jsonschema:"50 when left out, at most 200"`
 		}) (Requests, error) {
-			q, args := `WHERE 1=1`, []any{}
+			q, args := `WHERE r.joined=0`, []any{}
 			add := func(cond string, a ...any) { q += ` AND ` + cond; args = append(args, a...) }
 			if in.Text != "" {
 				ids, err := s.find(ctx, "request", in.Text, 200)
 				if err != nil {
 					return Requests{}, err
 				}
+				n, _ := strconv.ParseInt(strings.Trim(in.Text, "# "), 10, 64)
+				if x, err := s.request(ctx, n); err == nil {
+					n = x.ID // where the number leads
+				}
 				like := "%" + strings.NewReplacer("%", "", "_", "").Replace(strings.TrimSpace(in.Text)) + "%"
-				add(`(r.id IN (`+numbers(ids)+`) OR c.name LIKE ? OR c.email LIKE ? OR CAST(r.id AS TEXT)=?)`, like, like, strings.Trim(in.Text, "# "))
+				add(`(r.id IN (`+numbers(ids)+`) OR c.name LIKE ? OR c.email LIKE ? OR r.id=?)`, like, like, n)
 			}
 			if in.Email != "" {
 				add(`c.email=?`, strings.ToLower(strings.TrimSpace(in.Email)))
@@ -211,13 +216,13 @@ func (s *Service) whole(ctx context.Context, id int64) (Whole, error) {
 	if w.Customer, err = s.customer(ctx, r.Customer); err != nil {
 		return w, err
 	}
-	if w.Messages, err = s.messages(ctx, id); err != nil {
+	if w.Messages, err = s.messages(ctx, r.ID); err != nil {
 		return w, err
 	}
-	if w.Cards, err = s.cards(ctx, ref(id)); err != nil {
+	if w.Cards, err = s.cards(ctx, ref(r.ID)); err != nil {
 		return w, err
 	}
-	todo, err := store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE state='open' AND ref IN (SELECT 'todo/'||id FROM message WHERE request=?) ORDER BY id`, id)
+	todo, err := store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE state='open' AND ref IN (SELECT 'todo/'||id FROM message WHERE request=?) ORDER BY id`, r.ID)
 	if err != nil {
 		return w, err
 	}
@@ -235,7 +240,7 @@ func (s *Service) whole(ctx context.Context, id int64) (Whole, error) {
 			w.Topic = &t
 		}
 	}
-	w.Others, err = s.list(ctx, `WHERE r.customer=? AND r.id<>? ORDER BY r.last_at DESC LIMIT 20`, r.Customer, id)
+	w.Others, err = s.list(ctx, `WHERE r.customer=? AND r.id<>? AND r.joined=0 ORDER BY r.last_at DESC LIMIT 20`, r.Customer, r.ID)
 	return w, err
 }
 

@@ -12,6 +12,8 @@
   import Change from "./Change.svelte";
   import { looks } from "./cards.ts";
   import Goes from "./Goes.svelte";
+  import To from "./To.svelte";
+  import { join } from "./join.ts";
   import { unsent } from "./kept.ts";
   import Letter from "./Letter.svelte";
   import Ready from "./Ready.svelte";
@@ -40,7 +42,7 @@
   let subject = $state(untrack(() => was?.subject ?? String((d.card.input as Record<string, any>).subject ?? d.request?.subject ?? "")));
   const nowhere = $derived(!!back && (!/^\S+@\S+\.\S+$/.test(to.trim()) || (back.why === "gone" && to.trim().toLowerCase() === back.to)));
   // What to look at first, and what has to be done beside the answer, stands there itself.
-  const why = $derived(holds.find((h) => h.code !== "besides" && h.code !== "before"));
+  const why = $derived(holds.find((h) => !["besides", "before", "twice"].includes(h.code)));
   const grave = $derived(["danger", "law", "privacy", "staff", "press", "cancel"].includes(why?.code ?? ""));
   // What goes along: files, and copies to whom the customer copied in.
   let along = $state<{ id: number; name: string; mime?: string }[]>(untrack(() => was?.along ?? [...(d.check?.files ?? [])]));
@@ -190,13 +192,14 @@
     {#if d.tells}<div class="tells"><p class="small t2">{t(`Das soll ${first(r.name)} erfahren:`, `What ${first(r.name)} should hear:`)}</p><p>{d.tells}</p></div>
     {:else}<blockquote><Quote text={d.asked ?? ""} ours={d.ours} lang={r.lang} cut={300} /><Attached files={d.files ?? []} small /></blockquote>{/if}
   {/if}
+  {#if r?.maybe}<p class="offer"><span>{t(`${first(r.name)} hat dazu wohl schon etwas offen: `, `${first(r.name)} seems to have this open already: `)}<a class="lk" href="/requests/{r.maybe}">{r.maybeGist}</a></span><button class="b sm" disabled={doing.now} onclick={() => doing.do(async () => (await join(r.id, r.maybe!), leave()))}>{t("Zusammenlegen", "Join them")}</button></p>{/if}
 
   {#snippet meanwhile()}{#if word && r?.email && !told}
     <div class="mean">
       <p class="small t2">{t(`Das könnte ${first(r.name)} jetzt schon hören:`, `${first(r.name)} could hear this right now:`)}</p>
       <textarea bind:value={word} rows="1" aria-label={t("Schon mal Bescheid geben", "Send word in the meantime")}></textarea>
       {#if input.meanwhileOurs}<p class="small t2">{input.meanwhileOurs}</p>{/if}
-      <div><button class="b sm" disabled={wording.now || !word.trim()} onclick={tellNow}><Icon name="up" size={14} />{t("Schon mal senden", "Send this now")}</button><span class="small t2">{t("Die Antwort kommt danach.", "The answer comes after it.")}</span></div>
+      <div><button class="b sm" disabled={wording.now || !word.trim()} onclick={tellNow}><Icon name="up" size={14} />{t("Schon mal senden", "Send this now")}</button><span class="small t2">{t(`An ${r.email}. Die Antwort kommt danach.`, `To ${r.email}. The answer comes after it.`)}</span></div>
       {#if wording.fault}<Fault fault={asFault(wording.fault)} small />{/if}
     </div>
   {/if}{/snippet}
@@ -224,7 +227,8 @@
     {/if}
     {#if begins}<label class="field"><span>{t("Betreff", "Subject")}</span><input autocomplete="off" bind:value={subject} placeholder={t("Worum geht es?", "What is it about?")} /></label>{/if}
     <Letter request={r.id} {text} topics={input.topics ?? []} more={{ to: input.to, files: input.files, private: input.private, written: input.written, draft: input.draft }} check={d.check} change={(x) => (text = x)} bind:unsure seen={(c) => (live = c)} ending={!!r.email} place={r.email ? "" : t("Was hast du gesagt?", "What did you tell them?")} beside={input.ours ? ours : undefined}>
-      <Goes check={goes} name={r.name} files={along} drop={(i) => along.splice(i, 1)} {only} flip={() => (only = !only)} />
+      {#snippet head()}<To check={goes} name={r.name} {only} flip={() => (only = !only)} />{/snippet}
+      <Goes check={goes} files={along} drop={(i) => along.splice(i, 1)} />
       {#snippet tools()}<button type="button" class="b sm" disabled={putting.now} onclick={() => picker?.click()}><Icon name="clip" size={14} />{t("Anhängen", "Attach")}</button><input type="file" multiple hidden bind:this={picker} onchange={(e) => (attach(e.currentTarget.files), (e.currentTarget.value = ""))} />{/snippet}
     </Letter>
     {#if putting.fault}<Fault fault={asFault(putting.fault)} small />{/if}

@@ -8,6 +8,7 @@
   import Icon from "@cell/ui/Icon.svelte";
   import Letter from "./Letter.svelte";
   import Quote from "./Quote.svelte";
+  import To from "./To.svelte";
   let { input, change, done }: { p: Proposal; input: Record<string, any>; change: (x: Record<string, any>) => void; done?: boolean } = $props();
   const all = $derived<number[]>(input.requests ?? []), request = $derived(Number(input.request ?? all[0] ?? 0)), many = $derived(!input.request);
   const more = $derived({ to: input.to, files: input.files, private: input.private });
@@ -23,7 +24,7 @@
 {#if input.before && !done}<p class="besides"><Icon name="eye" size={16} /><span><b>{t("Sieh vorher nach:", "Look at this first:")}</b> {input.before}</span></p>{/if}
 {#if input.besides && !done}<p class="besides"><Icon name="todo" size={16} /><span><b>{t("Außerdem zu tun:", "Also to do:")}</b> {input.besides}</span></p>{/if}
 {#if request}
-  <Letter {request} text={String(input.text ?? "")} topics={input.topics ?? []} {more} {check} still={done} change={(text) => change({ text })} seen={(c) => (check = c)}>{#if !many}<Goes {check} />{/if}</Letter>
+  <Letter {request} text={String(input.text ?? "")} topics={input.topics ?? []} {more} {check} still={done} change={(text) => change({ text })} seen={(c) => (check = c)}>{#snippet head()}{#if !many}<To {check} />{/if}{/snippet}{#if !many}<Goes {check} />{/if}</Letter>
 {:else}<p class="plain">{input.text}</p>{/if}
 {#if many}<p class="small t2">{t("Geht an ", "Goes to ")}{#if all.length}{#each all.slice(0, 12) as id, i (id)}{i ? ", " : ""}<a class="lk" href="/requests/{id}">{id}</a>{/each}{all.length > 12 ? t(` und ${all.length - 12} weitere`, ` and ${all.length - 12} more`) : ""}{:else if input.topic}<a class="lk" href="/topics/{input.topic}">{t("alle, die zu diesem Thema warten", "everyone who waits on this topic")}</a>{/if}.</p>{/if}
 

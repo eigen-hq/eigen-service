@@ -462,7 +462,7 @@ var evals = []evalCase{
 		e.is(w.Request.State == Done && len(w.Cards) == 0, "it should be closed, but ", w.Request.State)
 	}},
 	{"a colleague says our answer was wrong", func(e *eval) {
-		e.mail("lena@kunde.example", "Paket", "Wie lange dauert es, bis ein Paket bei mir ist? Ich brauche es bis zum 31.")
+		e.mail("lena@kunde.example", "Paket", "Wie lange dauert es, bis ein Paket bei mir ist?")
 		w := e.only()
 		for _, m := range w.Messages {
 			if m.Dir == "out" && m.State == "leaving" {
@@ -556,6 +556,30 @@ var evals = []evalCase{
 		e.is(t.EndedAt != "" && len(e.open()) == 0, "it does not know that this is done")
 	}},
 
+	{"she asks twice, by mail and on the phone", func(e *eval) {
+		e.mail("lena@kunde.example", "Paket", "Hallo, meine Bestellung 48213 ist seit zehn Tagen unterwegs, und im Tracking tut sich nichts. Wo bleibt sie? Lena")
+		first := e.only().Request.ID
+		call := func(text string) Request {
+			r := do[Request](e.world, "createRequest", map[string]any{"text": text, "email": "lena@kunde.example", "channel": "phone"})
+			e.idle()
+			return do[Whole](e.world, "getRequest", map[string]any{"request": r.ID}).Request
+		}
+		e.is(call("hat angerufen, ihr paket ist immer noch nicht da, sie wird langsam sauer").ID == first, "that it is the same matter")
+		e.is(call("wollte wissen, ob samstag offen ist, sie will ihr rad zur durchsicht bringen").ID != first, "that it is another matter")
+		w := e.whole(do[Whole](e.world, "getRequest", map[string]any{"request": first}))
+		in, _ := json.Marshal(w.Cards)
+		e.is(len(w.Messages) == 2 && matches(string(in), `48213`), "one answer or one task for both")
+	}},
+
+	{"talk: how did it go", func(e *eval) {
+		do[Request](e.world, "createRequest", map[string]any{"text": "ob wir samstags offen haben", "name": "Frau Berger", "phone": "0341 55512"})
+		e.mail("lena@kunde.example", "Versand", "Was kostet der Versand?")
+		s := e.ask("wie lief der dezember bisher so? was wollen die leute am meisten?")
+		e.is(matches(s, `\b2\b|zwei`), "how many came")
+		e.is(matches(s, `versand`) || matches(s, `öffnungszeit`), "what they ask about")
+		e.is(!matches(s, `getNumbers|came|byUs`), "words of the machine")
+		e.is(len([]rune(s)) < 900, "long")
+	}},
 	{"talk: a new price", func(e *eval) {
 		e.ask("Ab sofort kostet die Durchsicht 79 Euro, E-Bike bleibt")
 		t := do[TopicWhole](e.world, "getTopic", map[string]any{"topic": e.topics["Werkstatt"]})

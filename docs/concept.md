@@ -255,6 +255,16 @@ copied, and every fact in them stands in the topic, or they are not shown. "It i
 the agent looks and says what it sees: a third fewer or better, and it helped; else it thinks again, knows what was
 tried, and recommends something else.
 
+**S-44 Two requests about one matter get one answer.** Who hears nothing writes again, or calls. Mails from one
+address and calls a colleague noted, about the same matter, the agent joins by itself. Where one came on the page,
+nobody has proved that both are theirs: there it says so, keeps its answer back while the other one waits, and a
+person joins them with one press. Either number leads to the one that stays, and they can be parted again at any time. What was
+asked on the page shows from then on only what was said there before; the answer comes by mail alone (S-22).
+
+**S-45 Numbers for any days.** "How did December go?" is a question in the line at the bottom, not a page of charts:
+the agent, and any assistant, counts any days and compares them with as many before. It counts the team as a whole,
+never one colleague.
+
 ## What people see
 
 | Page | Answers | Picture |

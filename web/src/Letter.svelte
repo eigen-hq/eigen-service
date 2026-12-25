@@ -7,7 +7,7 @@
   import { tick, untrack, type Snippet } from "svelte";
   import { api, type Checked, type Fact } from "./api.ts";
 
-  let { request, text, topics = [], more, check, change, still = false, place = "", ending = true, unsure = $bindable(false), seen, children, beside, tools }: { request: number; text: string; topics?: number[]; /** What else goes with it: another address, files. */ more?: { to?: string; files?: number[]; private?: boolean; written?: string; draft?: string }; check?: Checked; change?: (text: string) => void; still?: boolean; place?: string; ending?: boolean; /** Something in it stands nowhere. */ unsure?: boolean; /** Looked up anew. */ seen?: (c: Checked) => void; /** What goes along, below the text. */ children?: Snippet; /** The same in the language of the people here. */ beside?: Snippet; /** Beside "Change it". */ tools?: Snippet } = $props();
+  let { request, text, topics = [], more, check, change, still = false, place = "", ending = true, unsure = $bindable(false), seen, head, children, beside, tools }: { request: number; text: string; topics?: number[]; /** What else goes with it: another address, files. */ more?: { to?: string; files?: number[]; private?: boolean; written?: string; draft?: string }; check?: Checked; change?: (text: string) => void; still?: boolean; place?: string; ending?: boolean; /** Something in it stands nowhere. */ unsure?: boolean; /** Looked up anew. */ seen?: (c: Checked) => void; /** Whom it goes to, above the text. */ head?: Snippet; /** What goes along, below it. */ children?: Snippet; /** The same in the language of the people here. */ beside?: Snippet; /** Beside "Change it". */ tools?: Snippet } = $props();
   let now = $state.raw<Checked>();
   let checked = $state(""); // the text the marks belong to
   let writing = $state(untrack(() => !still && !text));
@@ -75,6 +75,7 @@
 </script>
 
 <div class="l" class:still>
+  {@render head?.()}
   <div class="both" class:two={beside}><div>
   {#if writing}
     <div class="w">

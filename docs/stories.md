@@ -25,6 +25,7 @@ in place of a model. How good the words of a real model are, `TestModel` shows (
 | T16 | find what an answer promised on my list until it is done | |
 | T17 | give a form or a drawing once and have it go along wherever it helps; be told when I forgot to attach something | |
 | T18 | learn what would end a question for good, get the words for it, and hear later whether it helped | |
+| T19 | give one answer to someone who asked twice, and part the two again when they were not the same | |
 
 ## Their customers
 
@@ -37,6 +38,7 @@ in place of a model. How good the words of a real model are, `TestModel` shows (
 | C5 | lose the connection, and still have asked once, not never and not twice | |
 | C6 | keep what I typed when I press something else, know when a photo did not make it, and find my way back | |
 | C7 | close the corner of the shop's website with my phone's back button | |
+| C8 | ask twice and get one answer, by mail, where nobody else reads it | |
 
 ## The first day
 

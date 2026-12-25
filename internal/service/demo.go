@@ -386,11 +386,13 @@ func (d *demoWorld) now() error {
 		"Hi Emily,\n\na test ride is free and takes up to 45 minutes. Saturday works well: we are open from 10 to 15. Tell me what time suits you, and the cargo bike will be charged and ready.\n\nPlease bring an ID.", "Öffnungszeiten"); err != nil {
 		return err
 	}
+	var lost int64
 	lay := func(q demoRequest, kind, title, why, meanwhile string) error {
 		r, err := d.request(q, Working)
 		if err != nil {
 			return err
 		}
+		lost = r.ID
 		return s.lay(d.agent, r, kind, title, why, Word{Meanwhile: meanwhile})
 	}
 	if err := lay(demoRequest{name: "Greta Sommer", topic: "Versand", subject: "Lieferung in die Schweiz", ago: 48 * time.Minute, gist: "Fragt, ob wir ein Stadtrad nach Basel liefern",
@@ -402,6 +404,17 @@ func (d *demoWorld) now() error {
 		text: "Guten Tag,\n\nmein Paket (Bestellung 48077) ist seit acht Tagen unterwegs, in der Sendungsverfolgung tut sich nichts mehr. Der Helm ist ein Geschenk für Samstag.\n\nMit freundlichen Grüßen\nRolf Pabst"},
 		"handover", "Bei der Post eine Nachforschung zu Bestellung 48077 stellen", "Das Paket hängt seit acht Tagen fest, und der Helm ist ein Geschenk für Samstag. Vielleicht legst du gleich einen zweiten zurück.",
 		"Hallo Rolf,\n\nacht Tage sind zu lang, gerade bei einem Geschenk. Wir fragen heute bei der Post nach, wo dein Paket steckt, und melden uns, sobald wir es wissen."); err != nil {
+		return err
+	}
+	// He hears nothing and asks again, on the page this time.
+	again, err := d.request(demoRequest{name: "Rolf Pabst", topic: "Versand", channel: ByPage, ago: 34 * time.Minute, gist: "Fragt noch einmal, wo sein Geschenk bleibt", text: "Wo bleibt denn nun mein Paket? Samstag ist der Geburtstag."}, Working)
+	if err != nil {
+		return err
+	}
+	if err = s.DB.Update(d.jana, "request", again.ID, store.Set{"maybe": lost}); err != nil {
+		return err
+	}
+	if _, err = s.prepareAnswer(d.agent, Written{Request: again.ID, Text: "Hallo Rolf,\n\nden Stand deines Pakets zeigt dir der Link in der Versandmail.", Topics: []int64{d.topics["Versand"]}}); err != nil {
 		return err
 	}
 

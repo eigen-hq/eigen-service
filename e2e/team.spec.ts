@@ -293,3 +293,30 @@ test("T18 more and more ask the same: the words that end it lie ready, and it lo
   await page.getByRole("link", { name: /Ersatzteile/ }).first().click();
   await expect(page.getByText(/Seit heute erledigt/)).toBeVisible();
 });
+
+test("T19 and C8 who asked twice gets one answer by mail, and the two can be parted again", async ({ page, request }) => {
+  await page.goto("/");
+  await row(page, /noch einmal, wo sein Geschenk/).click();
+  const card = page.getByRole("article", { name: "Antwort an Rolf Pabst" });
+  await expect(card).toContainText("Rolf hat dazu wohl schon etwas offen: Sein Paket mit einem Helm");
+  await card.getByRole("button", { name: "Zusammenlegen" }).click();
+  await expect(said(page)).toContainText("Ich schreibe eine Antwort auf beides.");
+  await expect(row(page, /noch einmal, wo sein Geschenk/)).toBeHidden();
+  await said(page).getByRole("button", { name: "Doch trennen" }).click();
+  await expect(said(page)).toContainText("Jede bekommt ihre eigene Antwort.");
+
+  // By hand, from the request itself, and what the customer sees of it.
+  const ask = async (text: string) => (await (await request.post("/ask/api/new", { data: { text, email: "tom.k@mail.example", sure: true } })).json()).token as string;
+  const one = await ask("Passt der Korb KL-2 auf mein Rad?");
+  await ask("Und passt der Korb auch hinten?");
+  await open(page, "tom.k@mail.example");
+  await page.getByRole("button", { name: "Mehr" }).first().click();
+  await page.getByRole("menuitem", { name: "Mit einer anderen zusammenlegen" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Korb/ }).click();
+  await expect(page.locator("li.theirs", { hasText: "Passt der Korb KL-2 auf mein Rad?" })).toBeVisible();
+  await expect(page.locator("li.theirs", { hasText: "Und passt der Korb auch hinten?" })).toBeVisible();
+  await page.goto("/ask/" + one);
+  await expect(page.getByRole("heading", { name: "Wir antworten dir per Mail." })).toBeVisible();
+  await expect(page.getByText("Und passt der Korb auch hinten?")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Senden" })).toBeHidden();
+});

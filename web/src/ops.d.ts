@@ -584,6 +584,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/getNumbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See the numbers
+         * @description How the service went over any days: how many asked and about what, how many answers the agent gave by itself, how fast the first answer was, how many it helped, and the same for the days before. Use it for: how did December go, are we getting faster, what do people ask about most this month. It counts the team as a whole, never one colleague.
+         */
+        post: operations["getNumbers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/getProposal": {
         parameters: {
             query?: never;
@@ -718,6 +738,26 @@ export interface paths {
          * @description Takes a topic off the page where customers ask. It is still used for answers.
          */
         post: operations["hideTopic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/joinRequests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Joined requests
+         * @description Puts two requests of the same customer together when they are about the same matter: they wrote twice, or called after their mail. One conversation and one answer stay, and the agent writes it anew from both. What was prepared for either goes. Both numbers lead there from then on.
+         */
+        post: operations["joinRequests"];
         delete?: never;
         options?: never;
         head?: never;
@@ -938,6 +978,26 @@ export interface paths {
          * @description Puts one topic into another when they are about the same: requests move along. Afterwards change the texts and files of the one that stays, if something of the other is missing there.
          */
         post: operations["mergeTopics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/partRequests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Parted requests again
+         * @description Takes a request out of the one it was joined to, by a person or by the agent, because they are two matters after all. Each has its own conversation again, and the agent writes to each what is still open.
+         */
+        post: operations["partRequests"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1936,6 +1996,9 @@ export interface operations {
                         dueWhy?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description their other open request this seems to belong to; joinRequests makes them one */
+                        maybe?: number;
+                        maybeGist?: string;
                         /** @description 1: they said it helped, -1: it did not */
                         happy: number;
                         at: string;
@@ -2248,6 +2311,9 @@ export interface operations {
                         dueWhy?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description their other open request this seems to belong to; joinRequests makes them one */
+                        maybe?: number;
+                        maybeGist?: string;
                         /** @description 1: they said it helped, -1: it did not */
                         happy: number;
                         at: string;
@@ -2570,6 +2636,9 @@ export interface operations {
                         dueWhy?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description their other open request this seems to belong to; joinRequests makes them one */
+                        maybe?: number;
+                        maybeGist?: string;
                         /** @description 1: they said it helped, -1: it did not */
                         happy: number;
                         at: string;
@@ -2976,6 +3045,9 @@ export interface operations {
                             dueWhy?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
+                            /** @description their other open request this seems to belong to; joinRequests makes them one */
+                            maybe?: number;
+                            maybeGist?: string;
                             /** @description 1: they said it helped, -1: it did not */
                             happy: number;
                             at: string;
@@ -3123,6 +3195,9 @@ export interface operations {
                             dueWhy?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
+                            /** @description their other open request this seems to belong to; joinRequests makes them one */
+                            maybe?: number;
+                            maybeGist?: string;
                             /** @description 1: they said it helped, -1: it did not */
                             happy: number;
                             at: string;
@@ -3390,6 +3465,109 @@ export interface operations {
             };
         };
     };
+    getNumbers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the first day (2026-01-31); 30 days up to the last when left out */
+                    from?: string;
+                    /** @description the last day; today when left out */
+                    to?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        from: string;
+                        /** @description the last day that counts */
+                        to: string;
+                        went: {
+                            /** @description requests that came */
+                            came: number;
+                            /** @description answers it gave by itself */
+                            alone: number;
+                            /** @description answers a person released or wrote */
+                            byUs: number;
+                            /** @description of those, how many a person changed first */
+                            changed: number;
+                            /** @description until the first answer, half of them faster; -1: none yet */
+                            minutes: number;
+                            /** @description customers who said it helped */
+                            helped: number;
+                            /** @description customers who said it did not */
+                            not: number;
+                            /** @description answers it gave by itself that a person read over */
+                            read: number;
+                            /** @description of those, how many were not right */
+                            wrong: number;
+                            /** @description people who found their answer on the page and did not have to ask */
+                            served: number;
+                        };
+                        /** @description the same number of days right before, to compare with */
+                        before: {
+                            /** @description requests that came */
+                            came: number;
+                            /** @description answers it gave by itself */
+                            alone: number;
+                            /** @description answers a person released or wrote */
+                            byUs: number;
+                            /** @description of those, how many a person changed first */
+                            changed: number;
+                            /** @description until the first answer, half of them faster; -1: none yet */
+                            minutes: number;
+                            /** @description customers who said it helped */
+                            helped: number;
+                            /** @description customers who said it did not */
+                            not: number;
+                            /** @description answers it gave by itself that a person read over */
+                            read: number;
+                            /** @description of those, how many were not right */
+                            wrong: number;
+                            /** @description people who found their answer on the page and did not have to ask */
+                            served: number;
+                        };
+                        /** @description what was asked about, the most asked first */
+                        topics: {
+                            /** @description left out: requests without a topic */
+                            topic?: number;
+                            title?: string;
+                            /** @description requests about it */
+                            came: number;
+                            /** @description in the days before */
+                            before: number;
+                            /** @description answers on it the agent gave by itself */
+                            alone: number;
+                            /** @description of its answers, how many a person found not right, or the customer said did not help */
+                            wrong: number;
+                        }[];
+                        /** @description the day of the oldest request there is. What lies before it was before this app, or has been deleted: say so when they ask about it, and compare with nothing from then */
+                        oldest?: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     getProposal: {
         parameters: {
             query?: never;
@@ -3520,6 +3698,9 @@ export interface operations {
                             dueWhy?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
+                            /** @description their other open request this seems to belong to; joinRequests makes them one */
+                            maybe?: number;
+                            maybeGist?: string;
                             /** @description 1: they said it helped, -1: it did not */
                             happy: number;
                             at: string;
@@ -3591,6 +3772,8 @@ export interface operations {
                             /** @description of an answer the agent gave alone: 1 a person read it and it was right, -1 it was not */
                             seen?: number;
                             seenBy?: string;
+                            /** @description the number of the request it came to, where that was joined to this one */
+                            came?: number;
                             /** @description when it leaves */
                             sendAt?: string;
                             at: string;
@@ -3778,6 +3961,9 @@ export interface operations {
                             dueWhy?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
+                            /** @description their other open request this seems to belong to; joinRequests makes them one */
+                            maybe?: number;
+                            maybeGist?: string;
                             /** @description 1: they said it helped, -1: it did not */
                             happy: number;
                             at: string;
@@ -3966,6 +4152,9 @@ export interface operations {
                                 dueWhy?: string;
                                 /** @description since when the customer waits for us; empty: they do not */
                                 waitsSince?: string;
+                                /** @description their other open request this seems to belong to; joinRequests makes them one */
+                                maybe?: number;
+                                maybeGist?: string;
                                 /** @description 1: they said it helped, -1: it did not */
                                 happy: number;
                                 at: string;
@@ -4132,6 +4321,9 @@ export interface operations {
                                 dueWhy?: string;
                                 /** @description since when the customer waits for us; empty: they do not */
                                 waitsSince?: string;
+                                /** @description their other open request this seems to belong to; joinRequests makes them one */
+                                maybe?: number;
+                                maybeGist?: string;
                                 /** @description 1: they said it helped, -1: it did not */
                                 happy: number;
                                 at: string;
@@ -4182,6 +4374,9 @@ export interface operations {
                             dueWhy?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
+                            /** @description their other open request this seems to belong to; joinRequests makes them one */
+                            maybe?: number;
+                            maybeGist?: string;
                             /** @description 1: they said it helped, -1: it did not */
                             happy: number;
                             at: string;
@@ -4634,6 +4829,88 @@ export interface operations {
             };
         };
     };
+    joinRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description one of the two */
+                    request: number;
+                    /** @description the other one, of the same customer */
+                    with: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description its number, which customers see too */
+                        id: number;
+                        customer: number;
+                        /** @description the customer's name */
+                        name: string;
+                        email?: string;
+                        /** @enum {string} */
+                        channel: "mail" | "page" | "phone" | "assistant" | "us";
+                        subject?: string;
+                        /** @description what they want, in one sentence */
+                        gist: string;
+                        topic?: number;
+                        topicTitle?: string;
+                        /**
+                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
+                         * @enum {string}
+                         */
+                        state: "working" | "you" | "waiting" | "done" | "aside";
+                        /** @description why it is done or set aside */
+                        why?: string;
+                        /** @description why a person always looks at this one */
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        /** @description 0 not, 1 soon, 2 now */
+                        urgent: number;
+                        urgentWhy?: string;
+                        lang?: string;
+                        /** @description the colleague who took it */
+                        owner?: string;
+                        ownerName?: string;
+                        /** @description the day we promised something, or the law set */
+                        dueAt?: string;
+                        dueWhy?: string;
+                        /** @description since when the customer waits for us; empty: they do not */
+                        waitsSince?: string;
+                        /** @description their other open request this seems to belong to; joinRequests makes them one */
+                        maybe?: number;
+                        maybeGist?: string;
+                        /** @description 1: they said it helped, -1: it did not */
+                        happy: number;
+                        at: string;
+                        lastAt: string;
+                        answeredAt?: string;
+                        doneAt?: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     judgeAnswer: {
         parameters: {
             query?: never;
@@ -4696,6 +4973,9 @@ export interface operations {
                         dueWhy?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description their other open request this seems to belong to; joinRequests makes them one */
+                        maybe?: number;
+                        maybeGist?: string;
                         /** @description 1: they said it helped, -1: it did not */
                         happy: number;
                         at: string;
@@ -5349,6 +5629,86 @@ export interface operations {
             };
         };
     };
+    partRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the number of the one that comes out, see came of its messages */
+                    request: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description its number, which customers see too */
+                        id: number;
+                        customer: number;
+                        /** @description the customer's name */
+                        name: string;
+                        email?: string;
+                        /** @enum {string} */
+                        channel: "mail" | "page" | "phone" | "assistant" | "us";
+                        subject?: string;
+                        /** @description what they want, in one sentence */
+                        gist: string;
+                        topic?: number;
+                        topicTitle?: string;
+                        /**
+                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
+                         * @enum {string}
+                         */
+                        state: "working" | "you" | "waiting" | "done" | "aside";
+                        /** @description why it is done or set aside */
+                        why?: string;
+                        /** @description why a person always looks at this one */
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        /** @description 0 not, 1 soon, 2 now */
+                        urgent: number;
+                        urgentWhy?: string;
+                        lang?: string;
+                        /** @description the colleague who took it */
+                        owner?: string;
+                        ownerName?: string;
+                        /** @description the day we promised something, or the law set */
+                        dueAt?: string;
+                        dueWhy?: string;
+                        /** @description since when the customer waits for us; empty: they do not */
+                        waitsSince?: string;
+                        /** @description their other open request this seems to belong to; joinRequests makes them one */
+                        maybe?: number;
+                        maybeGist?: string;
+                        /** @description 1: they said it helped, -1: it did not */
+                        happy: number;
+                        at: string;
+                        lastAt: string;
+                        answeredAt?: string;
+                        doneAt?: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     postponeProposal: {
         parameters: {
             query?: never;
@@ -5676,6 +6036,9 @@ export interface operations {
                         dueWhy?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description their other open request this seems to belong to; joinRequests makes them one */
+                        maybe?: number;
+                        maybeGist?: string;
                         /** @description 1: they said it helped, -1: it did not */
                         happy: number;
                         at: string;
@@ -5867,6 +6230,9 @@ export interface operations {
                         dueWhy?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description their other open request this seems to belong to; joinRequests makes them one */
+                        maybe?: number;
+                        maybeGist?: string;
                         /** @description 1: they said it helped, -1: it did not */
                         happy: number;
                         at: string;
@@ -6172,6 +6538,9 @@ export interface operations {
                         dueWhy?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description their other open request this seems to belong to; joinRequests makes them one */
+                        maybe?: number;
+                        maybeGist?: string;
                         /** @description 1: they said it helped, -1: it did not */
                         happy: number;
                         at: string;
@@ -6364,6 +6733,9 @@ export interface operations {
                         dueWhy?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description their other open request this seems to belong to; joinRequests makes them one */
+                        maybe?: number;
+                        maybeGist?: string;
                         /** @description 1: they said it helped, -1: it did not */
                         happy: number;
                         at: string;
@@ -6802,6 +7174,9 @@ export interface operations {
                         dueWhy?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description their other open request this seems to belong to; joinRequests makes them one */
+                        maybe?: number;
+                        maybeGist?: string;
                         /** @description 1: they said it helped, -1: it did not */
                         happy: number;
                         at: string;
