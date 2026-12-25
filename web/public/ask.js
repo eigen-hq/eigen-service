@@ -11,8 +11,12 @@
   if (!me || window.askHere) return;
   window.askHere = true;
   var home = new URL(me.src).origin, set = me.dataset;
-  var german = /^de/i.test(document.documentElement.lang || navigator.language);
-  var text = set.text || (german ? "Fragen?" : "Questions?"), color = /^[#a-z0-9(),.%\s-]+$/i.test(set.color || "") ? set.color : "#16161a", left = set.side === "left";
+  var says = { // what stands on it, and once an answer has come
+    de: ["Fragen?", "Antwort da"], en: ["Questions?", "Answer here"], es: ["¿Preguntas?", "Hay respuesta"], fr: ["Une question ?", "Réponse arrivée"], it: ["Domande?", "C'è risposta"],
+    nl: ["Vragen?", "Antwoord er"], pl: ["Pytania?", "Jest odpowiedź"], pt: ["Perguntas?", "Já há resposta"], tr: ["Soru mu var?", "Yanıt geldi"],
+  };
+  says = says[(document.documentElement.lang || navigator.language).slice(0, 2).toLowerCase()] || says.en;
+  var text = set.text || says[0], color = /^[#a-z0-9(),.%\s-]+$/i.test(set.color || "") ? set.color : "#16161a", left = set.side === "left";
   // Dark words on a light color. A color by its name or in another way of writing gets white ones.
   var hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color), on = "#fff";
   if (hex) {
@@ -104,7 +108,7 @@
       if (!d.waits && !d.news) note(null);
       else if (!note()) note(String(Date.now()));
       dot.hidden = !d.news;
-      words.textContent = d.news ? (german ? "Antwort da" : "Answer here") : text;
+      words.textContent = d.news ? says[1] : text;
     }
   });
   addEventListener("popstate", function () {

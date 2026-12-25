@@ -1,7 +1,8 @@
 // Files someone puts beside their words: a photo of what broke, an invoice. They go up at once, while one
 // still writes, and nothing leaves without them unless that was said.
-import { asFault, Fault } from "@cell/app/api";
-import { lang, t } from "@cell/app/words";
+import { Fault } from "@cell/app/api";
+import { asFault, fromServer } from "./net.ts";
+import { asks, t } from "./words.ts";
 
 type Put = {
   name: string;
@@ -45,7 +46,7 @@ function up(x: Put, f: File): Promise<{ status: number; out: { key?: string; err
     const r = new XMLHttpRequest(), body = new FormData();
     let still = setTimeout(() => r.abort(), STILL);
     r.open("POST", "/ask/api/file");
-    r.setRequestHeader("Accept-Language", lang);
+    r.setRequestHeader("Accept-Language", asks);
     r.upload.onprogress = (e) => {
       clearTimeout(still);
       still = setTimeout(() => r.abort(), STILL);
@@ -113,7 +114,7 @@ export class Files {
       });
       if (status >= 300 || !out.key) {
         if (status >= 500 && status !== 507) x.again = f;
-        throw new Fault(out as { error: string }, status);
+        throw fromServer(out as { error: string }, status);
       }
       x.key = out.key;
       this.said = t(`${x.name} ist dabei.`, `${x.name} is with it.`);

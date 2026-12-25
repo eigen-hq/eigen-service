@@ -158,3 +158,22 @@ test("C19 whoever wants their data gone is told to answer our mail, and C21 that
   await page.reload();
   await expect(page.getByRole("main").getByText(/Heute ist zu, ab \p{L}+ ist wieder jemand da./u)).toBeVisible();
 });
+
+test("C13 whoever reads Polish asks in Polish, and what we say about it is in Polish, too", async ({ browser }, info) => {
+  const context = await browser.newContext({ ...info.project.use, locale: "pl-PL", extraHTTPHeaders: { "X-Forwarded-For": "10.6.88.1" } }), page = await context.newPage();
+  await page.goto("/ask");
+  await expect(page.locator("html")).toHaveAttribute("lang", "pl");
+  await page.getByRole("textbox", { name: "Pytanie" }).fill("Czy naprawiacie też rowery elektryczne innych marek?");
+  await page.getByRole("button", { name: "Wolę telefon" }).click();
+  await page.getByRole("button", { name: /Mimo to zapytaj|Dalej/ }).click();
+  await page.getByRole("textbox", { name: "Numer telefonu" }).fill("0171 22");
+  await page.getByRole("button", { name: "Wyślij" }).click();
+  await expect(page.getByRole("alert")).toContainText("Chyba brakuje cyfr: 0171 22.");
+  await page.getByRole("textbox", { name: "Numer telefonu" }).fill("0171 2233446");
+  await page.getByRole("button", { name: "Wyślij" }).click();
+  await expect(page.getByRole("heading", { name: "Zadzwoni człowiek." })).toBeVisible();
+  await expect(page.getByRole("main").getByText(/^Zadzwonimy pod 0171\s2233446, zwykle (najpóźniej|w ciągu godziny)/)).toBeVisible();
+  const words = (await page.getByRole("main").innerText()).toLowerCase();
+  expect(words, words).not.toMatch(/\b(the|answer|call|send|die|antwort|anrufen)\b/);
+  await context.close();
+});

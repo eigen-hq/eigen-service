@@ -646,7 +646,7 @@ func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 		err = s.lacks(letter.Phone(in.Email))
 	case in.Email != "" && letter.Address(in.Email).Address == "" && letter.Phone(in.Email) != "" && !a.Unsent:
 		// Our mail with this link is out, and it may lie with someone else: a number is something they say now.
-		return s.more(ctx, x, moreIn{Person: true, Key: in.Key, Text: words.T{De: "Ich möchte bitte angerufen werden: ", En: "Please call me: "}.In(who.From(ctx).Lang) + letter.Phone(in.Email)})
+		return s.more(ctx, x, moreIn{Person: true, Key: in.Key, Text: sayings[tongueOf(ctx)].call + letter.Phone(in.Email)})
 	case in.Email != "":
 		if to := letter.Address(in.Email).Address; to != "" {
 			if d := s.doubt(ctx, to, in.Sure); d != nil {
@@ -681,9 +681,8 @@ func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 			return nil, fault.New(429, "much-at-once", "Das war viel auf einmal. | Alles bis hierhin ist angekommen. Was gerade geschrieben wurde, steht noch da. | Weiter geht es in einer Stunde, oder als Antwort auf unsere Mail.", "That was a lot at once. | All of it so far has arrived. What was just written still stands there. | It goes on in an hour, or as a reply to our mail.")
 		}
 		if in.Text == "" && len(in.Files) == 0 {
-			in.Text = words.T{De: "Ich möchte bitte mit einem Menschen schreiben.", En: "I would like to write with a person, please."}.In(who.From(ctx).Lang)
-			if !in.Person {
-				in.Text = words.T{De: "Das hat mir nicht geholfen. Ich möchte bitte mit einem Menschen schreiben.", En: "That did not help me. I would like to write with a person, please."}.In(who.From(ctx).Lang)
+			if in.Text = sayings[tongueOf(ctx)].person; !in.Person {
+				in.Text = sayings[tongueOf(ctx)].unhelped + " " + in.Text
 			}
 		}
 		err = s.once(ctx, in.Key, func(ctx context.Context) (int64, error) {

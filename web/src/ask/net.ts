@@ -1,6 +1,6 @@
 // The page's way to the app, without anyone signed in, and what it says about it.
 import { Fault } from "@cell/app/api";
-import { day, lang, t } from "@cell/app/words";
+import { asks, day, t, told } from "./words.ts";
 
 /** lang is what a text is written in: the page's language, or the company's where nobody translated it yet. */
 export type Notice = { id: number; text: string; lang: string; /** It cannot wait below the question. */ today?: boolean };
@@ -19,18 +19,24 @@ export const closed = (x: { closed?: boolean; opens?: string; usually?: string }
 /** What stands before the number they can call. */
 export const ring = (x: { closed?: boolean; opens?: string }) => (!x.closed ? t("Selbst anrufen", "Call us") : x.opens ? t(`Selbst anrufen, ab ${day(x.opens)}`, `Call us, from ${day(x.opens)} on`) : t("Selbst anrufen, heute ist zu", "Call us, closed today"));
 
+type Said = { error: string; code?: string; detail?: string; next?: string; raw?: string };
+/** What the server says did not work, in the language of the page. */
+export const fromServer = (f: Said, status: number) => new Fault({ ...f, error: told(f.error), detail: told(f.detail ?? ""), next: told(f.next ?? "") }, status);
+/** Whatever else goes wrong is ours, and nothing they can do about. */
+export const asFault = (e: unknown): Fault => (e instanceof Fault ? e : new Fault({ error: t("Das hat gerade nicht geklappt.", "That did not work just now."), code: "page", next: t("Bitte gleich noch einmal versuchen.", "Please try again in a moment.") }));
+
 /** What is asked back about an address before something goes there. */
 export type Doubt = { meant?: string; dead?: boolean; never?: boolean };
 
 async function send<O>(path: string, init: RequestInit): Promise<O> {
   let res: Response;
   try {
-    res = await fetch("/ask/api/" + path, { ...init, headers: { "Accept-Language": lang, ...init.headers } });
+    res = await fetch("/ask/api/" + path, { ...init, headers: { "Accept-Language": asks, ...init.headers } });
   } catch {
     throw new Fault({ error: t("Das Internet ist gerade weg.", "The internet is gone right now."), code: "away", next: t("Der Text bleibt stehen. Bitte gleich noch einmal versuchen.", "Your text stays. Please try again in a moment.") });
   }
   const out = await res.json().catch(() => ({ error: t("Das hat gerade nicht geklappt.", "That did not work just now."), next: t("Bitte gleich noch einmal versuchen.", "Please try again in a moment.") }));
-  if (!res.ok) throw new Fault(out, res.status);
+  if (!res.ok) throw fromServer(out, res.status);
   return out as O;
 }
 export const get = <O>(path: string, body?: object): Promise<O> => send<O>(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});

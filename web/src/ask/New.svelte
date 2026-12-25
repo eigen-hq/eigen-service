@@ -1,9 +1,9 @@
 <script lang="ts">
   // One field. While one types, what fits is there already; if it is not
   // enough, the question goes off with a mail address and whatever photo helps.
-  import { asFault, type Fault as Wrong } from "@cell/app/api";
+  import type { Fault as Wrong } from "@cell/app/api";
   import Fault from "@cell/app/Fault.svelte";
-  import { num, t } from "@cell/app/words";
+  import { num, t } from "./words.ts";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick } from "svelte";
@@ -12,7 +12,7 @@
   import DoubtOf from "./Doubt.svelte";
   import { Files } from "./files.svelte.ts";
   import { draft, own, type Own, type Way } from "./keep.ts";
-  import { answers, closed, get, inside, once, patient, ring, say, typed, waits as toCome, whenBack, type Asked, type Doubt, type House, type Shown } from "./net.ts";
+  import { answers, asFault, closed, get, inside, once, patient, ring, say, typed, waits as toCome, whenBack, type Asked, type Doubt, type House, type Shown } from "./net.ts";
   import Notices from "./Notices.svelte";
   import Without from "./Without.svelte";
 

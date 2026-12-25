@@ -1,7 +1,7 @@
 <script lang="ts">
   // An address nothing arrives at, or one letter away from one everybody knows: asked before, not after.
   import { onMount } from "svelte";
-  import { t } from "@cell/app/words";
+  import { t } from "./words.ts";
   import Mascot from "@cell/ui/Mascot.svelte";
   import type { Doubt } from "./net.ts";
   let { doubt, email, busy, swap, keep, edit }: { doubt: Doubt; email: string; busy: boolean; swap: (to: string) => void; /** It is right as it is. */ keep: () => void; edit: () => void } = $props();

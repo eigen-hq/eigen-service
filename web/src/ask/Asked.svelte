@@ -1,9 +1,9 @@
 <script lang="ts">
   // How a question went on: what was said, who is next, and a way to write
   // on. It looks again by itself: often while the answer is written, seldom later.
-  import { asFault, type Fault as Wrong } from "@cell/app/api";
+  import type { Fault as Wrong } from "@cell/app/api";
   import Fault from "@cell/app/Fault.svelte";
-  import { day, daysTo, num, onDay, t, time } from "@cell/app/words";
+  import { about, day, daysTo, num, onDay, t, time } from "./words.ts";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick, untrack } from "svelte";
@@ -11,7 +11,7 @@
   import DoubtOf from "./Doubt.svelte";
   import { Files } from "./files.svelte.ts";
   import { draft, own } from "./keep.ts";
-  import { answers, arrived, closed, get, once, patient, ring, say, typed, waits, whenBack, type Asked, type Doubt, type House, type Turn } from "./net.ts";
+  import { answers, arrived, asFault, closed, get, once, patient, ring, say, typed, waits, whenBack, type Asked, type Doubt, type House, type Turn } from "./net.ts";
   import Say from "./Say.svelte";
   import Without from "./Without.svelte";
 
@@ -190,17 +190,25 @@
   const where = $derived.by(() => {
     const a = asked;
     if (!a) return "";
-    const tried = a.missed && `${onDay(a.missed)} ${t("um", "at")} ${time(a.missed)}`, mostly = a.usually && !a.late ? a.usually : "", today = tried ? "" : closed({ ...a, usually: mostly });
-    const again = a.again && t(`${daysTo(a.again) ? onDay(a.again) + " " : ""}ab etwa ${time(a.again).replace(/^0|:00$/g, "")} Uhr`, `${daysTo(a.again) ? onDay(a.again) + " " : ""}from about ${time(a.again)} on`);
-    const late = a.late ? t(" Es dauert länger als sonst, die Frage liegt weiter bei uns.", " It takes longer than usual, the question is still with us.") : "";
+    const tried = a.missed ? `${onDay(a.missed)} ${t("um", "at")} ${time(a.missed)}` : "", mostly = a.usually && !a.late ? a.usually : "";
+    const again = a.again ? [daysTo(a.again) ? onDay(a.again) : "", t(`ab etwa ${about(a.again)} Uhr`, `from about ${about(a.again)} on`)].filter(Boolean).join(" ") : "";
     if (reply) return t(`Unsere Mail ging an ${mail}. Bitte einmal kurz darauf antworten, dann geht es weiter.`, `Our mail went to ${mail}. Please reply to it once, then it goes on.`);
     if (last?.call) return t("Was abgemacht ist, steht gleich auch hier.", "What we agreed will be here in a moment, too.");
-    if (a.phone) return (today && today + " ") + (tried ? (again ? t(`Wir haben es ${tried} versucht und probieren es ${again} noch einmal, unter ${phone}.`, `We tried ${tried} and will try ${phone} once more, ${again}.`) : t(`Wir haben es ${tried} versucht und probieren es noch einmal, unter ${phone}.`, `We tried ${tried} and will try ${phone} once more.`)) : t(`Wir rufen unter ${phone} an${mostly && `, meist ${mostly}`}.`, `We will call ${phone}${mostly && `, usually ${mostly}`}.`)) + late;
-    return (tried ? (again ? t(`Wir haben ${tried} angerufen und probieren es ${again} noch einmal. `, `We called ${tried} and will try once more, ${again}. `) : t(`Wir haben ${tried} angerufen und niemanden erreicht. `, `We called ${tried} and reached nobody. `)) : today && today + " ")
-      + (a.byMail ? t(`Die Antwort kommt per Mail an ${mail}.`, `The answer comes by mail to ${mail}.`) : a.mail ? t(`Die Antwort erscheint hier und geht an ${mail}.`, `The answer appears here and goes to ${mail}.`) : t("Die Antwort erscheint hier.", "The answer appears here."))
-      + (mostly && t(` Meist kommt sie ${mostly}.`, ` It usually comes ${mostly}.`)) + late;
+    const l = [tried ? "" : closed({ ...a, usually: mostly })];
+    if (a.phone) l.push(
+      !tried ? (mostly ? t(`Wir rufen unter ${phone} an, meist ${mostly}.`, `We will call ${phone}, usually ${mostly}.`) : t(`Wir rufen unter ${phone} an.`, `We will call ${phone}.`))
+        : again ? t(`Wir haben es ${tried} versucht und probieren es ${again} noch einmal, unter ${phone}.`, `We tried ${tried} and will try ${phone} once more, ${again}.`)
+        : t(`Wir haben es ${tried} versucht und probieren es noch einmal, unter ${phone}.`, `We tried ${tried} and will try ${phone} once more.`),
+    );
+    else l.push(
+      !tried ? "" : again ? t(`Wir haben ${tried} angerufen und probieren es ${again} noch einmal.`, `We called ${tried} and will try once more, ${again}.`) : t(`Wir haben ${tried} angerufen und niemanden erreicht.`, `We called ${tried} and reached nobody.`),
+      a.byMail ? t(`Die Antwort kommt per Mail an ${mail}.`, `The answer comes by mail to ${mail}.`) : a.mail ? t(`Die Antwort erscheint hier und geht an ${mail}.`, `The answer appears here and goes to ${mail}.`) : t("Die Antwort erscheint hier.", "The answer appears here."),
+      mostly && t(`Meist kommt sie ${mostly}.`, `It usually comes ${mostly}.`),
+    );
+    if (a.late) l.push(t("Es dauert länger als sonst, die Frage liegt weiter bei uns.", "It takes longer than usual, the question is still with us."));
+    return l.filter(Boolean).join(" ");
   });
-  const now = $derived(asked?.state !== "working" ? (early && !asked?.who && long(last!) ? t("Ein Mensch liest ihn. ", "A person reads it. ") : "") + where : asked.late ? t(`Die Frage ist angekommen. Die Antwort geht an ${mail}, die Seite kann also zu.`, `The question arrived. The answer goes to ${mail}, so the page can be closed.`) : t("Das dauert meist unter einer Minute. Die Antwort kommt auch per Mail, die Seite kann also zu.", "It usually takes less than a minute. The answer comes by mail too, so the page can be closed."));
+  const now = $derived(asked?.state !== "working" ? (early && !asked?.who && long(last!) ? t("Ein Mensch liest ihn.", "A person reads it.") + " " : "") + where : asked.late ? t(`Die Frage ist angekommen. Die Antwort geht an ${mail}, die Seite kann also zu.`, `The question arrived. The answer goes to ${mail}, so the page can be closed.`) : t("Das dauert meist unter einer Minute. Die Antwort kommt auch per Mail, die Seite kann also zu.", "It usually takes less than a minute. The answer comes by mail too, so the page can be closed."));
   const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
   const by = (x: Asked["turns"][number]) => (x.mine ? "" : x.call ? (x.by ? t(`${x.by} am Telefon`, `${x.by} on the phone`) : t("Am Telefon", "On the phone")) : x.ai ? t("Beantwortet von unserer KI", "Answered by our AI") : x.by && company ? t(`${x.by} von ${company}`, `${x.by} from ${company}`) : x.by || company || t("Von uns", "From us"));
 </script>

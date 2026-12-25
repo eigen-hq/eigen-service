@@ -1,6 +1,12 @@
 package service
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -181,5 +187,63 @@ func TestTheReceiptSoundsLikeUs(t *testing.T) {
 	l, err := store.All[string](w.ctx, w.s.DB, `SELECT text FROM message WHERE author='rule' AND dir='between'`)
 	if err != nil || len(l) != 1 || !strings.Contains(l[0], "nicht weiter benutzen. Bei Feuer") {
 		t.Fatalf("%q %v", l, err)
+	}
+}
+
+// What the page can say that did not work is there in every language it is read in (S-103): the tables hold the same
+// words, or the page does not build, so one of them stands for all.
+func TestThePagesFaultsAreTranslated(t *testing.T) {
+	raw, err := os.ReadFile("../../web/src/ask/tongues/fr.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said func(e ast.Expr) string
+	said = func(e ast.Expr) string {
+		switch x := e.(type) {
+		case *ast.BasicLit:
+			s, _ := strconv.Unquote(x.Value)
+			return strings.ReplaceAll(s, "%d", "{}")
+		case *ast.BinaryExpr:
+			return said(x.X) + said(x.Y)
+		case *ast.CallExpr: // fmt.Sprintf
+			return said(x.Args[0])
+		}
+		return "{}"
+	}
+	n := 0
+	for file, only := range map[string]string{"page.go": "", "selfhelp.go": "takeFile claim", "requests.go": "badAddress", "back.go": "elsewhere"} {
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || only != "" && !slices.Contains(strings.Fields(only), fn.Name.Name) {
+				continue
+			}
+			ast.Inspect(fn, func(x ast.Node) bool {
+				c, ok := x.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				s, ok := c.Fun.(*ast.SelectorExpr)
+				if !ok || s.Sel.Name != "New" && s.Sel.Name != "Bad" {
+					return true
+				}
+				if p, ok := s.X.(*ast.Ident); !ok || p.Name != "fault" {
+					return true
+				}
+				for _, l := range strings.Split(said(c.Args[len(c.Args)-1]), "|") {
+					if l = strings.TrimSpace(l); l != "" && !strings.Contains(string(raw), "\n  "+strconv.Quote(l)+": ") {
+						t.Errorf("%s, %s: %q", file, fn.Name.Name, l)
+					}
+					n++
+				}
+				return true
+			})
+		}
+	}
+	if n < 30 {
+		t.Fatal("nothing read:", n)
 	}
 }

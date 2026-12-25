@@ -232,9 +232,19 @@ func (w *world) token(token string) int64 {
 func TestThePageAddressesNobody(t *testing.T) {
 	german := regexp.MustCompile("\\bt\\((\"[^\"]*\"|`[^`]*`)|fault\\.(?:Bad|New)\\((?:\\d+, *\"[a-z-]+\",)?\\s*(\"[^\"]*\")")
 	says := regexp.MustCompile(`(?i)(^|[^\pL])(du|dir|dich|dein(e[mnrs]?)?|ihnen|(schick|schreib|versuch|such|klick|lade?|wähle?|antworte|häng|lass|nimm|gib) )`)
-	files, err := filepath.Glob("../../web/src/ask/*")
+	files, err := filepath.Glob("../../web/src/ask/*.*")
 	if err != nil || len(files) < 5 {
 		t.Fatal(files, err)
+	}
+	// Nor in the languages where that is one word: vous, usted, Lei, uw, Państwo, você.
+	for lang, you := range map[string]string{"fr": "vous|votre|vos|tu|ton|tes", "es": "usted|ustedes|su|sus|tu|tus", "it": "lei|suo|sua|vostr[aoei]|tuo|tua", "nl": "u|uw|je|jij|jouw", "pl": "pan|pani|państw[oau]|twój|twoje|twoja", "pt": "seu|sua|você|teu|tua"} {
+		raw, err := os.ReadFile("../../web/src/ask/tongues/" + lang + ".ts")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`(?i)": "(?:[^"]*[^\pL"])?(?:`+you+`)(?:[^\pL"][^"]*)?",`).FindAllString(string(raw), -1) {
+			t.Errorf("%s: %s", lang, m)
+		}
 	}
 	for _, f := range append(files, "page.go", "selfhelp.go") {
 		raw, err := os.ReadFile(f)

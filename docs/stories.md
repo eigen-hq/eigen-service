@@ -80,7 +80,7 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | C10 | go to a person from the start, or leave my number and be called | |
 | C11 | find what I typed after a reload, and my last question days later; have the device forget it | |
 | C12 | see on the shop's website that my answer is there, without opening anything | |
-| C13 | read the page in my language, also when the shop writes in its own, with letters as large as I need | |
+| C13 | read the page in my language, one of nine, also when the shop writes in its own, with letters as large as I need | |
 | C14 | go to a person or ask for a call after I sent my question, and stay with the person from then on | `kunde.spec.ts` |
 | C15 | hear honestly when it takes longer, and not be smiled at when I tell of an accident | |
 | C16 | read what we talked about on the phone, or when they tried to reach me; press a link, a mail address or a number in an answer | |

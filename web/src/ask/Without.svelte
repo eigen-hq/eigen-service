@@ -1,7 +1,7 @@
 <script lang="ts">
   // A file did not make it: whether the words go without it is theirs to say.
   import { onMount } from "svelte";
-  import { t } from "@cell/app/words";
+  import { t } from "./words.ts";
   import Mascot from "@cell/ui/Mascot.svelte";
   import type { Files } from "./files.svelte.ts";
   let { files, go }: { files: Files; /** They said it may stay behind. */ go: () => void } = $props();

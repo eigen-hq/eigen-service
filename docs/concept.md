@@ -512,6 +512,13 @@ writing: the agent writes it from the note, a person says yes, and it goes by ma
 the page they asked on. The note itself stays inside. Where words tell of danger, the page says at once not to use the
 thing, and the number for an emergency.
 
+**S-103 The page speaks the language of whoever asks.** Nine of them: German and English stand side by side in the code as
+everywhere; French, Italian, Spanish, Dutch, Polish, Portuguese and Turkish have a table each, loaded only where a browser
+wants it. What we say about by when is made in all nine by the server, for the page and for the mail that a message is here.
+A sentence without its translation does not build, and a fault the page can show fails a test. The company's own texts,
+its answers and notices, stay in its two languages (S-15), and an answer comes in the language the question was in. These
+translations are fixed words nobody approves one by one, so they address nobody and promise nothing the German does not.
+
 ## What people see
 
 | Page | Answers | Picture |
