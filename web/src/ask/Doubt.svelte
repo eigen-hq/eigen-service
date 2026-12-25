@@ -1,13 +1,16 @@
 <script lang="ts">
   // An address nothing arrives at, or one letter away from one everybody knows: asked before, not after.
+  import { onMount } from "svelte";
   import { t } from "@cell/app/words";
   import Mascot from "@cell/ui/Mascot.svelte";
   import type { Doubt } from "./net.ts";
   let { doubt, email, busy, swap, keep, edit }: { doubt: Doubt; email: string; busy: boolean; swap: (to: string) => void; /** It is right as it is. */ keep: () => void; edit: () => void } = $props();
   const place = $derived(email.split("@")[1] ?? "");
+  let here: HTMLElement;
+  onMount(() => here.focus({ preventScroll: true })); // the button that brought it is gone or off: from here Tab goes on to the ways out
 </script>
 
-<div class="lost" role="alert">
+<div class="lost" role="alert" tabindex="-1" bind:this={here}>
   <Mascot mood="think" size={44} />
   <div>
     <p class="b1">{doubt.meant ? t(`Ist ${doubt.meant} gemeint?`, `Did you mean ${doubt.meant}?`) : doubt.never ? t("Bei der Mailadresse fehlt noch etwas.", "Something is missing in the mail address.") : t("Stimmt die Mailadresse?", "Is the mail address right?")}</p>
