@@ -3,7 +3,8 @@
   // the rest waits below it.
   import { t } from "@cell/app/words";
   import Icon from "@cell/ui/Icon.svelte";
-  import { parts, type Notice } from "./net.ts";
+  import type { Notice } from "./net.ts";
+  import Say from "./Say.svelte";
   let { list, line = false }: { list: Notice[]; line?: boolean } = $props();
   let open = $state(false), long = $state(false);
   /** Only what does not fit has something to open. */
@@ -14,17 +15,16 @@
   };
 </script>
 
-{#snippet says(n: Notice)}{#each parts(n.text) as p, k (k)}{#if k % 2}<a href={p} rel="noreferrer" target="_blank">{p}</a>{:else}{p}{/if}{/each}{/snippet}
 {#if line}
   <div class="line small" class:open>
     <Icon name="info" size={16} />
-    <p {@attach fits}>{#each list as n (n.id)}<span lang={n.lang}>{@render says(n)}</span>{" "}{/each}</p>
+    <p {@attach fits}>{#each list as n (n.id)}<span lang={n.lang}><Say text={n.text} /></span>{" "}{/each}</p>
     {#if long}<button type="button" aria-expanded={open} aria-label={open ? t("Weniger", "Less") : t("Ganz lesen", "Read all of it")} onclick={() => (open = !open)}><Icon name="caret" size={14} /></button>{/if}
   </div>
 {:else}
   <section class="notes" aria-label={t("Gut zu wissen", "Good to know")}>
     <h2>{t("Gut zu wissen", "Good to know")}</h2>
-    {#each list as n (n.id)}<p lang={n.lang}>{@render says(n)}</p>{/each}
+    {#each list as n (n.id)}<p lang={n.lang}><Say text={n.text} /></p>{/each}
   </section>
 {/if}
 
@@ -87,10 +87,6 @@
     color: var(--mute);
     font-size: var(--t-sm);
     font-weight: 500;
-  }
-  a {
-    text-decoration: underline;
-    text-underline-offset: 3px;
   }
   @media (prefers-reduced-motion: reduce) {
     button :global(svg) {

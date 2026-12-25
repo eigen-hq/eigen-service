@@ -1,11 +1,12 @@
 <script lang="ts">
   // Answers there are already: open one, and say when it was enough.
-  import { t } from "@cell/app/words";
+  import { lang, t } from "@cell/app/words";
   import Icon from "@cell/ui/Icon.svelte";
   import { untrack } from "svelte";
-  import { parts, type Shown } from "./net.ts";
+  import type { Shown } from "./net.ts";
+  import Say from "./Say.svelte";
 
-  let { list, first = false, enough }: { list: Shown[]; /** The first one stands open. */ first?: boolean; enough: (x: Shown) => void } = $props();
+  let { list, speaks = lang, first = false, enough }: { list: Shown[]; /** The language the files are in. */ speaks?: string; /** The first one stands open. */ first?: boolean; enough: (x: Shown) => void } = $props();
   let open = $state(untrack(() => (first ? (list[0]?.topic ?? 0) : 0)));
   // Someone goes on typing: another answer fits best now, and it opens unless they opened one themselves.
   let own = false;
@@ -26,8 +27,8 @@
       <h3><button type="button" aria-expanded={open === x.topic} onclick={() => ((own = true), (open = open === x.topic ? 0 : x.topic))}><span lang={x.lang}>{x.title}</span><Icon name="caret" size={14} /></button></h3>
       {#if open === x.topic}
         <div class="text">
-          <p lang={x.lang}>{#each cut(x) as [s, on], n (n)}<span class:on>{#each parts(s) as p, k (k)}{#if k % 2}<a href={p} rel="noreferrer" target="_blank">{p}</a>{:else}{p}{/if}{/each}</span>{/each}</p>
-          {#if x.files?.length}<ul class="files">{#each x.files as f (f.id)}<li><a href="/ask/api/topic/{x.topic}/file/{f.id}" target="_blank" rel="noreferrer"><Icon name="clip" size={14} /><span>{f.name}</span></a></li>{/each}</ul>{/if}
+          <p lang={x.lang}>{#each cut(x) as [s, on], n (n)}<span class:on><Say text={s} /></span>{/each}</p>
+          {#if x.files?.length}<ul class="files">{#each x.files as f (f.id)}<li><a href="/ask/api/topic/{x.topic}/file/{f.id}" target="_blank" rel="noreferrer"><Icon name="clip" size={14} /><span>{f.name}{#if speaks !== lang}{" "}{speaks === "de" ? t("(auf Deutsch)", "(in German)") : t("(auf Englisch)", "(in English)")}{/if}</span></a></li>{/each}</ul>{/if}
           <button type="button" class="b" onclick={() => enough(x)}><Icon name="check" size={14} />{t("Damit ist alles klar", "That answers it")}</button>
         </div>
       {/if}
@@ -82,7 +83,7 @@
     gap: 12px;
     width: 100%;
     min-height: 48px;
-    padding: 10px 2px;
+    padding: 10px 0;
     font-weight: 600;
     line-height: 1.35;
     text-align: left;
@@ -99,7 +100,7 @@
     display: grid;
     justify-items: start;
     gap: 12px;
-    padding: 0 2px 16px;
+    padding: 0 0 16px;
   }
   .text p {
     max-width: 62ch;
@@ -110,9 +111,5 @@
   }
   .text .on {
     color: var(--ink);
-  }
-  .text p a {
-    text-decoration: underline;
-    text-underline-offset: 3px;
   }
 </style>
