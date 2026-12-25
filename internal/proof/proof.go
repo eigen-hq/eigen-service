@@ -16,6 +16,9 @@ import (
 	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"golang.org/x/net/publicsuffix"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Source is something a fact may come from.
@@ -40,7 +43,7 @@ const (
 // Fact is one thing an answer claims.
 type Fact struct {
 	Text  string `json:"text"`
-	Kind  string `json:"kind" jsonschema:"money, percent, date, time, weekday, span, number, link, mail, phone, code or free"`
+	Kind  string `json:"kind" jsonschema:"money, percent, date, time, weekday, span, number, link, mail, phone, account, code or free"`
 	Start int    `json:"start" jsonschema:"where it stands in the answer, in UTF-16 units"`
 	End   int    `json:"end"`
 	State State  `json:"state" jsonschema:"proved: it stands in what we tell customers or in what we wrote; said: only the customer said so; open: it stands nowhere"`
@@ -54,13 +57,65 @@ type Fact struct {
 // themselves that the customer knows better than we do.
 //
 // An account, a phone number or a mail address only they named never does: anyone types anyone's address on
-// the page, and the answer would name it to a stranger in our name.
+// the page, and the answer would name it to a stranger in our name. See theirs.
 func (f Fact) Holds() bool {
-	return f.State == Proved || f.State == Said && f.Kind == "code" && !account.MatchString(code(f.Text))
+	return f.State == Proved || f.State == Said && f.Kind == "code"
 }
 
-// account: an IBAN, or a number long enough to be one.
-var account = regexp.MustCompile(`^([a-z]{2}\d{2}[a-z0-9]{10,}|\d{15,})$`)
+var (
+	reOrder = rx(`(?:bestell|auftrag|rechnung|sendung|paket|kunden|vorgang|ticket|order|invoice|parcel|tracking|shipment|customer|reference)\pL*\.?\s*(?:(?:nr|nummer|no|number|id)\b\.?)?\s*[:#]?\s*(?:[a-z]{1,3}[-_ ]?)?$`)
+	rePay   = rx(`konto|\bkto|\bblz|iban|\bbic\b|swift|account|sort code|routing|paypal|überweis|transfer|\btel|phone|\bcall|\bruf|anruf|hotline|whatsapp|\bsms\b`)
+)
+
+// theirs: a number a customer knows better than we do, as the one of their order. A longer one can be an account or a
+// telephone, and so can a short one that is called so before it.
+func theirs(before, text string) bool {
+	name := lower(before[max(0, len(before)-80):] + text[:max(0, strings.IndexAny(text, "0123456789"))])
+	if reOrder.MatchString(name) {
+		return true
+	}
+	n := 0
+	for _, r := range text {
+		if unicode.IsDigit(r) {
+			n++
+		}
+	}
+	return n <= 8 && len(text) <= 14 && !rePay.MatchString(name)
+}
+
+// tidy writes a text the way the patterns below are written: wide letters are ours, an "ü" of two characters is one,
+// and what nobody sees is gone. at says where each of its bytes stood.
+func tidy(s string) (string, []int) {
+	var b strings.Builder
+	var at []int
+	var it norm.Iter
+	for it.InitString(norm.NFKC, s); !it.Done(); {
+		from := it.Pos()
+		for _, r := range string(it.Next()) {
+			if unicode.Is(unicode.Cf, r) {
+				continue
+			}
+			n, _ := b.WriteRune(r)
+			for range n {
+				at = append(at, from)
+			}
+		}
+	}
+	return b.String(), append(at, len(s))
+}
+
+// find is what claims finds, each where it stands in the text as it was written.
+func find(text string) []claim {
+	s, at := tidy(text)
+	out := claims(s)
+	for i, c := range out {
+		for c.to < len(at)-1 && at[c.to] == at[c.to-1] { // within what was one character
+			c.to++
+		}
+		out[i].span = span{at[c.from], at[c.to]}
+	}
+	return out
+}
 
 // longest is how much of a text counts. Nobody writes more, and looking up a megabyte takes seconds and
 // hundreds of megabytes.
@@ -83,32 +138,40 @@ func Check(answer string, sources []Source) []Fact {
 		Source
 		at map[string]span
 	}
-	var idx []index
+	var idx []*index
 	for _, s := range sources {
 		s.Text = cut(s.Text)
-		at := map[string]span{}
-		for _, c := range claims(s.Text) {
-			for _, k := range c.also {
-				if _, ok := at[k]; !ok {
-					at[k] = c.span
+		idx = append(idx, &index{Source: s})
+	}
+	sort.SliceStable(idx, func(i, j int) bool { return !idx[i].Said && idx[j].Said })
+	// Read when it is asked: what a customer wrote can be long, and mostly our own sources know it all.
+	look := func(s *index) map[string]span {
+		if s.at == nil {
+			s.at = map[string]span{}
+			for _, c := range find(s.Text) {
+				for _, k := range c.also {
+					if _, ok := s.at[k]; !ok {
+						s.at[k] = c.span
+					}
 				}
 			}
 		}
-		idx = append(idx, index{s, at})
+		return s.at
 	}
-	sort.SliceStable(idx, func(i, j int) bool { return !idx[i].Said && idx[j].Said })
 	out := []Fact{}
-	for _, c := range claims(answer) {
+	for _, c := range find(answer) {
 		if c.kind == "" {
 			continue // only counts in a source
 		}
 		f := Fact{Text: answer[c.from:c.to], Kind: c.kind, Start: units(answer[:c.from]), State: Open}
 		f.End = f.Start + units(f.Text)
 		for _, s := range idx {
-			if found, ok := holds(c.needs, s.at); ok {
+			if found, ok := holds(c.needs, look(s)); ok {
 				f.State, f.Ref, f.Name, f.Quote = Proved, s.Ref, s.Name, passage(s.Text, found)
 				if s.Said {
-					f.State = Said
+					if f.State = Said; f.Kind == "code" && !theirs(answer[:c.from], f.Text) {
+						f.Kind = "number"
+					}
 				}
 				break
 			}
@@ -350,7 +413,11 @@ func rx(s string) *regexp.Regexp {
 
 var (
 	reMail   = rx(`[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+`)
-	reLink   = rx(`https?://[^\s<>"')\]]+|(?:www\.)?(?:[a-z0-9äöü](?:[a-z0-9äöü-]*[a-z0-9äöü])?\.)+(?:de|com|org|net|eu|at|ch|io|app|shop|info|co|fr|nl|it|es|pl|uk|dev|ai|berlin|example|localhost)(?:/[^\s<>"')\]]*)?|www\.[^\s<>"')\]]+\.[^\s<>"')\]]+|(?:[a-z0-9-]+\.)+[a-z]{2,}/[^\s<>"')\]]*`)
+	reLink   = rx(`h(?:tt|xx)ps?://[^\s<>"')\]]+|(?:www\.)?(?:[a-z0-9äöü](?:[a-z0-9äöü-]*[a-z0-9äöü])?\.)+(?:de|com|org|net|eu|at|ch|io|app|shop|info|co|fr|nl|it|es|pl|uk|dev|ai|berlin|example|localhost)(?:/[^\s<>"')\]]*)?|www\.[^\s<>"')\]]+\.[^\s<>"')\]]+|(?:[a-z0-9-]+\.)+[a-z]{2,}/[^\s<>"')\]]*`)
+	reHost   = rx(`(?:[\pL\d](?:[\pL\d-]*[\pL\d])?\.)+\pL{2,}`)
+	reIP     = rx(`\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(?:/[^\s<>"')\]]*)?`)
+	reIBAN   = rx(`[a-z]{2}\s?\d{2}`) // how it begins
+	reLong   = rx(`[a-z0-9]{12,}`)
 	reISO    = rx(`(\d{4})-(\d{2})-(\d{2})`)
 	reDot    = rx(`(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4}|\d{2}))?`)
 	reSlash  = rx(`(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})`)
@@ -368,10 +435,11 @@ var (
 	rePhone  = rx(`(?:\+|00|\(?0)[1-9][\d\s/().-]{4,}\d`)
 	reMoneyB = rx(`(` + curr + `)\s?(` + num + `)(?:,-|,–|\.-)?`)
 	reMoneyR = rx(`(` + num + `)(?:,-|,–)?\s?(?:` + curr + `)?` + dash + `(` + num + `)(?:,-|,–)?\s?(` + curr + `)`)
-	reMoneyA = rx(`(` + num + `)(?:,-|,–|\.-)?\s?(` + curr + `)`)
+	reMoneyA = rx(`(` + num + `)(?:,-|,–|\.-)?\s?` + whose + `(` + curr + `)`)
 	// A price in words. One that is no number we read stands nowhere, so it waits.
-	reMoneyW  = rx(`(\pL+)\s(` + curr + `)`)
-	rePctW    = rx(`(\pL+)\s(?:prozent|percent)`)
+	reHalf1   = rx(`halbe[nr]? preis|half (?:the )?price|half off|moitié prix|mitad de precio|metà prezzo|halve prijs|pół ceny|metade do preço|yarı fiyat\pL*`)
+	reMoneyW  = rx(`(\pL+)\s` + whose + `(` + curr + `)`)
+	rePctW    = rx(`(\pL+)\s(?:prozent|percent|pour ?cent|por ?cien?to|per ?cento|procent|por cento)`)
 	rePercent = rx(`(` + num + `)\s?(?:%|prozent|percent|pour cent|por ciento|per cento|procent|por cento)`)
 	reSpanR   = rx(`(` + num + `|` + words1 + `|` + words2 + `|` + one + `)` + dash + `(` + num + `|` + words1 + `|` + words2 + `)[\s-]?(` + units1 + `)`)
 	reSpan    = rx(`(` + num + `|` + words1 + `|` + words2 + `|` + one + `)[\s-]?(` + units1 + `)`)
@@ -379,7 +447,7 @@ var (
 	reDays    = rx(`(` + days1 + `)\.?` + dash + `(` + days1 + `)\.?`)
 	reDay     = rx(days1)
 	reDaySets = rx(`werktags|wochentags|(?:am )?wochenende|täglich|jeden tag|weekdays?|week-?ends?|daily|every day|tous les jours|en semaine|todos los días|entre semana|fin de semana|tutti i giorni|(?:nei )?giorni feriali|fine settimana|dagelijks|doordeweeks|codziennie|todos os dias|(?:em )?dias úteis|fim de semana|her gün|hafta sonu|hafta içi`)
-	reFree    = rx(`kostenlose?[nrsm]?|kostenfreie?[nrsm]?|gratis|umsonst|auf unsere kosten|aufs haus|schenken wir|geschenkt|on the house|(?:versandkosten|porto|gebühren)freie?[nrsm]?|ohne (?:aufpreis|zusatzkosten|mehrkosten)|free of charge|for free|free (?:shipping|delivery|returns?|of cost)|at no (?:extra |additional )?(?:cost|charge)|no extra (?:cost|charge)|gratuite?s?|offerte?s?|sans frais|gratuit[oaie]s?|sin (?:coste|costo|cargo)|senza costi|kosteloos|kosteloze|bezpłatn\pL*|darmow\pL*|za darmo|grátis|sem custos?|ücretsiz|bedava`)
+	reFree    = rx(`(?:kostet|zahlen|zahlst|zahlt|kosten|berechnen) (?:(?:sie|dich|dir|euch|ihnen|uns|du|ihr|wir) ){0,2}(?:nichts|keinen (?:cent|euro))|(?:not|never|won't|n't) (?:be )?charged?|costs? (?:you )?nothing|kostenlose?[nrsm]?|kostenfreie?[nrsm]?|gratis|umsonst|auf unsere kosten|aufs haus|schenken wir|geschenkt|on the house|(?:versandkosten|porto|gebühren)freie?[nrsm]?|ohne (?:aufpreis|zusatzkosten|mehrkosten)|free of charge|for free|free (?:shipping|delivery|returns?|of cost)|at no (?:extra |additional )?(?:cost|charge)|no extra (?:cost|charge)|gratuit\pL*|offerte?s?|sans frais|sin (?:coste?s?|cargo)|senza (?:costi|spese)|kostelo\pL*|bezpłatn\pL*|darmow\pL*|za darmo|grátis|sem custos?|ücretsiz\pL*|bedava`)
 	reSoon    = rx(`übermorgen|morgen|day after tomorrow|tomorrow|après-demain|demain|pasado mañana|mañana|dopodomani|domani|overmorgen|pojutrze|jutro|depois de amanhã|amanhã|yarın`)
 	reMorning = rx(`(?:guten|heute|gestern|am|jeden|diesen|\pL+tag) $`)
 	reCode    = rx(`#?\b[a-z]{1,6}[-_ ]?\d[\d-]{2,}[a-z0-9]*\b|\b\d{5,}\b|#\d+`)
@@ -393,13 +461,64 @@ var (
 	reHalf    = rx(`[ap]\.m\.$`)
 )
 
-// amount: a word that counts more than twelve.
-var amount = regexp.MustCompile(`(zehn|zwanzig|ßig|zig|hundert|tausend|teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)$`)
+// noAmount are the words before a currency or "percent" that count nothing. Any other may be a number, in a language
+// whose numbers stand nowhere here.
+var noAmount = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`in per pro der die das des dem den und oder auf aus mit nur kein keine keinen jeder jeden jede ohne nach von zu zum zur im vom als für ist sind viel wieviel viele wenige einige paar mehr weniger volle vollen ganze ganzen
+		the of and or by to for no some few much many more less any each every full
+		en et ou le la les du un une par el los las y o con gli il lo e di da della een het met van i w na z do os as em com ve ile bir`) {
+		noAmount[w] = true
+	}
+}
 
 var free = map[string][]string{
-	"ship":   {"versand", "liefer", "porto", "zustell", "shipping", "delivery", "postage", "livraison", "envoi", "expédition", "envío", "entrega", "spedizion", "consegna", "verzend", "bezorg", "levering", "wysyłk", "dostaw", "envio", "frete", "kargo", "teslimat"},
+	"ship":   {"versand", "liefer", "porto", "zustell", "shipping", "delivery", "postage", "livraison", "envoi", "expédition", "envío", "entrega", "spedizion", "consegna", "verzend", "bezorg", "levering", "wysył", "dostaw", "envio", "frete", "kargo", "teslimat", "gönderi"},
 	"back":   {"rückgabe", "rücksend", "retour", "umtausch", "return", "exchange", "renvoi", "devoluci", "devoluç", "reso", "restituzion", "zwrot", "iade"},
-	"cancel": {"storn", "absag", "cancel", "annul", "anulow", "opzeg", "iptal"},
+	"cancel": {"storn", "absag", "cancel", "annul", "anul", "opzeg", "iptal"},
+}
+
+// ibans is how long an account is in each country, in letters and digits.
+var ibans = map[string]int{}
+
+func init() {
+	for _, x := range strings.Fields(`ad24 ae23 al28 at20 az28 ba20 be16 bg22 bh22 br29 by28 ch21 cr22 cy28 cz24 de22 dk18 do28 ee20 eg29 es24 fi18 fo18 fr27 gb22 ge22 gi23 gl18 gr27 gt28 hr21
+		hu28 ie22 il23 iq23 is26 it27 jo30 kw30 kz20 lb28 lc32 li21 lt20 lu20 lv21 mc27 md24 me22 mk19 mr27 mt31 mu30 nl18 no15 pk24 pl28 ps29 pt25 qa29 ro24 rs22 sa24 sc31 se24 si19 sk24 sm27 st25
+		sv28 tl23 tn24 tr26 ua29 va22 vg24 xk20`) {
+		ibans[x[:2]] = atoi(x[2:])
+	}
+}
+
+// iban reads an account at the start of a text, however it is grouped, and says where it ends; "" when there is none,
+// or its check digits are wrong.
+func iban(s string) (string, int) {
+	var b []byte
+	for i := range len(s) {
+		c := s[i] | 0x20 // small
+		switch {
+		case c >= 'a' && c <= 'z' || s[i] >= '0' && s[i] <= '9':
+			b = append(b, c)
+		case !strings.ContainsRune(" \t\n.-/_", rune(s[i])):
+			return "", 0
+		}
+		if len(b) < 15 || len(b) != ibans[string(b[:2])] {
+			continue
+		}
+		rest := 0
+		for _, c := range append(b[4:len(b):len(b)], b[:4]...) {
+			if c >= 'a' {
+				rest = (rest*100 + int(c-'a') + 10) % 97
+			} else {
+				rest = (rest*10 + int(c-'0')) % 97
+			}
+		}
+		if rest != 1 {
+			return "", 0
+		}
+		return string(b), i + 1
+	}
+	return "", 0
 }
 
 // claims finds what a text says that can be right or wrong. Longer things first, each character once.
@@ -431,7 +550,7 @@ func claims(text string) []claim {
 				c.to--
 			}
 			out = append(out, *c)
-			for i := at[0]; i < at[1]; i++ {
+			for i := here.from; i < here.to; i++ {
 				left[i] = ' '
 			}
 		}
@@ -446,6 +565,25 @@ func claims(text string) []claim {
 
 	take(reMail, true, func(m []string) *claim { c := &claim{kind: "mail"}; c.need("mail:" + m[0]); return c })
 	take(reLink, false, func(m []string) *claim { c := &claim{kind: "link"}; c.need("link:" + link(m[0])); return c })
+	take(reHost, true, func(m []string) *claim {
+		if s, known := publicsuffix.PublicSuffix(m[0]); !known && !strings.Contains(s, ".") {
+			return nil // no such ending: a word, or two sentences without a space
+		}
+		c := &claim{kind: "link"}
+		c.need("link:" + link(m[0]))
+		return c
+	})
+	take(reIP, true, func(m []string) *claim { c := &claim{kind: "link"}; c.need("link:" + link(m[0])); return c })
+	take(reIBAN, false, func(m []string) *claim {
+		k, n := iban(text[here.from:])
+		if k == "" || left[here.from] == ' ' || !edge(text, here.from, -1) || !edge(text, here.from+n, +1) {
+			return nil
+		}
+		here.to = here.from + n
+		c := &claim{kind: "account"}
+		c.need("account:" + k)
+		return c
+	})
 	take(reISO, true, func(m []string) *claim { return date(m[1], m[2], m[3]) })
 	take(reDot, false, func(m []string) *claim { return date(m[3], m[2], m[1]) })
 	take(reSlash, true, func(m []string) *claim {
@@ -552,7 +690,7 @@ func claims(text string) []claim {
 		if _, ok := value(m[1]); ok {
 			return money(m[2], m[1])
 		}
-		if !amount.MatchString(m[1]) {
+		if noAmount[m[1]] {
 			return nil
 		}
 		c := &claim{kind: "money"}
@@ -563,13 +701,14 @@ func claims(text string) []claim {
 		c := &claim{kind: "percent"}
 		if v, ok := value(m[1]); ok {
 			c.need(fmt.Sprintf("pct:%g", v))
-		} else if amount.MatchString(m[1]) {
-			c.need("pct:words:" + m[1])
-		} else {
+		} else if noAmount[m[1]] {
 			return nil
+		} else {
+			c.need("pct:words:" + m[1])
 		}
 		return c
 	})
+	take(reHalf1, true, func(m []string) *claim { c := &claim{kind: "percent"}; c.need("pct:50"); return c })
 	take(rePercent, true, func(m []string) *claim {
 		v, ok := value(m[1])
 		if !ok {
@@ -694,6 +833,14 @@ func claims(text string) []claim {
 		}
 		return c
 	})
+	take(reLong, true, func(m []string) *claim {
+		if n := len(strings.Trim(m[0], "0123456789")); n == 0 || !strings.ContainsAny(m[0], "0123456789") {
+			return nil
+		}
+		c := &claim{kind: "code"}
+		c.need("code:" + m[0])
+		return c
+	})
 	take(reCode, false, func(m []string) *claim {
 		c := &claim{kind: "code"}
 		key := code(m[0])
@@ -787,13 +934,19 @@ func currency(s string) string {
 		return "gbp"
 	case s == "chf", s == "franken":
 		return "chf"
+	case strings.HasPrefix(s, "z"), s == "pln":
+		return "pln"
+	case s == "lira", s == "tl":
+		return "try"
 	}
 	return "eur"
 }
 
 func link(s string) string {
 	s = strings.TrimRight(s, ".,;:!?")
-	s = strings.TrimPrefix(strings.TrimPrefix(s, "https://"), "http://")
+	if _, rest, ok := strings.Cut(s, "://"); ok {
+		s = rest
+	}
 	return strings.TrimSuffix(strings.TrimPrefix(s, "www."), "/")
 }
 

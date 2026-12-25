@@ -30,7 +30,9 @@ const (
 		`lundis?|mardis?|mercredis?|jeudis?|vendredis?|samedis?|dimanches?|lunes|martes|miércoles|jueves|viernes|sábados?|domingos?|lunedì|martedì|mercoledì|giovedì|venerdì|sabat[oi]|domenic(?:a|he)|` +
 		`maandag(?:en)?|dinsdag(?:en)?|woensdag(?:en)?|donderdag(?:en)?|vrijdag(?:en)?|zaterdag(?:en)?|zondag(?:en)?|poniedział(?:ek|ku|ki)|wtor(?:ek|ku|ki)|środ[aęy]|czwart(?:ek|ku|ki)|piąt(?:ek|ku|ki)|sobot[aęy]|niedziel[aęe]|` +
 		`(?:segunda|terça|quarta|quinta|sexta)s?-feiras?|pazartesi|salı|çarşamba|perşembe|cumartesi|cuma|pazar`
-	curr   = `€|eur|euros?|cents?|ct|\$|usd|dollars?|£|gbp|pfund|chf|franken`
+	curr = `€|eur|euros?|cents?|ct|\$|usd|dollars?|£|gbp|pfund|chf|franken|zł|złot(?:y|e|ych)|pln|lira|tl`
+	// whose dollars they are: "20 US dollars".
+	whose  = `(?:(?:us|swiss|american|british|canadian|australian|(?:schweizer|amerikan|brit|kanad|austral|poln|türk)(?:ische)?[nr]?)[\s-])?`
 	oclock = `h|uur|heures?|horas?|ore`
 )
 

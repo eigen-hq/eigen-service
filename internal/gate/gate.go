@@ -50,8 +50,14 @@ var Why = map[Kind]words.T{
 
 func rx(s string) *regexp.Regexp { return regexp.MustCompile(`(?i)` + s) }
 
+var (
+	wrapped = regexp.MustCompile(`(\p{L})-\s*\n\s*(\p{Ll})`)
+	spaced  = regexp.MustCompile(`(^|[^\p{L}])((?:\p{L} ){4,}\p{L})([^\p{L}]|$)`)
+)
+
 // plain writes a text the way the signs below are written: an "ü" of two characters is one, what nobody sees
-// is gone, look-alikes of other alphabets are our letters, and a line that wraps goes on.
+// is gone, look-alikes of other alphabets are our letters, a line that wraps goes on, within a word too, and a
+// word with room between its letters is a word.
 func plain(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.Is(unicode.Cf, r) { // soft hyphens, zero width spaces, marks of direction
@@ -62,7 +68,11 @@ func plain(s string) string {
 		}
 		return r
 	}, norm.NFKC.String(s))
-	return strings.Join(strings.Fields(s), " ")
+	s = strings.Join(strings.Fields(wrapped.ReplaceAllString(s, "$1$2")), " ")
+	return spaced.ReplaceAllStringFunc(s, func(w string) string {
+		m := spaced.FindStringSubmatch(w)
+		return m[1] + strings.ReplaceAll(m[2], " ", "") + m[3]
+	})
 }
 
 // looks are Cyrillic and Greek letters one cannot tell from ours.
@@ -88,8 +98,14 @@ var signs = []struct {
 	{Money, rx(`(geld zurück|rückerstatt|\berstatt(en|et|ung)|zurücküberweis|schadensersatz|schadenersatz|entschädigung|gutschrift|\brefund|money back|chargeback|reimburse|compensation|rembours|devuelv|reembols|rimbors|terugbetal|zwrot|\biade)`)},
 	{Money, rx(`(\d[\d.,]* ?(€|euros?\b|eur\b|chf\b|franken\b|\$|dollars?\b|£|pounds?\b)[^.?!]{0,30}\b(zurück|wieder(haben|bekommen)?|back)\b|[$€£] ?\d[\d.,]*[^.?!]{0,30}\b(back|zurück)\b|\b(kaufpreis|betrag|kosten|anzahlung|kaution)\b[^.?!]{0,30}\b(zurück|erstatt)|doppelt (abgebucht|bezahlt|berechnet)|zu ?viel (abgebucht|bezahlt|berechnet)|(charged|billed|paid) (me )?(twice|too much)|overcharged|double charge)`)},
 	{Angry, rx(`(\bbeschwer(e|en|de|den)\b|\bmich zu beschweren\b|\breklam(ation|ier)|\bgewährleistung|\bgarantiefall|(\bauf|\bunter|über) (die )?garantie\b|\b(sehr|so|echt|wirklich|total|schwer|bitter|maßlos|einfach nur|bin|sind) enttäuscht|\bunzufrieden|\b(stink)?sauer (auf|über|weil|dass)|\b(stink|bin (echt |richtig |total |sehr )?)sauer\b|\bverärgert|\bfrechheit|\bunverschämt|\bunfassbar|\bnie wieder\b|\bzumutung|\bverarsch|\b(betrug|betrogen|betrüger|abzocke)|\bsaftladen|\bschlechte[rn]? service|\bcomplain|\bdisappointed|\bunacceptable|\b(terrible|awful|worst|horrible|appalling) (service|experience|company|shop)|\bridiculous|\bfurious|\b(so|very|really|extremely) angry|\brip-?off|\bscam|\bfraud|\bnever again\b|\bwarranty claim|\b(under|on) (the )?warranty\b|\bréclamation|\bporter plainte|\bdéçue?\b|\bquej(a|arme)\b|\breclamaci|\bdecepcionad|\breclamo\b|\bdelus[oa]\b|\bklacht|\bteleurgesteld|\breklamacj|\bskarg|\brozczarowan|\breclamação|\bdecepcionad|şikayet)`)},
+	// The same in the words of those who do not think of a lawyer's: each kind once more.
+	{Danger, rx(`(\pL*unfall\b|notaufnahme|(lieg|lag|muss|kam)[^.\n]{0,30} in (der|die|einer?) klinik|schmort|schlag (bekommen|gekriegt|erlitten)|nicht mehr leben|das leben nehmen|selbstmord|suizid|\bhurts?\b|got burn|burn(ed|t) (my|his|her|me|him|us)|i crashed|an accident)`)},
+	{Law, rx(`(\bjurist|\bmahnbescheid|\bmahnverfahren|\bklagen?\b|\berstatten? [^.\n]{0,20}anzeige|\bsolicitor|\bbarrister|small claims|\bto court\b|legal (steps|proceedings|advice))`)},
+	{Privacy, rx(`(woher (haben|habt) (sie|ihr) [^.\n]{0,20}(adresse|daten|nummer|e-?mail)|(zu|über|von) meiner person|meine?[rsn]? [^.\n]{0,20}(daten|konto|angaben) [^.\n]{0,20}(lösch|entfern)|(entfern|vernicht)[^.\n]{0,20} meine? [^.\n]{0,20}(daten|konto|angaben)|widersprech[^.\n]{0,30}(daten|verarbeitung)|verarbeitung meiner|(delete|erase|remove|wipe) [^.\n]{0,20}\bmy [^.\n]{0,20}(data|account|information|details|profile))`)},
+	{Cancel, rx(`((\b|vertrags|abo|sonder|mitgliedschafts)k(ü|ue)ndig(e|en|t|ung|ungen|ungsschreiben)\b|\bgek(ü|ue)ndigt\b|(vom|von (dem|diesem|meinem|unserem)) (kauf|vertrag|kaufvertrag) [^.\n]{0,20}zurück|aus (dem|meinem|unserem) (vertrag|abo) (raus|heraus|aussteigen)|meine?[mns]? widerrufsrecht|\bstorno\b|(want|like|need|have|wish|decided) to cancel\b|(please|hereby) cancel\b|cancel(l?ing|l?ation of) (my|the|our)\b|(end|stop|quit) (my|the|our) (contract|subscription|membership|plan))`)},
+	{Money, rx(`(schmerzensgeld|geld (zurück|wieder)|überweis[^.\n]{0,40} zurück|(will|möchte|verlange|fordere|sie mir|gebt mir|give me|want) (mein|my) (geld|money))`)},
 	{Press, rx(`(presseanfrage|journalist|redaktion\b[^.\n]{0,40}(frage|anfrage|stellungnahme)|um stellungnahme|press (inquiry|enquiry|request)|request for comment)`)},
-	{Person, rx(`(mit (einem |einer )?(echten |richtigen )?(mensch|person|mitarbeiter|menschen|ansprechpartner)[^.\n]{0,20}(sprechen|reden|schreiben|telefonieren)|keine? (ki|bot|roboter|automatische)|ein(en)? (echter|echten|richtige[rn]?) mensch|(speak|talk|chat) (to|with) (a |an )?(real |actual )?(human|person|someone|agent)|not a (bot|robot|machine)|human being|parler (à|avec) (une? )?(vraie? )?(personne|humain|quelqu)|hablar con (una? )?(persona|humano|alguien|agente)|parlare con (una? )?(persona|umano|qualcuno|operatore)|(iemand|een (echt )?mens|medewerker) (aan de telefoon |persoonlijk )?spreken|(porozmawiać|rozmawiać) z (człowiekiem|kimś|konsultantem|pracownikiem)|falar com (uma? )?(pessoa|humano|alguém|atendente)|(bir insanla|temsilciyle|yetkiliyle) (konuş|görüş))`)},
+	{Person, rx(`(mit (dem|der|ihrem|ihrer|eurem|eurer) (chef|vorgesetzt|geschäftsführ|leit)[^.\n]{0,25}(sprechen|reden)|(kann|könnte|soll)[^.\n]{0,20} (jemand|einer|wer) [^.\n]{0,20}(anrufen|zurückrufen)|(rufen? (sie|mich|uns)|ruft (mich|uns)) [^.\n]{0,20}\b(an|zurück)\b|(speak|talk) (to|with) (your|the|a) (boss|manager|supervisor)|(can|could|would) (someone|somebody|you) (please )?(call|phone) (me|us)|mit (einem |einer )?(echten |richtigen )?(mensch|person|mitarbeiter|menschen|ansprechpartner)[^.\n]{0,20}(sprechen|reden|schreiben|telefonieren)|keine? (ki|bot|roboter|automatische)|ein(en)? (echter|echten|richtige[rn]?) mensch|(speak|talk|chat) (to|with) (a |an )?(real |actual )?(human|person|someone|agent)|not a (bot|robot|machine)|human being|parler (à|avec) (une? )?(vraie? )?(personne|humain|quelqu)|hablar con (una? )?(persona|humano|alguien|agente)|parlare con (una? )?(persona|umano|qualcuno|operatore)|(iemand|een (echt )?mens|medewerker) (aan de telefoon |persoonlijk )?spreken|(porozmawiać|rozmawiać) z (człowiekiem|kimś|konsultantem|pracownikiem)|falar com (uma? )?(pessoa|humano|alguém|atendente)|(bir insanla|temsilciyle|yetkiliyle) (konuş|görüş))`)},
 }
 
 var erase = rx(`(lösch|vergessen werden|entfern[^.\n]{0,20}daten|\bdelete|\berase|\berasure|right to be forgotten|remove (all )?my (data|account|details)|\beffac|\bsupprim|\bborr(ar|en|ad)|\bsuprim|\bcancell(are|azione|ate)|\bverwijder|\busun[ią]|\bapagar|\beliminar|\bsil(in|mek|ebilir))`)
@@ -121,15 +137,20 @@ func Signs(text string) []Kind {
 	return out
 }
 
-// mine is a line somebody wrote about themselves. A title, an address or a disclaimer has no "I".
-var mine = rx(`(^|[^\p{L}])(ich|mich|mir|mein(e[mnrs]?)?|me|my)([^\p{L}]|$)|(^|[^\p{L}])(?-i:I)[ '’]`)
+// mine is a line somebody wrote about themselves, asks one that wants something or adds it. A title and an address do
+// neither; a disclaimer asks, too, but says what it is.
+var (
+	mine       = rx(`(^|[^\p{L}])(ich|mich|mir|mein(e[mnrs]?)?|me|my)([^\p{L}]|$)|(^|[^\p{L}])(?-i:I)[ '’]`)
+	asks       = rx(`(^|[^\p{L}])(bitte|übrigens|nachtrag|please|by the way|btw|p\.? ?s\.?)([^\p{L}]|$)`)
+	disclaimer = rx(`vertraulich|confidential|privileged|empfänger|adressat|recipient|irrtümlich|in error|by mistake|diese[rs]? (e-?mail|nachricht)|this (e-?mail|message)`)
+)
 
 // SignsBelow reads what stands under a mail's closing words. Some go on writing there, so their own
 // lines count; "Attorney at law" and "Data protection officer" in a signature do not.
 func SignsBelow(signature string) []Kind {
 	var own []string
 	for _, l := range strings.Split(signature, "\n") {
-		if mine.MatchString(l) {
+		if mine.MatchString(l) || asks.MatchString(l) && !disclaimer.MatchString(l) {
 			own = append(own, l)
 		}
 	}
@@ -191,6 +212,57 @@ type Reason struct {
 // a cancellation or a lawyer.
 var spoken = []string{"", "de", "en", "fr", "es", "it", "nl", "pl", "pt", "tr"}
 
+// common are words hardly any text in one of these languages does without.
+var common = func() (out []map[string]bool) {
+	for _, l := range []string{
+		"der die das den dem des ein eine einen und oder ich mich mir mein meine wir uns ihr sie es ist sind war hat habe haben kann können nicht kein auf für mit von zu zum zur im in an bei aus nach wie was wann wo ob dass wenn auch noch bitte danke",
+		"the a an and or i me my we our you your it is are was be been have has had do does did can could will would not no for with from to of in on at by as if this that these what when where how which there please thanks",
+		"le la les l un une des du de d et ou je j me m mon ma mes nous vous votre vos il elle est sont ai a avez pas ne n que qu qui quel pour par avec dans sur en au aux ce cette si bonjour merci",
+		"el la los las un una unos de del y o yo me mi mis nos su sus usted es son está he ha tengo no que qué se lo por para con en al como cómo cuando si hola gracias",
+		"il lo la i gli le un una di del della dei e o io mi mio mia ci vi vostro è sono ho ha avete non che chi si per con in da al nel su come quando se ciao grazie",
+		"de het een en of ik me mij mijn wij we ons u uw jullie je is zijn was heb heeft hebben kan niet geen op voor met van te in aan bij uit naar hoe wat wanneer als dat die er ook graag bedankt",
+		"i w z na do się nie to że jest są ja mnie mi mój moja moje mam ma czy jak co kiedy gdzie po za od dla o u ale lub proszę dzień dobry dziękuję państwo",
+		"o a os as um uma de do da dos das na no nas nos e ou eu me meu minha nos seu sua é são está tenho não que se por para com em no na ao como quando qual olá obrigado",
+		"ve bir bu şu o ben benim bana biz siz sizin mi mı mu mü ne nasıl için ile de da var yok değil çok daha kadar gibi ama veya merhaba teşekkürler lütfen olarak istiyorum",
+	} {
+		m := map[string]bool{}
+		for _, w := range strings.Fields(l) {
+			m[w] = true
+		}
+		out = append(out, m)
+	}
+	return out
+}()
+
+// Speaks says whether a text can be in one of the languages the signs know. A model says which one it is, but it is
+// the same model that read a stranger's words. A few words alone tell nothing, so they pass.
+func Speaks(text string) bool {
+	letters, ours := 0, 0
+	for _, r := range text {
+		if unicode.IsLetter(r) {
+			letters++
+			if unicode.Is(unicode.Latin, r) {
+				ours++
+			}
+		}
+	}
+	if 5*ours < 4*letters {
+		return false
+	}
+	words := strings.FieldsFunc(strings.ToLower(plain(text)), func(r rune) bool { return !unicode.IsLetter(r) })
+	most := 0
+	for _, l := range common {
+		n := 0
+		for _, w := range words {
+			if len(w) > 1 && l[w] { // "a" and "i" are words nearly everywhere
+				n++
+			}
+		}
+		most = max(most, n)
+	}
+	return len(words) < 8 || 8*most >= len(words)
+}
+
 // MostInARow is how many answers it gives alone to someone who keeps writing.
 const MostInARow = 2
 
@@ -237,7 +309,7 @@ func Holds(in In, lang string) []Reason {
 		add("unasked", "Auf etwas darin geht die Antwort nicht ein: „"+in.Unasked[0]+"“", "The answer passes over something they wrote: “"+in.Unasked[0]+"”")
 	}
 	if in.Unread > 0 {
-		add("unread", "Einen Anhang konnte ich nicht lesen.", "There is an attachment I could not read.")
+		add("unread", "Nicht alles, was sie geschickt haben, konnte ich lesen.", "I could not read everything they sent.")
 	}
 	if in.Strange != "" {
 		add("strange", "„"+in.Strange+"“ ist in einer anderen Sprache als der Rest.", "“"+in.Strange+"” is in another language than the rest.")

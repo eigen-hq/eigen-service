@@ -78,16 +78,45 @@ func speaksForSomeone(m mail.Mail, ours []string) bool {
 }
 
 // Doubtful: a machine wrote it for nobody, so an answer would go to a machine (RFC 3834), or our own mail
-// server says that the sender is not who it says. A person looks before anything leaves for that address.
+// server does not say that it comes from where it says. A person looks before anything leaves for that address.
 func Doubtful(m mail.Mail, ours []string) bool {
 	auto, _, _ := strings.Cut(strings.ToLower(head(m, "auto-submitted")), ";")
 	if auto = strings.TrimSpace(auto); (auto != "" && auto != "no" || head(m, "return-path") == "<>") && !speaksForSomeone(m, ours) {
 		return true
 	}
-	return forged.MatchString(head(m, "authentication-results")) // the first one: our server's, what stands below anyone can write
+	return !believed(strings.ToLower(head(m, "authentication-results")), m.From.Address) // the first one: our server's, what stands below anyone can write
 }
 
-var forged = regexp.MustCompile(`(?i)\bdmarc\s*=\s*(fail|permerror)\b`)
+// Form: a machine wrote it for the person in Reply-To, as a website's form does. Anyone types anyone's address
+// there, and anyone's own server can send such a mail and pass every check.
+func Form(m mail.Mail, ours []string) bool { return speaksForSomeone(m, ours) }
+
+var (
+	verdict = regexp.MustCompile(`\b(dmarc|dkim|spf)\s*=\s*(\w+)([^;]*)`)
+	signer  = regexp.MustCompile(`(?:header\.[di]|smtp\.mail(?:from)?)\s*=\s*"?(?:[^\s;"@]*@)?([a-z0-9.-]+)`)
+)
+
+// believed: our mail server checked where a mail comes from, and the domain in From passed: by its own rule (DMARC),
+// or by a signature or a server that is its own. Most small domains publish no rule, so "none" says nothing for
+// it. A server that checks nothing leaves it open.
+func believed(results, from string) bool {
+	_, domain, _ := strings.Cut(strings.ToLower(from), "@")
+	checked, passed := false, false
+	for _, v := range verdict.FindAllStringSubmatch(results, -1) {
+		checked = true
+		switch {
+		case v[1] == "dmarc" && (v[2] == "fail" || v[2] == "permerror"):
+			return false
+		case v[2] == "pass" && v[1] == "dmarc":
+			passed = true
+		case v[2] == "pass":
+			for _, d := range signer.FindAllStringSubmatch(v[3], -1) {
+				passed = passed || d[1] == domain || strings.HasSuffix(d[1], "."+domain) || strings.Contains(d[1], ".") && strings.HasSuffix(domain, "."+d[1])
+			}
+		}
+	}
+	return passed || !checked
+}
 
 func replyTo(m mail.Mail) mail.Who {
 	h := head(m, "reply-to")
@@ -95,6 +124,20 @@ func replyTo(m mail.Mail) mail.Who {
 		h = d
 	}
 	return Address(h)
+}
+
+// Mailbox is an address in the one spelling that stands for all of them: what counts how much one person gets
+// must not take lena+1@ for someone else.
+func Mailbox(address string) string {
+	who, domain, _ := strings.Cut(strings.ToLower(strings.TrimSpace(address)), "@")
+	who, _, _ = strings.Cut(who, "+")
+	if domain = strings.TrimSuffix(domain, "."); domain == "googlemail.com" {
+		domain = "gmail.com"
+	}
+	if domain == "gmail.com" {
+		who = strings.ReplaceAll(who, ".", "")
+	}
+	return who + "@" + domain
 }
 
 var angled = regexp.MustCompile(`^\s*"?([^"<]*?)"?\s*<([^<>\s]+@[^<>\s]+)>`)
