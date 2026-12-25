@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -501,8 +502,16 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 	if c.who.Address == "" {
 		return nil
 	}
-	if kind == letter.Newsletter {
+	for _, w := range append(append([]mail.Who{}, m.To...), m.Cc...) {
+		if a := letter.Address(w.Address).Address; a != "" && !strings.EqualFold(a, c.who.Address) && !slices.ContainsFunc(ours, func(o string) bool { return strings.EqualFold(o, a) }) && len(c.cc) < mostCopies {
+			c.cc = append(c.cc, mail.Who{Name: first(w.Name, 80), Address: strings.ToLower(a)})
+		}
+	}
+	switch {
+	case kind == letter.Newsletter:
 		c.aside = words.T{De: "Ein Rundschreiben", En: "Sent to many"}.In(s.Lang())
+	case belongs == 0 && s.never(ctx, c.who.Address):
+		c.aside = words.T{De: "Von hier kam noch nie eine Anfrage", En: "Never a request from here"}.In(s.Lang())
 	}
 	for _, f := range m.Files {
 		if len(f.Data) == 0 || len(c.files) == 20 {
@@ -519,6 +528,17 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 		_, err := s.open(ctx, c)
 		return err
 	})
+}
+
+// never: a person here said more than once that what this address sends is no request, and nothing
+// else ever came from it. One look by a person brings any of it back.
+func (s *Service) never(ctx context.Context, address string) bool {
+	type seen struct {
+		Aside int `json:"aside"`
+		Other int `json:"other"`
+	}
+	n, err := store.One[seen](ctx, s.DB, `SELECT count(*) FILTER (WHERE r.state='aside' AND r.no_by<>'') AS aside, count(*) FILTER (WHERE r.state<>'aside') AS other FROM request r JOIN customer c ON c.id=r.customer WHERE c.email=?`, strings.ToLower(address))
+	return err == nil && n.Aside >= 2 && n.Other == 0
 }
 
 // belongs finds the request a mail goes on with: what it answers, the number in its subject, or

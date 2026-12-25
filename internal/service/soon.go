@@ -1,0 +1,142 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/mail"
+	"github.com/eigen-hq/eigen-kit/op"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
+	"github.com/eigen-hq/eigen-service/internal/letter"
+)
+
+// Silence is what people mind most. Whoever still waits after some hours hears once that their
+// request is here and lies with a person (S-16). Fixed words, no model, no promise of a time; the
+// customer waits on as before, and nobody here sees less to do for it.
+
+var onIt = map[string]string{
+	"de": "Hallo,\n\ndie Nachricht ist bei uns angekommen, als Anfrage %d. Sie liegt jetzt bei einem Menschen aus unserem Team, der antwortet, sobald es geht. Wer noch etwas ergänzen möchte, antwortet einfach auf diese Mail.",
+	"en": "Hello,\n\nyour message has arrived, as request %d. It is now with a person on our team, who will answer as soon as they can. If you want to add something, just reply to this mail.",
+	"fr": "Bonjour,\n\nvotre message nous est bien parvenu, sous le numéro %d. Il est maintenant entre les mains d'une personne de notre équipe, qui vous répondra dès que possible. Pour ajouter quelque chose, répondez simplement à ce message.",
+	"es": "Hola:\n\nHemos recibido su mensaje, con el número %d. Ahora lo tiene una persona de nuestro equipo, que responderá en cuanto pueda. Si quiere añadir algo, responda a este correo.",
+	"it": "Buongiorno,\n\nil suo messaggio è arrivato, con il numero %d. Ora è nelle mani di una persona del nostro team, che risponderà appena possibile. Per aggiungere qualcosa, basta rispondere a questa mail.",
+	"nl": "Hallo,\n\nuw bericht is aangekomen, als aanvraag %d. Het ligt nu bij iemand van ons team, die zo snel mogelijk antwoordt. Wilt u iets toevoegen, beantwoord dan deze mail.",
+	"pl": "Dzień dobry,\n\notrzymaliśmy Państwa wiadomość pod numerem %d. Zajmuje się nią teraz osoba z naszego zespołu i odpowie najszybciej, jak to możliwe. Aby coś dodać, wystarczy odpowiedzieć na tę wiadomość.",
+	"pt": "Olá,\n\na sua mensagem chegou, com o número %d. Está agora com uma pessoa da nossa equipa, que responderá assim que possível. Para acrescentar algo, basta responder a este e-mail.",
+	"tr": "Merhaba,\n\nmesajınız %d numarasıyla bize ulaştı. Şu anda ekibimizden birinde, en kısa sürede yanıtlayacak. Eklemek istediğiniz bir şey varsa bu e-postayı yanıtlamanız yeterli.",
+}
+
+func (s *Service) soonOps() {
+	op.Add(s.R, op.Op{Name: "tellWhoWaits", Kind: op.Reach, Title: words.T{De: "Bescheid geben, wenn es dauert", En: "Say so when it takes longer"},
+		About: "Sends whoever still waits after some hours one short mail: it arrived and lies with a person. Once per request, in fixed words, by day only. Zero hours switch it off."},
+		func(ctx context.Context, in soonIn) (House, error) {
+			if in.Hours < 0 || in.Hours > 72 {
+				return House{}, fault.Bad("Nach wie vielen Stunden? | | Zwischen einer und 72, oder 0, damit ich nichts schreibe.", "After how many hours? | | Between one and 72, or 0 so I write nothing.")
+			}
+			if err := s.DB.Update(ctx, "house", 1, store.Set{"soon": in.Hours}); err != nil {
+				return House{}, err
+			}
+			if err := s.Desk.Drop(ctx, "house/soon", ""); err != nil {
+				return House{}, err
+			}
+			return s.house(ctx)
+		},
+		op.Card(func(ctx context.Context, in soonIn) (string, string) {
+			return words.T{De: fmt.Sprintf("Kunden nach %d Stunden Bescheid geben, dass jemand dran ist", in.Hours), En: fmt.Sprintf("Tell customers after %d hours that someone is on it", in.Hours)}.In(who.From(ctx).Lang), "house/soon"
+		}))
+}
+
+type soonIn struct {
+	Hours int `json:"hours" jsonschema:"after how many hours; 0 switches it off"`
+}
+
+// stillOn tells whoever waits that a person is on it, or suggests to do so once someone waited a day.
+func (s *Service) stillOn(ctx context.Context) error {
+	if h := now().In(s.Config.Zone).Hour(); h < 7 || h >= 21 {
+		return nil // at night nobody believes that a person is on it
+	}
+	h, err := s.house(ctx)
+	if err != nil {
+		return err
+	}
+	hours := h.Soon
+	if hours == 0 {
+		hours = 24
+	}
+	// Nobody hears late that their question of last week arrived.
+	l, err := s.list(ctx, `WHERE r.state='you' AND r.waits_since<>'' AND r.waits_since<? AND r.waits_since>? AND r.heard_at='' AND c.email<>'' AND r.channel IN ('mail','page')
+		AND NOT EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.dir='out' AND m.state='leaving') ORDER BY r.waits_since LIMIT 30`,
+		store.Time(now().Add(-time.Duration(hours)*time.Hour)), store.Time(now().Add(-time.Duration(hours+24)*time.Hour)))
+	if err != nil || len(l) == 0 {
+		return err
+	}
+	if h.Soon == 0 {
+		return s.offerSoon(ctx, len(l))
+	}
+	for _, r := range l {
+		if slices.Contains(r.Kinds, gate.Danger) {
+			continue // that needs a person now, not a kind word
+		}
+		if err := s.sayOnIt(ctx, r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) offerSoon(ctx context.Context, n int) error {
+	if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM proposal WHERE ref='house/soon'`); err != nil || n > 0 {
+		return err // asked once, whatever they said
+	}
+	return s.act(ctx, "tellWhoWaits", words.T{De: "Etwas vorgeschlagen", En: "Suggested something"}, func(ctx context.Context) error {
+		_, err := s.Desk.Propose(ctx, desk.Proposal{Op: "tellWhoWaits", Input: []byte(`{"hours":4}`), Kind: "soon", Ref: "house/soon", Rank: 12,
+			Title:   words.T{De: "Soll ich Bescheid geben, wenn es länger dauert?", En: "Shall I say so when it takes longer?"}.In(s.Lang()),
+			Why:     words.T{De: "Jemand wartet seit über einem Tag und weiß nicht, ob die Nachricht angekommen ist. Nach vier Stunden schreibe ich dann einmal, dass sie da ist und bei einem von euch liegt.", En: "Someone has been waiting for more than a day and does not know whether their message arrived. After four hours I would write once that it is here and lies with one of you."}.In(s.Lang()),
+			Without: words.T{De: "Kunden hören erst mit der Antwort von uns.", En: "Customers first hear from us with the answer."}.In(s.Lang())})
+		return err
+	})
+}
+
+func (s *Service) sayOnIt(ctx context.Context, r Request) error {
+	box, err := s.boxFor(ctx, r)
+	if err != nil {
+		return nil // no way to write to anyone yet; that is said elsewhere
+	}
+	lang := r.Lang
+	if onIt[lang] == "" {
+		if lang = "en"; r.Lang == "" {
+			lang = s.Lang()
+		}
+	}
+	ms, err := s.messages(ctx, r.ID)
+	if err != nil {
+		return err
+	}
+	set := store.Set{"request": r.ID, "dir": between, "author": "rule", "via": "mail", "mail_id": mail.NewID(box.Address), "text": fmt.Sprintf(onIt[lang], r.ID), "signature": s.Company(ctx), "topic": 0,
+		"state": "leaving", "send_at": store.Now(), "at": store.Now(), "subject": letter.WithNumber(r.Subject, r.ID)}
+	for _, m := range ms {
+		if m.Dir == "in" && m.MailID != "" {
+			set["refs"], set["subject"] = append(append([]string{}, m.Refs...), m.MailID), letter.WithNumber(orElse(m.Subject, r.Subject), r.ID)
+		}
+	}
+	return s.act(ctx, "sayOnIt", words.T{De: "Bescheid gegeben, dass jemand dran ist", En: "Said that someone is on it"}, func(ctx context.Context) error {
+		return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+			note(ctx, r)
+			id, err := s.DB.Insert(ctx, "message", set)
+			if err != nil {
+				return err
+			}
+			if err := s.DB.Update(ctx, "request", r.ID, store.Set{"heard_at": store.Now()}); err != nil {
+				return err
+			}
+			return s.Jobs.Add(ctx, "send", itoa(id), sendJob{id}, now())
+		})
+	})
+}

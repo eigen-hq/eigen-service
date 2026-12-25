@@ -50,6 +50,10 @@ func (s *Service) setup() error {
 	s.boxOps()
 	s.siteOps()
 	s.topicOps()
+	s.noticeOps()
+	s.soonOps()
+	s.privacyOps()
+	s.tryOps()
 	s.requestOps()
 	s.answerOps()
 	s.todayOps()
@@ -57,6 +61,9 @@ func (s *Service) setup() error {
 	s.Jobs.Every("mail", time.Minute, s.readBoxes)
 	s.Jobs.Every("due", 5*time.Minute, s.due)
 	s.Jobs.Every("waves", 15*time.Minute, s.waves)
+	s.Jobs.Every("stillOn", 10*time.Minute, s.stillOn)
+	s.Jobs.Every("sweep", time.Hour, s.sweep)
+	s.Jobs.Every("forgetOld", 6*time.Hour, s.forgetOld)
 	s.Jobs.Every("knowledge", 15*time.Minute, s.teach)
 	s.Desk.Decided = s.decided
 	return nil

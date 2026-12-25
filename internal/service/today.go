@@ -8,6 +8,7 @@ import (
 
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/files"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
@@ -19,7 +20,8 @@ type Decision struct {
 	Card    desk.Proposal `json:"card"`
 	Request *Request      `json:"request,omitempty"`
 	Asked   string        `json:"asked,omitempty" jsonschema:"what the customer wrote last"`
-	Files   int           `json:"files,omitempty" jsonschema:"how many files came along"`
+	Ours    string        `json:"ours,omitempty" jsonschema:"the same in the company's language, where it is in another one"`
+	Files   []files.File  `json:"files,omitempty" jsonschema:"what came along"`
 	Check   *Checked      `json:"check,omitempty"`
 	Topic   *Topic        `json:"topic,omitempty"`
 	Same    []Request     `json:"same,omitempty" jsonschema:"everyone who waits because of the same"`
@@ -52,6 +54,7 @@ type Numbers struct {
 	Minutes int `json:"minutes" jsonschema:"until the first answer, half of them faster; -1: none yet"`
 	Helped  int `json:"helped" jsonschema:"customers who said it helped"`
 	Not     int `json:"not" jsonschema:"customers who said it did not"`
+	Served  int `json:"served" jsonschema:"people who found their answer on the page and did not have to ask"`
 }
 
 // Today is what needs a person now, and what was done without them.
@@ -89,16 +92,6 @@ func (s *Service) todayOps() {
 	op.Add(s.R, op.Op{Name: "getToday", Kind: op.Read, Title: words.T{De: "Heute ansehen", En: "See today"},
 		About: "What needs a person now, the weightiest first, who waits for an answer, and what the agent did by itself. Use it for: what is there to do, is anyone waiting, what did you do."},
 		func(ctx context.Context, _ app.None) (Today, error) { return s.today(ctx) })
-	op.Add(s.R, op.Op{Name: "forgetCustomer", Kind: op.Final, Title: words.T{De: "Alles über jemanden gelöscht", En: "Deleted all about someone"},
-		About: "Deletes a customer with everything they wrote and every answer, for good, also from the log. For someone who asks for it by law. The mail in the mailbox itself stays."},
-		s.forgetCustomer,
-		op.Card(func(ctx context.Context, in customerIn) (string, string) {
-			c, err := s.customer(ctx, in.Customer)
-			if err != nil {
-				return "", ""
-			}
-			return words.T{De: "Alles über " + c.Called() + " löschen", En: "Delete everything about " + c.Called()}.In(who.From(ctx).Lang), "customer/" + itoa(c.ID)
-		}))
 }
 
 const shown = 40 // decisions with all around them
@@ -155,13 +148,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 				continue
 			}
 			d.Request = &r
-			type last struct {
-				Text  string  `json:"text"`
-				Files []int64 `json:"files" db:"files,json"`
-			}
-			if m, err := store.One[last](ctx, s.DB, `SELECT text, files FROM message WHERE request=? AND dir='in' ORDER BY id DESC LIMIT 1`, id); err == nil {
-				d.Asked, d.Files = first2(m.Text, 1500), len(m.Files)
-			}
+			s.lastSaid(ctx, id, &d)
 			if c.Op == "sendAnswer" {
 				if d.Check, err = s.checkCard(ctx, c); err != nil {
 					return out, err
@@ -182,8 +169,9 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		if along[r.ID] {
 			continue
 		}
-		asked, _ := store.One[string](ctx, s.DB, `SELECT text FROM message WHERE request=? AND dir='in' ORDER BY id DESC LIMIT 1`, r.ID)
-		out.Decisions = append(out.Decisions, Decision{Request: &r, Asked: first2(asked, 1500), Card: desk.Proposal{Kind: "bare", Ref: ref(r.ID), Title: r.Gist, Input: json.RawMessage(`{}`), Rank: rank(r), State: "open", At: r.LastAt}})
+		d := Decision{Request: &r, Card: desk.Proposal{Kind: "bare", Ref: ref(r.ID), Title: r.Gist, Input: json.RawMessage(`{}`), Rank: rank(r), State: "open", At: r.LastAt}}
+		s.lastSaid(ctx, r.ID, &d)
+		out.Decisions = append(out.Decisions, d)
 	}
 	sort.SliceStable(out.Decisions, func(i, j int) bool { return out.Decisions[i].Card.Rank > out.Decisions[j].Card.Rank })
 	type waits struct {
@@ -199,7 +187,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		return out, err
 	}
 	if out.Leaving, err = store.All[Leaving](ctx, s.DB, `SELECT m.id AS message, m.request, CASE WHEN c.name<>'' THEN c.name ELSE c.email END AS name, r.gist, m.text, m.author='agent' AS by_agent, m.send_at AS at
-		FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer WHERE m.state='leaving' ORDER BY m.send_at`); err != nil {
+		FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer WHERE m.state='leaving' AND m.dir='out' ORDER BY m.send_at`); err != nil {
 		return out, err
 	}
 	local := now().In(s.Config.Zone)
@@ -234,6 +222,20 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 	n, err := store.One[n3](ctx, s.DB, `SELECT (SELECT count(*) FROM topic WHERE gone=0 AND released=0 AND tell<>'') AS drafts, (SELECT count(*) FROM topic WHERE gone=0) AS topics, (SELECT count(*) FROM request WHERE state='aside' AND at>=?) AS aside`, store.Time(now().AddDate(0, 0, -1)))
 	out.Drafts, out.Topics, out.Aside = n.Drafts, n.Topics, n.Aside
 	return out, err
+}
+
+// lastSaid puts what the customer wrote last beside a decision.
+func (s *Service) lastSaid(ctx context.Context, request int64, d *Decision) {
+	m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='in' ORDER BY id DESC LIMIT 1`, request)
+	if err != nil {
+		return
+	}
+	d.Asked, d.Ours = first2(m.Text, 1500), first2(m.Ours, 1500)
+	for _, id := range m.FileIDs {
+		if f, err := s.Files.Get(ctx, id); err == nil {
+			d.Files = append(d.Files, f)
+		}
+	}
 }
 
 func (s *Service) days(ctx context.Context, midnight time.Time) ([]Day, error) {
@@ -284,7 +286,8 @@ func (s *Service) numbers(ctx context.Context, from, to time.Time) (Numbers, err
 		(SELECT count(*) FROM message WHERE dir='out' AND author='person' AND draft<>'' AND draft<>text AND at>=? AND at<?) AS changed,
 		-1 AS minutes,
 		(SELECT count(*) FROM request WHERE happy=1 AND last_at>=? AND last_at<?) AS helped,
-		(SELECT count(*) FROM request WHERE happy=-1 AND last_at>=? AND last_at<?) AS "not"`, a, b, a, b, a, b, a, b, a, b, a, b)
+		(SELECT count(*) FROM request WHERE happy=-1 AND last_at>=? AND last_at<?) AS "not",
+		(SELECT coalesce(sum(n),0) FROM x_served WHERE day>=? AND day<=?) AS served`, a, b, a, b, a, b, a, b, a, b, a, b, s.dayOf(from), s.dayOf(to.Add(-time.Second)))
 	if err != nil {
 		return n, err
 	}
@@ -303,56 +306,4 @@ func (s *Service) numbers(ctx context.Context, from, to time.Time) (Numbers, err
 	sort.Ints(m)
 	n.Minutes = m[len(m)/2]
 	return n, nil
-}
-
-type customerIn struct {
-	Customer int64 `json:"customer"`
-}
-
-func (s *Service) forgetCustomer(ctx context.Context, in customerIn) (Requests, error) {
-	c, err := s.customer(ctx, in.Customer)
-	if err != nil {
-		return Requests{}, err
-	}
-	rs, err := s.list(ctx, `WHERE r.customer=?`, c.ID)
-	if err != nil {
-		return Requests{}, err
-	}
-	rows := map[string][]int64{"customer": {c.ID}}
-	refs := []string{"customer/" + itoa(c.ID)}
-	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
-		for _, r := range rs {
-			rows["request"], refs = append(rows["request"], r.ID), append(refs, ref(r.ID))
-			ms, err := s.messages(ctx, r.ID)
-			if err != nil {
-				return err
-			}
-			for _, m := range ms {
-				rows["message"] = append(rows["message"], m.ID)
-				for _, f := range m.FileIDs {
-					if err := s.Files.Forget(ctx, f); err != nil {
-						return err
-					}
-				}
-				for _, k := range []string{"send", "learn"} {
-					if _, err := s.Jobs.Drop(ctx, k, itoa(m.ID)); err != nil {
-						return err
-					}
-				}
-			}
-			ps, err := store.All[int64](ctx, s.DB, `SELECT id FROM proposal WHERE ref=?`, ref(r.ID))
-			if err != nil {
-				return err
-			}
-			rows["proposal"] = append(rows["proposal"], ps...)
-			if _, err := s.Jobs.Drop(ctx, "work", itoa(r.ID)); err != nil {
-				return err
-			}
-			if err := s.index(ctx, "request", r.ID); err != nil {
-				return err
-			}
-		}
-		return s.DB.Forget(ctx, rows, refs...)
-	})
-	return Requests{}, err
 }

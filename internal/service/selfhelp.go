@@ -1,0 +1,380 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"mime"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
+)
+
+// Most people would rather find an answer than wait for one (S-14). What a person here confirmed and
+// put on the page is found while one still types, by rules and without a model: it costs nothing and
+// is there at once.
+
+// Shown is a topic as customers read it.
+type Shown struct {
+	Topic int64  `json:"topic"`
+	Title string `json:"title"`
+	Text  string `json:"text"`
+	Best  string `json:"best,omitempty"` // the sentence in it that fits what was asked
+}
+
+const showable = `t.gone=0 AND t.shown=1 AND t.released=1 AND t.tell<>''`
+
+// often are the topics on the page, the most asked first.
+func (s *Service) often(ctx context.Context, limit int) ([]Shown, error) {
+	l, err := store.All[Shown](ctx, s.DB, `SELECT t.id AS topic, t.title, t.tell AS text FROM topic t WHERE `+showable+`
+		ORDER BY (SELECT count(*) FROM request r WHERE r.topic=t.id AND r.at>=?) DESC, t.id LIMIT ?`, store.Time(now().AddDate(0, 0, -90)), limit)
+	if l == nil {
+		l = []Shown{}
+	}
+	return l, err
+}
+
+// fitting are the topics on the page that answer what someone types, the best first: those that have
+// most of its telling words, in their text or in what people asked about them before. Nothing of what
+// those people wrote shows. A word every topic has says little, and one that none has speaks against
+// all of them: better no answer than one beside the point.
+func (s *Service) fitting(ctx context.Context, text string, limit int) ([]Shown, error) {
+	out := []Shown{}
+	asked := terms(text)
+	if len(asked) == 0 {
+		return out, nil
+	}
+	type doc struct {
+		Shown
+		Covers string `json:"covers"`
+		Asked  string `json:"asked"`
+	}
+	l, err := store.All[doc](ctx, s.DB, `SELECT t.id AS topic, t.title, t.tell AS text, t.covers,
+		coalesce((SELECT group_concat(gist||' '||subject, char(10)) FROM (SELECT gist, subject FROM request WHERE topic=t.id AND state<>'aside' ORDER BY id DESC LIMIT 25)),'') AS asked
+		FROM topic t WHERE `+showable)
+	if err != nil {
+		return out, err
+	}
+	has := make([][]float64, len(l)) // how well each topic has each word
+	many := make([]float64, len(asked))
+	for i, d := range l {
+		own, others := strings.ToLower(d.Title+" "+d.Covers+" "+d.Text), strings.ToLower(d.Asked)
+		has[i] = make([]float64, len(asked))
+		for k, w := range asked {
+			has[i][k] = max(holds(own, w), 0.8*holds(others, w))
+			many[k] += min(1, 2*has[i][k])
+		}
+	}
+	var all float64
+	says := make([]float64, len(asked))
+	for k := range asked {
+		says[k] = math.Log(1 + float64(max(8, len(l)))/max(0.7, many[k]))
+		all += says[k]
+	}
+	score := map[int64]float64{}
+	for i, d := range l {
+		for k := range asked {
+			score[d.Topic] += has[i][k] * says[k] / all
+		}
+	}
+	sort.SliceStable(l, func(i, j int) bool { return score[l[i].Topic] > score[l[j].Topic] })
+	for _, d := range l {
+		if n := score[d.Topic]; n >= 0.45 && n >= 0.7*score[l[0].Topic] && len(out) < limit {
+			d.Best = best(d.Text, asked)
+			out = append(out, d.Shown)
+		}
+	}
+	return out, nil
+}
+
+// terms are the words of a text that say what it is about.
+func terms(text string) []string {
+	var out []string
+	for _, w := range word.FindAllString(strings.ToLower(text), -1) {
+		if w = strings.Trim(w, ".-+"); utf8.RuneCountInString(w) >= 3 && !stop[w] && !slices.Contains(out, w) && len(out) < 24 {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// holds says how well a text has a word: 1 in any of its forms (kostet, kosten), a half when only
+// its beginning is there (zurückschicken, zurückgeben).
+func holds(text, w string) float64 {
+	r := []rune(w)
+	n := len(r)
+	switch {
+	case n > 6:
+		n = (n*7 + 9) / 10
+	case n > 4:
+		n = 4
+	}
+	if strings.Contains(text, string(r[:n])) {
+		return 1
+	}
+	if len(r) >= 9 && strings.Contains(text, string(r[:6])) {
+		return 0.5
+	}
+	return 0
+}
+
+// best is the sentence of a text that has most of the words: where the eye goes first. Empty when
+// none stands out.
+func best(text string, asked []string) string {
+	var out string
+	top, second := 0.0, 0.0
+	for _, one := range sentences(text) {
+		n, low := 0.0, strings.ToLower(one)
+		for _, w := range asked {
+			n += holds(low, w)
+		}
+		if n > top {
+			out, top, second = one, n, top
+		} else if n > second {
+			second = n
+		}
+	}
+	if top == second || top < float64(len(asked))/2 {
+		return ""
+	}
+	return out
+}
+
+// sentences cuts a text at the ends of its sentences; "z. B." is none.
+func sentences(text string) []string {
+	var out []string
+	r := []rune(text)
+	from := 0
+	cut := func(to int) {
+		if one := strings.TrimSpace(string(r[from:to])); one != "" {
+			out = append(out, one)
+		}
+		from = to
+	}
+	for i, c := range r {
+		switch {
+		case c == '\n':
+			cut(i)
+		case strings.ContainsRune(".!?", c) && i+2 < len(r) && r[i+1] == ' ' && unicode.IsUpper(r[i+2]) && (i < 2 || r[i-2] != ' ' || !unicode.IsLetter(r[i-1])):
+			cut(i + 1)
+		}
+	}
+	cut(len(r))
+	return out
+}
+
+// served counts that an answer on the page was enough. It keeps the topic and the day, nothing else.
+func (s *Service) served(ctx context.Context, r *http.Request) (any, error) {
+	var in struct{ Topic int64 }
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		return nil, fault.Bad("Das kam nicht richtig an. | | ", "That did not arrive in full. | | ").With(err)
+	}
+	_, _, err := s.DB.Exec(ctx, `INSERT INTO x_served (topic,day,n) SELECT t.id, ?, 1 FROM topic t WHERE t.id=? AND `+showable+` ON CONFLICT(topic,day) DO UPDATE SET n=n+1`, s.today0(), in.Topic)
+	return map[string]bool{"ok": err == nil}, err
+}
+
+// usually is how many minutes a person here takes for a first answer, half of them faster; 0 when
+// there is too little to say.
+func (s *Service) usually(ctx context.Context) (int, error) {
+	type span struct {
+		At  string `json:"at"`
+		Out string `json:"out"`
+	}
+	l, err := store.All[span](ctx, s.DB, `SELECT r.at, m.at AS out FROM request r JOIN message m ON m.id=(SELECT min(id) FROM message WHERE request=r.id AND dir='out')
+		WHERE m.author='person' AND m.state='sent' AND r.at>=? ORDER BY r.id DESC LIMIT 60`, store.Time(now().AddDate(0, 0, -28)))
+	if err != nil || len(l) < 5 {
+		return 0, err
+	}
+	var m []int
+	for _, x := range l {
+		m = append(m, max(1, int(store.Parse(x.Out).Sub(store.Parse(x.At))/time.Minute)))
+	}
+	sort.Ints(m)
+	return m[len(m)/2], nil
+}
+
+// answersAsText is what the page shows, for machines that read: a search engine, a person's assistant.
+func (s *Service) answersAsText(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	h, err := s.house(ctx)
+	if err != nil || !h.Page {
+		http.NotFound(w, r)
+		return
+	}
+	l, err := s.often(ctx, 200)
+	ns, err2 := s.shownNotices(ctx)
+	if err != nil || err2 != nil {
+		http.Error(w, "not now", http.StatusServiceUnavailable)
+		return
+	}
+	t := func(de, en string) string { return words.T{De: de, En: en}.In(s.Lang()) }
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s\n\n", s.Company(ctx))
+	if h.About != "" {
+		b.WriteString(h.About + "\n\n")
+	}
+	for _, n := range ns {
+		fmt.Fprintf(&b, "> %s%s\n\n", n.Text, n.span())
+	}
+	for _, x := range l {
+		fmt.Fprintf(&b, "## %s\n\n%s\n\n", x.Title, x.Text)
+	}
+	fmt.Fprintf(&b, "## %s\n\n%s\n", t("Etwas anderes fragen", "Ask something else"), t("Auf ", "On ")+s.Config.URL+"/ask"+t(", oder ein Assistent über MCP: ", ", or an assistant over MCP: ")+s.Config.URL+"/ask/mcp")
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = io.WriteString(w, b.String())
+}
+
+// What people put on the page: pictures, papers, a short film. Nothing that runs.
+var takes = []string{"image/", "video/", "audio/", "application/pdf", "text/plain", "text/csv", "application/vnd.openxmlformats-officedocument.", "application/vnd.oasis.opendocument.", "application/msword", "application/vnd.ms-excel"}
+
+const (
+	fileMost  = 10 << 20  // one file
+	filesMost = 5         // with one message
+	dayMost   = 512 << 20 // all of a day: nobody fills the disk from outside
+)
+
+// takeFile keeps a file until its question comes. Only who put it there knows its key.
+func (s *Service) takeFile(w http.ResponseWriter, r *http.Request) {
+	ctx := who.With(r.Context(), who.Person{Via: who.Rule, Lang: words.Pick(r.Header.Get("Accept-Language"))})
+	r = r.WithContext(ctx)
+	out, err := func() (any, error) {
+		h, err := s.house(ctx)
+		if err != nil || !h.Page {
+			return nil, fault.New(404, "closed", "Hier kann man gerade nicht fragen. | | Per Mail sind wir erreichbar.", "Nobody can ask here right now. | | Please write us a mail.").With(err)
+		}
+		if n, err := store.One[int64](ctx, s.DB, `SELECT coalesce(sum(f.size),0) FROM x_upload u JOIN kit_file f ON f.id=u.file`); err != nil || n > dayMost {
+			return nil, fault.New(507, "full-today", "Dateien nehmen wir hier gerade nicht an. | Heute kamen schon sehr viele. | Bitte per Mail schicken.", "We cannot take files here right now. | Very many came today. | Please send them by mail.").With(err)
+		}
+		tooBig := func(err error) error {
+			return fault.New(413, "file-too-big", "Diese Datei ist zu groß. | Mehr als 10 MB gehen hier nicht. | Ein kleineres Bild genügt, oder per Mail schicken.", "This file is too big. | More than 10 MB does not work here. | A smaller picture is enough, or send it by mail.").With(err)
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, fileMost+4096)
+		f, head, err := r.FormFile("file")
+		if err != nil {
+			return nil, tooBig(err)
+		}
+		defer f.Close()
+		if head.Size > fileMost {
+			return nil, tooBig(nil)
+		}
+		start := make([]byte, 512)
+		n, _ := io.ReadFull(f, start)
+		kind := http.DetectContentType(start[:n])
+		if t := mime.TypeByExtension(strings.ToLower(filepath.Ext(head.Filename))); t != "" && (kind == "application/octet-stream" || kind == "application/zip" || strings.HasPrefix(kind, "text/plain")) {
+			kind = t
+		}
+		if strings.Contains(kind, "svg") || !slices.ContainsFunc(takes, func(p string) bool { return strings.HasPrefix(kind, p) }) {
+			return nil, fault.New(415, "not-this-kind", "Diese Art Datei geht hier nicht. | Bilder, PDFs, Texte und kurze Videos gehen. | Vielleicht ein Foto davon?", "This kind of file does not work here. | Pictures, PDFs, texts and short films do. | Perhaps a photo of it?")
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return nil, err
+		}
+		x, err := s.Files.Put(ctx, head.Filename, f)
+		if err != nil {
+			return nil, err
+		}
+		key := secret()
+		_, _, err = s.DB.Exec(ctx, `INSERT INTO x_upload (key,file,at) VALUES (?,?,?)`, key, x.ID, store.Now())
+		return map[string]any{"key": key, "name": x.Name, "size": x.Size}, err
+	}()
+	w.Header().Set("Cache-Control", "no-store")
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+// claim takes the files someone put there before into their message.
+func (s *Service) claim(ctx context.Context, keys []string) ([]int64, error) {
+	if len(keys) > filesMost {
+		return nil, fault.Bad(fmt.Sprintf("Das sind zu viele Dateien. | | %d auf einmal gehen, weitere danach.", filesMost), fmt.Sprintf("These are too many files. | | %d at a time work, more afterwards.", filesMost))
+	}
+	var out []int64
+	for _, k := range keys {
+		id, err := store.One[int64](ctx, s.DB, `SELECT file FROM x_upload WHERE key=? AND used=0`, k)
+		if err != nil {
+			return nil, fault.New(410, "file-gone", "Eine Datei ist nicht mehr da. | Sie lag zu lange hier. | Bitte noch einmal auswählen.", "A file is no longer here. | It lay here for too long. | Please choose it again.").With(err)
+		}
+		if _, _, err := s.DB.Exec(ctx, `UPDATE x_upload SET used=1 WHERE key=?`, k); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// sweep deletes files whose question never came.
+func (s *Service) sweep(ctx context.Context) error {
+	type up struct {
+		Key  string `json:"key"`
+		File int64  `json:"file"`
+		Used bool   `json:"used"`
+	}
+	l, err := store.All[up](ctx, s.DB, `SELECT key, file, used FROM x_upload WHERE at<?`, store.Time(now().Add(-24*time.Hour)))
+	if err != nil {
+		return err
+	}
+	for _, u := range l {
+		if !u.Used {
+			if err := s.Files.Forget(ctx, u.File); err != nil && fault.Of(err).Status != 404 {
+				return err
+			}
+		}
+		if _, _, err := s.DB.Exec(ctx, `DELETE FROM x_upload WHERE key=?`, u.Key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func spokenFiles(m Message) []SpokenFile {
+	var out []SpokenFile
+	for _, f := range m.Files {
+		out = append(out, SpokenFile{f.ID, f.Name, f.Mime})
+	}
+	return out
+}
+
+// giveFile gives a customer a file that stands in the conversation on their page.
+func (s *Service) giveFile(w http.ResponseWriter, r *http.Request) {
+	ctx := who.With(r.Context(), who.Person{Via: who.Rule, Lang: words.Pick(r.Header.Get("Accept-Language"))})
+	r = r.WithContext(ctx)
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	err := func() error {
+		x, err := s.byToken(ctx, r.PathValue("token"))
+		if err != nil {
+			return err
+		}
+		a, err := s.asked(ctx, x)
+		if err != nil {
+			return err
+		}
+		for _, t := range a.Turns {
+			for _, f := range t.Files {
+				if f.ID == id {
+					return s.Files.Serve(w, r, id)
+				}
+			}
+		}
+		return fault.Missing("Diese Datei", "This file")
+	}()
+	if err != nil {
+		s.Fail(w, r, err)
+	}
+}

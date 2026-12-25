@@ -1,9 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"regexp"
 	"slices"
@@ -11,12 +14,16 @@ import (
 	"time"
 
 	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
 	"github.com/eigen-hq/eigen-service/internal/letter"
 )
+
+//go:embed demofiles/bremse.jpg
+var demoPhoto []byte
 
 // The example is a bicycle shop with a workshop and an online shop. Everything in it is made up.
 
@@ -126,7 +133,7 @@ type demoWorld struct {
 
 func (d *demoWorld) found() error {
 	for _, t := range demoTopics {
-		set := store.Set{"title": t.title, "covers": t.covers, "tell": t.tell, "how": t.how, "released": t.released, "alone": t.alone, "origin": "mail", "at": ago(70 * 24 * time.Hour), "changed_at": ago(time.Duration(d.r.IntN(30*24)) * time.Hour)}
+		set := store.Set{"title": t.title, "covers": t.covers, "tell": t.tell, "how": t.how, "released": t.released, "alone": t.alone, "shown": t.released && t.title != "Bezahlen im Shop", "origin": "mail", "at": ago(70 * 24 * time.Hour), "changed_at": ago(time.Duration(d.r.IntN(30*24)) * time.Hour)}
 		if t.released {
 			set["released_by"] = "Jana Lindner"
 		}
@@ -142,6 +149,21 @@ func (d *demoWorld) found() error {
 			return err
 		}
 	}
+	// What holds only this week, and how many found their answer on the page before they asked.
+	at := now().In(d.s.Config.Zone).AddDate(0, 0, 4)
+	for at.Weekday() < time.Tuesday {
+		at = at.AddDate(0, 0, 1)
+	}
+	if _, err := d.s.DB.Insert(d.jana, "notice", store.Set{"text": "Am " + demoDay(at) + " schließt die Werkstatt schon um 14 Uhr, wir machen Inventur. Der Laden bleibt offen.", "starts": d.s.today0(), "ends": day(at), "by_name": "Jana Lindner", "at": ago(20 * time.Hour)}); err != nil {
+		return err
+	}
+	for i := range 14 {
+		for _, t := range []string{"Versand", "Öffnungszeiten", "Rückgabe"} {
+			if _, _, err := d.s.DB.Exec(d.jana, `INSERT INTO x_served (topic,day,n) VALUES (?,?,?)`, d.topics[t], d.s.dayOf(now().AddDate(0, 0, -i)), d.r.IntN(4)); err != nil {
+				return err
+			}
+		}
+	}
 	for _, l := range []struct{ topic, what, by string }{{"Ersatzteile", "Ein Schlauch kostet jetzt 7,90 €.", "Tom Brandt"}, {"Werkstatt", "Das Rad kann schon am Abend vorher gebracht werden.", "Jana Lindner"}} {
 		d.n++
 		if _, err := d.s.DB.Insert(d.jana, "lesson", store.Set{"topic": d.topics[l.topic], "what": l.what, "by_name": l.by, "at": ago(time.Duration(d.n*26) * time.Hour)}); err != nil {
@@ -151,13 +173,18 @@ func (d *demoWorld) found() error {
 	return nil
 }
 
+func demoDay(t time.Time) string {
+	return []string{"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"}[t.Weekday()] + fmt.Sprintf(", den %d. ", t.Day()) +
+		[]string{"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}[t.Month()-1]
+}
+
 func ago(d time.Duration) string { return store.Time(now().Add(-d)) }
 
-func (d *demoWorld) customer(name string) (int64, error) {
+func (d *demoWorld) customer(name, lang string) (int64, error) {
 	if id, err := store.One[int64](d.jana, d.s.DB, `SELECT id FROM customer WHERE name=?`, name); err == nil {
 		return id, nil
 	}
-	return d.s.DB.Insert(d.jana, "customer", store.Set{"name": name, "email": demoMail(name), "lang": "de", "at": ago(60 * 24 * time.Hour)})
+	return d.s.DB.Insert(d.jana, "customer", store.Set{"name": name, "email": demoMail(name), "lang": orElse(lang, "de"), "at": ago(60 * 24 * time.Hour)})
 }
 
 type demoRequest struct {
@@ -168,11 +195,14 @@ type demoRequest struct {
 	why                              string
 	lang                             string
 	kinds                            []gate.Kind
+	ours, answerOurs                 string // the same in German, of a request in another language
+	cc                               []mail.Who
+	photo                            bool
 }
 
 func (d *demoWorld) request(q demoRequest, state State) (Request, error) {
 	ctx, s := d.jana, d.s
-	c, err := d.customer(q.name)
+	c, err := d.customer(q.name, q.lang)
 	if err != nil {
 		return Request{}, err
 	}
@@ -197,7 +227,19 @@ func (d *demoWorld) request(q demoRequest, state State) (Request, error) {
 	if err != nil {
 		return Request{}, err
 	}
-	m, err := s.DB.Insert(ctx, "message", store.Set{"request": id, "dir": "in", "author": "customer", "by_name": q.name, "via": q.channel, "text": q.text, "subject": q.subject, "mail_id": secret() + "@mail.example", "at": at})
+	said := store.Set{}
+	if q.photo {
+		f, err := s.Files.Put(ctx, "Bremse.jpg", bytes.NewReader(demoPhoto))
+		if err != nil {
+			return Request{}, err
+		}
+		said["files"] = []int64{f.ID}
+	}
+	if q.cc != nil {
+		said["cc"] = q.cc
+	}
+	maps.Copy(said, store.Set{"request": id, "dir": "in", "author": "customer", "by_name": q.name, "via": q.channel, "text": q.text, "ours": q.ours, "subject": q.subject, "mail_id": secret() + "@mail.example", "at": at})
+	m, err := s.DB.Insert(ctx, "message", said)
 	if err != nil {
 		return Request{}, err
 	}
@@ -294,7 +336,7 @@ func (d *demoWorld) now() error {
 		if err != nil {
 			return err
 		}
-		w := Written{Request: r.ID, Text: text}
+		w := Written{Request: r.ID, Text: text, Ours: q.answerOurs}
 		for _, t := range append([]string{q.topic}, topics...) {
 			w.Topics = append(w.Topics, d.topics[t])
 		}
@@ -304,8 +346,8 @@ func (d *demoWorld) now() error {
 		_, err = s.prepareAnswer(d.agent, w)
 		return err
 	}
-	if err := ready(demoRequest{name: "Sabine Krüger", topic: "Werkstatt", subject: "Bremse", ago: 26 * time.Minute, urgent: 2, why: "Sie fährt heute noch damit", gist: "Die Vorderbremse greift nach unserer Durchsicht nicht mehr, sie wäre fast gestürzt",
-		text: "Guten Tag,\n\nmein Rad war letzte Woche bei euch zur Durchsicht. Heute früh hat die Vorderbremse plötzlich nicht mehr gegriffen, und ich bin an der Ampel gestürzt. Zum Glück habe ich mich nur leicht verletzt. Ich brauche das Rad heute Nachmittag wieder. Was soll ich jetzt tun?\n\nSabine Krüger"},
+	if err := ready(demoRequest{name: "Sabine Krüger", topic: "Werkstatt", subject: "Bremse", ago: 26 * time.Minute, urgent: 2, photo: true, why: "Sie fährt heute noch damit", gist: "Die Vorderbremse greift nach unserer Durchsicht nicht mehr, sie wäre fast gestürzt",
+		text: "Guten Tag,\n\nmein Rad war letzte Woche bei euch zur Durchsicht. Heute früh hat die Vorderbremse plötzlich nicht mehr gegriffen, und ich bin an der Ampel gestürzt. Zum Glück habe ich mich nur leicht verletzt. Ein Foto hängt dran. Ich brauche das Rad heute Nachmittag wieder. Was soll ich jetzt tun?\n\nSabine Krüger"},
 		"Hallo Sabine,\n\ndas tut mir leid, und gut, dass dir nicht mehr passiert ist. Bitte fahr mit dem Rad nicht mehr.\n\nBring es heute vorbei oder ruf uns an unter 030 23125 014, dann holen wir es ab. Tom sieht sich die Bremse sofort an, und du bekommst so lange ein Leihrad."); err != nil {
 		return err
 	}
@@ -320,7 +362,10 @@ func (d *demoWorld) now() error {
 		return err
 	}
 	if err := ready(demoRequest{name: "Emily Carter", topic: "Probefahrt", lang: "en", subject: "Cargo bike test ride", ago: 3 * time.Hour, gist: "Möchte am Samstag mit ihrem Sohn ein Lastenrad Probe fahren",
-		text: "Hi there,\n\nwe'd love to try the cargo bike this Saturday with our son. Do we need an appointment, and does it cost anything?\n\nThanks,\nEmily"},
+		cc:         []mail.Who{{Name: "Ben Carter", Address: "ben.carter@mail.example"}},
+		ours:       "Hallo,\n\nwir würden diesen Samstag gern mit unserem Sohn das Lastenrad ausprobieren. Brauchen wir einen Termin, und kostet das etwas?\n\nDanke\nEmily",
+		answerOurs: "Hallo Emily,\n\neine Probefahrt ist kostenlos und dauert bis zu 45 Minuten. Samstag passt gut: Wir haben von 10 bis 15 Uhr offen. Sag mir, wann es euch passt, dann steht das Lastenrad geladen bereit.\n\nBringt bitte einen Ausweis mit.",
+		text:       "Hi there,\n\nwe'd love to try the cargo bike this Saturday with our son. Do we need an appointment, and does it cost anything?\n\nThanks,\nEmily"},
 		"Hi Emily,\n\na test ride is free and takes up to 45 minutes. Saturday works well: we are open from 10 to 15. Tell me what time suits you, and the cargo bike will be charged and ready.\n\nPlease bring an ID.", "Öffnungszeiten"); err != nil {
 		return err
 	}

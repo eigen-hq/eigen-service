@@ -25,6 +25,7 @@ type Topic struct {
 	ReleasedBy string `json:"releasedBy,omitempty" db:"released_by"`
 	Alone      bool   `json:"alone" jsonschema:"the agent answers it without asking"`
 	AloneAt    string `json:"aloneAt,omitempty" db:"alone_at"`
+	Shown      bool   `json:"shown" jsonschema:"customers find what it tells on the page where they ask, before they write"`
 	AskedAt    string `json:"-" db:"asked_at"`
 	Origin     string `json:"origin,omitempty" jsonschema:"where it comes from: mail, website, answer or person"`
 	Cause      string `json:"cause,omitempty" jsonschema:"what makes people ask this, and what would end it"`
@@ -114,7 +115,8 @@ func (s *Service) topicOps() {
 					"Zu diesem Thema weiß ich noch nichts. | Was ich Kunden dazu sagen darf, ist leer. | Schreib es mir in einem Satz, dann kann ich allein antworten.",
 					"I know nothing about this topic yet. | What I may tell customers about it is empty. | Tell me in a sentence, then I can answer alone.").Then("changeTopic")
 			}
-			set := store.Set{"alone": true, "alone_at": store.Now(), "changed_at": store.Now()}
+			// What it tells everyone who asks, it may show them before they ask.
+			set := store.Set{"alone": true, "alone_at": store.Now(), "shown": true, "changed_at": store.Now()}
 			if !t.Released { // whoever lets it answer alone has said that what it tells is right
 				set["released"], set["released_by"] = true, who.From(ctx).Name
 			}
@@ -135,6 +137,36 @@ func (s *Service) topicOps() {
 				return t, err
 			}
 			return s.settleTopic(ctx, t, store.Set{"alone": false, "changed_at": store.Now()})
+		})
+	op.Add(s.R, op.Op{Name: "showTopic", Kind: op.Reach, Counter: "hideTopic", Title: words.T{De: "Auf die Kundenseite gestellt", En: "Put on the customers' page"},
+		About: "Shows what a topic tells customers on the page where they ask, so they find the answer without writing. Only topics a person here confirmed."},
+		func(ctx context.Context, in topicIn) (Topic, error) {
+			t, err := s.topic(ctx, in.Topic)
+			if err != nil {
+				return t, err
+			}
+			if strings.TrimSpace(t.Tell) == "" || !t.Released {
+				return t, fault.New(409, "not-released",
+					"Dieses Thema hat noch niemand bestätigt. | Kunden sollen nur lesen, was stimmt. | Sieh dir den Text an und bestätige ihn, dann geht es.",
+					"Nobody has confirmed this topic yet. | Customers should only read what is right. | Look at its text and confirm it, then it works.").Then("changeTopic")
+			}
+			return s.settleTopic(ctx, t, store.Set{"shown": true, "changed_at": store.Now()})
+		},
+		op.Card(func(ctx context.Context, in topicIn) (string, string) {
+			t, err := s.topic(ctx, in.Topic)
+			if err != nil {
+				return "", ""
+			}
+			return words.T{De: "„" + t.Title + "“ auf der Kundenseite zeigen", En: "Show “" + t.Title + "” on the customers' page"}.In(who.From(ctx).Lang), topicRef(t.ID)
+		}))
+	op.Add(s.R, op.Op{Name: "hideTopic", Kind: op.Write, Title: words.T{De: "Von der Kundenseite genommen", En: "Took off the customers' page"},
+		About: "Takes a topic off the page where customers ask. It is still used for answers."},
+		func(ctx context.Context, in topicIn) (Topic, error) {
+			t, err := s.topic(ctx, in.Topic)
+			if err != nil {
+				return t, err
+			}
+			return s.settleTopic(ctx, t, store.Set{"shown": false, "changed_at": store.Now()})
 		})
 	op.Add(s.R, op.Op{Name: "mergeTopics", Kind: op.Write, Title: words.T{De: "Themen zusammengelegt", En: "Merged topics"},
 		About: "Puts one topic into another when they are about the same: requests move along. Afterwards change the texts of the one that stays, if something of the other is missing there."},
@@ -179,8 +211,10 @@ func (s *Service) settleTopic(ctx context.Context, t Topic, set store.Set) (Topi
 	if err := s.DB.Update(ctx, "topic", t.ID, set); err != nil {
 		return t, err
 	}
-	if err := s.Desk.Drop(ctx, topicRef(t.ID), "trustTopic"); err != nil {
-		return t, err
+	if _, ok := set["alone"]; ok {
+		if err := s.Desk.Drop(ctx, topicRef(t.ID), "trustTopic"); err != nil {
+			return t, err
+		}
 	}
 	return s.topic(ctx, t.ID)
 }

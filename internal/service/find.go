@@ -4,7 +4,6 @@ import (
 	"context"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/eigen-hq/eigen-kit/store"
 )
@@ -30,7 +29,7 @@ var word = regexp.MustCompile(`[\pL\pN][\pL\pN.@+-]*`)
 var stop = map[string]bool{}
 
 func init() {
-	for _, w := range strings.Fields(`der die das den dem des ein eine einer eines einem einen und oder aber ist sind war waren hat haben habe hatte wie was wann wer wen wem warum wo ich mir mich sie ihr ihre ihnen wir uns unser unsere euch euer von vom zu zum zur mit auf aus bei für nach über unter bis dass wenn dann noch auch nur schon nicht kein keine kann können könnte möchte bitte danke hallo guten tag mein meine meinen meiner dein deine sein seine sich als bin gibt geht wird werden wurde hier
+	for _, w := range strings.Fields(`der die das den dem des ein eine einer eines einem einen und oder aber ist sind war waren hat haben habe hatte wie was wann wer wen wem warum wo ich mir mich sie ihr ihre ihnen wir uns unser unsere euch euer von vom zu zum zur mit auf aus bei für nach über unter bis dass wenn dann noch auch nur schon nicht kein keine kann können könnte möchte bitte danke hallo guten tag mein meine meinen meiner dein deine sein seine sich als bin gibt geht wird werden wurde hier frage fragen wissen gern gerne haben hätte
 the and for are was were has have had how what when who why where you your our from with this that they them their there then than not can could would please thanks hello dear about into over been does did will just any all`) {
 		stop[w] = true
 	}
@@ -38,21 +37,16 @@ the and for are was were has have had how what when who why where you your our f
 
 // find answers the ids of what fits a text best, the best first.
 func (s *Service) find(ctx context.Context, kind, text string, limit int) ([]int64, error) {
-	var terms []string
-	seen := map[string]bool{}
-	for _, w := range word.FindAllString(strings.ToLower(text), -1) {
-		w = strings.Trim(w, ".-+")
-		if utf8.RuneCountInString(w) < 3 || stop[w] || seen[w] {
-			continue
-		}
-		seen[w] = true
-		terms = append(terms, `"`+strings.ReplaceAll(w, `"`, "")+`"`)
-		if len(terms) == 24 {
-			break
-		}
+	words := terms(text)
+	if len(words) == 0 { // someone looks for just such a word
+		words = strings.Fields(strings.NewReplacer(`"`, "", "?", "", ".", "").Replace(strings.ToLower(text)))
+		words = words[:min(8, len(words))]
 	}
-	if len(terms) == 0 {
+	for i, w := range words {
+		words[i] = `"` + strings.ReplaceAll(w, `"`, "") + `"`
+	}
+	if len(words) == 0 {
 		return nil, nil
 	}
-	return store.All[int64](ctx, s.DB, `SELECT id FROM x_find WHERE x_find MATCH ? AND kind=? ORDER BY bm25(x_find) LIMIT ?`, "text : ("+strings.Join(terms, " OR ")+")", kind, limit)
+	return store.All[int64](ctx, s.DB, `SELECT id FROM x_find WHERE x_find MATCH ? AND kind=? ORDER BY bm25(x_find) LIMIT ?`, "text : ("+strings.Join(words, " OR ")+")", kind, limit)
 }

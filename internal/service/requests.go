@@ -119,7 +119,7 @@ func (s *Service) requestOps() {
 				return r, err
 			}
 			note(ctx, r)
-			err = s.DB.Update(ctx, "request", r.ID, store.Set{"state": Working, "why": "", "done_at": "", "read_to": 0, "waits_since": store.Now(), "last_at": store.Now()})
+			err = s.DB.Update(ctx, "request", r.ID, store.Set{"state": Working, "why": "", "no_by": "", "done_at": "", "read_to": 0, "waits_since": store.Now(), "last_at": store.Now()})
 			if err != nil {
 				return r, err
 			}
@@ -248,6 +248,7 @@ type came struct {
 	subject, text    string
 	signature, quote string
 	files            []int64
+	cc               []mail.Who
 	id               string
 	refs             []string
 	at               time.Time
@@ -332,8 +333,11 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 		if c.refs == nil {
 			c.refs = []string{}
 		}
+		if c.cc == nil {
+			c.cc = []mail.Who{}
+		}
 		if _, err := s.DB.Insert(ctx, "message", store.Set{"request": c.request, "dir": "in", "author": "customer", "by_name": p.Called(), "via": c.channel, "text": c.text, "signature": c.signature, "quote": c.quote,
-			"subject": c.subject, "files": c.files, "mail_id": c.id, "refs": c.refs, "at": at}); err != nil {
+			"subject": c.subject, "files": c.files, "cc": c.cc, "mail_id": c.id, "refs": c.refs, "at": at}); err != nil {
 			return err
 		}
 		if err := s.reindex(ctx, c.request); err != nil {
@@ -356,7 +360,7 @@ func (s *Service) reindex(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	ts, err := store.All[string](ctx, s.DB, `SELECT text FROM message WHERE request=? ORDER BY id`, id)
+	ts, err := store.All[string](ctx, s.DB, `SELECT text||char(10)||ours FROM message WHERE request=? ORDER BY id`, id)
 	if err != nil {
 		return err
 	}
@@ -440,8 +444,11 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 func (s *Service) close(ctx context.Context, r Request, state State, why string) (Request, error) {
 	note(ctx, r)
 	set := store.Set{"state": state, "why": why, "waits_since": "", "done_at": store.Now()}
-	if state == Done {
+	switch state {
+	case Done:
 		set["due_at"], set["due_why"] = "", ""
+	case Aside:
+		set["no_by"] = who.From(ctx).Sub
 	}
 	if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
 		return r, err

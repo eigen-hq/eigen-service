@@ -9,6 +9,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/files"
+	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-service/internal/gate"
 )
@@ -122,12 +123,14 @@ func (s *Service) customer(ctx context.Context, id int64) (Customer, error) {
 type Message struct {
 	ID        int64        `json:"id"`
 	Request   int64        `json:"request"`
-	Dir       string       `json:"dir" jsonschema:"in: from the customer; out: our answer; note: between colleagues, never sent"`
-	Author    string       `json:"author" jsonschema:"customer, person or agent"`
+	Dir       string       `json:"dir" jsonschema:"in: from the customer; out: our answer; note: from a colleague, never sent; between: the word a rule sent that someone is on it"`
+	Author    string       `json:"author" jsonschema:"customer, person, agent or rule"`
 	BySub     string       `json:"-" db:"by_sub"`
 	ByName    string       `json:"byName,omitempty" db:"by_name"`
 	Via       string       `json:"via,omitempty" jsonschema:"mail, page or phone; of a note: talk when an AI wrote it down in a talk with them"`
 	Text      string       `json:"text"`
+	Ours      string       `json:"ours,omitempty" jsonschema:"the same in the company's language, where it was written in another one"`
+	Cc        []mail.Who   `json:"cc,omitempty" db:"cc,json" jsonschema:"who else got it"`
 	Signature string       `json:"signature,omitempty"`
 	Quote     string       `json:"quote,omitempty"`
 	Subject   string       `json:"subject,omitempty"`
@@ -169,10 +172,15 @@ type House struct {
 	Website string `json:"website"`
 	Page    bool   `json:"page" jsonschema:"the public page where customers ask is on"`
 	Hello   string `json:"hello,omitempty" jsonschema:"what that page says at the top; empty: the usual words"`
+	Soon    int    `json:"soon" jsonschema:"after how many hours whoever still waits hears that a person is on it; 0: never"`
+	Keep    int    `json:"keep" jsonschema:"how many months after it was settled a request is deleted for good; 0: never"`
 }
 
+// between is the word a rule sends while someone waits: we are on it. It answers nothing.
+const between = "between"
+
 func (s *Service) house(ctx context.Context) (House, error) {
-	return store.One[House](ctx, s.DB, `SELECT about, voice, website, page, hello FROM house`)
+	return store.One[House](ctx, s.DB, `SELECT about, voice, website, page, hello, soon, keep FROM house`)
 }
 
 func ref(id int64) string { return fmt.Sprintf("request/%d", id) }

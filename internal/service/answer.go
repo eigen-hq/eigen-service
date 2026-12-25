@@ -9,6 +9,7 @@ import (
 
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/files"
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
@@ -37,6 +38,8 @@ type Answer struct {
 	Promise    string `json:"promise,omitempty" jsonschema:"what the answer promises to do later, in a few words; empty when it promises nothing"`
 	PromiseDay string `json:"promiseDay,omitempty" jsonschema:"by which day (2026-01-31)"`
 	Draft      string `json:"draft,omitempty" jsonschema:"what the agent had written; leave it as it is"`
+	Ours       string `json:"ours,omitempty" jsonschema:"what the agent's text says in the company's language, where it is in another one; leave it as it is"`
+	Private    bool   `json:"private,omitempty" jsonschema:"only to the customer, not to those they copied in"`
 	// Doubts are what the second look did not find anywhere.
 	Doubts []string `json:"doubts,omitempty" jsonschema:"what the second look found nowhere; leave it as it is"`
 }
@@ -55,6 +58,8 @@ type Checked struct {
 	Doubts []string      `json:"doubts" jsonschema:"what the second look found nowhere"`
 	Back   *Back         `json:"back,omitempty" jsonschema:"the last answer did not arrive: nobody has read it"`
 	Ending string        `json:"ending" jsonschema:"what is added below the text when it leaves"`
+	Files  []files.File  `json:"files,omitempty" jsonschema:"what goes along"`
+	Copies []mail.Who    `json:"copies,omitempty" jsonschema:"who gets a copy, because the customer copied them in"`
 }
 
 func (s *Service) answerOps() {
@@ -97,7 +102,7 @@ func (s *Service) answerOps() {
 }
 
 // sources are what the facts of an answer may come from.
-func (s *Service) sources(ctx context.Context, r Request, topics []int64) ([]proof.Source, error) {
+func (s *Service) sources(ctx context.Context, r Request, ms []Message, topics []int64) ([]proof.Source, error) {
 	var out []proof.Source
 	seen := map[int64]bool{}
 	for _, id := range append([]int64{r.Topic}, topics...) {
@@ -121,9 +126,12 @@ func (s *Service) sources(ctx context.Context, r Request, topics []int64) ([]pro
 		house += "\n" + a
 	}
 	out = append(out, proof.Source{Ref: "house", Name: words.T{De: "Über uns", En: "About us"}.In(who.From(ctx).Lang), Text: house + "\n#" + itoa(r.ID)})
-	ms, err := s.messages(ctx, r.ID)
+	ns, err := s.notices(ctx)
 	if err != nil {
 		return nil, err
+	}
+	for _, n := range ns {
+		out = append(out, proof.Source{Ref: "notice/" + itoa(n.ID), Name: words.T{De: "Gerade gilt", En: "True right now"}.In(who.From(ctx).Lang), Text: n.Text + "\n" + n.Starts + "\n" + n.Ends})
 	}
 	for _, m := range ms {
 		x := proof.Source{Ref: "message/" + itoa(m.ID), Name: m.ByName, Text: m.Subject + "\n" + m.Text}
@@ -131,7 +139,7 @@ func (s *Service) sources(ctx context.Context, r Request, topics []int64) ([]pro
 		case m.Dir == "in":
 			x.Said = true
 			x.Text += "\n" + m.Signature
-		case m.Dir == "out" && m.State == "failed":
+		case m.Dir == "out" && m.State == "failed", m.Dir == between:
 			continue
 		case m.Author == "agent" && m.Dir == "note":
 			continue
@@ -158,7 +166,16 @@ func (s *Service) check(ctx context.Context, a Answer) (*Checked, error) {
 	if err != nil {
 		return nil, err
 	}
-	src, err := s.sources(ctx, r, a.Topics)
+	ms, err := s.messages(ctx, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	return s.checkIn(ctx, r, ms, a)
+}
+
+// checkIn checks an answer to this conversation.
+func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer) (*Checked, error) {
+	src, err := s.sources(ctx, r, ms, a.Topics)
 	if err != nil {
 		return nil, err
 	}
@@ -172,10 +189,6 @@ func (s *Service) check(ctx context.Context, a Answer) (*Checked, error) {
 		if t, err := s.topic(ctx, id); err == nil && !t.Released {
 			in.Released = false
 		}
-	}
-	ms, err := s.messages(ctx, r.ID)
-	if err != nil {
-		return nil, err
 	}
 	for _, m := range ms {
 		in.Relayed = in.Relayed || m.Via == relayed
@@ -193,12 +206,44 @@ func (s *Service) check(ctx context.Context, a Answer) (*Checked, error) {
 		}
 	}
 	lang := who.From(ctx).Lang
-	out := &Checked{Facts: facts, Holds: gate.Holds(in, lang), Doubts: a.Doubts, Ending: s.ending(ctx, r, who.From(ctx), false)}
+	out := &Checked{Facts: facts, Holds: gate.Holds(in, lang), Doubts: a.Doubts, Ending: s.ending(ctx, r, who.From(ctx), false), Copies: s.copies(ctx, ms, r, a)}
+	for _, id := range a.Files {
+		if f, err := s.Files.Get(ctx, id); err == nil {
+			out.Files = append(out.Files, f)
+		}
+	}
 	if b := backOf(ms); b != nil && b.Again == "" {
 		out.Back = b
 		out.Holds = append([]gate.Reason{{Code: "back", Says: words.T{De: "Die letzte Antwort kam nicht an. ", En: "The last answer did not arrive. "}.In(lang) + b.Says}}, out.Holds...)
 	}
 	return out, nil
+}
+
+// mostCopies is how many people an answer goes to beside the customer.
+const mostCopies = 10
+
+// copies are those the customer copied in on their last mail, without us and themselves.
+func (s *Service) copies(ctx context.Context, ms []Message, r Request, a Answer) []mail.Who {
+	out := []mail.Who{}
+	if a.Private || r.Email == "" {
+		return out
+	}
+	var last []mail.Who
+	for _, m := range ms {
+		if m.Dir == "in" {
+			last = m.Cc
+		}
+	}
+	seen := map[string]bool{strings.ToLower(r.Email): true, strings.ToLower(a.To): true}
+	for _, o := range s.ours(ctx) {
+		seen[strings.ToLower(o)] = true
+	}
+	for _, w := range last {
+		if k := strings.ToLower(w.Address); !seen[k] && len(out) < mostCopies {
+			seen[k], out = true, append(out, w)
+		}
+	}
+	return out
 }
 
 // readable: a model can read it.
@@ -220,6 +265,7 @@ type Written struct {
 	Text       string  `json:"text" jsonschema:"the whole answer as the customer reads it, from the greeting on, in their language, without closing words and name: those are added"`
 	Topics     []int64 `json:"topics,omitempty" jsonschema:"every topic a fact in it comes from, by number"`
 	Files      []int64 `json:"files,omitempty" jsonschema:"files to send along, by number"`
+	Ours       string  `json:"ours,omitempty" jsonschema:"where the customer writes in another language than the company's: the same answer in the company's, for whoever releases it"`
 	Promise    string  `json:"promise,omitempty" jsonschema:"what it promises we do later, in a few words; left out when it promises nothing"`
 	PromiseDay string  `json:"promiseDay,omitempty" jsonschema:"by which day (2026-01-31)"`
 }
@@ -229,8 +275,22 @@ type strictKey struct{}
 // strict makes prepareAnswer refuse facts that stand nowhere, so the agent puts them right first.
 func strict(ctx context.Context) context.Context { return context.WithValue(ctx, strictKey{}, true) }
 
+// nowhere: the agent hears it once and may take it out or ask; what stays goes to a person, marked.
+func nowhere(facts []string) *fault.Fault {
+	q := strings.Join(facts, ", ")
+	return fault.New(409, "stands-nowhere",
+		"Das steht nirgends: "+q+". | Weder in den Themen noch im Gespräch. | Lass es weg, nenn das Thema, in dem es steht, oder frag jemanden aus dem Team.",
+		"This stands nowhere: "+q+". | Neither in the topics named nor in the conversation. | Leave it out, name the topic it stands in, or ask a colleague.")
+}
+
+func needsOurs() *fault.Fault {
+	return fault.New(400, "needs-ours",
+		"Die Antwort steht in einer anderen Sprache. | Wer sie freigibt, muss wissen, was darin steht. | Gib in ours denselben Text in der Sprache der Firma mit.",
+		"The answer is in another language. | Whoever releases it has to know what it says. | Give the same text in the company's language in ours.")
+}
+
 func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error) {
-	a := Answer{Request: w.Request, Text: w.Text, Topics: w.Topics, Files: w.Files, Promise: w.Promise, PromiseDay: w.PromiseDay}
+	a := Answer{Request: w.Request, Text: w.Text, Topics: w.Topics, Files: w.Files, Ours: strings.TrimSpace(w.Ours), Promise: w.Promise, PromiseDay: w.PromiseDay}
 	var out Prepared
 	r, err := s.request(ctx, a.Request)
 	if err != nil {
@@ -240,7 +300,11 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 	if a.Text == "" {
 		return out, fault.Bad("Die Antwort ist leer. | | ", "The answer is empty. | | ")
 	}
-	c, err := s.check(ctx, a)
+	ms, err := s.messages(ctx, r.ID)
+	if err != nil {
+		return out, err
+	}
+	c, err := s.checkIn(ctx, r, ms, a)
 	if err != nil {
 		return out, err
 	}
@@ -249,12 +313,12 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 			out.Nowhere = append(out.Nowhere, f.Text)
 		}
 	}
-	if strict, _ := ctx.Value(strictKey{}).(bool); strict && len(out.Nowhere) > 0 {
-		// The agent hears it once and may take it out or ask; what stays goes to a person, marked.
-		q := strings.Join(out.Nowhere, ", ")
-		return out, fault.New(409, "stands-nowhere",
-			"Das steht nirgends: "+q+". | Weder in den Themen noch im Gespräch. | Lass es weg, nenn das Thema, in dem es steht, oder frag jemanden aus dem Team.",
-			"This stands nowhere: "+q+". | Neither in the topics named nor in the conversation. | Leave it out, name the topic it stands in, or ask a colleague.")
+	once, _ := ctx.Value(strictKey{}).(bool)
+	if once && len(out.Nowhere) > 0 {
+		return out, nowhere(out.Nowhere)
+	}
+	if once && a.Ours == "" && s.foreign(r) {
+		return out, needsOurs()
 	}
 	out.Holds = c.Holds
 	me := who.From(ctx)
@@ -262,11 +326,11 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 		out.Holds = append(out.Holds, gate.Reason{Code: "asked", Says: words.T{De: "Du wolltest es vorher sehen.", En: "You wanted to see it first."}.In(me.Lang)})
 	}
 	if len(out.Holds) == 0 {
-		if a.Doubts, err = s.secondLook(ctx, r, a); err != nil {
+		if a.Doubts, err = s.secondLook(ctx, r, ms, a); err != nil {
 			return out, err
 		}
 		if len(a.Doubts) > 0 {
-			if c, err = s.check(ctx, a); err != nil {
+			if c, err = s.checkIn(ctx, r, ms, a); err != nil {
 				return out, err
 			}
 			out.Holds = c.Holds
@@ -357,7 +421,10 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 			at = now() // someone sits in front of the page and waits
 		}
 	}
-	set := store.Set{"request": r.ID, "dir": "out", "author": author, "by_sub": me.Sub, "by_name": name, "text": a.Text, "signature": s.ending(ctx, r, me, byItself), "draft": a.Draft, "topic": r.Topic, "topics": orNone(a.Topics), "files": orNone(a.Files),
+	if a.Text != a.Draft {
+		a.Ours = "" // it says what stood there before
+	}
+	set := store.Set{"request": r.ID, "dir": "out", "author": author, "ours": a.Ours, "by_sub": me.Sub, "by_name": name, "text": a.Text, "signature": s.ending(ctx, r, me, byItself), "draft": a.Draft, "topic": r.Topic, "topics": orNone(a.Topics), "files": orNone(a.Files),
 		"subject": letter.WithNumber(orElse(last.Subject, r.Subject), r.ID), "state": "leaving", "send_at": store.Time(at), "at": store.Now()}
 	out := Sent{LeavesAt: store.Time(at)}
 	var box Box
@@ -371,6 +438,9 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 			return Sent{}, err
 		}
 		set["via"], set["mail_id"] = "mail", mail.NewID(box.Address)
+		if !byItself { // anyone can copy anyone in: what no person read goes to the one who asked
+			set["cc"] = s.copies(ctx, ms, r, a)
+		}
 		if last.MailID != "" {
 			set["refs"] = append(append([]string{}, last.Refs...), last.MailID)
 		}
@@ -456,7 +526,7 @@ func (s *Service) recall(ctx context.Context, in struct {
 			}
 		}
 		since, _ := store.One[string](ctx, s.DB, `SELECT at FROM message WHERE request=? AND dir='in' AND id>coalesce((SELECT max(id) FROM message WHERE request=? AND dir='out'),0) ORDER BY id LIMIT 1`, r.ID, r.ID)
-		raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft, Promise: r.DueWhy, PromiseDay: r.DueAt})
+		raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft, Ours: m.Ours, Private: len(m.Cc) == 0, Promise: r.DueWhy, PromiseDay: r.DueAt})
 		if err != nil {
 			return err
 		}
@@ -487,7 +557,7 @@ func (s *Service) deliver(ctx context.Context, in sendJob) error {
 	if err != nil {
 		return err
 	}
-	out := mail.Out{ID: m.MailID, To: []mail.Who{{Name: r.Name, Address: r.Email}}, Subject: m.Subject, Text: m.Text + "\n\n" + m.Signature, Auto: m.Author == "agent"}
+	out := mail.Out{ID: m.MailID, To: []mail.Who{{Name: r.Name, Address: r.Email}}, Cc: m.Cc, Subject: m.Subject, Text: m.Text + "\n\n" + m.Signature, Auto: m.Author != "person"}
 	if out.To[0].Name == r.Email {
 		out.To[0].Name = ""
 	}

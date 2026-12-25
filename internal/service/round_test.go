@@ -1,0 +1,440 @@
+package service
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/eigen-hq/eigen-kit/app"
+	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/mail"
+	"github.com/eigen-hq/eigen-kit/op"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-service/internal/proof"
+)
+
+// Whoever releases an answer in a language they do not read knows what it says, and who gets it.
+func TestAnotherLanguage(t *testing.T) {
+	w := start(t)
+	ship := w.topic("Versand", shipping, false)
+	asked := 0
+	w.think = func(q thought) (string, any, string) {
+		if q.what == "sort" {
+			x := sorts(ship.ID)
+			x.Lang, x.Ours = "fr", "Hallo, was kostet der Versand?"
+			return "answer", x, ""
+		}
+		a := writeIn{Text: "Bonjour Lena, la livraison coûte 4,90 €.", Topics: []int64{ship.ID}}
+		if asked++; asked > 1 {
+			a.Ours = "Hallo Lena, der Versand kostet 4,90 €."
+		}
+		return "write", a, ""
+	}
+	m := mail.Mail{ID: mail.NewID("x@kunde.example"), From: mail.Who{Name: "Lena Vogt", Address: "lena@kunde.example"}, To: []mail.Who{{Address: w.box.Address}, {Address: "paul@kunde.example"}},
+		Cc: []mail.Who{{Name: "Büro", Address: "Buero@kunde.example"}, {Address: "LENA@kunde.example"}}, At: time.Now(), Subject: "Livraison", Text: "Bonjour, combien coûte la livraison ?", Header: map[string][]string{}}
+	w.ok(w.s.mailCame(who.With(w.ctx, who.App(who.Rule, "de")), w.box, m, false))
+	w.idle()
+	x := w.only()
+	var a Answer
+	if asked != 2 || len(x.Cards) != 1 || json.Unmarshal(x.Cards[0].Input, &a) != nil || !strings.HasPrefix(a.Ours, "Hallo Lena") || !strings.HasPrefix(x.Messages[0].Ours, "Hallo, was") {
+		t.Fatalf("asked %d times: %+v %+v", asked, x.Messages, x.Cards)
+	}
+	if d := do[Today](w, "getToday", app.None{}).Decisions; len(d) != 1 || !strings.HasPrefix(d[0].Ours, "Hallo, was") {
+		t.Fatalf("%+v", d)
+	}
+	if c := x.Check.Copies; len(c) != 2 || c[0].Address != "paul@kunde.example" || c[1].Address != "buero@kunde.example" {
+		t.Fatalf("copies: %+v", c)
+	}
+	do[Sent](w, "sendAnswer", a)
+	if o := w.out(); o.Ours != a.Ours || len(o.Cc) != 2 {
+		t.Fatalf("%+v", o)
+	}
+	do[Request](w, "recallAnswer", map[string]any{"message": w.out().ID})
+	a.Text, a.Private = a.Text+" À bientôt.", true
+	do[Sent](w, "sendAnswer", a)
+	if o := w.out(); o.Ours != "" || len(o.Cc) != 0 {
+		t.Fatalf("changed, it says something else, and only to her: %+v", o)
+	}
+}
+
+// What holds for a while is true in answers, stands on the page and ends by itself.
+func TestNotices(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	w.ok(w.s.DB.Update(w.ctx, "house", 1, store.Set{"page": true}))
+	day := func(n int) string { return w.s.dayOf(time.Now().AddDate(0, 0, n)) }
+	n := do[Notice](w, "changeNotice", map[string]any{"text": "Bis 2. Januar 2031 ist zu.", "ends": day(3)})
+	do[Notice](w, "changeNotice", map[string]any{"text": "Im Sommer ist länger offen.", "starts": day(30)})
+	w.mail("lena@kunde.example", "Offen?", "Habt ihr offen?")
+	id := w.only().Request.ID
+	k := do[Checked](w, "checkAnswer", Answer{Request: id, Text: "Hallo Lena, bis 2. Januar 2031 ist zu."})
+	if len(k.Facts) == 0 || k.Facts[0].State == proof.Open || !strings.HasPrefix(k.Facts[0].Ref, "notice/") {
+		t.Fatalf("%+v", k.Facts)
+	}
+	known, _, err := w.s.known(w.ctx)
+	if err != nil || !strings.Contains(known, "Bis 2. Januar 2031 ist zu. (from ") {
+		t.Fatal(known, err)
+	}
+	if l, err := w.s.shownNotices(w.ctx); err != nil || len(l) != 1 || l[0].ID != n.ID {
+		t.Fatalf("%+v %v", l, err)
+	}
+	w.ok(w.s.DB.Update(w.ctx, "notice", n.ID, store.Set{"starts": day(-5), "ends": day(-1)}))
+	if l := do[Notices](w, "listNotices", app.None{}).Notices; len(l) != 1 || l[0].ID == n.ID {
+		t.Fatalf("it is over: %+v", l)
+	}
+	if _, err := op.Call[Notice](w.ctx, w.s.R, "changeNotice", map[string]any{"text": "x", "ends": day(-1)}); err == nil {
+		t.Fatal("over before it began")
+	}
+	// An AI may write one down; customers read it once a person said yes.
+	ai := w.s.auto(w.ctx)
+	if _, err := w.s.R.Run(ai, "changeNotice", json.RawMessage(`{"text":"Heute ist zu."}`)); err != nil {
+		t.Fatal(err)
+	}
+	if l := do[Notices](w, "listNotices", app.None{}).Notices; len(l) != 1 {
+		t.Fatalf("it told everyone by itself: %+v", l)
+	}
+}
+
+func (w *world) web(srv *httptest.Server, method, path string, in, out any) int {
+	w.Helper()
+	raw, _ := json.Marshal(in)
+	r, _ := http.NewRequest(method, srv.URL+path, bytes.NewReader(raw))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Accept-Language", "de")
+	res, err := http.DefaultClient.Do(r)
+	w.ok(err)
+	defer res.Body.Close()
+	if out != nil {
+		_ = json.NewDecoder(res.Body).Decode(out)
+	}
+	return res.StatusCode
+}
+
+func (w *world) upload(srv *httptest.Server, name string, data []byte) (map[string]any, int) {
+	w.Helper()
+	var b bytes.Buffer
+	f := multipart.NewWriter(&b)
+	p, _ := f.CreateFormFile("file", name)
+	_, _ = p.Write(data)
+	f.Close()
+	res, err := http.Post(srv.URL+"/ask/api/file", f.FormDataContentType(), &b)
+	w.ok(err)
+	defer res.Body.Close()
+	var out map[string]any
+	_ = json.NewDecoder(res.Body).Decode(&out)
+	return out, res.StatusCode
+}
+
+var png = []byte("\x89PNG\r\n\x1a\n0000000000000000")
+
+// People find the answer before they ask, and what a person here did not put on the page stays here.
+func TestTheAnswerBeforeTheQuestion(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	ship := w.topic("Versand", shipping, false)
+	w.topic("Rabatte", "Händler bekommen 20 % Rabatt auf den Versand.", false)
+	srv := httptest.NewServer(w.s.Handler())
+	defer srv.Close()
+	if st := w.web(srv, "GET", "/ask/api/find?q=Versand", nil, nil); st != 404 {
+		t.Fatal("closed page", st)
+	}
+	if _, st := w.upload(srv, "a.png", png); st != 404 {
+		t.Fatal("closed page takes files", st)
+	}
+	w.ok(w.s.DB.Update(w.ctx, "house", 1, store.Set{"page": true}))
+	var found struct{ Answers []Shown }
+	find := func(q string) []Shown {
+		if st := w.web(srv, "GET", "/ask/api/find?q="+q, nil, &found); st != 200 {
+			t.Fatal(st)
+		}
+		return found.Answers
+	}
+	if l := find("Was+kostet+der+Versand"); len(l) != 0 {
+		t.Fatalf("nobody put it there: %+v", l)
+	}
+	do[Topic](w, "showTopic", map[string]any{"topic": ship.ID})
+	if l := find("Was+kostet+der+Versand"); len(l) != 1 || l[0].Topic != ship.ID || l[0].Text != shipping {
+		t.Fatalf("%+v", l)
+	}
+	if l := find("Kann+ich+mein+Rad+versichern"); len(l) != 0 {
+		t.Fatalf("that is about something else: %+v", l)
+	}
+	w.web(srv, "POST", "/ask/api/helped", map[string]any{"topic": ship.ID}, nil)
+	w.web(srv, "POST", "/ask/api/helped", map[string]any{"topic": 99}, nil)
+	if d := do[Today](w, "getToday", app.None{}); d.Day.Served != 1 || d.Week.Served != 1 || d.Before.Served != 0 {
+		t.Fatalf("%+v", d.Day)
+	}
+	res, err := http.Get(srv.URL + "/ask.md")
+	w.ok(err)
+	raw, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if s := string(raw); !strings.Contains(s, "## Versand\n\n"+shipping) || strings.Contains(s, "Rabatt") {
+		t.Fatal(s)
+	}
+
+	// A photo comes along with the question, and only who has the link sees it.
+	if _, st := w.upload(srv, "a.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>`)); st != 415 {
+		t.Fatal("took what can run", st)
+	}
+	up, st := w.upload(srv, "bremse.png", png)
+	if st != 200 || up["key"] == "" {
+		t.Fatal(st, up)
+	}
+	var f map[string]string
+	ask := map[string]any{"text": "Was ist das?", "email": "lena@kunde.example", "files": []any{up["key"]}}
+	if st := w.web(srv, "POST", "/ask/api/new", ask, &f); st != 200 {
+		t.Fatal(st, f)
+	}
+	w.idle()
+	var a Asked
+	w.web(srv, "GET", "/ask/api/at/"+f["token"], nil, &a)
+	if len(a.Turns) != 1 || len(a.Turns[0].Files) != 1 {
+		t.Fatalf("%+v", a)
+	}
+	id := a.Turns[0].Files[0].ID
+	if st := w.web(srv, "GET", fmt.Sprintf("/ask/api/at/%s/file/%d", f["token"], id), nil, nil); st != 200 {
+		t.Fatal(st)
+	}
+	if st := w.web(srv, "GET", fmt.Sprintf("/ask/api/at/%s/file/%d", strings.Repeat("b", 24), id), nil, nil); st != 404 {
+		t.Fatal(st)
+	}
+	if st := w.web(srv, "POST", "/ask/api/new", ask, nil); st != 410 {
+		t.Fatal("the same file twice", st)
+	}
+	// What nobody asked about is gone the next day.
+	w.upload(srv, "b.png", png)
+	_, _, err = w.s.DB.Exec(w.ctx, `UPDATE x_upload SET at=?`, store.Time(time.Now().Add(-25*time.Hour)))
+	w.ok(err)
+	w.ok(w.s.sweep(w.ctx))
+	if n, err := store.One[int](w.ctx, w.s.DB, `SELECT count(*) FROM kit_file`); err != nil || n != 1 {
+		t.Fatal("files left", n, err)
+	}
+	// Nobody floods one address with mail from us.
+	last := 0
+	for range mostAnHour {
+		last = w.web(srv, "POST", "/ask/api/new", map[string]any{"text": "Und?", "email": "lena@kunde.example"}, nil)
+	}
+	if last != 429 {
+		t.Fatal(last)
+	}
+}
+
+// What fits is found by the words that tell one subject from another; beside the point is worse than nothing.
+func TestWhatFits(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	for _, x := range demoTopics {
+		do[Topic](w, "showTopic", map[string]any{"topic": w.topic(x.title, x.tell, false).ID})
+	}
+	for q, want := range map[string][2]string{
+		"Was kostet der Versand nach Österreich?":   {"Versand", "Wir liefern nach Deutschland und Österreich, nach Österreich kostet der Versand 9,90 €."},
+		"Was kostet eine Durchsicht beim E-Bike?":   {"Werkstatt", "Eine Durchsicht kostet 69 €, beim E-Bike 89 €."},
+		"wo kann ich parken":                        {"Öffnungszeiten", "Parken kann man im Hof hinter dem Haus."},
+		"mein Rad quietscht":                        {},
+		"Hallo, ich habe eine Frage":                {},
+		"Kann man bei euch ein Praktikum machen?":   {},
+		"Ich möchte mich über euer Rad beschweren.": {},
+	} {
+		l, err := w.s.fitting(w.ctx, q, 3)
+		if err != nil || len(l) == 0 != (want[0] == "") || len(l) > 0 && (l[0].Title != want[0] || l[0].Best != want[1]) {
+			t.Errorf("%s: %+v %v", q, l, err)
+		}
+	}
+}
+
+// An assistant asks for a customer and gets what they would.
+func TestAssistantsOfCustomers(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	ship := w.topic("Versand", shipping, false)
+	do[Topic](w, "showTopic", map[string]any{"topic": ship.ID})
+	w.ok(w.s.DB.Update(w.ctx, "house", 1, store.Set{"page": true}))
+	srv := httptest.NewServer(w.s.Handler())
+	defer srv.Close()
+	c, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "1"}, nil).Connect(w.ctx, &mcp.StreamableClientTransport{Endpoint: srv.URL + "/ask/mcp", DisableStandaloneSSE: true}, nil)
+	w.ok(err)
+	defer c.Close()
+	call := func(name string, in, out any) bool {
+		res, err := c.CallTool(w.ctx, &mcp.CallToolParams{Name: name, Arguments: in})
+		w.ok(err)
+		_ = json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), out)
+		return !res.IsError
+	}
+	if l, err := c.ListTools(w.ctx, nil); err != nil || len(l.Tools) != 4 {
+		t.Fatal(l, err)
+	}
+	var found struct{ Answers []Shown }
+	if !call("findAnswers", map[string]any{"question": "Was kostet der Versand?"}, &found) || len(found.Answers) != 1 {
+		t.Fatalf("%+v", found)
+	}
+	var q map[string]any
+	if call("askCompany", map[string]any{"text": "Geht auch Abholung?", "email": "nope"}, &q) || q["error"] == nil && q["message"] == nil {
+		t.Fatalf("%+v", q)
+	}
+	if !call("askCompany", map[string]any{"text": "Geht auch Abholung?", "email": "lena@kunde.example"}, &q) {
+		t.Fatalf("%+v", q)
+	}
+	w.idle()
+	var a Asked
+	if !call("seeQuestion", map[string]any{"link": q["link"]}, &a) || a.State != "people" || len(a.Turns) != 1 {
+		t.Fatalf("%+v", a)
+	}
+	if !call("writeMore", map[string]any{"link": q["link"], "text": "Am Samstag."}, &a) || len(a.Turns) != 2 {
+		t.Fatalf("%+v", a)
+	}
+}
+
+// A try goes the whole way and leaves nothing behind.
+func TestATryKeepsNothing(t *testing.T) {
+	w := start(t)
+	ship := w.topic("Versand", shipping, true)
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", sorts(ship.ID), ""
+		case "write":
+			if strings.Contains(q.text, "Schweiz") {
+				return "ask", askIn{Question: "Liefern wir in die Schweiz?", Why: "Dazu steht nichts da."}, ""
+			}
+			return "write", writeIn{Text: "Hallo Alex, der Versand kostet 4,90 €.", Topics: []int64{ship.ID}}, ""
+		}
+		return "answer", Doubts{}, ""
+	}
+	if x := do[Tried](w, "tryQuestion", map[string]any{"text": "Was kostet der Versand?"}); x.Does != "answers" || !x.Alone || x.Topic == nil || x.Topic.ID != ship.ID || x.Check == nil || len(x.Check.Facts) != 1 {
+		t.Fatalf("%+v", x)
+	}
+	if x := do[Tried](w, "tryQuestion", map[string]any{"text": "Ich will mein Geld zurück, was kostet der Versand? Sonst gehe ich zum Anwalt."}); x.Alone || len(x.Kinds) == 0 {
+		t.Fatalf("%+v", x)
+	}
+	if x := do[Tried](w, "tryQuestion", map[string]any{"text": "Liefert ihr in die Schweiz?"}); x.Does != "asks" || x.Text != "Liefern wir in die Schweiz?" {
+		t.Fatalf("%+v", x)
+	}
+	if n, err := store.One[int](w.ctx, w.s.DB, `SELECT (SELECT count(*) FROM request)+(SELECT count(*) FROM message)+(SELECT count(*) FROM proposal)`); err != nil || n != 0 {
+		t.Fatal("something stayed", n, err)
+	}
+}
+
+// Whoever waits long hears once that someone is on it. It is no answer: nobody sees less to do.
+func TestWhoWaitsHearsOfIt(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	w.mail("lena@kunde.example", "Versand", "Ab wann ist der Versand umsonst?")
+	id := w.only().Request.ID
+	at := func(hour int) { w.s.Config.Zone = time.FixedZone("", (hour-time.Now().UTC().Hour())*3600) }
+	at(12)
+	wait := func(d time.Duration) {
+		w.ok(w.s.DB.Update(w.ctx, "request", id, store.Set{"waits_since": store.Time(time.Now().Add(-d)), "lang": "de"}))
+		w.ok(w.s.stillOn(w.s.rule(w.ctx)))
+		w.idle()
+	}
+	wait(25 * time.Hour)
+	l, err := store.All[desk.Proposal](w.ctx, w.s.DB, `SELECT * FROM proposal WHERE state='open'`)
+	if err != nil || len(l) != 1 || l[0].Op != "tellWhoWaits" {
+		t.Fatalf("%+v %v", l, err)
+	}
+	do[any](w, "acceptProposal", map[string]any{"id": l[0].ID})
+	wait(3 * time.Hour)
+	if x := w.only(); len(x.Messages) != 1 {
+		t.Fatal("too early")
+	}
+	at(3)
+	wait(5 * time.Hour)
+	if x := w.only(); len(x.Messages) != 1 {
+		t.Fatal("in the middle of the night")
+	}
+	at(12)
+	wait(5 * time.Hour)
+	x := w.only()
+	if len(x.Messages) != 2 || x.Messages[1].Dir != between || !strings.Contains(x.Messages[1].Text, itoa(id)) || x.Request.State != You || x.Request.WaitsSince == "" {
+		t.Fatalf("%+v %+v", x.Request, x.Messages)
+	}
+	w.ok(w.s.deliver(w.ctx, sendJob{x.Messages[1].ID}))
+	wait(5 * time.Hour)
+	if x = w.only(); len(x.Messages) != 2 || x.Messages[1].State != "sent" || x.Request.State != You || x.Request.AnsweredAt != "" {
+		t.Fatalf("%+v %+v", x.Request, x.Messages)
+	}
+	if d := do[Today](w, "getToday", app.None{}); d.Day.ByUs != 0 || d.Waiting != 1 || len(d.Leaving) != 0 {
+		t.Fatalf("%+v", d)
+	}
+	do[Sent](w, "sendAnswer", map[string]any{"request": id, "text": "Ab 80 €."})
+}
+
+func TestTheirData(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	w.mail("lena@kunde.example", "Versand", "Ab wann ist der Versand umsonst?")
+	x := w.only()
+	do[any](w, "tellAgent", map[string]any{"request": x.Request.ID, "text": "Ruft gern an."})
+	c := do[Collected](w, "collectCustomer", map[string]any{"customer": x.Customer.ID})
+	_, raw, err := w.s.Files.Read(w.ctx, c.File.ID)
+	if s := string(raw); err != nil || !strings.Contains(s, "lena@kunde.example") || !strings.Contains(s, "umsonst?") || !strings.Contains(s, "Ruft gern an.") {
+		t.Fatal(s, err)
+	}
+	w.ok(w.s.DB.Update(w.ctx, "request", x.Request.ID, store.Set{"state": Done, "waits_since": "", "done_at": store.Now()}))
+	// An AI does not decide what is deleted for good.
+	if _, err := w.s.R.Run(w.s.auto(w.ctx), "forgetAfter", json.RawMessage(`{"months":3}`)); err != nil {
+		t.Fatal(err)
+	}
+	if h := do[House](w, "getHouse", app.None{}); h.Keep != 0 {
+		t.Fatal("it did")
+	}
+	do[House](w, "forgetAfter", map[string]any{"months": 6})
+	w.ok(w.s.forgetOld(w.s.rule(w.ctx)))
+	w.only()
+	old := store.Time(time.Now().AddDate(0, -7, 0))
+	w.ok(w.s.DB.Update(w.ctx, "request", x.Request.ID, store.Set{"done_at": old, "last_at": old}))
+	if a, b := do[Old](w, "countOld", map[string]any{"months": 6}), do[Old](w, "countOld", map[string]any{"months": 12}); a.Requests != 1 || b.Requests != 0 {
+		t.Fatal(a, b)
+	}
+	w.ok(w.s.forgetOld(w.s.rule(w.ctx)))
+	n, err := store.One[int](w.ctx, w.s.DB, `SELECT (SELECT count(*) FROM request)+(SELECT count(*) FROM customer)+(SELECT count(*) FROM message)+(SELECT count(*) FROM kit_change WHERE coalesce(before,'')||coalesce(after,'') LIKE '%umsonst%')`)
+	if err != nil || n != 0 {
+		t.Fatal("something stayed", n, err)
+	}
+}
+
+// What a person set aside twice, and what never brought anything else, needs no model any more.
+func TestNeverARequest(t *testing.T) {
+	w := start(t)
+	asked := 0
+	w.think = func(q thought) (string, any, string) {
+		if q.what == "sort" {
+			asked++
+			return "answer", Sorted{Request: true, Gist: "Angebot", Lang: "de"}, ""
+		}
+		return "handOver", handIn{What: "Ansehen", Found: "?"}, ""
+	}
+	set := func() {
+		for _, r := range do[Requests](w, "findRequests", map[string]any{"state": "you"}).Requests {
+			do[any](w, "closeRequest", map[string]any{"request": r.ID, "aside": true})
+		}
+	}
+	for i := range 3 {
+		w.mail("messe@anbieter.example", fmt.Sprintf("Angebot %d", i), "Wir bieten etwas an.")
+		set()
+	}
+	if asked != 2 {
+		t.Fatal(asked)
+	}
+	// Someone who asked something is never shut out.
+	for i := range 2 {
+		w.mail("lena@kunde.example", fmt.Sprintf("Frage %d", i), "Was kostet das?")
+		set()
+	}
+	w.ok(w.s.DB.Update(w.ctx, "request", do[Requests](w, "findRequests", map[string]any{"text": "Frage"}).Requests[0].ID, store.Set{"state": Done}))
+	was := asked
+	w.mail("lena@kunde.example", "Frage 3", "Was kostet das?")
+	if asked == was {
+		t.Fatal("shut out")
+	}
+}

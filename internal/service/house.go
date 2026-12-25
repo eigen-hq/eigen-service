@@ -69,5 +69,5 @@ func (s *Service) features(ctx context.Context) map[string]any {
 	h, _ := s.house(ctx)
 	boxes, _ := store.One[int](ctx, s.DB, `SELECT count(*) FROM box`)
 	came, _ := store.One[int](ctx, s.DB, `SELECT count(*) FROM request`)
-	return map[string]any{"boxes": boxes, "started": boxes > 0 || came > 0 || h.Page, "page": h.Page, "askUrl": s.Config.URL + "/ask"}
+	return map[string]any{"boxes": boxes, "started": boxes > 0 || came > 0 || h.Page, "page": h.Page, "askUrl": s.Config.URL + "/ask", "lang": s.Lang()}
 }

@@ -1,0 +1,239 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/files"
+	"github.com/eigen-hq/eigen-kit/op"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
+)
+
+// What the law asks for about people's data, each one step: tell them what there is, delete it, and
+// keep nothing longer than needed.
+
+type customerIn struct {
+	Customer int64 `json:"customer"`
+}
+
+func (s *Service) privacyOps() {
+	op.Add(s.R, op.Op{Name: "collectCustomer", Kind: op.Write, Title: words.T{De: "Auskunft zusammengestellt", En: "Collected what we hold"},
+		About: "Collects everything held here about a customer in one readable file: contact, the note about them, every message and file name. For someone who asks which data we have about them (GDPR, article 15). Send the file along with the answer (files)."},
+		s.collectCustomer)
+	op.Add(s.R, op.Op{Name: "forgetCustomer", Kind: op.Final, Title: words.T{De: "Alles über jemanden gelöscht", En: "Deleted all about someone"},
+		About: "Deletes a customer with everything they wrote and every answer, for good, also from the log. For someone who asks for it by law. The mail in the mailbox itself stays."},
+		s.forgetCustomer,
+		op.Card(func(ctx context.Context, in customerIn) (string, string) {
+			c, err := s.customer(ctx, in.Customer)
+			if err != nil {
+				return "", ""
+			}
+			return words.T{De: "Alles über " + c.Called() + " löschen", En: "Delete everything about " + c.Called()}.In(who.From(ctx).Lang), "customer/" + itoa(c.ID)
+		}))
+	op.Add(s.R, op.Op{Name: "countOld", Kind: op.Read, Title: words.T{De: "Alte Anfragen gezählt", En: "Counted old requests"},
+		About: "How many settled requests forgetAfter would delete right away. Look here before setting it."},
+		func(ctx context.Context, in keepIn) (Old, error) {
+			if in.Months <= 0 {
+				return Old{}, nil
+			}
+			n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM request WHERE `+old, s.before(in.Months))
+			return Old{Requests: n}, err
+		})
+	op.Add(s.R, op.Op{Name: "forgetAfter", Kind: op.Final, Admin: true, Title: words.T{De: "Festgelegt, wann Altes gelöscht wird", En: "Set when old requests are deleted"},
+		About: "Sets after how many months settled requests are deleted for good, with their files and, once nothing else is left, the customer. What was learned from them stays in the topics. Zero months: nothing is deleted by itself."},
+		func(ctx context.Context, in keepIn) (House, error) {
+			if in.Months != 0 && (in.Months < 3 || in.Months > 120) {
+				return House{}, fault.Bad("Nach wie vielen Monaten? | | Zwischen 3 und 120, oder 0, damit nichts von selbst gelöscht wird.", "After how many months? | | Between 3 and 120, or 0 so nothing is deleted by itself.")
+			}
+			if err := s.DB.Update(ctx, "house", 1, store.Set{"keep": in.Months}); err != nil {
+				return House{}, err
+			}
+			return s.house(ctx)
+		},
+		op.Card(func(ctx context.Context, in keepIn) (string, string) {
+			if in.Months == 0 {
+				return words.T{De: "Nichts mehr von selbst löschen", En: "Delete nothing by itself any more"}.In(who.From(ctx).Lang), ""
+			}
+			n, _ := store.One[int](ctx, s.DB, `SELECT count(*) FROM request WHERE `+old, s.before(in.Months))
+			return words.T{De: fmt.Sprintf("Erledigtes nach %d Monaten für immer löschen, jetzt gleich %d Anfragen", in.Months, n), En: fmt.Sprintf("Delete what is settled for good after %d months, %d requests right away", in.Months, n)}.In(who.From(ctx).Lang), ""
+		}))
+}
+
+// Old is what is settled for so long that it would go.
+type Old struct {
+	Requests int `json:"requests"`
+}
+
+type keepIn struct {
+	Months int `json:"months" jsonschema:"0: nothing is deleted by itself"`
+}
+
+// old is a settled request nothing has happened in since a time.
+const old = `state IN ('done','aside') AND last_at<?1 AND done_at<?1`
+
+func (s *Service) before(months int) string { return store.Time(now().AddDate(0, -months, 0)) }
+
+// forgetOld deletes what is settled for longer than the company keeps it.
+func (s *Service) forgetOld(ctx context.Context) error {
+	h, err := s.house(ctx)
+	if err != nil || h.Keep == 0 {
+		return err
+	}
+	for {
+		ids, err := store.All[int64](ctx, s.DB, `SELECT id FROM request WHERE `+old+` ORDER BY id LIMIT 200`, s.before(h.Keep))
+		if err != nil || len(ids) == 0 {
+			return err
+		}
+		rs, err := s.list(ctx, `WHERE r.id IN (`+numbers(ids)+`)`)
+		if err != nil {
+			return err
+		}
+		err = s.act(ctx, "forgetAfter", words.T{De: "Altes gelöscht", En: "Deleted what is old"}, func(ctx context.Context) error {
+			store.Note(ctx, "", words.T{De: fmt.Sprintf("%d Anfragen, erledigt seit über %d Monaten", len(rs), h.Keep), En: fmt.Sprintf("%d requests, settled for more than %d months", len(rs), h.Keep)}.In(s.Lang()))
+			return s.forget(ctx, rs)
+		})
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func (s *Service) forgetCustomer(ctx context.Context, in customerIn) (Requests, error) {
+	c, err := s.customer(ctx, in.Customer)
+	if err != nil {
+		return Requests{}, err
+	}
+	rs, err := s.list(ctx, `WHERE r.customer=?`, c.ID)
+	if err != nil {
+		return Requests{}, err
+	}
+	return Requests{}, s.forget(ctx, rs, c.ID)
+}
+
+// forget deletes requests for good with all that hangs on them, and customers nothing is left of.
+func (s *Service) forget(ctx context.Context, rs []Request, customers ...int64) error {
+	return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+		rows, refs, ids := map[string][]int64{}, []string{}, []int64{}
+		for _, r := range rs {
+			ids, refs = append(ids, r.ID), append(refs, ref(r.ID))
+			ms, err := s.messages(ctx, r.ID)
+			if err != nil {
+				return err
+			}
+			for _, m := range ms {
+				rows["message"] = append(rows["message"], m.ID)
+				for _, f := range m.FileIDs {
+					if err := s.Files.Forget(ctx, f); err != nil && fault.Of(err).Status != 404 {
+						return err
+					}
+				}
+				for _, k := range []string{"send", "learn", "again"} {
+					if _, err := s.Jobs.Drop(ctx, k, itoa(m.ID)); err != nil {
+						return err
+					}
+				}
+			}
+			ps, err := store.All[int64](ctx, s.DB, `SELECT id FROM proposal WHERE ref=?`, ref(r.ID))
+			if err != nil {
+				return err
+			}
+			rows["proposal"] = append(rows["proposal"], ps...)
+			if _, err := s.Jobs.Drop(ctx, "work", itoa(r.ID)); err != nil {
+				return err
+			}
+			if err := s.index(ctx, "request", r.ID); err != nil {
+				return err
+			}
+			if !slices.Contains(customers, r.Customer) {
+				n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM request WHERE customer=? AND id NOT IN (`+numbers(ids)+`)`, r.Customer)
+				if err != nil {
+					return err
+				}
+				if n == 0 {
+					customers = append(customers, r.Customer)
+				}
+			}
+		}
+		rows["request"], rows["customer"] = ids, customers
+		for _, c := range customers {
+			refs = append(refs, "customer/"+itoa(c))
+		}
+		return s.DB.Forget(ctx, rows, refs...)
+	})
+}
+
+// Collected is the file with all about someone.
+type Collected struct {
+	File     files.File `json:"file"`
+	Requests int        `json:"requests"`
+	Messages int        `json:"messages"`
+}
+
+func (s *Service) collectCustomer(ctx context.Context, in customerIn) (Collected, error) {
+	var out Collected
+	c, err := s.customer(ctx, in.Customer)
+	if err != nil {
+		return out, err
+	}
+	rs, err := s.list(ctx, `WHERE r.customer=? ORDER BY r.id`, c.ID)
+	if err != nil {
+		return out, err
+	}
+	lang := c.Lang
+	if lang != "de" && lang != "en" {
+		if lang = "en"; c.Lang == "" {
+			lang = s.Lang()
+		}
+	}
+	t := func(de, en string) string { return words.T{De: de, En: en}.In(lang) }
+	at := func(iso string) string {
+		return store.Parse(iso).In(s.Config.Zone).Format(t("02.01.2006, 15:04 Uhr", "2 January 2006, 15:04"))
+	}
+	var b strings.Builder
+	line := func(k, v string) {
+		if v != "" {
+			fmt.Fprintf(&b, "%s: %s\n", k, v)
+		}
+	}
+	fmt.Fprintf(&b, "%s\n%s\n\n", t("Auskunft über gespeicherte Daten", "What we hold about you"), strings.Repeat("=", 34))
+	line(t("Firma, die sie speichert", "Held by"), s.Company(ctx))
+	line(t("Stand", "As of"), at(store.Now()))
+	fmt.Fprintf(&b, "\n%s\n\n", t("Wozu: um Anfragen zu beantworten. Woher: aus dem, was uns geschrieben oder gesagt wurde.", "What for: to answer requests. Where from: what was written or told to us."))
+	fmt.Fprintf(&b, "%s\n%s\n", t("KONTAKT", "CONTACT"), strings.Repeat("-", 34))
+	line(t("Name", "Name"), c.Name)
+	line(t("E-Mail", "Email"), c.Email)
+	line(t("Telefon", "Phone"), c.Phone)
+	line(t("Firma", "Company"), c.Company)
+	line(t("Sprache", "Language"), c.Lang)
+	line(t("Notiz bei uns", "Our note"), c.Note)
+	line(t("Bekannt seit", "Known since"), at(c.At))
+	for _, r := range rs {
+		ms, err := s.messages(ctx, r.ID)
+		if err != nil {
+			return out, err
+		}
+		fmt.Fprintf(&b, "\n\n%s %d\n%s\n", t("ANFRAGE", "REQUEST"), r.ID, strings.Repeat("-", 34))
+		line(t("Betreff", "Subject"), r.Subject)
+		line(t("Kurz", "In short"), r.Gist)
+		line(t("Vom", "From"), at(r.At))
+		line(t("Erledigt", "Settled"), map[bool]string{true: "", false: at(orElse(r.DoneAt, r.At))}[r.DoneAt == ""])
+		for _, m := range ms {
+			by := map[string]string{"in": c.Called(), "out": orElse(m.ByName, t("Unsere KI", "Our AI")), "note": t("Notiz bei uns, ", "Our note, ") + orElse(m.ByName, t("KI", "AI")), between: t("Automatische Nachricht", "Automatic message")}[m.Dir]
+			fmt.Fprintf(&b, "\n[%s, %s]\n%s\n", at(m.At), by, strings.TrimSpace(m.Text+"\n"+map[bool]string{true: m.Signature}[m.Dir == "in"]))
+			for _, f := range m.Files {
+				fmt.Fprintf(&b, "%s: %s (%d KB)\n", t("Datei", "File"), f.Name, max(1, f.Size/1024))
+			}
+			out.Messages++
+		}
+	}
+	out.Requests = len(rs)
+	store.Note(ctx, "customer/"+itoa(c.ID), c.Called())
+	// The mark in front tells old text editors that this is UTF-8.
+	out.File, err = s.Files.Put(ctx, t("Auskunft", "Your data")+" "+s.today0()+".txt", strings.NewReader("\ufeff"+strings.ReplaceAll(b.String(), "\n", "\r\n")))
+	return out, err
+}
