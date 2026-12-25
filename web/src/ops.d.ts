@@ -4610,7 +4610,9 @@ export interface operations {
                             alone: number;
                             /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
-                            /** @description of those, how many a person changed first */
+                            /** @description of those, how many were given on the phone */
+                            phone: number;
+                            /** @description of byUs, how many a person changed first */
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
@@ -4635,7 +4637,9 @@ export interface operations {
                             alone: number;
                             /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
-                            /** @description of those, how many a person changed first */
+                            /** @description of those, how many were given on the phone */
+                            phone: number;
+                            /** @description of byUs, how many a person changed first */
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
@@ -5732,7 +5736,9 @@ export interface operations {
                             alone: number;
                             /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
-                            /** @description of those, how many a person changed first */
+                            /** @description of those, how many were given on the phone */
+                            phone: number;
+                            /** @description of byUs, how many a person changed first */
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
@@ -5757,7 +5763,9 @@ export interface operations {
                             alone: number;
                             /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
-                            /** @description of those, how many a person changed first */
+                            /** @description of those, how many were given on the phone */
+                            phone: number;
+                            /** @description of byUs, how many a person changed first */
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
@@ -5782,7 +5790,9 @@ export interface operations {
                             alone: number;
                             /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
-                            /** @description of those, how many a person changed first */
+                            /** @description of those, how many were given on the phone */
+                            phone: number;
+                            /** @description of byUs, how many a person changed first */
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
@@ -5815,6 +5825,8 @@ export interface operations {
                             gist: string;
                             topic: string;
                             happy: number;
+                            /** @description a person here read it and said that it was not right */
+                            wrong?: boolean;
                             at: string;
                         }[];
                         /** @description one answer it gave by itself that is worth a person's look now; judgeAnswer says how it was */

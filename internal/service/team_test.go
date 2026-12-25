@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -59,7 +60,8 @@ func TestAnsweredOnTheSpot(t *testing.T) {
 		}
 	}
 	w.idle()
-	if d := do[Today](w, "getToday", app.None{}).Decisions; len(d) != 0 {
+	w.on(2026, 10, 15)
+	if d := do[Today](w, "getToday", app.None{}); len(d.Decisions) != 0 || d.Week.ByUs != 3 || d.Week.Phone != 3 || d.Days[12].ByUs != 3 {
 		t.Errorf("%+v", d)
 	}
 	for _, text := range []string{
@@ -168,4 +170,41 @@ func TestATaskGoesToSomebodyAndToADay(t *testing.T) {
 	if d := do[Today](w, "getToday", app.None{}); d.Next != "2026-12-30" {
 		t.Error(d.Next)
 	}
+}
+
+// What an assistant reads out is all there: which answer was marked as wrong, and the sentences a topic asks a yes for (A6).
+func TestWhatAnAssistantReadsOut(t *testing.T) {
+	w := start(t)
+	w.on(2026, 10, 14)
+	ship := w.topic("Versand", shipping, true)
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", sorts(ship.ID), ""
+		case "write":
+			return "write", writeIn{Text: "Hallo,\n\nder Versand kostet 4,90 €.", Topics: []int64{ship.ID}}, ""
+		case "learn":
+			return "answer", kept{}, ""
+		}
+		return "answer", Doubts{}, ""
+	}
+	for _, from := range []string{"lena@kunde.example", "paul@kunde.example"} {
+		w.mail(from, "Versand", "Was kostet der Versand?")
+		w.ok(w.s.deliver(w.ctx, sendJob{w.out().ID}))
+	}
+	do[Request](w, "judgeAnswer", map[string]any{"message": w.out().ID, "right": false, "say": "Er kostet 5,90 €."})
+	var day struct {
+		Lately []struct {
+			Request int64 `json:"request"`
+			Wrong   bool  `json:"wrong"`
+		} `json:"lately"`
+	}
+	aide{w}.do("getToday", app.None{}, &day)
+	if l := day.Lately; len(l) != 2 || !l[0].Wrong || l[1].Wrong {
+		t.Errorf("%+v", l)
+	}
+	do[Topic](w, "changeTopic", map[string]any{"title": "Probefahrt", "tell": "Eine Probefahrt ist kostenlos. Bitte einen Ausweis mitbringen.", "released": false})
+	raw, err := json.Marshal(do[any](w, "listWaiting", map[string]any{}))
+	w.ok(err)
+	tells1(t, string(raw), "Stimmt, was in „Probefahrt“ steht?", "Darin steht: „Eine Probefahrt ist kostenlos. Bitte einen Ausweis mitbringen.“")
 }
