@@ -16,7 +16,7 @@
       await api.judgeAnswer({ message, right: false, say: say.trim() || undefined, correct: correct || undefined });
       tell(
         correct
-          ? t(`Danke. Ich schreibe ${first(name)}, was stimmt, und zeige es dir vorher.`, `Thank you. I am writing ${first(name)} what is right, and show it to you first.`)
+          ? t(`Danke. Ich schreibe ${first(name)}, was stimmt, und du liest es vorher. Das gilt jetzt wieder für jede Antwort zu diesem Thema.`, `Thank you. I am writing ${first(name)} what is right, and you read it first. The same goes for every answer on this topic again.`)
           : say.trim()
             ? t("Danke, das merke ich mir. Bei diesem Thema frage ich dich jetzt wieder vorher.", "Thank you, I keep that in mind. On this topic I ask you first again.")
             : t("Danke. Bei diesem Thema frage ich dich jetzt wieder vorher.", "Thank you. On this topic I ask you first again."),

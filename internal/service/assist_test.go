@@ -18,6 +18,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
@@ -165,12 +166,13 @@ func TestFreedomIsTakenBackAtOnce(t *testing.T) {
 	if f := a.refuses("lasting", "undo", map[string]any{"act": log.Acts[0].ID}); f.Op != "askFirst" {
 		t.Fatalf("%+v", f)
 	}
-	// The agent asked for it once more meanwhile: that is answered, too.
-	w.ok(w.s.askAgain(w.ctx, ship.ID, words.T{De: "Meine Antwort stimmte nicht.", En: "My answer was not right."}))
-	l := do[Today](w, "getToday", app.None{}).Decisions
-	if len(l) != 1 || l[0].Card.Title != "Darf ich „Versand“ wieder allein beantworten?" {
-		t.Fatalf("%+v", l)
+	// After a wrong answer it asks first again, says so, and does not beg for it back at once: the topic counts anew.
+	w.ok(w.s.askAgain(w.ctx, ship.ID, 0, words.T{De: "Die letzte stimmte nicht.", En: "The last one was not right."}))
+	d := do[Today](w, "getToday", app.None{})
+	if x := do[TopicWhole](w, "getTopic", in); len(d.Decisions) != 0 || x.Alone || x.InARow != 0 || x.Needed != gate.Longer {
+		t.Fatalf("%+v %+v", d.Decisions, x.TopicLife)
 	}
+	tells1(t, d.Lessons[0].What, "Bei „Versand“ zeige ich dir wieder jede Antwort vorher. Die letzte stimmte nicht.")
 	a.do("askFirst", in, &got)
 	if l := do[Today](w, "getToday", app.None{}).Decisions; got.Alone || len(l) != 0 {
 		t.Fatalf("%+v %+v", got, l)

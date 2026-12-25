@@ -18,13 +18,15 @@
   const top = $derived(Math.max(1, ...all.map((x) => x.asked)));
   const alone = $derived(all.filter((x) => x.alone).length);
   /** Enough went out unchanged: it asks whether it may take this on. */
-  const asks = (x: Topic) => x.released && !x.alone && x.inARow >= x.needed;
+  const asks = (x: Topic) => x.released && !!x.tell && !x.alone && x.inARow >= x.needed;
   const groups = $derived(
     [
-      // What it may take on first, then what it wrote down itself, the newest on top.
-      { key: "yes", title: t("Hier fehlt dein Ja", "Your yes is missing here"), says: "", list: [...all.filter(asks), ...all.filter((x) => !x.released).sort((a, b) => b.changedAt.localeCompare(a.changedAt))] },
-      { key: "alone", title: t("Das mache ich allein", "I do this by myself"), says: "", list: all.filter((x) => x.released && x.alone) },
-      { key: "shown", title: t("Hier zeige ich dir jede Antwort vorher", "Here I show you each answer first"), says: t("Gehen genug davon hintereinander unverändert raus, frage ich dich, ob ich das Thema übernehmen darf.", "Once enough of them in a row leave unchanged, I ask you whether I may take the topic on."), list: all.filter((x) => x.released && !x.alone && !asks(x)) },
+      // What it wrote down itself first, the newest on top: as many as Today says. Then what it may take on.
+      { key: "yes", title: t("Hier fehlt dein Ja", "Your yes is missing here"), says: "", list: all.filter((x) => !x.released && x.tell).sort((a, b) => b.changedAt.localeCompare(a.changedAt)) },
+      { key: "may", title: t("Darf ich das allein?", "May I do this alone?"), says: "", list: all.filter(asks) },
+      { key: "empty", title: t("Hier fehlt noch, was gilt", "What holds is missing here"), says: t("Danach wird gefragt, und ich weiß noch nichts dazu. Ein Satz von dir genügt.", "People ask about it, and I know nothing yet. One sentence from you is enough."), list: all.filter((x) => !x.tell) },
+      { key: "alone", title: t("Das mache ich allein", "I do this by myself"), says: "", list: all.filter((x) => x.released && x.tell && x.alone) },
+      { key: "shown", title: t("Hier zeige ich dir jede Antwort vorher", "Here I show you each answer first"), says: t("Gehen genug davon hintereinander unverändert raus, frage ich dich, ob ich das Thema übernehmen darf.", "Once enough of them in a row leave unchanged, I ask you whether I may take the topic on."), list: all.filter((x) => x.released && x.tell && !x.alone && !asks(x)) },
     ].filter((g) => g.list.length),
   );
   const part = $derived.by(() => {
@@ -36,7 +38,7 @@
   const doing = new Doing();
   const add = () =>
     doing.do(async () => {
-      const x = await api.changeTopic({ title: title.trim(), tell: tell.trim(), released: true });
+      const x = await api.changeTopic({ title: title.trim(), tell: tell.trim(), released: !!tell.trim() || undefined });
       adding = false;
       title = tell = "";
       go(`/topics/${x.id}`);
@@ -62,7 +64,7 @@
     <div class="both">
       <div class="stack" data-walk="rows">
         {#each groups as g (g.key)}
-          <section class="card" class:ready={g.key === "yes"}>
+          <section class="card" class:ready={["yes", "may", "empty"].includes(g.key)}>
             <h2 class="ct">{g.title}<span class="end">{num(g.list.length)}</span></h2>
             {#if g.says}<p class="small t2 how">{g.says}</p>{/if}
             <ul class="rows">
@@ -72,7 +74,8 @@
                     <span class="name"><b class="cut">{x.title}</b><small class="cut mute">{x.covers}</small></span>
                     <span class="track" role="img" aria-label={t(`${x.asked} Anfragen, ${Math.round(share(x))} % allein beantwortet`, `${x.asked} requests, ${Math.round(share(x))}% answered alone`)}><span class="room"><span class="bar" style:width="{Math.max(3, (x.asked / top) * 100)}%" style:--i={i}><i style:width="{share(x)}%"></i></span></span><span class="n small">{num(x.asked)}</span></span>
                     <span class="state small">
-                      {#if !x.released}<span class="tag hot">{t("Stimmt das noch?", "Still right?")}</span>
+                      {#if !x.tell}<span class="tag hot">{t("Was gilt?", "What holds?")}</span>
+                      {:else if !x.released}<span class="tag hot">{t("Stimmt das noch?", "Still right?")}</span>
                       {:else if asks(x)}<span class="tag may"><Icon name="ai" size={14} />{t("Darf ich das allein?", "May I do this alone?")}</span>
                       {:else if x.alone}<span class="mute">{x.byAgent ? t(`${num(x.byAgent)} davon allein`, `${num(x.byAgent)} of them alone`) : t("ab jetzt allein", "alone from now on")}</span>
                       {:else}<span class="t2">{t(`noch ${num(x.needed - x.inARow)}, dann frage ich dich`, `${num(x.needed - x.inARow)} more, then I ask you`)}</span>{/if}

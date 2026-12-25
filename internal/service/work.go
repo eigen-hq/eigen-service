@@ -606,11 +606,12 @@ func (s *Service) unhappy(ctx context.Context, r Request) error {
 	if err != nil || n == 0 {
 		return err
 	}
-	return s.askAgain(ctx, r.Topic, words.T{De: "In #" + itoa(r.ID) + " hat meine Antwort nicht geholfen. Seitdem zeige ich dir wieder jede.", En: "My answer in #" + itoa(r.ID) + " did not help. Since then I show you each one again."})
+	return s.askAgain(ctx, r.Topic, r.ID, words.T{De: "Die in #" + itoa(r.ID) + " hat nicht geholfen.", En: "The one in #" + itoa(r.ID) + " did not help."})
 }
 
-// askAgain ends answering alone on a topic, and says so with the way back.
-func (s *Service) askAgain(ctx context.Context, topic int64, why words.T) error {
+// askAgain ends answering alone on a topic. It says so where one sees what it learned, and asks whether it may again only
+// after as many right answers as the topic says: right after a wrong one that would be too soon.
+func (s *Service) askAgain(ctx context.Context, topic, request int64, why words.T) error {
 	t, err := s.topic(ctx, topic)
 	if err != nil || !t.Alone {
 		return nil
@@ -619,10 +620,8 @@ func (s *Service) askAgain(ctx context.Context, topic int64, why words.T) error 
 	if err := s.DB.Update(ctx, "topic", t.ID, store.Set{"alone": false, "asked_at": store.Now()}); err != nil {
 		return err
 	}
-	raw, _ := json.Marshal(map[string]any{"topic": t.ID})
-	_, err = s.Desk.Propose(ctx, desk.Proposal{Op: "trustTopic", Input: raw, Kind: "trustTopic", Ref: topicRef(t.ID), Rank: 15,
-		Title: words.T{De: "Darf ich „" + t.Title + "“ wieder allein beantworten?", En: "May I answer “" + t.Title + "” by myself again?"}.Both(), Why: why.Both() + " " + s.record(ctx, t.ID).Both(),
-		Without: words.T{De: "Ich zeige dir weiter jede Antwort.", En: "I go on showing you each answer."}.Both()})
+	what := words.T{De: "Bei „" + t.Title + "“ zeige ich dir wieder jede Antwort vorher. " + why.De, En: "On “" + t.Title + "” I show you each answer first again. " + why.En}
+	_, err = s.DB.Insert(ctx, "lesson", store.Set{"topic": t.ID, "request": request, "at": store.Now(), "what": what.Both()})
 	return err
 }
 

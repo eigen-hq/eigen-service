@@ -73,7 +73,7 @@ func (s *Service) judge(ctx context.Context, in judgeIn) (Request, error) {
 	if err := s.DB.Update(ctx, "message", m.ID, store.Set{"seen": verdict, "seen_by": me.Name, "seen_at": store.Now()}); err != nil || in.Right {
 		return r, err
 	}
-	if err := s.askAgain(ctx, m.Topic, words.T{De: "Meine Antwort in #" + itoa(r.ID) + " stimmte nicht. Seitdem zeige ich dir wieder jede.", En: "My answer in #" + itoa(r.ID) + " was not right. Since then I show you each one again."}); err != nil {
+	if err := s.askAgain(ctx, m.Topic, r.ID, words.T{De: "Die in #" + itoa(r.ID) + " stimmte nicht.", En: "The one in #" + itoa(r.ID) + " was not right."}); err != nil {
 		return r, err
 	}
 	say := strings.TrimSpace(in.Say)
