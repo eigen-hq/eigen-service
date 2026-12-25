@@ -56,8 +56,13 @@ export const many = (n: number, one: string, more: string) => (n === 1 ? one : m
 /** What names a decision, also in an address: /?card=c12. */
 export const keyOf = (d: Decision) => (d.card.id ? `c${d.card.id}` : `r${d.request?.id}`);
 
+/** What happened. The title of a card says what a yes to it does; where that is not what one asks first, the news
+    stands at the head of its reason. */
+export const news = (d: Decision) =>
+  d.card.op && (d.card.kind === "sudden" || d.card.kind === "growing") ? (d.card.why ?? "").split("\n\n")[0]! : d.card.op === "changeTopic" && d.card.kind === d.card.op ? t(`Stimmt das so zu „${d.topic?.title ?? (d.card.input as { title?: string }).title ?? ""}“?`, `Is this right for “${d.topic?.title ?? (d.card.input as { title?: string }).title ?? ""}”?`) : d.card.title;
+
 /** What a decision is about, on its row. */
-export const called = (d: Decision) => (d.card.kind === "forgetPerson" ? d.card.title : d.request ? d.request.gist || d.request.subject || t("Neue Anfrage", "New request") : d.card.kind === "keep" && d.topic ? t(`Zu „${d.topic.title}“ etwas merken?`, `Keep something on “${d.topic.title}”?`) : d.card.title);
+export const called = (d: Decision) => (d.card.kind === "forgetPerson" ? d.card.title : d.request ? d.request.gist || d.request.subject || t("Neue Anfrage", "New request") : d.card.kind === "keep" && d.topic ? t(`Zu „${d.topic.title}“ etwas merken?`, `Keep something on “${d.topic.title}”?`) : news(d));
 
 /** What became of a decision while it lay open here, and somebody else took it. */
 export type Passed = { says: string; /** What a colleague wrote to the customer. */ text?: string };
@@ -78,6 +83,7 @@ export const needs = (d: Decision): string =>
     trustTopic: t("Darf ich das allein?", "May I do this alone?"),
     keep: t("Soll ich mir das merken?", "Shall I keep this?"),
     renew: t("Stimmt das jetzt so?", "Is that right now?"),
+    changeTopic: t("Sagst du Ja, gilt es", "With your yes it counts"),
     along: t("Soll das immer mit?", "Shall this always go along?"),
     soon: t("Soll ich Bescheid geben?", "Shall I tell them?"),
     forgetPerson: t("Darf ich alles löschen?", "Shall I delete it all?"),
@@ -85,7 +91,7 @@ export const needs = (d: Decision): string =>
     report: t("Das habe ich gefunden", "This is what I found"),
   })[d.card.kind] ?? t("Ein Vorschlag", "A suggestion");
 
-export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", along: "clip", soon: "clock", forgetPerson: "x", todo: "todo", askOutside: "mail", report: "clock" };
+export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", changeTopic: "book", along: "clip", soon: "clock", forgetPerson: "x", todo: "todo", askOutside: "mail", report: "clock" };
 
 /** What people found who read over what left alone. */
 export const over = (read: number, wrong: number) =>

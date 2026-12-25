@@ -9,7 +9,7 @@
   import { untrack } from "svelte";
   import Begin from "../Begin.svelte";
   import Call from "../Call.svelte";
-  import { api, backAt, keyOf, live, needs, since, unproved, type Decision, type Request } from "../api.ts";
+  import { api, backAt, keyOf, live, needs, news, since, unproved, type Decision, type Request } from "../api.ts";
   import { unsent } from "../kept.ts";
   import { stays } from "../stays.svelte.ts";
 
@@ -128,7 +128,7 @@
       <div class="dots" bind:clientWidth={wide} style:height="{height}px">
         {#each dots as d (d.i.key)}
           {#if d.also.length}{@const l = [d.i, ...d.also]}<button type="button" class="crowd plus" class:hot={l.some((i) => i.crowd || alarm(i.r))} style:left="{d.x}%" style:bottom="{d.row * 40}px" title={l.slice(0, 12).map((i) => i.r.name).join(", ")} aria-label={t(`${people(l)} weitere, zu ihnen in der Liste`, `${people(l)} more, to them in the list`)} onclick={() => show1(l.at(-1)!.r)}>+{people(l)}</button>
-          {:else if d.i.crowd}<a href="/?card={d.i.key}" class="hot crowd" style:left="{d.x}%" style:bottom="{d.row * 40}px" title="{d.i.crowd.card.title}, {since(d.r.waitsSince!)}">{d.i.more.length}</a>
+          {:else if d.i.crowd}<a href="/?card={d.i.key}" class="hot crowd" style:left="{d.x}%" style:bottom="{d.row * 40}px" title="{news(d.i.crowd)}, {since(d.r.waitsSince!)}">{d.i.more.length}</a>
           {:else}<a href="/requests/{d.r.id}" class:hot={alarm(d.r)} style:left="{d.x}%" style:bottom="{d.row * 40}px" title="{d.r.name}, {since(d.r.waitsSince!)}: {d.r.gist}"><Avatar name={d.r.name} size={34} /></a>{/if}
         {/each}
       </div>
@@ -164,7 +164,7 @@
               {@const on = open.includes(i.key)}
               <div class="row many">
                 <span class="crowd">{i.more.length}</span>
-                <a class="mid" href="/?card={i.key}" data-row><span class="cut b1">{i.crowd.card.title}</span><small class="cut">{t(`${i.more[0]!.name}, ${i.more[1]!.name}${i.more.length > 2 ? ` und ${num(i.more.length - 2)} mehr` : ""}. Eine Antwort für alle.`, `${i.more[0]!.name}, ${i.more[1]!.name}${i.more.length > 2 ? ` and ${num(i.more.length - 2)} more` : ""}. One answer for all.`)}</small></a>
+                <a class="mid" href="/?card={i.key}" data-row><span class="cut b1">{news(i.crowd)}</span><small class="cut">{t(`${i.more[0]!.name}, ${i.more[1]!.name}${i.more.length > 2 ? ` und ${num(i.more.length - 2)} mehr` : ""}. Eine Antwort für alle.`, `${i.more[0]!.name}, ${i.more[1]!.name}${i.more.length > 2 ? ` and ${num(i.more.length - 2)} more` : ""}. One answer for all.`)}</small></a>
                 <button class="b sm" aria-expanded={on} onclick={() => (open = on ? open.filter((k) => k !== i.key) : [...open, i.key])} aria-label={on ? t("Zuklappen", "Close") : t("Einzeln zeigen", "Show one by one")}><span class="far">{on ? t("Zuklappen", "Close") : t("Einzeln", "One by one")}</span><span class="fold" class:on><Icon name="caret" size={14} /></span></button>
                 <span class="when small mute">{since(i.r.waitsSince || i.r.lastAt)}</span>
               </div>

@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/eigen-hq/eigen-kit/desk"
@@ -24,19 +26,25 @@ type Laid struct {
 	Files   []string      `json:"files,omitempty" jsonschema:"what goes along"`
 	Nowhere []string      `json:"nowhere,omitempty" jsonschema:"facts in it that stand nowhere here: tell the person before they say yes"`
 	Holds   []gate.Reason `json:"holds,omitempty" jsonschema:"what the person should look at first"`
+	Hint    string        `json:"hint,omitempty" jsonschema:"what is still missing"`
+	Lost    []string      `json:"lost,omitempty" jsonschema:"facts that go with this change: say it, and put back what should have stayed"`
 }
 
 // trustable says why a topic cannot be answered alone from now on.
 func trustable(t Topic) error {
 	switch {
 	case strings.TrimSpace(t.Tell) == "":
-		return fault.New(409, "nothing-to-tell",
-			"Zu diesem Thema weiß ich noch nichts. | Was ich Kunden dazu sagen darf, ist leer. | Schreib es mir in einem Satz, dann kann ich allein antworten.",
-			"I know nothing about this topic yet. | What I may tell customers about it is empty. | Tell me in a sentence, then I can answer alone.").Then("changeTopic")
+		return nothingToTell()
 	case t.Alone && t.Released:
 		return fault.New(409, "already-alone", "„"+t.Title+"“ beantworte ich schon allein. | | Soll ich wieder vorher fragen, sag es mir.", "I answer “"+t.Title+"” by myself already. | | If I should ask first again, tell me.").Then("askFirst")
 	}
 	return nil
+}
+
+func nothingToTell() *fault.Fault {
+	return fault.New(409, "nothing-to-tell",
+		"Zu diesem Thema weiß ich noch nichts. | Was ich Kunden dazu sagen darf, ist leer. | Schreib es mir in einem Satz, dann kann ich allein antworten.",
+		"I know nothing about this topic yet. | What I may tell customers about it is empty. | Tell me in a sentence, then I can answer alone.").Then("changeTopic")
 }
 
 // laying gives what an assistant lays ready about a request the weight that request has, and says what is in
@@ -45,8 +53,21 @@ func (s *Service) laying() {
 	ask := s.R.Ask
 	s.R.Ask = func(ctx context.Context, o *op.Op, in json.RawMessage, w op.Wait) (any, error) {
 		kind, id := split(w.Ref)
-		if o.Name == "trustTopic" && o.Text(ctx, in) != "" { // the text itself stands on the card
-			w.Why = strings.TrimSpace(words.T{De: "Mit deinem Ja sagst du auch, dass das stimmt.", En: "Your yes also says that this is right."}.In(who.From(ctx).Lang) + " " + w.Why)
+		var c *Checked
+		switch o.Name {
+		case "trustTopic", "forgetPerson", "changeNotice": // the text itself stands on the card, or in the title
+			w.Why = strings.TrimSpace(s.beside(ctx, o.Name, in) + " " + w.Why)
+		case "changeTopic":
+			var x TopicChange
+			if err := json.Unmarshal(in, &x); err != nil {
+				return nil, err
+			}
+			t, tell, _, _ := s.turned(ctx, x)
+			out, err := ask(ctx, o, in, w)
+			if waits, ok := out.(desk.Waiting); ok && err == nil {
+				return Laid{Waiting: waits, Lost: lost(t.Tell, tell)}, nil
+			}
+			return out, err
 		}
 		if kind != "request" {
 			return ask(ctx, o, in, w)
@@ -55,9 +76,8 @@ func (s *Service) laying() {
 		if err != nil {
 			return nil, err
 		}
-		var c *Checked
+		var a Answer
 		if o.Name == "sendAnswer" {
-			var a Answer
 			if err := json.Unmarshal(in, &a); err != nil {
 				return nil, err
 			}
@@ -67,6 +87,7 @@ func (s *Service) laying() {
 			if len(c.Holds) > 0 {
 				w.Why = strings.TrimSpace(c.Holds[0].Says + " " + w.Why)
 			}
+			w.Why = about(r, w.Why)
 		}
 		out, err := ask(ctx, o, in, w)
 		waits, ok := out.(desk.Waiting)
@@ -79,7 +100,7 @@ func (s *Service) laying() {
 		if c == nil {
 			return out, nil
 		}
-		l := Laid{Waiting: waits, To: c.To, Copies: c.Copies, Holds: c.Holds}
+		l := Laid{Waiting: waits, To: c.To, Copies: c.Copies, Holds: c.Holds, Hint: s.unkept(ctx, a)}
 		for _, f := range c.Files {
 			l.Files = append(l.Files, f.Name)
 		}
@@ -90,6 +111,86 @@ func (s *Service) laying() {
 		}
 		return l, nil
 	}
+}
+
+// beside is what somebody should know before they say yes to one of these, wherever they are asked.
+func (s *Service) beside(ctx context.Context, name string, raw json.RawMessage) string {
+	lang := who.From(ctx).Lang
+	switch name {
+	case "trustTopic":
+		var in topicIn
+		if json.Unmarshal(raw, &in) != nil {
+			return ""
+		}
+		t, err := s.topic(ctx, in.Topic)
+		if err != nil {
+			return ""
+		}
+		out := s.record(ctx, t.ID).In(lang)
+		if !t.Released {
+			out = strings.TrimSpace(words.T{De: "Mit deinem Ja sagst du auch, dass das stimmt.", En: "Your yes also says that this is right."}.In(lang) + " " + out)
+		}
+		return out
+	case "forgetPerson":
+		var in struct{ Ref string }
+		if json.Unmarshal(raw, &in) != nil {
+			return ""
+		}
+		p, err := s.somebody(ctx, in.Ref)
+		if err != nil {
+			return ""
+		}
+		var out []string
+		for _, f := range p.First {
+			out = append(out, f.In(lang))
+		}
+		return strings.Join(out, " ")
+	case "changeNotice":
+		var in noticeIn
+		if json.Unmarshal(raw, &in) != nil {
+			return ""
+		}
+		return s.saidAlready(ctx, in).In(lang)
+	}
+	return ""
+}
+
+// weDo finds who does something: we, or I.
+var weDo = regexp.MustCompile(`(?i)\b(wir|ich|we|i)\b`)
+
+// unkept says that an answer tells somebody we do something on a day to come, while nobody noted that day.
+func (s *Service) unkept(ctx context.Context, a Answer) string {
+	if a.Promise != "" || a.PromiseDay != "" {
+		return ""
+	}
+	for _, x := range sentences(a.Text) {
+		if !weDo.MatchString(x) || shut.MatchString(x) || open.MatchString(x) {
+			continue
+		}
+		for _, d := range proof.Named(x, now().In(s.Config.Zone)) {
+			if day(d) <= s.today0() {
+				continue
+			}
+			on := dated(day(d))
+			return words.T{De: "„" + first(x, 120) + "“ klingt nach einer Zusage für den " + on.De + ". Notiert ist keine. Mit promise und promiseDay kommt die Anfrage an dem Tag wieder; ist die Antwort schon raus, mit changeRequest (due, dueWhy).",
+				En: "“" + first(x, 120) + "” sounds like a promise for " + on.En + ". None is noted. With promise and promiseDay the request comes back on that day; once the answer is out, with changeRequest (due, dueWhy)."}.In(who.From(ctx).Lang)
+		}
+	}
+	return ""
+}
+
+// record is how the answers to a topic went: how many went out as they were, and how many a person changed.
+func (s *Service) record(ctx context.Context, topic int64) words.T {
+	type row struct {
+		N       int `json:"n"`
+		Changed int `json:"changed"`
+	}
+	r, err := store.One[row](ctx, s.DB, `SELECT count(*) AS n, coalesce(sum(draft<>text),0) AS changed FROM message WHERE dir='out' AND author='person' AND draft<>'' AND topic=? AND at>=?`, topic, store.Time(now().AddDate(0, 0, -90)))
+	if err != nil || r.N == 0 {
+		return words.T{De: "Dazu habt ihr noch keine Antwort von mir gelesen.", En: "You have not read an answer of mine on it yet."}
+	}
+	return words.T{De: fmt.Sprintf("In 90 Tagen gingen %d Antworten dazu unverändert raus, %d habt ihr vorher geändert.", r.N-r.Changed, r.Changed),
+		En: fmt.Sprintf("In 90 days %d answers on it went out unchanged, %d you changed first.", r.N-r.Changed, r.Changed)}
 }
 
 // readAnswer is an answer as someone reads it who says yes elsewhere than in the app: its text, and what the

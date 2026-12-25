@@ -362,7 +362,7 @@ func (s *Service) unheard(ctx context.Context, m Message, b Back) error {
 			if r.State != Waiting || r.Asks == "" { // it went on without them
 				return s.DB.Update(ctx, "request", r.ID, unasked(r))
 			}
-			return s.offerAsk(ctx, r, a, words.T{De: "Die Frage an " + a.called() + " kam nicht an", En: "The question to " + a.called() + " did not arrive"}, b.Says)
+			return s.offerAsk(ctx, r, a, words.T{De: "Soll ich noch einmal bei " + a.called() + " nachfragen?", En: "Shall I ask " + a.called() + " once more?"}, words.T{De: "Die Frage kam nicht an. ", En: "The question did not arrive. "}.Both()+b.Says)
 		})
 	})
 }

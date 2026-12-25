@@ -174,7 +174,7 @@ func (s *Service) trust(ctx context.Context, r Request) error {
 	return s.act(ctx, "trustTopic", words.T{De: "Um Vertrauen gebeten", En: "Asked to be trusted"}, func(ctx context.Context) error {
 		_, err := s.Desk.Propose(ctx, desk.Proposal{Op: "trustTopic", Input: raw, Kind: "trustTopic", Ref: topicRef(t.ID), Rank: 10,
 			Title:   words.T{De: "Darf ich „" + t.Title + "“ allein beantworten?", En: "May I answer “" + t.Title + "” by myself?"}.Both(),
-			Why:     words.T{De: fmt.Sprintf("Die letzten %d Antworten dazu gingen unverändert raus.", n), En: fmt.Sprintf("The last %d answers on it went out unchanged.", n)}.Both(),
+			Why:     words.T{De: fmt.Sprintf("Die letzten %d Antworten dazu gingen unverändert raus. ", n), En: fmt.Sprintf("The last %d answers on it went out unchanged. ", n)}.Both() + s.record(ctx, t.ID).Both(),
 			Without: words.T{De: "Ich zeige dir weiter jede Antwort.", En: "I go on showing you each answer."}.Both()})
 		return err
 	})

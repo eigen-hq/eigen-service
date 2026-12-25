@@ -24,6 +24,8 @@
     <p class="w">{#each b.now as { x, fresh }, i (i)}{#if fresh}<mark>{x}</mark>{:else}{x}{/if}{" "}{:else}{b.to}{/each}</p>
     {#if b.goes.length}<p class="small t2 off">{t("Das fällt weg:", "This goes:")}</p><p class="w t2"><s>{b.goes.join(" ")}</s></p>{/if}
   </div>
+{:else}
+  {#if topic?.tell}<div class="n"><p class="small t2">{t("Das sage ich Kunden dazu:", "This is what I tell customers about it:")}</p><p class="w">{topic.tell}</p></div>{/if}
 {/each}
 
 <style>

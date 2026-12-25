@@ -75,7 +75,7 @@ func TestItStaysUntilFewerAsk(t *testing.T) {
 	asked(8, day)
 	says = "Eine Kette kostet nur 19,90 €." // stands nowhere
 	l = laid()
-	if len(l) != 1 || !strings.Contains(l[0].Card.Title, "immer noch viele: 8 in dieser Woche, vorher 9") || !strings.Contains(heard, "it did not help: Es auf die Seite mit den Ketten schreiben.") {
+	if len(l) != 1 || !strings.Contains(l[0].Card.Why, "immer noch viele: 8 in dieser Woche, vorher 9") || !strings.Contains(heard, "it did not help: Es auf die Seite mit den Ketten schreiben.") {
 		t.Fatalf("%+v\n%s", l, heard)
 	}
 	if in = (EndIn{}); json.Unmarshal(l[0].Card.Input, &in) != nil || in.Words != "" {

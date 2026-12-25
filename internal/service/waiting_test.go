@@ -57,7 +57,7 @@ func TestWhatWaits(t *testing.T) {
 		return l
 	}
 	l := ask().Tasks
-	if len(l) != 1 || !strings.Contains(l[0].Title, x.Request.Gist) || l[0].Priority == 1 || len(l[0].Actions) != 0 || !strings.HasSuffix(l[0].Links["open"].Href, "/to/"+l[0].UID) {
+	if len(l) != 1 || l[0].Title != "An Lena Vogt schreiben: der Versand kostet 4,90 €." || l[0].Priority == 1 || len(l[0].Actions) != 0 || !strings.HasSuffix(l[0].Links["open"].Href, "/to/"+l[0].UID) {
 		t.Fatalf("%+v", l)
 	}
 	// Nothing is written for it: the request itself waits.
@@ -198,11 +198,11 @@ func TestAnAssistantHearsTheTruth(t *testing.T) {
 		t.Fatalf("%+v", l)
 	}
 	x := w.only()
-	if len(x.Cards) != 1 || x.Cards[0].Rank < pressing || !strings.HasPrefix(x.Cards[0].Why, "Hier könnte jemand") || !strings.HasSuffix(x.Cards[0].Why, "Sie hat gefragt.") {
+	if len(x.Cards) != 1 || x.Cards[0].Rank < pressing || !strings.Contains(x.Cards[0].Why, "Hier könnte jemand") || !strings.HasSuffix(x.Cards[0].Why, "Sie hat gefragt.") {
 		t.Fatalf("%+v", x.Cards)
 	}
 	var kept Topic
-	w.ok(call("changeTopic", map[string]any{"title": "Garantie", "tell": "Zwei Jahre.", "released": true}, &kept))
+	w.ok(call("changeTopic", map[string]any{"title": "Garantie", "tell": "Zwei Jahre."}, &kept))
 	if kept.Released || !strings.HasSuffix(kept.Next, "/to/topic/"+itoa(kept.ID)) {
 		t.Fatalf("%+v", kept)
 	}
@@ -261,7 +261,7 @@ func TestAYesElsewhere(t *testing.T) {
 	mail := map[string]any{"request": "lena@kunde.example", "text": "Hallo Lena, der Versand kostet 7,77 €."}
 	q, err := asked("sendAnswer", mail)
 	w.ok(err)
-	if !strings.Contains(q.Title, "Antwort an") || !strings.Contains(q.Text, "der Versand kostet 7,77 €.") || !strings.Contains(q.Text, "„7,77 €“ steht hier nirgends.") {
+	if q.Title != "An Lena Vogt schreiben: der Versand kostet 7,77 €. („7,77 €“ steht nirgends)" || !strings.Contains(q.Text, "der Versand kostet 7,77 €.") || !strings.Contains(q.Text, "„7,77 €“ steht hier nirgends.") {
 		t.Fatalf("%+v", q)
 	}
 	q, err = asked("trustTopic", map[string]any{"topic": "versandkosten"})

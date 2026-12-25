@@ -248,14 +248,6 @@ func ref(id int64) string { return fmt.Sprintf("request/%d", id) }
 // note names a request in the log.
 func note(ctx context.Context, r Request) { store.Note(ctx, ref(r.ID), r.Name) }
 
-// titled is what a prepared answer is called, also where only its title shows.
-func titled(r Request) words.T {
-	if r.Channel == ByUs && r.AnsweredAt == "" {
-		return words.T{De: "Nachricht an " + r.Name + ": " + r.Gist, En: "Message to " + r.Name + ": " + r.Gist}
-	}
-	return words.T{De: "Antwort an " + r.Name + ": " + r.Gist, En: "Answer to " + r.Name + ": " + r.Gist}
-}
-
 // cards are the open steps, about one thing (then also what has its yes for later) or (ref empty) all
 // of them, the weightiest first. One that was to happen later and did not work is open again.
 func (s *Service) cards(ctx context.Context, ref string) ([]desk.Proposal, error) {

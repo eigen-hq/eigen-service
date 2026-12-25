@@ -9,7 +9,7 @@
   // What changes about how we answer, each by the name it has on the page.
   const named: Record<string, string> = { voice: t("So schreibe ich", "How I write"), about: t("Das macht ihr", "What you do"), hello: t("Begrüßung auf der Seite", "Greeting on the page"), website: t("Website", "Website"), phone: t("Telefon auf der Seite", "Phone on the page"), color: t("Farbe der Seite", "Color of the page"), imprint: t("Impressum", "Imprint"), privacy: t("Datenschutzerklärung", "Privacy notice") };
   const set = $derived(Object.entries(named).filter(([k]) => typeof input[k] === "string"));
-  const changes = $derived(p.kind === "keep" || p.kind === "renew");
+  const changes = $derived(["keep", "renew", "changeTopic"].includes(p.kind));
   const about = $derived(p.op === "trustTopic" || p.op === "showTopic" || changes ? Number(input.topic ?? 0) : 0);
   let topic = $state.raw<Topic>();
   $effect(() => {

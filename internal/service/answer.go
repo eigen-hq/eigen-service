@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"html"
 	"maps"
 	"path/filepath"
@@ -100,21 +99,7 @@ func (s *Service) answerOps() {
 			if err != nil {
 				return "", ""
 			}
-			// A yes sends it there, with these: whoever says it has to read that first.
-			to := words.T{De: "Antwort an " + r.Name, En: "Answer to " + r.Name}
-			if in.To != "" && !strings.EqualFold(in.To, r.Email) {
-				to.De, to.En = to.De+" an die neue Adresse "+in.To, to.En+" at the new address "+in.To
-			}
-			var with []string
-			for _, id := range in.Files {
-				if f, err := s.Files.Get(ctx, id); err == nil {
-					with = append(with, f.Name)
-				}
-			}
-			if len(with) > 0 {
-				to.De, to.En = to.De+", mit "+strings.Join(with, ", "), to.En+", with "+strings.Join(with, ", ")
-			}
-			return to.In(who.From(ctx).Lang), ref(r.ID)
+			return s.written(ctx, r, in).In(who.From(ctx).Lang), ref(r.ID)
 		}), op.Reads(s.readAnswer), op.Try(func(ctx context.Context, in Answer) error {
 			r, err := s.request(ctx, in.Request)
 			if err != nil {
@@ -169,8 +154,12 @@ func (s *Service) answerOps() {
 		s.answerMany,
 		op.Card(func(ctx context.Context, in ManyIn) (string, string) {
 			ids, _ := s.many(ctx, in)
-			n := len(ids)
-			return words.T{De: fmt.Sprintf("%d Menschen dasselbe schreiben", n), En: fmt.Sprintf("Write the same to %d people", n)}.In(who.From(ctx).Lang), ""
+			if len(ids) == 1 {
+				if r, err := s.request(ctx, ids[0]); err == nil {
+					return s.writes(ctx, r, Answer{Text: in.Text}, nil).In(who.From(ctx).Lang), ""
+				}
+			}
+			return toAll(len(ids), in.Text).In(who.From(ctx).Lang), ""
 		}), op.Reads(func(_ context.Context, in ManyIn) string { return in.Text }), op.Try(func(ctx context.Context, in ManyIn) error {
 			_, err := s.toMany(ctx, in)
 			return err
@@ -669,7 +658,7 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 		set["subject"], set["gist"] = a.Subject, a.Subject
 	}
 	p, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r),
-		Title: titled(r).Both(), Why: out.Holds[0].Says})
+		Title: s.writes(ctx, r, a, c).Both(), Why: about(r, out.Holds[0].Says)})
 	if err != nil {
 		return out, err
 	}
@@ -938,13 +927,14 @@ func (s *Service) recall(ctx context.Context, in struct {
 		if err != nil {
 			return err
 		}
-		raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Written: day(store.Parse(m.At).In(s.Config.Zone)), Subject: r.Subject, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft, Ours: m.Ours, Private: len(m.Cc) == 0, Promise: r.DueWhy, PromiseDay: op.Day(r.DueAt), Besides: besides})
+		a := Answer{Request: r.ID, Text: m.Text, Written: day(store.Parse(m.At).In(s.Config.Zone)), Subject: r.Subject, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft, Ours: m.Ours, Private: len(m.Cc) == 0, Promise: r.DueWhy, PromiseDay: op.Day(r.DueAt), Besides: besides}
+		raw, err := json.Marshal(a)
 		if err != nil {
 			return err
 		}
 		note(ctx, r)
 		if _, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r),
-			Title: titled(r).Both(), Why: words.T{De: "Du hast sie zurückgeholt.", En: "You recalled it."}.Both()}); err != nil {
+			Title: s.written(ctx, r, a).Both(), Why: about(r, words.T{De: "Du hast sie zurückgeholt.", En: "You recalled it."}.Both())}); err != nil {
 			return err
 		}
 		set["state"] = You

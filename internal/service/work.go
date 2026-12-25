@@ -436,6 +436,11 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 			if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
 				return err
 			}
+			if t, _ := set["topic"].(int64); x.Wave && t != 0 {
+				if err := s.counted(ctx, t); err != nil {
+					return err
+				}
+			}
 			c := store.Set{}
 			p, err := s.customer(ctx, r.Customer)
 			if err != nil {
@@ -537,7 +542,8 @@ func (s *Service) askAgain(ctx context.Context, topic int64, why words.T) error 
 	}
 	raw, _ := json.Marshal(map[string]any{"topic": t.ID})
 	_, err = s.Desk.Propose(ctx, desk.Proposal{Op: "trustTopic", Input: raw, Kind: "trustTopic", Ref: topicRef(t.ID), Rank: 15,
-		Title: words.T{De: "Bei „" + t.Title + "“ frage ich wieder", En: "I ask again about “" + t.Title + "”"}.Both(), Why: why.Both()})
+		Title: words.T{De: "Darf ich „" + t.Title + "“ wieder allein beantworten?", En: "May I answer “" + t.Title + "” by myself again?"}.Both(), Why: why.Both() + " " + s.record(ctx, t.ID).Both(),
+		Without: words.T{De: "Ich zeige dir weiter jede Antwort.", En: "I go on showing you each answer."}.Both()})
 	return err
 }
 

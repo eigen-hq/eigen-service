@@ -85,9 +85,10 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 		title = words.T{De: fmt.Sprintf("Nach „%s“ fragen jetzt noch mehr: %d in dieser Woche, vorher %d", t.Title, w.Now, t.EndedN), En: fmt.Sprintf("Even more ask about “%s” now: %d this week, %d before", t.Title, w.Now, t.EndedN)}
 	}
 	var in []int64 // who writes because of it
+	var why string
 	p := desk.Proposal{Kind: kind, Ref: topicRef(t.ID), Rank: rnk, Title: title.Both()}
 	if !sudden {
-		p.Op = "endCause"
+		p.Op, p.Title = "endCause", ended(t, "").Both()
 		p.Input, _ = json.Marshal(EndIn{Topic: t.ID})
 	}
 	if s.AI.Ready() {
@@ -123,7 +124,7 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 		} else if err != nil { // that more ask is worth knowing without the why, too
 			slog.Warn("no cause", "topic", t.ID, "error", err)
 		}
-		p.Why = strings.TrimSpace(c.Cause + "\n\n" + c.End) // why they write, and what would end it
+		why = strings.TrimSpace(c.Cause + "\n\n" + c.End) // why they write, and what would end it
 		var waits int
 		for _, r := range rs {
 			if !slices.Contains(c.Others, r.ID) {
@@ -134,18 +135,22 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 			}
 		}
 		if sudden && c.Say != "" && waits >= crowd {
-			p.Op = "answerMany"
+			p.Op, p.Title = "answerMany", toAll(waits, c.Say).Both()
 			p.Input, _ = json.Marshal(ManyIn{Topic: t.ID, Since: op.When(store.Time(w.Since)), Wave: true, Text: c.Say})
 		}
 		if !sudden {
 			p.Input, _ = json.Marshal(EndIn{Topic: t.ID, What: c.End, Words: ready(c.Words, t)})
+			p.Title = ended(t, c.End).Both()
 		}
+	}
+	if p.Why = why; p.Op != "" { // its title is what a yes does, so what happened comes first below it
+		p.Why = strings.TrimSpace(title.Both() + "\n\n" + why)
 	}
 	return s.act(ctx, "noticeWave", words.T{De: "Häufung bemerkt", En: "Noticed many asking the same"}, func(ctx context.Context) error {
 		store.Note(ctx, topicRef(t.ID), t.Title)
 		set := store.Set{}
-		if p.Why != "" {
-			set["cause"] = strings.ReplaceAll(p.Why, "\n\n", " ")
+		if why != "" {
+			set["cause"] = strings.ReplaceAll(why, "\n\n", " ")
 		}
 		if still {
 			set["ended"], set["ended_at"], set["ended_n"] = "", "", 0
@@ -174,7 +179,8 @@ func (s *Service) breaking(ctx context.Context) (map[int64]string, error) {
 	out := map[int64]string{}
 	for _, p := range l {
 		if _, id := split(p.Ref); id != 0 {
-			out[id], _, _ = strings.Cut(p.Why, "\n\n")
+			_, why, _ := strings.Cut(p.Why, "\n\n")
+			out[id], _, _ = strings.Cut(why, "\n\n")
 		}
 	}
 	return out, err

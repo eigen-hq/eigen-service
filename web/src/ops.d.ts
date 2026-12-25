@@ -95,7 +95,7 @@ export interface paths {
         put?: never;
         /**
          * Have it ask first again
-         * @description Makes the agent ask a person again before each answer on a topic.
+         * @description Makes the agent ask a person again before each answer on a topic, at once and without another yes. It is how trustTopic is taken back.
          */
         post: operations["askFirst"];
         delete?: never;
@@ -255,7 +255,7 @@ export interface paths {
         put?: never;
         /**
          * Keep something in mind
-         * @description Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. While released is false, a person still has to confirm it on the topic's page: say so, with the link to it (next). Until then someone reads each answer that uses it.
+         * @description Keeps something for all answers to come: writes a new topic, or changes one. Facts for customers go into tell (one sentence: add), how colleagues handle it into how, what is always sent along into files. With released the person confirms the new sentences with a yes, and until then the old ones hold. While released is false in the answer, someone still has to confirm it on the topic's page: say so, with the link (next). Until then a person reads each answer that uses it.
          */
         post: operations["changeTopic"];
         delete?: never;
@@ -1575,7 +1575,7 @@ export interface paths {
         put?: never;
         /**
          * Let it answer alone
-         * @description Lets the agent answer a topic by itself from now on. Only when the person says so for this topic. Some requests always go to a person all the same: law, personal data, cancellations, money back, danger.
+         * @description Lets the agent answer a topic by itself from now on. Only when the person says so for this topic: that the facts are right is changeTopic with released. Law, personal data, cancellations, money back and danger still go to a person. askFirst takes it back at once.
          */
         post: operations["trustTopic"];
         delete?: never;
@@ -2014,6 +2014,8 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                        lost?: string[];
                     };
                 };
             };
@@ -2516,15 +2518,19 @@ export interface operations {
                     title?: null | string;
                     /** @description which questions belong to it, in one sentence */
                     covers?: null | string;
-                    /** @description all of what customers may be told, not only the new part */
+                    /** @description all of what customers may be told, not only the new part. For one sentence take add */
                     tell?: null | string;
+                    /** @description in place of tell: a sentence that comes into it, the rest stays as it is */
+                    add?: string;
+                    /** @description with add: the words in tell that go for it, exactly as they stand there */
+                    replace?: string;
                     /** @description all of how we go about it here; never reaches a customer */
                     how?: null | string;
                     /** @description what makes people ask this, and what would end it */
                     cause?: null | string;
                     /** @description all files that go along with answers on it from now on, by number, not only the new one: a form, a manual, a size chart. They reach every customer who needs them, so nothing that belongs to one of them */
                     files?: number[];
-                    /** @description a person here confirms what it tells customers */
+                    /** @description true when the person says themselves that this is right: they are asked once more, with the sentences that are new */
                     released?: null | boolean;
                     /** @description what is new in it and where that is from, when it was learned; usually left out */
                     learned?: {
@@ -2587,6 +2593,8 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                        lost?: string[];
                     };
                 };
             };
@@ -3394,6 +3402,8 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                        lost?: string[];
                     };
                 };
             };
@@ -4665,6 +4675,8 @@ export interface operations {
                             changedAt: string;
                             /** @description what a person still has to do about what was just changed */
                             next?: string;
+                            /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                            lost?: string[];
                         };
                         /** @description the customer's other requests, the newest first */
                         others: {
@@ -5043,6 +5055,8 @@ export interface operations {
                                 changedAt: string;
                                 /** @description what a person still has to do about what was just changed */
                                 next?: string;
+                                /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                                lost?: string[];
                             };
                             /** @description everyone who waits because of the same */
                             same?: {
@@ -5414,6 +5428,8 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                        lost?: string[];
                         /** @description requests in the last 90 days */
                         asked: number;
                         /** @description answers it gave alone in the last 90 days */
@@ -5599,6 +5615,8 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                        lost?: string[];
                     };
                 };
             };
@@ -6415,6 +6433,8 @@ export interface operations {
                             changedAt: string;
                             /** @description what a person still has to do about what was just changed */
                             next?: string;
+                            /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                            lost?: string[];
                             /** @description requests in the last 90 days */
                             asked: number;
                             /** @description answers it gave alone in the last 90 days */
@@ -6653,6 +6673,8 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                        lost?: string[];
                     };
                 };
             };
@@ -7216,6 +7238,8 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                        lost?: string[];
                     };
                 };
             };
@@ -7592,6 +7616,8 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                        lost?: string[];
                     };
                 };
             };
@@ -7835,6 +7861,8 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                        lost?: string[];
                     };
                 };
             };
@@ -8111,6 +8139,8 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                        lost?: string[];
                     };
                 };
             };
@@ -8206,6 +8236,8 @@ export interface operations {
                             changedAt: string;
                             /** @description what a person still has to do about what was just changed */
                             next?: string;
+                            /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+                            lost?: string[];
                         };
                         /** @description what a new topic would be called */
                         named?: string;

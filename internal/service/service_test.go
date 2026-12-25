@@ -353,7 +353,14 @@ func TestATalkIsNotARelease(t *testing.T) {
 
 	// A topic it answers alone waits for a look, one it does not is read with each answer.
 	w.ctx = chat
-	if got := do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping + " Rechnung 4711 ist offen.", "released": true}); got.Released || !got.Alone {
+	if got := do[Laid](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping + " Rechnung 4711 ist offen.", "released": true}); !got.Waits {
+		t.Fatalf("%+v", got)
+	}
+	if got := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); strings.Contains(got.Tell, "4711") || !got.Alone {
+		t.Fatalf("%+v", got)
+	}
+	do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping + " Rechnung 4711 ist offen."})
+	if got := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); got.Released || !got.Alone {
 		t.Fatalf("%+v", got)
 	}
 	w.ctx = page
@@ -367,7 +374,10 @@ func TestATalkIsNotARelease(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	do[Topic](w, "askFirst", map[string]any{"topic": ship.ID})
-	if got := do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping, "released": true}); got.Released || !got.Shown {
+	if got := do[Laid](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping, "released": true}); !got.Waits {
+		t.Fatalf("%+v", got)
+	}
+	if got := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); got.Released || !got.Shown {
 		t.Fatalf("customers would read on the page what nobody here has read: %+v", got)
 	}
 	do[Topic](w, "hideTopic", map[string]any{"topic": ship.ID})

@@ -9,7 +9,7 @@
   import Icon from "@cell/ui/Icon.svelte";
   import type { IconName } from "@cell/ui/icons";
   import { untrack } from "svelte";
-  import { api, backAt, keyOf, spanOf, tongue, type Checked, type Decision, type Message, type Passed } from "./api.ts";
+  import { api, backAt, keyOf, news, spanOf, tongue, type Checked, type Decision, type Message, type Passed } from "./api.ts";
   import Attached from "./Attached.svelte";
   import { recallable, want } from "./back.ts";
   import Change from "./Change.svelte";
@@ -172,6 +172,14 @@
   const said = (words: string, did = t(`Gut. Ich schreibe ${first(r!.name)}.`, `Good. I am writing to ${first(r!.name)}.`)) =>
     settle(() => ((kind === "question" || kind === "handover") && !passed ? call("acceptProposal", { id: card.id, changes: { text: words } }) : api.tellAgent({ request: r!.id, text: words })), did, {}, true);
   const yes = (did: string) => settle(() => call("acceptProposal", { id: card.id }), did, { undo: true }, true);
+  /** It answers alone from now on. What takes that back is no undo of what left since: it asks first again. */
+  const alone = () =>
+    doing.do(async () => {
+      const { id, title } = d.topic!;
+      await call("acceptProposal", { id: card.id });
+      recallable(t(`Gut. „${title}“ beantworte ich ab jetzt allein.`, `Good. From now on I answer “${title}” by myself.`), async () => (await api.askFirst({ topic: id }), tell(t("Gut, ich zeige dir wieder jede.", "All right, I show you each one again."))), t("Rückgängig", "Undo"));
+      leave();
+    }, true);
   const no = (did: string) => settle(() => call("declineProposal", { id: card.id }), did, { undo: true });
   /** Tells the customer at once what the card offers; the question or the task stays. */
   let word = $state(untrack(() => String((d.card.input as Record<string, any>).meanwhile ?? ""))), told = $state(false);
@@ -217,7 +225,8 @@
     talk.about = { ref: `request/${r!.id}`, label: r!.name };
     void talk.say(t(`Sieh in den anderen Apps nach, was wir zu der Anfrage von ${r!.name} wissen: wer das ist, was bestellt, bezahlt oder offen ist. Sag mir, was davon zur Antwort gehört.`, `Look in the other apps for what we know about the request from ${r!.name}: who they are, what was ordered, paid or is open. Tell me what of it belongs in the answer.`));
   };
-  const [cause, end] = $derived((card.why ?? "").split("\n\n"));
+  const [cause, end] = $derived((card.why ?? "").split("\n\n").slice(card.op ? 1 : 0)); // where a yes does something, the news stands first
+  const name = $derived(kind !== "sendAnswer" || !r ? news(d) : begins ? t(`Nachricht an ${r.name}`, `Message to ${r.name}`) : t(`Antwort an ${r.name}`, `Answer to ${r.name}`));
   const mine = () => ((own = true), (write = true));
   const ways = $derived<Item[]>(passed ? [] : kind === "todo" ? [{ label: t("Morgen wieder", "Again tomorrow"), press: () => later(1) }] : [
     ...(r && (kind === "question" || kind === "handover") && !own ? [{ label: t("Jemanden per Mail fragen", "Ask someone by mail"), press: () => (asking = true) } as Item] : []),
@@ -254,7 +263,7 @@
       case "growing":
         return { label: t("Ist gemacht", "It is done"), icon: "check", press: () => yes(t("Gut. In zwei Wochen sage ich dir, ob weniger fragen.", "Good. In two weeks I'll tell you whether fewer people ask.")) };
       case "trustTopic":
-        return { label: t("Ja, mach das allein", "Yes, do it by yourself"), icon: "check", press: () => yes(t(`Gut. „${d.topic?.title}“ beantworte ich ab jetzt allein.`, `Good. From now on I answer “${d.topic?.title}” by myself.`)) };
+        return { label: t("Ja, mach das allein", "Yes, do it by yourself"), icon: "check", press: alone };
       case "renew":
         return { label: t("Ja, ändern", "Yes, change it"), icon: "check", press: () => yes(t("Geändert. Gilt ab der nächsten Antwort.", "Changed. It counts from the next answer on.")) };
       case "along":
@@ -288,7 +297,7 @@
 
 <svelte:window onkeydown={keys} />
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<article class="d" class:over bind:this={box} tabindex="-1" aria-label={card.title} ondragover={(e) => letter && (e.preventDefault(), (over = true))} ondragleave={() => (over = false)} ondrop={(e) => letter && (e.preventDefault(), (over = false), attach(e.dataTransfer?.files))}>
+<article class="d" class:over bind:this={box} tabindex="-1" aria-label={name} ondragover={(e) => letter && (e.preventDefault(), (over = true))} ondragleave={() => (over = false)} ondrop={(e) => letter && (e.preventDefault(), (over = false), attach(e.dataTransfer?.files))}>
   {#if r && !bare}
     <header>
       <Avatar name={r.name} size={44} />
@@ -386,7 +395,7 @@
     </div>
   {:else if kind === "sudden" || kind === "growing"}
     <div class="ask">
-      <h2>{card.title}</h2>
+      <h2>{name}</h2>
       {#if cause}<p class="lead">{cause}</p>{/if}
       {#if end}<div class="end"><Icon name="arrow" size={16} /><div><p>{end}</p>{#if input.words}<Ready words={input.words} />{/if}</div></div>{/if}
       {#if kind === "sudden" && d.same?.length}
@@ -411,10 +420,10 @@
       <p class="lead">{card.why}</p>
       <Attached files={d.files ?? []} />
     </div>
-  {:else if kind === "keep" || kind === "renew"}
+  {:else if kind === "keep" || kind === "renew" || kind === "changeTopic"}
     <div class="ask">
-      <h2>{card.title}</h2>
-      <p class="lead">{card.why}</p>
+      <h2>{name}</h2>
+      {#if card.why}<p class="lead">{card.why}</p>{/if}
       <div class="tells"><Change {input} topic={d.topic} /></div>
       {#if d.topic}<a class="lk small" href="/topics/{d.topic.id}">{t(`Zum Thema „${d.topic.title}“`, `To the topic “${d.topic.title}”`)}</a>{/if}
     </div>

@@ -74,11 +74,12 @@ func (s *Service) passedOver(ctx context.Context, text string, facts []proof.Fac
 // Friday, on the 31st. Empty is what it does not say.
 func (s *Service) daysIn(text string) (from, to string) {
 	var l []string
-	for _, d := range proof.Named(text, now().In(s.Config.Zone)) {
+	for _, d := range append(proof.Named(text, now().In(s.Config.Zone)), numbered(text, now().In(s.Config.Zone))...) {
 		if x := day(d); !slices.Contains(l, x) {
 			l = append(l, x)
 		}
 	}
+	slices.Sort(l)
 	switch {
 	case len(l) == 0 || len(l) > 2 || often.MatchString(text):
 		return "", ""
@@ -97,6 +98,64 @@ var (
 	since = regexp.MustCompile(`(?i)\b(ab|seit|von|vom|from|since|starting)\b`)
 	often = regexp.MustCompile(`(?i)\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)s\b|\b(mon|tues|wednes|thurs|fri|satur|sun)days\b|\b(jede[nrs]?|every)\b`)
 )
+
+// numbered are the days somebody names by their number alone: from the 31st to the 3rd, on the 2nd. It is the next
+// with that number, or the last before the day it ends on where that one has its month.
+func numbered(text string, near time.Time) (out []time.Time) {
+	on := func(from time.Time, step int, said string) time.Time {
+		n, _ := strconv.Atoi(said)
+		for i := 0; i < 62 && n > 0; i++ {
+			if d := from.AddDate(0, 0, i*step); d.Day() == n {
+				return d
+			}
+		}
+		return time.Time{}
+	}
+	m, month := bareDays.FindStringSubmatch(text), false
+	if m == nil {
+		if m = bareDay.FindStringSubmatch(text); m != nil && !monthly.MatchString(m[2]) {
+			return []time.Time{on(near, 1, m[1])}
+		}
+		return nil
+	}
+	if month = monthly.MatchString(m[3]); month {
+		ends := proof.Named(m[2]+". "+strings.TrimLeft(m[3], ". "), near)
+		if len(ends) != 1 {
+			return nil
+		}
+		return []time.Time{on(ends[0], -1, m[1])}
+	}
+	from := on(near, 1, m[1])
+	return []time.Time{from, on(from, 1, m[2])}
+}
+
+var (
+	bareDays = regexp.MustCompile(`(?i)\b(?:vom|von|from)\s+(?:the\s+)?(\d{1,2})(?:\.|st|nd|rd|th)?\s+(?:bis|to|until|till)\s+(?:zum\s+|the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b(\.?\s*[\pL\d:]*)`)
+	bareDay  = regexp.MustCompile(`(?i)\b(?:am|on\s+the)\s+(\d{1,2})(?:\.|st|nd|rd|th)(\s*[\pL\d]*)`)
+	monthly  = regexp.MustCompile(`(?i)^\.?\s*(\d|:|uhr|am\b|pm\b|jan|feb|mär|mar|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)`)
+)
+
+// saidAlready names what customers read about the same days already.
+func (s *Service) saidAlready(ctx context.Context, in noticeIn) words.T {
+	from, to, err := s.holdsFor(in)
+	if err != nil {
+		return words.T{}
+	}
+	l, err := s.besideIt(ctx, Notice{ID: in.Notice, Starts: from, Ends: to})
+	if err != nil || len(l) == 0 {
+		return words.T{}
+	}
+	said := first(l[0].Text, 160)
+	return words.T{De: "Für diese Tage steht schon da: „" + said + "“ Dann lesen Kunden beides.", En: "For these days it says already: “" + said + "” Customers then read both."}
+}
+
+// besideIt are the other notices that hold on some of the same days.
+func (s *Service) besideIt(ctx context.Context, n Notice) ([]Notice, error) {
+	l, err := s.notices(ctx)
+	return slices.DeleteFunc(l, func(o Notice) bool {
+		return o.ID == n.ID || o.Ends != "" && o.Ends < n.Starts || n.Ends != "" && n.Ends < o.Starts
+	}), err
+}
 
 // dated is a day as one says it.
 func dated(at string) words.T {
@@ -201,10 +260,8 @@ func (s *Service) changeNotice(ctx context.Context, in noticeIn) (NoticeKept, er
 	if err != nil {
 		return NoticeKept{}, err
 	}
-	l, err := s.notices(ctx)
-	return NoticeKept{n, slices.DeleteFunc(l, func(o Notice) bool {
-		return o.ID == n.ID || o.Ends != "" && o.Ends < n.Starts || n.Ends != "" && n.Ends < o.Starts
-	})}, err
+	l, err := s.besideIt(ctx, n)
+	return NoticeKept{n, l}, err
 }
 
 // holdsFor are the first and the last day a notice holds, or why it cannot be given like this.
