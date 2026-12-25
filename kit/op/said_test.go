@@ -170,3 +170,34 @@ func TestATypeIsSaidBeforeItIsUsed(t *testing.T) {
 	}()
 	Enum[color](r, "red")
 }
+
+// Money is whole cents. Whoever writes it as people do is understood, and hears in words what was understood.
+func TestMoney(t *testing.T) {
+	r := New(nil)
+	type in struct {
+		Price *Cents `json:"price,omitempty"`
+	}
+	Add(r, Op{Name: "price", About: "Prices.", Title: words.T{En: "Priced"}, Kind: Read}, func(_ context.Context, x in) (in, error) { return x, nil })
+	ctx := who.With(t.Context(), who.Person{Sub: "1", Via: who.Assistant, Lang: "en"})
+	for said, want := range map[string]string{
+		`80000`:          `{"price":80000,"amountsRead":["800.00 €"]}`,
+		`800`:            `{"price":800,"amountsRead":["8.00 € (the number counts as cents: is that what was meant?)"]}`,
+		`"800 €"`:        `{"price":80000,"amountsRead":["800.00 €"]}`,
+		`"1.200,50 EUR"`: `{"price":120050,"amountsRead":["1200.50 €"]}`,
+		`"3.200 €"`:      `{"price":320000,"amountsRead":["3200.00 €"]}`,
+		`"1.250 Euro"`:   `{"price":125000,"amountsRead":["1250.00 €"]}`,
+		`"1,250 €"`:      `{"price":125000,"amountsRead":["1250.00 €"]}`,
+		`"12.000 €"`:     `{"price":1200000,"amountsRead":["12000.00 €"]}`,
+		`"1.250.000 €"`:  `{"price":125000000,"amountsRead":["1250000.00 €"]}`,
+		`"17,5 €"`:       `{"price":1750,"amountsRead":["17.50 €"]}`,
+		`"3.200"`:        "input",
+		`"12.50"`:        `{"price":1250,"amountsRead":["12.50 €"]}`,
+		`0`:              `{"price":0}`,
+		`"800"`:          "input", `"viel"`: "input", `"800 $"`: "input",
+	} {
+		_, text, err := r.Tell(ctx, "price", json.RawMessage(`{"price":`+said+`}`))
+		if got := string(text); err != nil && want != "input" || err == nil && got != want {
+			t.Errorf("%s is %s, %v", said, got, err)
+		}
+	}
+}

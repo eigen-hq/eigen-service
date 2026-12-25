@@ -6514,6 +6514,8 @@ export interface operations {
                             undoOf?: number;
                             /** @description the act that took it back */
                             undone?: number;
+                            /** @description it was taken back in part: some of what it added had to stay. Undo it again once what came to that is gone */
+                            left?: boolean;
                             /** @description why it cannot be undone */
                             lasting?: string;
                             /** @description the operation that takes it back instead of undo */

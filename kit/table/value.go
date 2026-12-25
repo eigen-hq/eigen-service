@@ -183,6 +183,10 @@ func (w Writing) Cents(s string) (int64, bool) {
 	return cents(n)
 }
 
+// Cents reads one amount somebody wrote out, with no column to tell how they write: 3.200 is three
+// thousand two hundred, in German and in English, since nobody writes money with three decimals.
+func Cents(s string) (int64, bool) { return Writing{whole: true}.Cents(s) }
+
 // cents rounds the way people do and never goes through a float: 1.005 is 101.
 func cents(n string) (int64, bool) {
 	r, ok := new(big.Rat).SetString(strings.TrimSuffix(n, "."))
@@ -285,7 +289,7 @@ func isWeb(s string) bool { return webLike.MatchString(s) }
 var (
 	crushed = regexp.MustCompile(`(?i)^\d[.,]\d+E\+?\d+$`) // 4,93012E+11: a spreadsheet lost the rest
 	// Two in one cell: "08031 1234 od. 0171 5550123", "08031 1234 / 0171 5550123", "Tel 08031 1234 Fax 08031 1235".
-	between = regexp.MustCompile(`(?i)[;,|\n&]|\b(?:oder|od|bzw|und|or|and)\b\.?|\su\.`)
+	between = regexp.MustCompile(`(?i)[;,|\n&]|:::|\b(?:oder|od|bzw|und|or|and)\b\.?|\su\.`)
 	another = regexp.MustCompile(`(\d)\s*/\s*(\+|00?[1-9])`)
 	called  = regexp.MustCompile(`(?i)\b(?:tele?fax|fax|telefon|tel|fon|phone|mobile?|handy|cell|privat|priv|gesch(?:äftlich)?|dienstl(?:ich)?|büro|office)\b`)
 	faxed   = regexp.MustCompile(`(?i)^\s*(?:tele?)?fax`)
