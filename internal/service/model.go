@@ -12,6 +12,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/files"
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
 )
@@ -57,7 +58,7 @@ func (c Customer) Called() string {
 			return s
 		}
 	}
-	return "?"
+	return nameless.Both()
 }
 
 // Request is one matter of one customer.
@@ -78,11 +79,16 @@ type Request struct {
 	Kinds      []gate.Kind `json:"kinds" db:"kinds,json" jsonschema:"why a person always looks at this one"`
 	Urgent     int         `json:"urgent" jsonschema:"0 not, 1 soon, 2 now"`
 	UrgentWhy  string      `json:"urgentWhy,omitempty" db:"urgent_why"`
+	UrgentBy   string      `json:"-" db:"urgent_by"`
 	Lang       string      `json:"lang,omitempty"`
 	Owner      string      `json:"owner,omitempty" jsonschema:"the colleague who took it"`
 	OwnerName  string      `json:"ownerName,omitempty" db:"owner_name"`
+	OwnerAt    string      `json:"-" db:"owner_at"`
 	DueAt      string      `json:"dueAt,omitempty" db:"due_at" jsonschema:"the day we promised something, or the law set"`
 	DueWhy     string      `json:"dueWhy,omitempty" db:"due_why"`
+	Call       bool        `json:"call,omitempty" db:"-" jsonschema:"they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went"`
+	Todo       string      `json:"todo,omitempty" jsonschema:"what an answer that has left still has someone do"`
+	Said       string      `json:"said,omitempty" jsonschema:"the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it"`
 	Asks       string      `json:"asks,omitempty" jsonschema:"whom outside we asked about it and wait for, by name; the customer goes on waiting for us"`
 	WaitsSince string      `json:"waitsSince,omitempty" db:"waits_since" jsonschema:"since when the customer waits for us; empty: they do not"`
 	Later      string      `json:"later,omitempty" jsonschema:"when what waits here for a person comes back, because someone put it off until then"`
@@ -97,18 +103,24 @@ type Request struct {
 	AnsweredAt string      `json:"answeredAt,omitempty" db:"answered_at"`
 	DoneAt     string      `json:"doneAt,omitempty" db:"done_at"`
 	Found      string      `json:"found,omitempty" jsonschema:"looked for by words: the line they stand in"`
+	Answer     string      `json:"answer,omitempty" db:"-" jsonschema:"looked for with alone: how the answer it gave by itself begins"`
 }
 
 const requests = `SELECT r.id, r.customer, c.name, c.email, c.phone, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds,
-  r.urgent, r.urgent_why, r.lang, r.owner, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, r.asks, r.waits_since, coalesce((SELECT max(until) FROM proposal WHERE ref='request/'||r.id AND state='later'),'') AS later, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
+  r.urgent, r.urgent_why, r.urgent_by, r.lang, r.owner, r.owner_at, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, coalesce((SELECT title FROM proposal WHERE kind='todo' AND state IN ('open','later') AND ref IN (SELECT 'todo/'||id FROM message WHERE request=r.id) ORDER BY id LIMIT 1),'') AS todo,
+  coalesce((SELECT by_name FROM message WHERE request=r.id AND author='person' AND id>coalesce((SELECT max(id) FROM message WHERE request=r.id AND dir='in'),0) ORDER BY id DESC LIMIT 1),'') AS said, r.asks, r.waits_since, coalesce((SELECT max(until) FROM proposal WHERE ref='request/'||r.id AND state='later'),'') AS later, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
   FROM request r JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic LEFT JOIN kit_person p ON p.sub=r.owner
   LEFT JOIN request o ON o.id=r.maybe AND o.customer=r.customer AND o.state IN ('working','you','waiting') `
+
+// nameless is somebody who called and did not say who they are.
+var nameless = words.T{De: "Ohne Namen", En: "No name"}
 
 func (s *Service) list(ctx context.Context, where string, args ...any) ([]Request, error) {
 	l, err := store.All[Request](ctx, s.DB, requests+where, args...)
 	for i, r := range l {
+		l[i].Call = byPhone(r)
 		if r.Name == "" {
-			l[i].Name = orElse(r.Email, r.Phone)
+			l[i].Name = orElse(orElse(r.Email, r.Phone), nameless.In(who.From(ctx).Lang))
 		}
 	}
 	return l, err
@@ -135,24 +147,25 @@ func (s *Service) customer(ctx context.Context, id int64) (Customer, error) {
 type Message struct {
 	ID        int64        `json:"id"`
 	Request   int64        `json:"request"`
-	Dir       string       `json:"dir" jsonschema:"in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet; asked: our question to someone outside; told: what they wrote back; handed: what a colleague said to the one they gave it to. The customer never sees these three"`
+	Dir       string       `json:"dir" jsonschema:"in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet; asked: our question to someone outside; told: what they wrote back; handed: what a colleague said to the one they gave it to; called: a call one of us made, with what was said. The customer never sees these four"`
 	Author    string       `json:"author" jsonschema:"customer, person, agent or rule; outside: someone we asked"`
 	Who       *mail.Who    `json:"who,omitempty" db:"who,json" jsonschema:"of asked and told: whom we asked, or who wrote back"`
 	BySub     string       `json:"-" db:"by_sub"`
 	ByName    string       `json:"byName,omitempty" db:"by_name"`
-	Via       string       `json:"via,omitempty" jsonschema:"mail, page or phone; form: a website's form, or anyone's server, wrote it for them; doubt: the sender is not proved; of a note: talk when an AI wrote it down in a talk with them"`
+	NotedBy   string       `json:"notedBy,omitempty" db:"noted_by" jsonschema:"of what they said on the phone: the colleague who wrote it down"`
+	Via       string       `json:"via,omitempty" jsonschema:"mail, page or phone; form: a website's form, or anyone's server, wrote it for them; doubt: the sender is not proved; of a note: talk when an AI wrote it down in a talk with them; of a call one of us made: reached or missed"`
 	Text      string       `json:"text"`
 	Ours      string       `json:"ours,omitempty" jsonschema:"the same in the company's language, where it was written in another one"`
 	Cc        []mail.Who   `json:"cc,omitempty" db:"cc,json" jsonschema:"who else got it"`
 	Signature string       `json:"signature,omitempty"`
-	Quote     string       `json:"quote,omitempty"`
+	Quote     string       `json:"quote,omitempty" jsonschema:"of a call one of us made: what lay ready to be said"`
 	Subject   string       `json:"subject,omitempty"`
 	FileIDs   []int64      `json:"-" db:"files,json"`
 	Files     []files.File `json:"files" db:"-"`
 	Lost      []string     `json:"lost,omitempty" db:"lost,json" jsonschema:"attachments that came and are not here; they lie in the mailbox"`
 	MailID    string       `json:"-" db:"mail_id"`
 	Refs      []string     `json:"-" db:"refs,json"`
-	Draft     string       `json:"draft,omitempty" jsonschema:"what the agent had written, where a person changed it before sending"`
+	Draft     string       `json:"draft,omitempty" jsonschema:"what the agent had written, where a person changed it before sending; of a note: the text a colleague had begun, for the agent to change"`
 	Topics    []int64      `json:"-" db:"topics,json"`
 	Topic     int64        `json:"-" db:"topic"`
 	State     string       `json:"state,omitempty" jsonschema:"of an answer: leaving (it can still be recalled), sent or failed"`
@@ -196,7 +209,7 @@ func self(ms []Message) (name string) {
 }
 
 func (s *Service) messages(ctx context.Context, request int64) ([]Message, error) {
-	l, err := store.All[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? ORDER BY id`, request)
+	l, err := store.All[Message](ctx, s.DB, `SELECT m.*, CASE WHEN m.dir='in' THEN coalesce(p.name,'') ELSE '' END AS noted_by FROM message m LEFT JOIN kit_person p ON p.sub=m.by_sub WHERE m.request=? ORDER BY m.id`, request)
 	for i, m := range l {
 		for _, id := range m.FileIDs {
 			f, err := s.Files.Get(ctx, id)
@@ -252,6 +265,9 @@ func note(ctx context.Context, r Request) { store.Note(ctx, ref(r.ID), r.Name) }
 func titled(r Request) words.T {
 	if r.Channel == ByUs && r.AnsweredAt == "" {
 		return words.T{De: "Nachricht an " + r.Name + ": " + r.Gist, En: "Message to " + r.Name + ": " + r.Gist}
+	}
+	if r.Call && r.Email == "" {
+		return words.T{De: "Anruf bei " + r.Name + ": " + r.Gist, En: "Call " + r.Name + ": " + r.Gist}
 	}
 	return words.T{De: "Antwort an " + r.Name + ": " + r.Gist, En: "Answer to " + r.Name + ": " + r.Gist}
 }

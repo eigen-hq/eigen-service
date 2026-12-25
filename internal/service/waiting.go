@@ -3,6 +3,7 @@ package service
 import (
 	"cmp"
 	"context"
+	"slices"
 	"strconv"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
 )
 
 // What waits for people here also stands in the one place that shows it for all apps. Read a letter
@@ -48,7 +50,7 @@ func (s *Service) short(ctx context.Context, p desk.Proposal) app.Short {
 // be read, and topics nobody has confirmed.
 func (s *Service) waiting(ctx context.Context) ([]app.Waiting, error) {
 	me := who.From(ctx)
-	bare, err := s.bare(ctx, me.Sub)
+	bare, err := s.bare(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -64,9 +66,16 @@ func (s *Service) waiting(ctx context.Context) ([]app.Waiting, error) {
 			Why:   words.T{De: "Was Kunden dorthin schreiben, kommt gerade nicht an. Es bleibt im Postfach liegen und geht nicht verloren.", En: "What customers write there does not arrive right now. It stays in the mailbox, and nothing is lost."}.In(me.Lang)})
 	}
 	for _, r := range bare {
+		if r.Owner != "" && me.Sub != "" && r.Owner != me.Sub || r.State == Working && !s.presses(r) {
+			continue
+		}
+		why := words.T{De: "Dazu ist noch keine Antwort geschrieben.", En: "No answer is written yet."}
+		if r.State == Working {
+			why = words.T{De: "Ich schreibe die Antwort noch. Du musst nicht darauf warten.", En: "I am still writing the answer. You need not wait for it."}
+		}
 		out = append(out, app.Waiting{Ref: ref(r.ID), Urgent: rank(r) >= pressing, Due: r.DueAt, At: cmp.Or(r.WaitsSince, r.LastAt),
 			Title: titled(r).In(me.Lang),
-			Why:   words.T{De: "Dazu ist noch keine Antwort geschrieben.", En: "No answer is written yet."}.In(me.Lang)})
+			Why:   why.In(me.Lang)})
 	}
 	// Until someone confirms it, nothing about these leaves without them.
 	type drafts struct {
@@ -89,7 +98,18 @@ func (s *Service) waiting(ctx context.Context) ([]app.Waiting, error) {
 	return out, nil
 }
 
-// bare are requests that wait for this person without a card, because no model answered.
-func (s *Service) bare(ctx context.Context, sub string) ([]Request, error) {
-	return s.list(ctx, `WHERE r.state='you' AND (r.owner='' OR r.owner=? OR ?='') AND NOT EXISTS (SELECT 1 FROM proposal p WHERE p.ref='request/'||r.id AND p.state IN ('open','later','timed','failed')) ORDER BY r.urgent DESC, r.waits_since LIMIT 40`, sub, sub)
+const patience = 4 * time.Minute // then what the agent is still at is shown, so somebody can do it themselves
+
+// bare are requests a person can do something about without a card: no model answered, or the agent is still at
+// it and nobody should have to wait for that (S-84).
+func (s *Service) bare(ctx context.Context) ([]Request, error) {
+	l, err := s.list(ctx, `WHERE r.state IN ('you','working') AND NOT EXISTS (SELECT 1 FROM proposal p WHERE p.ref='request/'||r.id AND p.state IN ('open','later','timed','failed')) ORDER BY r.urgent DESC, r.waits_since LIMIT 400`)
+	slow := store.Time(now().Add(-patience))
+	return slices.DeleteFunc(l, func(r Request) bool { return r.State == Working && r.LastAt > slow && !s.presses(r) }), err
+}
+
+// presses: someone should see this one at once, whatever the agent is going to write. Their words or a
+// colleague's say so.
+func (s *Service) presses(r Request) bool {
+	return r.Urgent > 1 || r.Call || slices.Contains(r.Kinds, gate.Danger) || slices.Contains(r.Kinds, gate.Person) || r.DueAt != "" && r.DueAt <= day(now().In(s.Config.Zone))
 }

@@ -92,6 +92,8 @@ func (d *demoModel) RoundTrip(r *http.Request) (*http.Response, error) {
 			q.what = "cause"
 		case has("topics"):
 			q.what = "gather"
+		case has("corrected"):
+			q.what = "correct"
 		case has("translation"):
 			q.what = "tongue"
 		case has("text"):

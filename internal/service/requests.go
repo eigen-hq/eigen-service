@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"maps"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -44,6 +46,16 @@ type Whole struct {
 	Others   []Request       `json:"others" jsonschema:"the customer's other requests, the newest first"`
 }
 
+// owed is what we said we would do and have not yet, byDay the order of that.
+const (
+	owed  = `(r.due_at<>'' AND r.state IN ('working','you','waiting') OR EXISTS (SELECT 1 FROM proposal p WHERE p.kind='todo' AND p.state IN ('open','later') AND p.ref IN (SELECT 'todo/'||m.id FROM message m WHERE m.request=r.id)))`
+	byDay = `CASE WHEN r.due_at='' OR r.state NOT IN ('working','you','waiting') THEN '9' ELSE r.due_at END, r.urgent DESC, r.id`
+	alone = `m.dir='out' AND m.author='agent' AND m.state<>'failed'`
+)
+
+// salutation is the first line of an answer: it says nothing about what it is.
+var salutation = regexp.MustCompile(`^[^\n]{0,60},\s*\n+`)
+
 type requestIn struct {
 	Request int64 `json:"request" jsonschema:"the request's number"`
 }
@@ -63,7 +75,7 @@ func (s *Service) hint(ctx context.Context, text string) (*Hint, error) {
 
 func (s *Service) requestOps() {
 	op.Add(s.R, op.Op{Name: "findRequests", Kind: op.Read, Title: words.T{De: "Anfragen suchen", En: "Find requests"},
-		About: "Finds customers' requests by words, customer, topic or state: what fits best first, without words the newest. Use it to see what a customer has open with us, who else asked about something, or who waits longest (waits: true). It says how many there are in all (total)."},
+		About: "Finds customers' requests by words, customer, topic or state: what fits best first, without words the newest. Use it to see what a customer has open with us, who else asked about something, who waits longest (waits: true), or what we promised (due: true). It says how many there are in all (total)."},
 		func(ctx context.Context, in struct {
 			Text  string   `json:"text,omitempty" jsonschema:"words from the conversation, a name or an address"`
 			Email string   `json:"email,omitempty" jsonschema:"only this customer's"`
@@ -72,6 +84,8 @@ func (s *Service) requestOps() {
 			State State    `json:"state,omitempty"`
 			Open  bool     `json:"open,omitempty" jsonschema:"only what is not finished"`
 			Waits bool     `json:"waits,omitempty" jsonschema:"only customers who wait for us now, the longest first"`
+			Due   bool     `json:"due,omitempty" jsonschema:"only what we said we would do and still have to: what comes back on a day (dueAt, dueWhy) or has an open task (todo), the earliest day first. Use it for: what is still open today, what is promised for tomorrow"`
+			Alone bool     `json:"alone,omitempty" jsonschema:"only what the agent answered by itself, the newest first, with how that answer begins"`
 			Since op.Day   `json:"since,omitempty" jsonschema:"only those that came from this day on"`
 			Limit int      `json:"limit,omitempty" jsonschema:"20 when left out, at most 200"`
 		}) (Requests, error) {
@@ -117,6 +131,14 @@ func (s *Service) requestOps() {
 				add(`r.waits_since<>''`)
 				order = `r.waits_since`
 			}
+			if in.Due {
+				add(owed)
+				order = byDay
+			}
+			if in.Alone {
+				add(`EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND ` + alone + `)`)
+				order = `(SELECT max(m.id) FROM message m WHERE m.request=r.id AND ` + alone + `) DESC`
+			}
 			if in.Limit = min(in.Limit, 200); in.Limit <= 0 {
 				in.Limit = 20
 			}
@@ -142,6 +164,10 @@ func (s *Service) requestOps() {
 			}
 			for _, r := range l[:min(len(l), in.Limit)] {
 				r.Found = fits[r.ID].found
+				if in.Alone {
+					t, _ := store.One[string](ctx, s.DB, `SELECT text FROM message m WHERE m.request=? AND `+alone+` ORDER BY m.id DESC LIMIT 1`, r.ID)
+					r.Answer = first(salutation.ReplaceAllString(t, ""), 160)
+				}
 				out.Requests = append(out.Requests, r)
 			}
 			return out, err
@@ -310,6 +336,10 @@ type NewRequest struct {
 	Company string  `json:"company,omitempty"`
 	Subject string  `json:"subject,omitempty"`
 	Channel Channel `json:"channel,omitempty" jsonschema:"phone when left out"`
+	Urgent  int     `json:"urgent,omitempty" jsonschema:"0 not, 1 soon, 2 now"`
+	// What a note of a call says of this is read by itself.
+	Owner op.Mate `json:"owner,omitempty" jsonschema:"who takes care of it, such as who calls back: a colleague's name or me. Left out: whom the text names for it"`
+	Due   op.Day  `json:"due,omitempty" jsonschema:"by which day someone calls back or does it. Left out: the day the text names for it"`
 	// Who is known already is not written down a second time.
 	Customer int64 `json:"customer,omitempty" jsonschema:"instead of name and address: the customer's number, see findCustomers"`
 }
@@ -324,8 +354,8 @@ func (s *Service) createRequest(ctx context.Context, in NewRequest) (Request, er
 		if known, err = s.customer(ctx, in.Customer); err != nil {
 			return Request{}, err
 		}
-	} else if in.Name == "" && in.Email == "" && in.Phone == "" {
-		return Request{}, fault.Bad("Wer fragt? | Ohne Namen, Adresse oder Nummer kann ich niemandem antworten. | Sag mir eines davon.", "Who is asking? | Without a name, an address or a number I can answer nobody. | Tell me one of them.")
+	} else if in.Name = strings.TrimSpace(in.Name); noName.MatchString(in.Name) {
+		in.Name = "" // nobody is called "weiß nicht"
 	}
 	if in.Email != "" {
 		if in.Email = letter.Address(in.Email).Address; in.Email == "" {
@@ -335,7 +365,19 @@ func (s *Service) createRequest(ctx context.Context, in NewRequest) (Request, er
 	if in.Channel == "" {
 		in.Channel = ByPhone
 	}
-	return s.open(ctx, came{known: known.ID, who: mail.Who{Name: in.Name, Address: in.Email}, phone: in.Phone, company: in.Company, channel: in.Channel, subject: in.Subject, text: in.Text, at: now(), relayed: who.From(ctx).Via != who.Page})
+	c := came{known: known.ID, who: mail.Who{Name: in.Name, Address: in.Email}, phone: in.Phone, company: in.Company, channel: in.Channel, subject: in.Subject, text: in.Text, at: now(), relayed: who.From(ctx).Via != who.Page,
+		urgent: max(0, min(2, in.Urgent)), owner: string(in.Owner), due: string(in.Due)}
+	if in.Channel == ByPhone {
+		owner, on, why, err := s.callBack(ctx, in.Text, orElse(known.Name, in.Name))
+		if err != nil {
+			return Request{}, err
+		}
+		c.owner, c.due = orElse(c.owner, owner), orElse(c.due, on)
+		if c.dueWhy = why; why == "" && c.due != "" {
+			c.dueWhy = words.T{De: "Zurückrufen", En: "Call back"}.Both()
+		}
+	}
+	return s.open(ctx, c)
 }
 
 // came is something from a customer on its way in.
@@ -361,6 +403,9 @@ type came struct {
 	form             bool     // see letter.Form
 	shut             bool     // nobody here can open it: a person looks into the mailbox
 	lost             []string // attachments that are not here
+	urgent           int      // as a colleague says who puts it in
+	owner            string
+	due, dueWhy      string
 }
 
 // person finds or makes the customer.
@@ -376,8 +421,8 @@ func (s *Service) person(ctx context.Context, c came) (Customer, error) {
 	var err error
 	if c.known != 0 {
 		x, err = s.customer(ctx, c.known)
-	} else {
-		x, err = store.One[Customer](ctx, s.DB, `SELECT * FROM customer WHERE `+q+` LIMIT 1`, arg)
+	} else if x, err = store.One[Customer](ctx, s.DB, `SELECT * FROM customer WHERE `+q+` LIMIT 1`, arg); a+c.phone+c.who.Name == "" {
+		err = sql.ErrNoRows // two who did not say their name are not one
 	}
 	if err == nil && (c.channel == ByPage || c.form || c.doubtful) {
 		return x, nil // anyone types anyone's address: that is no reason to change what we know of them
@@ -422,6 +467,18 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 			if c.aside != "" {
 				set["state"], set["why"], set["waits_since"], set["done_at"] = Aside, c.aside, "", at
 			}
+			if c.aside == "" { // what its words say needs no model
+				set["kinds"] = grave(c.subject, c.text)
+			}
+			if c.urgent > 0 {
+				set["urgent"], set["urgent_by"] = c.urgent, who.From(ctx).Sub
+			}
+			if c.owner != "" {
+				set["owner"], set["owner_at"] = c.owner, store.Now()
+			}
+			if c.due != "" {
+				set["due_at"], set["due_why"] = c.due, c.dueWhy
+			}
 			if c.never {
 				set["no_by"] = who.Rule // so it is still known when the old ones are deleted
 			}
@@ -441,8 +498,9 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 				set["happy"] = 0
 			}
 			if by, err := store.One[string](ctx, s.DB, `SELECT author FROM message WHERE request=? AND dir='out' AND state<>'failed' ORDER BY id DESC LIMIT 1`, old.ID); err == nil && by == "person" {
-				set["kinds"] = spoken(old.Kinds)
+				old.Kinds = spoken(old.Kinds)
 			}
+			set["kinds"] = kindsOf(grave(c.subject, c.text), old.Kinds)
 			if err := s.DB.Update(ctx, "request", old.ID, set); err != nil {
 				return err
 			}
@@ -457,7 +515,7 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 		if c.refs == nil {
 			c.refs = []string{}
 		}
-		via, by := string(c.channel), p.Called()
+		via, by := string(c.channel), orElse(p.Name, orElse(p.Email, p.Phone))
 		switch {
 		case c.relayed:
 			via = relayed
@@ -475,7 +533,11 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 		if c.lost == nil {
 			c.lost = []string{}
 		}
-		if _, err := s.DB.Insert(ctx, "message", store.Set{"request": c.request, "dir": "in", "author": "customer", "by_name": by, "via": via, "text": c.text, "signature": c.signature, "quote": c.quote,
+		noted := ""
+		if c.channel == ByPhone { // a colleague's words, not theirs
+			noted = who.From(ctx).Sub
+		}
+		if _, err := s.DB.Insert(ctx, "message", store.Set{"request": c.request, "dir": "in", "author": "customer", "by_sub": noted, "by_name": by, "via": via, "text": c.text, "signature": c.signature, "quote": c.quote,
 			"subject": c.subject, "files": c.files, "lost": c.lost, "cc": c.cc, "mail_id": c.id, "refs": c.refs, "at": at}); err != nil {
 			return err
 		}
@@ -486,6 +548,16 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 			return err
 		}
 		note(ctx, r)
+		if r.Maybe == 0 && r.State == Working { // the same order in two mails: nobody has to think to see that
+			if o, err := s.sameMatter(ctx, r, c.subject+" "+c.text); err != nil {
+				return err
+			} else if n, _ := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request=?`, r.ID); o != 0 && n == 1 {
+				if err := s.DB.Update(ctx, "request", r.ID, store.Set{"maybe": o}); err != nil {
+					return err
+				}
+				r.Maybe = o
+			}
+		}
 		if c.shut {
 			return s.lay(ctx, r, "handover", words.T{De: "Lies diese Mail bitte im Postfach", En: "Please read this mail in the mailbox"}.Both(),
 				words.T{De: "Ich kann sie nicht öffnen: Sie ist zu groß oder kaputt. Sag mir in einem Satz, was darin steht, dann schreibe ich die Antwort.", En: "I cannot open it: it is too big or broken. Tell me in a sentence what it says, and I write the answer."}.Both(), Word{})
@@ -533,7 +605,7 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 	}
 	set, again := store.Set{}, false
 	if in.Owner != nil {
-		set["owner"] = string(*in.Owner)
+		set["owner"], set["owner_at"] = string(*in.Owner), store.Now()
 	}
 	if in.Topic != nil && *in.Topic != r.Topic {
 		if *in.Topic == 0 {
@@ -548,7 +620,8 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 		}
 	}
 	if in.Urgent != nil {
-		set["urgent"] = max(0, min(2, *in.Urgent))
+		r.Urgent = max(0, min(2, *in.Urgent))
+		set["urgent"], set["urgent_by"] = r.Urgent, who.From(ctx).Sub
 	}
 	if in.Due != nil {
 		set["due_at"] = string(*in.Due)
@@ -559,6 +632,11 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 	note(ctx, r)
 	if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
 		return r, err
+	}
+	if in.Urgent != nil {
+		if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET rank=? WHERE ref=? AND kind IN ('sendAnswer','question','handover','askOutside') AND state IN ('open','later','timed','failed')`, rank(r), ref(r.ID)); err != nil {
+			return r, err
+		}
 	}
 	if o, ok := set["owner"].(string); ok {
 		// What waits is theirs to decide.

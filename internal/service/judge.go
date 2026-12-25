@@ -84,7 +84,7 @@ func (s *Service) judge(ctx context.Context, in judgeIn) (Request, error) {
 	if in.Correct {
 		return s.tellAgent(ctx, TellIn{Request: r.ID, Text: say})
 	}
-	return r, s.heard(ctx, r, say, nil)
+	return r, s.heard(ctx, r, say, nil, "")
 }
 
 // sample picks the next answer worth reading; nil when enough was read.

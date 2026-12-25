@@ -409,7 +409,7 @@ func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 		}
 		out, err = s.open(ctx, came{who: mail.Who{Name: first(in.Name, 120), Address: a}, phone: tel, channel: ByPage, text: in.Text, files: files, at: now()})
 		if err == nil && in.Person {
-			err = s.DB.Update(ctx, "request", out.ID, store.Set{"kinds": kindsOf([]gate.Kind{gate.Person}, nil), "gist": first(s.wantsCall(out, out.Gist), 200)})
+			err = s.DB.Update(ctx, "request", out.ID, store.Set{"kinds": kindsOf([]gate.Kind{gate.Person}, out.Kinds), "gist": first(s.wantsCall(out, out.Gist), 200)})
 		}
 		return out.ID, err
 	})

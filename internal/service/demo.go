@@ -530,6 +530,7 @@ var (
 	topicLine  = regexp.MustCompile(`(?m)^(\d+)\. ([^:\n]+): `)
 	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\n(?:\([^\n]*\)\n)?What we tell customers:\n(.*?)\n(?:Files that can go along, by number: ([^\n]*)\n)?(?:How we go about it:|</topic>)`)
 	demoTurn   = regexp.MustCompile(`(?s)<(The customer|We answered|We asked|[^|>]*, whom we asked|A colleague[^|>]*)[^>]*>\n(.*?)(?:\n<|\z)`)
+	demoSlips  = strings.NewReplacer("nciht", "nicht", "udn", "und", "wiederrum", "wiederum", "vieleicht", "vielleicht", "ihc", "ich", "morgne", "morgen", "teh ", "the ")
 	demoClause = regexp.MustCompile(`^[^,.!?:]+`)
 	demoFrom   = regexp.MustCompile(`number \d+, (?:by \w+, from|with) ([^,.\n]+)`)
 	demoEnds   = regexp.MustCompile(`[^.!?]+(?:\d\.\d+[^.!?]*)*[.!?]+`)
@@ -661,6 +662,8 @@ func demoThink(q thought) (string, any, string) {
 		return "answer", demoFound(q.text), ""
 	case "translate":
 		return "answer", translated{}, ""
+	case "correct":
+		return "answer", corrected{demoSlips.Replace(q.text)}, ""
 	case "cause":
 		return "answer", Cause{Cause: "Viele fragen dasselbe, der Grund steht in keiner der Anfragen.", End: "Die Antwort sichtbar auf die Website schreiben."}, ""
 	}

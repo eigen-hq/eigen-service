@@ -17,6 +17,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/jobs"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
 	"github.com/eigen-hq/eigen-service/internal/letter"
@@ -260,8 +261,12 @@ func (s *Service) talkOf(ms []Message, notes bool) string {
 			by = "Reminder"
 		case m.Dir == "note":
 			by = "A colleague, only to you: " + m.ByName
-		case m.Dir == handed:
+		case m.Dir == handed, m.Dir == rang && !notes:
 			continue // from one colleague to another
+		case m.Dir == rang && m.Via == missed:
+			by = "A colleague called them and nobody answered; only to you: " + m.ByName
+		case m.Dir == rang:
+			by = "A colleague spoke with them on the phone and notes, only to you: " + m.ByName
 		case m.Dir == between && m.Author == "rule":
 			continue // it only said that someone is on it
 		case m.Dir == between:
@@ -286,6 +291,12 @@ func (s *Service) talkOf(ms []Message, notes bool) string {
 			t = string(x[:mostRead]) + "\n[the rest is left out]"
 		}
 		b.WriteString(t + "\n")
+		if m.Dir == "note" && m.Draft != "" {
+			b.WriteString("[Their own draft of the answer. Change it as they say and keep the rest in their words:]\n" + m.Draft + "\n")
+		}
+		if m.Dir == rang && m.Quote != "" {
+			b.WriteString("[What lay ready to be said:]\n" + m.Quote + "\n")
+		}
 		if (m.Dir == "in" || m.Dir == told) && m.Signature != "" {
 			b.WriteString(first(m.Signature, 1500) + "\n")
 		}
@@ -387,6 +398,9 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 			}
 			note(ctx, r)
 			set := store.Set{"wave": x.Wave, "read_to": last, "kinds": kinds, "urgent": max(0, min(2, x.Urgent)), "urgent_why": x.UrgentWhy}
+			if now, err := s.itself(ctx, r.ID); err == nil && now.UrgentBy != "" && now.Urgent > x.Urgent { // a colleague knows better
+				set["urgent"], set["urgent_why"] = now.Urgent, now.UrgentWhy
+			}
 			if x.Gist != "" {
 				set["gist"] = first(s.wantsCall(r, x.Gist), 200)
 			}
@@ -399,6 +413,9 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 				}
 			}
 			var same *Request
+			if !slices.ContainsFunc(others, func(o Request) bool { return o.ID == x.Same }) {
+				x.Same = r.Maybe // both name the same order, whatever a model makes of it
+			}
 			if i := slices.IndexFunc(others, func(o Request) bool { return o.ID == x.Same }); i >= 0 && !answered && len(ms) == 1 {
 				same = &others[i]
 			}
@@ -651,7 +668,7 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 		switch {
 		case m.Dir == "in":
 			lately += " " + m.Subject + " " + m.Text
-		case m.Dir == "note" && m.Author == "person":
+		case m.Dir == "note" && m.Author == "person", m.Dir == rang:
 			noted, fresh = true, true
 		case m.Dir == told, m.Dir == "note" && (m.Via == "" || m.Via == undone):
 			fresh = true
@@ -700,6 +717,9 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 		b.WriteString(past)
 	}
 	name := asker(r, ms)
+	if r.Name == nameless.In(who.From(ctx).Lang) {
+		name = "someone who gave no name"
+	}
 	if alone {
 		name = orElse(self(ms), r.Email)
 	}
@@ -750,12 +770,12 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 	}
 	system := writer
 	if !alone && !begin {
-		who, err := s.outside(ctx, r, ms)
+		whom, err := s.outside(ctx, r, ms)
 		if err != nil {
 			return false, err
 		}
-		if who != "" {
-			system += who
+		if whom != "" {
+			system += whom
 			tools = append(tools, tool[outsideIn]("askOutside", "Lays your mail to someone outside ready, for a colleague to send with one press."))
 		}
 	}
@@ -899,7 +919,10 @@ func (s *Service) lay(ctx context.Context, r Request, kind, title, why string, w
 		if _, err := s.Desk.Propose(ctx, desk.Proposal{Op: "tellAgent", Input: raw, Kind: kind, Ref: ref(r.ID), For: r.Owner, Rank: rank(r), Title: first(title, 300), Why: why}); err != nil {
 			return err
 		}
-		return s.DB.Update(ctx, "request", r.ID, store.Set{"state": You})
+		if err := s.DB.Update(ctx, "request", r.ID, store.Set{"state": You}); err != nil {
+			return err
+		}
+		return s.holdOff(ctx, r)
 	})
 }
 

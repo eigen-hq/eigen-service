@@ -62,30 +62,34 @@ type Answer struct {
 	Doubts  []string `json:"doubts,omitempty" jsonschema:"what the second look found nowhere; leave it as it is"`
 	Unasked []string `json:"unasked,omitempty" jsonschema:"what the second look says it passes over; leave it as it is"`
 	Inner   bool     `json:"inner,omitempty" jsonschema:"the agent wrote it knowing how we go about things; leave it as it is"`
+	Settled bool     `json:"settled,omitempty" jsonschema:"in a text of one's own: what was promised or was still to be done before is done with it. Left out, that stays"`
 }
 
 // Sent is what became of an answer.
 type Sent struct {
-	Message  int64  `json:"message"`
-	LeavesAt string `json:"leavesAt" jsonschema:"until then recallAnswer takes it back"`
-	Told     bool   `json:"told,omitempty" jsonschema:"there is no mail address: it counts as told by phone"`
+	Message  int64   `json:"message"`
+	LeavesAt string  `json:"leavesAt" jsonschema:"until then recallAnswer takes it back"`
+	Told     bool    `json:"told,omitempty" jsonschema:"there is no mail address: it counts as told by phone"`
+	Stays    []Noted `json:"stays,omitempty" jsonschema:"what was noted before and still has to be done after this answer, with its day where it has one; settled would have ended it"`
+	Promises *Noted  `json:"promises,omitempty" jsonschema:"the text says that we do something by this day, and nothing brings it back then: changeRequest with due and dueWhy does"`
 }
 
 // Checked is where the facts of an answer come from, and why it waits.
 type Checked struct {
-	Facts  []proof.Fact  `json:"facts"`
-	Holds  []gate.Reason `json:"holds" jsonschema:"why it does not leave by itself; empty: it could"`
-	Doubts []string      `json:"doubts" jsonschema:"what the second look found nowhere"`
-	Back   *Back         `json:"back,omitempty" jsonschema:"the last answer did not arrive: nobody has read it"`
-	First  bool          `json:"first,omitempty" jsonschema:"we write first here: the mail needs a subject"`
-	Ending string        `json:"ending" jsonschema:"what is added below the text when it leaves"`
-	To     string        `json:"to,omitempty" jsonschema:"the address it goes to"`
-	Was    string        `json:"was,omitempty" jsonschema:"their address so far, where this answer goes to another one"`
-	Typed  string        `json:"typed,omitempty" jsonschema:"someone only typed that address, and nothing ever came from it: nobody knows whether it is theirs. page: on our public page, and whoever did reads this answer there; form: into a form on a website"`
-	Rights string        `json:"rights,omitempty" jsonschema:"they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are"`
-	Files  []files.File  `json:"files,omitempty" jsonschema:"what goes along"`
-	Speaks string        `json:"speaks,omitempty" jsonschema:"the words that say something is attached; without a file it was forgotten"`
-	Copies []mail.Who    `json:"copies,omitempty" jsonschema:"who gets a copy, because the customer copied them in"`
+	Facts    []proof.Fact  `json:"facts"`
+	Holds    []gate.Reason `json:"holds" jsonschema:"why it does not leave by itself; empty: it could"`
+	Doubts   []string      `json:"doubts" jsonschema:"what the second look found nowhere"`
+	Back     *Back         `json:"back,omitempty" jsonschema:"the last answer did not arrive: nobody has read it"`
+	First    bool          `json:"first,omitempty" jsonschema:"we write first here: the mail needs a subject"`
+	Ending   string        `json:"ending" jsonschema:"what is added below the text when it leaves"`
+	To       string        `json:"to,omitempty" jsonschema:"the address it goes to"`
+	Was      string        `json:"was,omitempty" jsonschema:"their address so far, where this answer goes to another one"`
+	Typed    string        `json:"typed,omitempty" jsonschema:"someone only typed that address, and nothing ever came from it: nobody knows whether it is theirs. page: on our public page, and whoever did reads this answer there; form: into a form on a website"`
+	Rights   string        `json:"rights,omitempty" jsonschema:"they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are"`
+	Files    []files.File  `json:"files,omitempty" jsonschema:"what goes along"`
+	Speaks   string        `json:"speaks,omitempty" jsonschema:"the words that say something is attached; without a file it was forgotten"`
+	Copies   []mail.Who    `json:"copies,omitempty" jsonschema:"who gets a copy, because the customer copied them in"`
+	Promises *Noted        `json:"promises,omitempty" jsonschema:"the text says that we do something by this day, and nothing is noted for it: with promise and promiseDay it comes back then"`
 }
 
 func (s *Service) answerOps() {
@@ -133,7 +137,7 @@ func (s *Service) answerOps() {
 			return s.mayLeave(ctx, r, ms, in)
 		}), carries(s, func(in Answer) []int64 { return in.Files }))
 	op.Add(s.R, op.Op{Name: "recallAnswer", Kind: op.Write, Does: words.T{De: "Antwort zurückholen", En: "Recall an answer"}, Title: words.T{De: "Antwort zurückgeholt", En: "Recalled an answer"},
-		About: "Takes back an answer that has not left yet. It lies ready again as it was."},
+		About: "Takes back an answer, or a word in the meantime, that has not left yet. An answer lies ready again as it was."},
 		s.recall)
 	op.Add(s.R, op.Op{Name: "checkAnswer", Kind: op.Read, Title: words.T{De: "Antwort prüfen", En: "Check an answer"},
 		About: "Looks up where each fact of a text would come from, before it is sent."},
@@ -144,7 +148,7 @@ func (s *Service) answerOps() {
 			}
 			return *c, nil
 		})
-	op.Add(s.R, op.Op{Name: "sendWord", Kind: op.Reach, Lasting: store.WhyOut, Does: words.T{De: "Schon mal Bescheid geben", En: "Send word in the meantime"}, Title: words.T{De: "Schon mal Bescheid gegeben", En: "Sent word in the meantime"},
+	op.Add(s.R, op.Op{Name: "sendWord", Kind: op.Reach, Counter: "recallAnswer", Does: words.T{De: "Schon mal Bescheid geben", En: "Send word in the meantime"}, Title: words.T{De: "Schon mal Bescheid gegeben", En: "Sent word in the meantime"},
 		About: "Writes to a customer at once while a colleague still has to do or find out something: that it is here, who looks at it, what to do until then. It is no answer, the request stays open. A card with a question or a task may hold a text for it (meanwhile)."},
 		s.sendWord,
 		op.Card(func(ctx context.Context, in wordIn) (string, string) {
@@ -233,13 +237,13 @@ func (s *Service) sources(ctx context.Context, r Request, ms []Message, topics [
 		case m.Dir == "in":
 			x.Said = true
 			x.Text = strings.ToValidUTF8(cutAt(x.Text+"\n"+m.Signature, room[i]), "")
-		case m.Dir == "out" && m.State == "failed", m.Dir == between, m.Dir == handed:
+		case m.Dir == "out" && m.State == "failed", m.Dir == between, m.Dir == handed, m.Dir == rang && m.Via == missed:
 			continue
 		case m.Author == "agent" && m.Dir == "note", m.Dir == asked:
 			continue
 		case m.Dir == told: // under the name of whoever wrote it
 			x.Text += "\n" + m.Signature
-		case m.Dir == "note" && alone && i < ours: // said before our last answer, for whoever reads the next one: here nobody may
+		case (m.Dir == "note" || m.Dir == rang) && alone && i < ours: // said before our last answer, for whoever reads the next one: here nobody may
 			continue
 		}
 		// What a colleague wrote, in an answer or a note, is our word.
@@ -317,7 +321,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 			in.InARow++
 		case m.Dir == "out":
 			in.InARow, in.Noted, in.Outside, in.Undone = 0, false, "", ""
-		case m.Dir == "note" && m.Author == "person":
+		case m.Dir == "note" && m.Author == "person", m.Dir == rang:
 			in.InARow, in.Noted, in.Undone = 0, true, ""
 		case m.Via == undone:
 			in.Undone = first(m.Text, 200)
@@ -365,6 +369,9 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 	}
 	if a.To != "" && !strings.EqualFold(a.To, r.Email) {
 		out.To, out.Was, out.Typed = a.To, r.Email, ""
+	}
+	if a.Promise == "" && r.DueAt <= day(now().In(s.Config.Zone)) {
+		out.Promises = s.promises(a.Text)
 	}
 	for _, id := range a.Files {
 		if f, err := s.Files.Get(ctx, id); err == nil {
@@ -674,7 +681,10 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 		return out, err
 	}
 	out.Card = p.ID
-	return out, s.DB.Update(ctx, "request", r.ID, set)
+	if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
+		return out, err
+	}
+	return out, s.holdOff(ctx, r)
 }
 
 type translated struct {
@@ -803,6 +813,17 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 			set["refs"] = append(append([]string{}, last.Refs...), last.MailID)
 		}
 	}
+	// Whoever writes a text of their own does not see what stood beside the one that lay ready. It stays.
+	own, keep := !byItself && a.Draft == "" && !a.Settled, false
+	if own {
+		if was, ok := s.prepared(ctx, r.ID); ok {
+			a.Besides = orElse(a.Besides, was.Besides)
+			if a.Promise == "" {
+				a.Promise, a.PromiseDay = was.Promise, was.PromiseDay
+			}
+		}
+		keep = r.DueAt > day(now().In(s.Config.Zone))
+	}
 	promised := store.Parse(string(a.PromiseDay))
 	law := lawful(r)
 	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
@@ -823,7 +844,7 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		if opening {
 			q["subject"], q["gist"] = a.Subject, a.Subject
 		}
-		if !law && r.Asks == "" { // the law's day stays until the matter is closed, and so does whom we wait for
+		if !law && r.Asks == "" && !keep { // the law's day stays until the matter is closed, and so does whom we wait for
 			q["due_at"], q["due_why"] = "", ""
 		}
 		if a.Promise != "" && !promised.IsZero() {
@@ -855,6 +876,16 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		}
 		return s.Jobs.Add(ctx, "send", itoa(out.Message), sendJob{out.Message}, at)
 	})
+	if x, e := s.request(ctx, r.ID); err == nil && e == nil && !byItself {
+		if x.DueAt != "" {
+			out.Stays = append(out.Stays, Noted{x.DueAt, x.DueWhy})
+		} else {
+			out.Promises = s.promises(a.Text)
+		}
+		if x.Todo != "" {
+			out.Stays = append(out.Stays, Noted{Text: x.Todo})
+		}
+	}
 	if err == nil && len(a.Files) > 0 && !byItself && !law {
 		err = s.Jobs.Add(ctx, "along", itoa(out.Message), sendJob{out.Message}, at.Add(time.Second))
 	}
@@ -911,7 +942,7 @@ type sendJob struct {
 func (s *Service) recall(ctx context.Context, in struct {
 	Message int64 `json:"message"`
 }) (Request, error) {
-	m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE id=? AND dir IN ('out','asked')`, in.Message)
+	m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE id=? AND (dir IN ('out','asked') OR dir='between' AND author='person')`, in.Message)
 	if err != nil {
 		return Request{}, fault.Missing("Diese Antwort", "This answer").With(err)
 	}
@@ -927,6 +958,9 @@ func (s *Service) recall(ctx context.Context, in struct {
 	}
 	if m.Dir == asked {
 		return s.unask(ctx, r, m)
+	}
+	if m.Dir == between {
+		return s.unsay(ctx, r, m, left)
 	}
 	besides, _ := store.One[string](ctx, s.DB, `SELECT title FROM proposal WHERE ref=? AND op='' AND state IN ('open','later') ORDER BY id DESC LIMIT 1`, todoRef(m.ID))
 	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
@@ -1186,6 +1220,7 @@ type TellIn struct {
 	Request int64   `json:"request"`
 	Text    string  `json:"text" jsonschema:"what to answer, what was done, or the answer to what the agent asked, in plain words"`
 	Files   []int64 `json:"files,omitempty"`
+	Draft   string  `json:"draft,omitempty" jsonschema:"a text of their own the person had begun: it is changed as they say, and kept as they wrote it where they say nothing"`
 	Word
 }
 
@@ -1216,7 +1251,7 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 		return r, fault.Bad("Was soll ich wissen? | | Ein Satz genügt, zum Beispiel: Ja, das geht bis Freitag.", "What should I know? | | One sentence is enough, such as: Yes, that works by Friday.")
 	}
 	note(ctx, r)
-	if err := s.heard(ctx, r, in.Text, in.Files); err != nil {
+	if err := s.heard(ctx, r, in.Text, in.Files, strings.TrimSpace(in.Draft)); err != nil {
 		return r, err
 	}
 	if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
@@ -1241,12 +1276,12 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 }
 
 // heard keeps what a colleague says about a request, and has the agent learn from it.
-func (s *Service) heard(ctx context.Context, r Request, text string, files []int64) error {
+func (s *Service) heard(ctx context.Context, r Request, text string, files []int64, draft string) error {
 	me, via := who.From(ctx), ""
 	if me.Via != who.Page {
 		via = relayed
 	}
-	id, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "via": via, "text": text, "files": orNone(files), "topic": r.Topic, "at": store.Now()})
+	id, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "via": via, "text": text, "draft": draft, "files": orNone(files), "topic": r.Topic, "at": store.Now()})
 	if err != nil {
 		return err
 	}

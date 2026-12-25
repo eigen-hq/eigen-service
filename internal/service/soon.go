@@ -195,11 +195,37 @@ func (s *Service) sendWord(ctx context.Context, in wordIn) (Request, error) {
 		return r, err
 	}
 	me := who.From(ctx)
-	if err := s.word(ctx, r, store.Set{"author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": in.Text, "ours": in.Ours, "signature": s.ending(ctx, r, me, false, in.Text)}, now()); err != nil {
+	if err := s.word(ctx, r, store.Set{"author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": in.Text, "ours": in.Ours, "signature": s.ending(ctx, r, me, false, in.Text)}, now().Add(personWait)); err != nil {
 		return r, err
 	}
 	// What the card offered is said.
 	if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET input=json_remove(input,'$.meanwhile','$.meanwhileOurs') WHERE ref=? AND op IN ('tellAgent','askOutside') AND state IN ('open','later','timed','failed')`, ref(r.ID)); err != nil {
+		return r, err
+	}
+	return s.request(ctx, r.ID)
+}
+
+// unsay takes back a word in the meantime that has not left. It stands ready again where it was offered.
+func (s *Service) unsay(ctx context.Context, r Request, m Message, left error) (Request, error) {
+	err := s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+		if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE id=? AND state='leaving' AND send_at<>''`, m.ID); err != nil || n == 0 {
+			return errors.Join(err, left)
+		}
+		note(ctx, r)
+		if err := s.DB.Delete(ctx, "message", m.ID); err != nil {
+			return err
+		}
+		if _, err := s.Jobs.Drop(ctx, "send", itoa(m.ID)); err != nil {
+			return err
+		}
+		heard, _ := store.One[string](ctx, s.DB, `SELECT max(at) FROM message WHERE request=? AND dir='between'`, r.ID)
+		if err := s.DB.Update(ctx, "request", r.ID, store.Set{"heard_at": heard}); err != nil {
+			return err
+		}
+		_, _, err := s.DB.Exec(ctx, `UPDATE proposal SET input=json_set(input,'$.meanwhile',?,'$.meanwhileOurs',?) WHERE ref=? AND op IN ('tellAgent','askOutside') AND state IN ('open','later','timed','failed')`, m.Text, m.Ours, ref(r.ID))
+		return err
+	})
+	if err != nil {
 		return r, err
 	}
 	return s.request(ctx, r.ID)

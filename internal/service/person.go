@@ -134,6 +134,8 @@ func (s *Service) everyWord(ctx context.Context, c Customer, ids []int64) (out [
 				by = ours(words.T{De: "Notiz bei uns, ", En: "Our note, "}, ai)
 			case handed:
 				by = ours(words.T{De: "Unter uns, ", En: "Among us, "}, ai)
+			case rang:
+				by = ours(words.T{De: "Unser Anruf, ", En: "Our call, "}, ai)
 			case asked:
 				by = words.T{De: "Unsere Frage an " + m.whom(), En: "Our question to " + m.whom()}
 			case told:

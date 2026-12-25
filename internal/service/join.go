@@ -135,7 +135,7 @@ func (s *Service) resume(ctx context.Context, r Request) error {
 			wrote = m.At
 		}
 		switch {
-		case m.Dir == "out" && m.State != "failed":
+		case m.Dir == "out" && m.State != "failed", m.Dir == rang && m.Via == reached:
 			set["waits_since"], open = "", false
 		case m.Via == undone:
 			open = true

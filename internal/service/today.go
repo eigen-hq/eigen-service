@@ -27,6 +27,9 @@ type Decision struct {
 	Topic   *Topic        `json:"topic,omitempty"`
 	Same    []Request     `json:"same,omitempty" jsonschema:"everyone who waits because of the same"`
 	Handed  *Handed       `json:"handed,omitempty" jsonschema:"what the colleague said who gave this to someone"`
+	Noted   string        `json:"noted,omitempty" jsonschema:"they called, and this colleague wrote down what they said"`
+	Began   string        `json:"began,omitempty" jsonschema:"the text of their own a colleague had begun and gave to the agent to change"`
+	Lies    string        `json:"lies,omitempty" jsonschema:"it belongs to a colleague and has been lying there since then, for more than a working day: anyone may take it over"`
 	Hello   string        `json:"hello,omitempty" jsonschema:"where one answer goes to many: how it begins for the first of them, each has their own name in it"`
 }
 
@@ -55,11 +58,22 @@ type Leaving struct {
 	At      string `json:"at" jsonschema:"when it leaves"`
 }
 
+// Owed is something we said we would do.
+type Owed struct {
+	Request int64  `json:"request"`
+	Name    string `json:"name"`
+	What    string `json:"what"`
+	Who     string `json:"who,omitempty" jsonschema:"the colleague who does it"`
+	Day     string `json:"day"`
+	Call    bool   `json:"call,omitempty"`
+	Phone   string `json:"phone,omitempty"`
+}
+
 // Numbers is how it went over some days.
 type Numbers struct {
 	Came    int `json:"came" jsonschema:"requests that came"`
 	Alone   int `json:"alone" jsonschema:"answers it gave by itself"`
-	ByUs    int `json:"byUs" jsonschema:"answers a person released or wrote"`
+	ByUs    int `json:"byUs" jsonschema:"answers a person released, wrote or gave on the phone"`
 	Changed int `json:"changed" jsonschema:"of those, how many a person changed first"`
 	Minutes int `json:"minutes" jsonschema:"until the first answer, half of them faster; -1: none yet"`
 	Helped  int `json:"helped" jsonschema:"customers who said it helped, of those who said anything at all"`
@@ -73,6 +87,9 @@ type Numbers struct {
 type Today struct {
 	Decisions []Decision `json:"decisions" jsonschema:"the weightiest first"`
 	More      int        `json:"more" jsonschema:"decisions beyond those"`
+	Needs     int        `json:"needs" jsonschema:"how many of all these need a person; for the others the agent is still writing the answer, and a person can do it first"`
+	Writing   int        `json:"writing" jsonschema:"how many answers the agent is still writing that need nobody"`
+	Due       []Owed     `json:"due" jsonschema:"what we said we would do and still have to: overdue, today and tomorrow. All of it: findRequests with due"`
 	Waiting   int        `json:"waiting" jsonschema:"customers who wait for an answer"`
 	Longest   string     `json:"longest,omitempty" jsonschema:"since when the longest of them waits"`
 	Working   []Request  `json:"working" jsonschema:"what the agent is on right now"`
@@ -144,17 +161,58 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		}
 	}
 	for _, c := range cards {
-		if k, id := split(c.Ref); k == "request" && along[id] {
-			continue
-		}
-		if c.For != "" && me.Sub != "" && c.For != me.Sub {
-			continue
-		}
-		if len(out.Decisions) == shown {
-			out.More++
+		k, id := split(c.Ref)
+		if k == "request" && along[id] {
 			continue
 		}
 		d := Decision{Card: c, Same: same[c.ID]}
+		if c.For != "" && me.Sub != "" && c.For != me.Sub {
+			if d.Lies = c.At; k == "request" {
+				got, _ := store.One[string](ctx, s.DB, `SELECT owner_at FROM request WHERE id=?`, id)
+				d.Lies = max(d.Lies, got)
+			}
+			if !s.lies(d.Lies) {
+				continue
+			}
+		}
+		out.Decisions = append(out.Decisions, d)
+	}
+	out.Needs = len(out.Decisions)
+	// Requests a person can do something about without a card are decisions, too.
+	bare, err := s.bare(ctx)
+	if err != nil {
+		return out, err
+	}
+	pressed := 0 // the agent is still at these, and they need somebody all the same
+	for _, r := range bare {
+		if along[r.ID] {
+			continue
+		}
+		d := Decision{Request: &r, Card: desk.Proposal{Kind: "bare", Ref: ref(r.ID), Title: r.Gist, Input: json.RawMessage(`{}`), Rank: rank(r), State: "open", At: r.LastAt}}
+		if r.Owner != "" && me.Sub != "" && r.Owner != me.Sub {
+			if d.Lies = max(r.LastAt, r.OwnerAt); !s.lies(d.Lies) {
+				continue
+			}
+		}
+		switch {
+		case r.State == Working && !s.presses(r):
+			d.Card.Rank = 10 // the agent is at it: everything else comes first
+		case r.State == Working:
+			pressed++
+			fallthrough
+		default:
+			out.Needs++
+		}
+		out.Decisions = append(out.Decisions, d)
+	}
+	sort.SliceStable(out.Decisions, func(i, j int) bool { return out.Decisions[i].Card.Rank > out.Decisions[j].Card.Rank })
+	if len(out.Decisions) > shown {
+		out.More, out.Decisions = len(out.Decisions)-shown, out.Decisions[:shown]
+	}
+	l := out.Decisions
+	out.Decisions = nil
+	for _, d := range l {
+		c := d.Card
 		if len(d.Same) > 0 {
 			d.Hello = s.greets(ctx, d.Same[0])
 		}
@@ -198,21 +256,9 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		}
 		out.Decisions = append(out.Decisions, d)
 	}
-	// Requests that wait for a person without a card (no model answered) are decisions too.
-	bare, err := s.bare(ctx, me.Sub)
-	if err != nil {
+	if out.Due, err = s.owed(ctx); err != nil {
 		return out, err
 	}
-	for _, r := range bare {
-		if along[r.ID] {
-			continue
-		}
-		d := Decision{Request: &r, Card: desk.Proposal{Kind: "bare", Ref: ref(r.ID), Title: r.Gist, Input: json.RawMessage(`{}`), Rank: rank(r), State: "open", At: r.LastAt}}
-		s.lastSaid(ctx, r.ID, &d)
-		d.Handed = s.handedOn(ctx, r.ID)
-		out.Decisions = append(out.Decisions, d)
-	}
-	sort.SliceStable(out.Decisions, func(i, j int) bool { return out.Decisions[i].Card.Rank > out.Decisions[j].Card.Rank })
 	type waits struct {
 		N     int    `json:"n"`
 		Since string `json:"since"`
@@ -225,8 +271,12 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 	if out.Working, err = s.list(ctx, `WHERE r.state='working' ORDER BY r.last_at LIMIT 20`); err != nil {
 		return out, err
 	}
+	if out.Writing, err = store.One[int](ctx, s.DB, `SELECT count(*) FROM request WHERE state='working'`); err != nil {
+		return out, err
+	}
+	out.Writing -= pressed
 	if out.Leaving, err = store.All[Leaving](ctx, s.DB, `SELECT m.id AS message, 0 AS card, m.request, CASE WHEN c.name<>'' THEN c.name ELSE c.email END AS name, r.gist, m.text, m.author='agent' AS by_agent, m.send_at AS at
-		FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer WHERE m.state='leaving' AND m.send_at<>'' AND m.dir='out'
+		FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer WHERE m.state='leaving' AND m.send_at<>'' AND (m.dir='out' OR m.dir='between' AND m.author='person')
 		UNION ALL SELECT 0, p.id, r.id, CASE WHEN c.name<>'' THEN c.name ELSE c.email END, r.gist, json_extract(p.input,'$.text'), 0, p.until
 		FROM proposal p JOIN request r ON p.ref='request/'||r.id JOIN customer c ON c.id=r.customer WHERE p.state='timed' AND p.op='sendAnswer' ORDER BY 8`); err != nil {
 		return out, err
@@ -270,17 +320,29 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 
 // lastSaid puts what the customer wrote last beside a decision.
 func (s *Service) lastSaid(ctx context.Context, request int64, d *Decision) {
-	m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='in' ORDER BY id DESC LIMIT 1`, request)
+	d.Began, _ = store.One[string](ctx, s.DB, `SELECT draft FROM message WHERE request=?1 AND dir='note' AND draft<>'' AND id>coalesce((SELECT max(id) FROM message WHERE request=?1 AND dir='out'),0) ORDER BY id DESC LIMIT 1`, request)
+	m, err := store.One[Message](ctx, s.DB, `SELECT m.*, coalesce(p.name,'') AS noted_by FROM message m LEFT JOIN kit_person p ON p.sub=m.by_sub WHERE m.request=? AND m.dir='in' ORDER BY m.id DESC LIMIT 1`, request)
 	if err != nil {
 		d.Tells, _ = store.One[string](ctx, s.DB, `SELECT text FROM message WHERE request=? AND dir='note' AND author='person' ORDER BY id LIMIT 1`, request)
 		return
 	}
+	d.Noted = m.NotedBy
 	d.Asked, d.Ours = first2(m.Text, 1500), first2(m.Ours, 1500)
 	for _, id := range m.FileIDs {
 		if f, err := s.Files.Get(ctx, id); err == nil {
 			d.Files = append(d.Files, f)
 		}
 	}
+}
+
+// owed is what we said we would do until tomorrow, the oldest first.
+func (s *Service) owed(ctx context.Context) ([]Owed, error) {
+	l, err := s.list(ctx, `WHERE r.due_at<>'' AND r.due_at<=? AND r.state IN ('working','you','waiting') ORDER BY r.due_at, r.urgent DESC, r.id LIMIT 20`, day(now().In(s.Config.Zone).AddDate(0, 0, 1)))
+	out := make([]Owed, len(l))
+	for i, r := range l {
+		out[i] = Owed{r.ID, r.Name, orElse(r.DueWhy, r.Gist), r.OwnerName, r.DueAt, r.Call, r.Phone}
+	}
+	return out, err
 }
 
 // handedOn is what a colleague said who gave this to another, as long as nobody has answered since.
@@ -297,7 +359,7 @@ func (s *Service) days(ctx context.Context, midnight time.Time) ([]Day, error) {
 		At     string `json:"at"`
 		Author string `json:"author"`
 	}
-	l, err := store.All[row](ctx, s.DB, `SELECT at, author FROM message WHERE dir='out' AND state<>'failed' AND at>=?`, store.Time(midnight.AddDate(0, 0, -13)))
+	l, err := store.All[row](ctx, s.DB, `SELECT at, author FROM message WHERE (dir='out' AND state<>'failed' OR dir='called' AND via='reached') AND at>=?`, store.Time(midnight.AddDate(0, 0, -13)))
 	out := make([]Day, 14)
 	at := map[string]*Day{}
 	for i := range out {
@@ -336,7 +398,7 @@ func (s *Service) numbers(ctx context.Context, from, to time.Time) (Numbers, err
 	n, err := store.One[Numbers](ctx, s.DB, `SELECT
 		(SELECT count(*) FROM request WHERE state<>'aside' AND channel<>'us' AND at>=? AND at<?) AS came,
 		(SELECT count(*) FROM message WHERE dir='out' AND author='agent' AND state<>'failed' AND at>=? AND at<?) AS alone,
-		(SELECT count(*) FROM message WHERE dir='out' AND author='person' AND state<>'failed' AND at>=? AND at<?) AS byUs,
+		(SELECT count(*) FROM message WHERE (dir='out' AND author='person' AND state<>'failed' OR dir='called' AND via='reached') AND at>=? AND at<?) AS byUs,
 		(SELECT count(*) FROM message WHERE dir='out' AND author='person' AND draft<>'' AND draft<>text AND at>=? AND at<?) AS changed,
 		-1 AS minutes,
 		(SELECT count(*) FROM request WHERE happy=1 AND last_at>=? AND last_at<?) AS helped,

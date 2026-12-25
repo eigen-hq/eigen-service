@@ -327,7 +327,7 @@ func newLab(t *testing.T) *lab {
 			case "write":
 				what = "write"
 			case "answer":
-				for k, v := range map[string]string{`"statements"`: "second-look", `"keep"`: "learn", `"gist"`: "sort", `"newCovers"`: "sort"} {
+				for k, v := range map[string]string{`"statements"`: "second-look", `"keep"`: "learn", `"gist"`: "sort", `"newCovers"`: "sort", `"corrected"`: "correct"} {
 					if strings.Contains(q.Raw[strings.LastIndex(q.Raw, `"tools"`):], k) {
 						what = v
 					}
