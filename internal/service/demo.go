@@ -614,7 +614,9 @@ func demoThink(q thought) (string, any, string) {
 			newest = strings.TrimSpace(t[2])
 		case strings.HasSuffix(t[1], ", whom we asked"):
 			heard = strings.TrimSpace(t[2])
-		case strings.HasPrefix(t[1], "A colleague") && !strings.HasPrefix(strings.TrimSpace(t[2]), "Schreib kurz, was wir am Telefon"): // then it is what they noted there
+		case strings.HasPrefix(t[1], "A colleague") && strings.HasPrefix(strings.TrimSpace(t[2]), "Schreib kurz, was wir am Telefon"):
+			told = "Abgemacht: " + told // which they noted there
+		case strings.HasPrefix(t[1], "A colleague"):
 			told = strings.TrimSpace(t[2])
 		}
 	}
