@@ -19,7 +19,7 @@
   <input class="in" bind:value={text} autocomplete="off" placeholder={t("Was ist abgemacht? Zum Beispiel: Bringt es Dienstag um 9. (freiwillig)", "What was agreed? Such as: Brings it on Tuesday at 9. (optional)")} aria-label={t("Was ist abgemacht?", "What was agreed?")} onkeydown={(e) => e.key === "Escape" && (cancel(), e.stopPropagation())} {@attach (n: HTMLInputElement) => n.focus({ preventScroll: true })} />
   <div>
     <button class="b p l" disabled={doing.now}>{t("Festhalten", "Note it")}</button>
-    {#if r.email}<button type="button" class="b l" disabled={doing.now} onclick={() => note(true, true)}>{t(`Und ${first(r.name)} schreiben`, `And write to ${first(r.name)}`)}</button>{/if}
+    {#if r.email || r.channel === "page"}<button type="button" class="b l" disabled={doing.now} onclick={() => note(true, true)}>{t("Und kurz schriftlich bestätigen", "And confirm it in writing")}</button>{/if}
     {#if missed}<button type="button" class="b l" disabled={doing.now} onclick={() => note(false)}>{t("Nicht erreicht", "No answer")}</button>{/if}
     <button type="button" class="b q l" onclick={cancel}>{t("Doch nicht", "Never mind")}</button>
   </div>

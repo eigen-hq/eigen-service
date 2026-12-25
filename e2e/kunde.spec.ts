@@ -42,7 +42,7 @@ test("C14 after sending, a person or a call is one press away, and it stays with
   await page.getByRole("button", { name: "Nummer ändern" }).click();
   await page.getByRole("textbox", { name: "Mailadresse oder Telefonnummer" }).fill("wolter@kunde.example");
   await page.getByRole("button", { name: "Ändern", exact: true }).click();
-  await expect(page.getByRole("main").getByText(/geht an wolter@kunde.example/)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/^Die Antwort erscheint hier und geht an wolter@kunde.example/)).toBeVisible();
   // A person answers. What one adds then is nothing the machine looks up, and nothing it answers.
   await staff(page, "sendAnswer", { request: await number(page), text: "Hallo Herr Wolter,\n\n4 bar sind richtig." });
   await expect(async () => {
@@ -69,17 +69,31 @@ test("C15 when it takes long, that is said, and nobody smiles at an accident", a
   await expect(page.getByRole("button", { name: "Lieber ein Mensch" })).toBeVisible();
   await page.unrouteAll();
   await ask(page, "Während der Fahrt hat sich der Lenker verdreht. Das ist lebensgefährlich!", "0151 23456912", "Lieber ein Anruf");
-  await expect(page.getByText("Das tut uns leid. Was nicht sicher ist, bitte erst einmal nicht weiter benutzen.")).toBeVisible();
+  await expect(page.getByText(/^Das tut uns leid. Was nicht sicher ist, bitte erst einmal nicht weiter benutzen. Bei Feuer, Rauch oder Verletzten/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "112" })).toHaveAttribute("href", "tel:112");
   await expect(page.locator(".think svg")).toHaveCount(0);
 });
 
 test("C16 a call is on the page when there was one", async ({ page }) => {
-  let call: object | undefined;
+  let call: object | undefined, again: string | undefined;
   const at = new Date().toISOString();
-  await as(page, (a) => (call ? { state: "answered", turns: [...a.turns, call] } : { missed: at }));
-  await ask(page, "Wann ist mein Rad fertig?", "0341 555 0177", "Lieber ein Anruf");
+  await as(page, (a) => (call ? { state: "answered", turns: [...a.turns, call] } : { missed: at, again }));
+  // C20: a number that cannot be one is asked about first.
+  await page.goto("/ask");
+  await page.getByRole("textbox").first().fill("Wann ist mein Rad fertig?");
+  await page.getByRole("button", { name: "Lieber ein Anruf" }).click();
+  await page.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
+  await page.locator("input[type=tel]").fill("0171 2233");
+  await send(page);
+  await expect(page.getByText("Da fehlen wohl Ziffern: 0171 2233.")).toBeVisible();
+  await page.locator("input[type=tel]").fill("0341 555 0177");
+  await send(page);
+  await expect(page).toHaveURL(/\/ask\/.{20,}/);
   await expect(page.getByRole("main").getByText(/^Wir haben es heute um \d\d:\d\d versucht und probieren es noch einmal/)).toBeVisible();
   await expect(page.getByText(/telefoniert/)).toHaveCount(0);
+  again = new Date(Math.ceil(Date.now() / 36e5 + 1) * 36e5).toISOString();
+  await page.reload();
+  await expect(page.getByRole("main").getByText(/probieren es (morgen )?ab etwa \d+ Uhr noch einmal/)).toBeVisible();
   call = { mine: false, by: "Jana", call: true, at, text: "Es ist Freitag fertig. Den Stand zeigt www.radwerk.example/stand, Fragen gern an hallo@radwerk.example oder 030 23125 014. Es kostet 89 €." };
   await page.reload();
   await expect(page.getByRole("heading", { name: "Wir haben telefoniert." })).toBeVisible();
@@ -131,4 +145,16 @@ test("C18 a long letter has arrived at a glance, and large letters push nothing 
   await fits();
   await page.getByRole("button", { name: "Ganz lesen" }).click();
   await expect(page.getByText(/Ernst Wolter$/)).toBeVisible();
+});
+
+test("C19 whoever wants their data gone is told to answer our mail, and C21 that nobody is there today", async ({ page }) => {
+  let now: object = {};
+  await as(page, (a) => ({ state: "answered", reply: true, mail: "m…@schule.example", turns: [...a.turns.slice(0, 1), { mine: false, by: "Jana", mailed: true, text: "", at: new Date().toISOString() }], ...now }));
+  await ask(page, "Löscht bitte alle meine Daten.", "mia@schule.example", "Lieber ein Mensch");
+  await expect(page.getByRole("heading", { name: "Bitte einmal auf unsere Mail antworten." })).toBeVisible();
+  await expect(page.getByRole("main").getByText(/Unsere Mail ging an .*@schule.example. Bitte einmal kurz darauf antworten/)).toBeVisible();
+  await expect(page.getByText("Das steht in unserer Mail.")).toBeVisible();
+  now = { state: "people", reply: false, closed: true, opens: new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10), usually: undefined, late: false };
+  await page.reload();
+  await expect(page.getByRole("main").getByText(/Heute ist zu, ab \p{L}+ ist wieder jemand da./u)).toBeVisible();
 });

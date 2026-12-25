@@ -500,6 +500,18 @@ stand on their own. A name nobody has here (Hartwig) answers with those who are 
 assistant, and is never taken for one of them: whose data goes or who gets a mail is not guessed. A topic is found in the
 plural, too, and one named by its title is that topic, never a second one of the same name.
 
+**S-101 Whoever waits hears why nothing comes, and what is theirs to do.** An answer the page must not show is announced
+there: it is in our mail, and where that mail wants a word back (their data, an address that was only typed), the page says
+to reply to it, for as long as we wait for that. What stood on the page before stays. On a day nobody is here, by a
+notice or a public holiday, the page says that and from when on somebody is again, before one asks and beside the number
+to call. No sentence there promises "now": it says by when a person mostly answers, or nothing.
+
+**S-102 A call ends with what was agreed.** A number that lacks digits is asked about before anybody waits for a call that
+cannot come. After a missed call the page says about when we try again. Whoever notes a call can have it confirmed in
+writing: the agent writes it from the note, a person says yes, and it goes by mail or, where only a number was left, onto
+the page they asked on. The note itself stays inside. Where words tell of danger, the page says at once not to use the
+thing, and the number for an emergency.
+
 ## What people see
 
 | Page | Answers | Picture |

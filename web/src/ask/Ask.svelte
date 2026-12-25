@@ -64,7 +64,7 @@
     {#if inside}<button class="b q round" aria-label={t("Schließen", "Close")} onclick={shut}><Icon name="x" size={16} /></button>
     {:else if house?.website}<a class="lk small" href={/^https?:/.test(house.website) ? house.website : "https://" + house.website}>{t("Zur Website", "Visit our website")}</a>{/if}
   </header>
-  {#if token}{#key token}<Asked {token} {led} {open} bind:company={named} phone={house?.phone} bind:headline anew={() => show("")} />{/key}
+  {#if token}{#key token}<Asked {token} {led} {open} bind:company={named} {house} bind:headline anew={() => show("")} />{/key}
   {:else if house && !house.open}
     <h1>{t("Hier kann man gerade nicht fragen.", "Nobody can ask here right now.")}</h1>
     <p class="lead">{t("Per Mail sind wir erreichbar", "You can reach us by mail")}{#if house.mail}: <a href="mailto:{house.mail}">{house.mail}</a>{:else}.{/if}</p>

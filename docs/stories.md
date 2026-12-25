@@ -86,6 +86,9 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | C16 | read what we talked about on the phone, or when they tried to reach me; press a link, a mail address or a number in an answer | |
 | C17 | find every question I asked on this phone, also a settled one, and ask the next one without typing my address again | |
 | C18 | see at once that my long letter arrived, and use large letters without losing a button | |
+| C19 | ask for my data to be deleted, and know that a word by mail from me is still missing | |
+| C20 | hear when I mistype my number, when somebody tries again to call me, and read later what we agreed | |
+| C21 | know that the shop is closed today and from when on somebody answers | |
 
 ## The first day
 

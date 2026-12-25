@@ -508,6 +508,11 @@ func (s *Service) correct(ctx context.Context, r Request, ms []Message, a, tel s
 			if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
 				return err
 			}
+			if r.Phone != "" && tel != "" { // what lies ready names the number to call, too
+				if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET title=replace(title,?1,?2), why=replace(why,?1,?2) WHERE ref=?3 AND state IN ('open','later','failed')`, r.Phone, tel, ref(r.ID)); err != nil {
+					return err
+				}
+			}
 			return s.reindex(ctx, r.ID)
 		})
 	})

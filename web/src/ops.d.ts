@@ -2631,6 +2631,8 @@ export interface operations {
                         dueWhy?: string;
                         /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                         call?: boolean;
+                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                        writes?: boolean;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -2999,6 +3001,8 @@ export interface operations {
                         dueWhy?: string;
                         /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                         call?: boolean;
+                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                        writes?: boolean;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -3348,6 +3352,8 @@ export interface operations {
                         dueWhy?: string;
                         /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                         call?: boolean;
+                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                        writes?: boolean;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -3988,6 +3994,8 @@ export interface operations {
                             dueWhy?: string;
                             /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                             call?: boolean;
+                            /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                            writes?: boolean;
                             /** @description what an answer that has left still has someone do */
                             todo?: string;
                             /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -4802,6 +4810,8 @@ export interface operations {
                             dueWhy?: string;
                             /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                             call?: boolean;
+                            /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                            writes?: boolean;
                             /** @description what an answer that has left still has someone do */
                             todo?: string;
                             /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -5112,6 +5122,8 @@ export interface operations {
                             dueWhy?: string;
                             /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                             call?: boolean;
+                            /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                            writes?: boolean;
                             /** @description what an answer that has left still has someone do */
                             todo?: string;
                             /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -5320,6 +5332,8 @@ export interface operations {
                                 dueWhy?: string;
                                 /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                                 call?: boolean;
+                                /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                                writes?: boolean;
                                 /** @description what an answer that has left still has someone do */
                                 todo?: string;
                                 /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -5528,6 +5542,8 @@ export interface operations {
                                 dueWhy?: string;
                                 /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                                 call?: boolean;
+                                /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                                writes?: boolean;
                                 /** @description what an answer that has left still has someone do */
                                 todo?: string;
                                 /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -5642,6 +5658,8 @@ export interface operations {
                             dueWhy?: string;
                             /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                             call?: boolean;
+                            /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                            writes?: boolean;
                             /** @description what an answer that has left still has someone do */
                             todo?: string;
                             /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -6207,6 +6225,8 @@ export interface operations {
                         dueWhy?: string;
                         /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                         call?: boolean;
+                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                        writes?: boolean;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -6309,6 +6329,8 @@ export interface operations {
                         dueWhy?: string;
                         /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                         call?: boolean;
+                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                        writes?: boolean;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -7301,7 +7323,7 @@ export interface operations {
                     text?: string;
                     /** @description the day something is to happen because of it: it comes back by itself then. Left out: the day the text names */
                     day?: string;
-                    /** @description they get it in writing, too: the agent writes the mail, and a person sends it */
+                    /** @description they get it in writing, too: the agent writes it, and a person says yes. It goes by mail, or onto their page where they asked there and left only a number */
                     write?: boolean;
                 };
             };
@@ -7351,6 +7373,8 @@ export interface operations {
                         dueWhy?: string;
                         /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                         call?: boolean;
+                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                        writes?: boolean;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -7451,6 +7475,8 @@ export interface operations {
                         dueWhy?: string;
                         /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                         call?: boolean;
+                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                        writes?: boolean;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -7877,6 +7903,8 @@ export interface operations {
                         dueWhy?: string;
                         /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                         call?: boolean;
+                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                        writes?: boolean;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -8100,6 +8128,8 @@ export interface operations {
                         dueWhy?: string;
                         /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                         call?: boolean;
+                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                        writes?: boolean;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -8647,6 +8677,8 @@ export interface operations {
                         dueWhy?: string;
                         /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                         call?: boolean;
+                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                        writes?: boolean;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -8874,6 +8906,8 @@ export interface operations {
                         dueWhy?: string;
                         /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                         call?: boolean;
+                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                        writes?: boolean;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
@@ -9462,6 +9496,8 @@ export interface operations {
                         dueWhy?: string;
                         /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
                         call?: boolean;
+                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+                        writes?: boolean;
                         /** @description what an answer that has left still has someone do */
                         todo?: string;
                         /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */

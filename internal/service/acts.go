@@ -43,6 +43,8 @@ func (s *Service) writes(ctx context.Context, r Request, a Answer, c *Checked) w
 		to = a.To
 	}
 	switch {
+	case to == "" && r.Writes:
+		t = words.T{De: "An " + who + " schreiben, auf die Seite mit der Frage", En: "Write to " + who + ", on the page where they asked"}
 	case to == "": // nobody to write to: a yes says that somebody told them
 		t = words.T{De: who + " hat es am Telefon gehört", En: who + " has heard it on the phone"}
 	case c != nil && c.Back != nil && c.Back.Why != "box" && c.Back.Why != "here":

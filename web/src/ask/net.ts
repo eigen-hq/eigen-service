@@ -1,18 +1,23 @@
 // The page's way to the app, without anyone signed in, and what it says about it.
 import { Fault } from "@cell/app/api";
-import { lang, t } from "@cell/app/words";
+import { day, lang, t } from "@cell/app/words";
 
 /** lang is what a text is written in: the page's language, or the company's where nobody translated it yet. */
 export type Notice = { id: number; text: string; lang: string; /** It cannot wait below the question. */ today?: boolean };
 export type Shown = { topic: number; title: string; text: string; lang?: string; best?: string; /** What one can take along. */ files?: { id: number; name: string; mime: string }[] };
-export type House = { company: string; hello: string; open: boolean; website: string; imprint?: string; privacy?: string; keep?: number; mail?: string; phone?: string; logo?: string; pale?: boolean; /** The language of the company's own files. */ speaks?: string; often?: Shown[]; notices?: Notice[]; /** What hello is written in. */ lang?: string };
-export type Turn = { mine: boolean; by?: string; ai?: boolean; /** Said on the phone. */ call?: boolean; text: string; at: string; files?: { id: number; name: string; mime: string }[] };
-export type Asked = { number: number; state: "working" | "people" | "answered" | "done"; turns: Turn[]; mail?: string; /** Nothing went there yet. */ unsent?: boolean; phone?: string; /** When we rang, and nobody picked up. */ missed?: string; /** Who took it. */ who?: string; /** Nobody smiles at that. */ grave?: "unsafe" | "sorry"; lost?: boolean; happy: number; company: string; /** By when, such as "by this afternoon". */ usually?: string; late?: boolean; byMail?: boolean; /** It goes on by mail alone. */ shut?: boolean };
+export type House = { company: string; hello: string; open: boolean; website: string; imprint?: string; privacy?: string; keep?: number; mail?: string; phone?: string; logo?: string; pale?: boolean; /** The language of the company's own files. */ speaks?: string; often?: Shown[]; notices?: Notice[]; /** What hello is written in. */ lang?: string; /** Nobody is there today, and the day somebody is again. */ closed?: boolean; opens?: string; /** By when a person who is asked now mostly answers. */ usually?: string };
+export type Turn = { mine: boolean; by?: string; ai?: boolean; /** Said on the phone. */ call?: boolean; /** It stands in our mail and not here. */ mailed?: boolean; text: string; at: string; files?: { id: number; name: string; mime: string }[] };
+export type Asked = { number: number; state: "working" | "people" | "answered" | "done"; turns: Turn[]; mail?: string; /** Nothing went there yet. */ unsent?: boolean; phone?: string; /** When we rang, and nobody picked up. */ missed?: string; /** When we try once more, about. */ again?: string; /** Who took it. */ who?: string; /** Nobody smiles at that. */ grave?: "unsafe" | "sorry"; /** The number for an emergency. */ sos?: string; /** Our mail asks them to answer it once. */ reply?: boolean; lost?: boolean; happy: number; company: string; /** By when, such as "by this afternoon". */ usually?: string; late?: boolean; closed?: boolean; opens?: string; byMail?: boolean; /** It goes on by mail alone. */ shut?: boolean };
 
 /** How many answers there are, one by mail alone counted with the rest. */
 export const answers = (a: Asked) => a.turns.filter((x) => !x.mine).length + (a.shut && !waits(a) ? 1 : 0);
 /** Something is still to come. */
 export const waits = (a: Asked) => a.state === "working" || a.state === "people";
+
+/** Nobody is there today: that, and from when on somebody is, unless by when is said beside it. */
+export const closed = (x: { closed?: boolean; opens?: string; usually?: string }) => (!x.closed ? "" : x.opens && !x.usually ? t(`Heute ist zu, ab ${day(x.opens)} ist wieder jemand da.`, `We are closed today, somebody is here again from ${day(x.opens)} on.`) : t("Heute ist zu.", "We are closed today."));
+/** What stands before the number they can call. */
+export const ring = (x: { closed?: boolean; opens?: string }) => (!x.closed ? t("Selbst anrufen", "Call us") : x.opens ? t(`Selbst anrufen, ab ${day(x.opens)}`, `Call us, from ${day(x.opens)} on`) : t("Selbst anrufen, heute ist zu", "Call us, closed today"));
 
 /** What is asked back about an address before something goes there. */
 export type Doubt = { meant?: string; dead?: boolean; never?: boolean };

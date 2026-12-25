@@ -105,3 +105,23 @@ func Phone(s string) string {
 	}
 	return s
 }
+
+var abroad = regexp.MustCompile(`^(\+|00)`)
+
+// Lacks says that a phone number has too few digits to be one. home: it was typed where German numbers are, so one
+// without a country is German; all of those for a mobile have ten digits at least.
+func Lacks(phone string, home bool) bool {
+	n := digit.ReplaceAllString(phone, "")
+	if len(n) < 7 {
+		return true
+	}
+	if abroad.MatchString(strings.TrimSpace(phone)) {
+		if n, home = strings.TrimPrefix(n, "00"), false; strings.HasPrefix(n, "49") {
+			n, home = n[2:], true
+		}
+	}
+	n = strings.TrimLeft(n, "0") // +49 (0) 171
+	return home && len(n) < 10 && (strings.HasPrefix(n, "15") || strings.HasPrefix(n, "16") || strings.HasPrefix(n, "17"))
+}
+
+var digit = regexp.MustCompile(`\D`)

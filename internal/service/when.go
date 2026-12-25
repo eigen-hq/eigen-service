@@ -108,11 +108,9 @@ func (h habit) by(t time.Time, shut func(day time.Time) bool) time.Time {
 	return time.Time{}
 }
 
-// usually says by when an answer mostly comes that someone waits for since then, and whether that is over.
-func (s *Service) usually(ctx context.Context, since time.Time) (by string, late bool, err error) {
-	if since.IsZero() {
-		return "", false, nil
-	}
+// habit is when people here answered in the past weeks; ok is false where there is too little to go by. here: somebody
+// answered today, whatever day it is.
+func (s *Service) habit(ctx context.Context) (h habit, here, ok bool, err error) {
 	type row struct {
 		Asked string `json:"asked"`
 		Came  string `json:"came"`
@@ -122,28 +120,35 @@ func (s *Service) usually(ctx context.Context, since time.Time) (by string, late
 		AND i.id>coalesce((SELECT max(o.id) FROM message o WHERE o.request=m.request AND o.dir='out' AND o.id<m.id),0)),'') AS asked
 		FROM message m WHERE m.dir='out' AND m.author='person' AND m.state='sent' AND m.at>=? ORDER BY m.at DESC LIMIT 300`, store.Time(now().AddDate(0, 0, -7*habitWeeks)))
 	if err != nil {
-		return "", false, err
+		return h, false, false, err
 	}
 	zone, today := s.Config.Zone, s.today0()
 	var ws []wait
-	here := false // somebody answered today, whatever day it is
 	for _, x := range l {
 		if x.Asked != "" {
 			ws = append(ws, wait{store.Parse(x.Asked).In(zone), store.Parse(x.Came).In(zone)})
 			here = here || s.dayOf(store.Parse(x.Came)) == today
 		}
 	}
-	h, ok := habitOf(ws)
-	if !ok {
+	h, ok = habitOf(ws)
+	return h, here, ok, nil
+}
+
+// usually says by when an answer mostly comes that someone waits for since then, and whether that is over.
+func (s *Service) usually(ctx context.Context, since time.Time) (by string, late bool, err error) {
+	if since.IsZero() {
 		return "", false, nil
 	}
-	ns, err := s.notices(ctx)
+	h, here, ok, err := s.habit(ctx)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	gone, err := s.nobody(ctx)
 	if err != nil {
 		return "", false, err
 	}
-	at := h.by(since.In(zone), func(d time.Time) bool {
-		return !(here && day(d) == today) && (festive(d) || slices.ContainsFunc(ns, func(n Notice) bool { return closes.MatchString(n.Text) && s.shutOn(n, d) }))
-	})
+	zone, today := s.Config.Zone, s.today0()
+	at := h.by(since.In(zone), func(d time.Time) bool { return !(here && day(d) == today) && gone(d) })
 	switch t := now().In(zone); {
 	case at.IsZero():
 		return "", false, nil

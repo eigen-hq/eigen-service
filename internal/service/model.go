@@ -88,6 +88,7 @@ type Request struct {
 	DueAt      string      `json:"dueAt,omitempty" db:"due_at" jsonschema:"the day we promised something, or the law set"`
 	DueWhy     string      `json:"dueWhy,omitempty" db:"due_why"`
 	Call       bool        `json:"call,omitempty" db:"-" jsonschema:"they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went"`
+	Writes     bool        `json:"writes,omitempty" jsonschema:"they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked"`
 	Todo       string      `json:"todo,omitempty" jsonschema:"what an answer that has left still has someone do"`
 	Said       string      `json:"said,omitempty" jsonschema:"the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it"`
 	Asks       string      `json:"asks,omitempty" jsonschema:"whom outside we asked about it and wait for, by name; the customer goes on waiting for us"`
@@ -109,6 +110,7 @@ type Request struct {
 
 const requests = `SELECT r.id, r.customer, c.name, c.email, c.phone, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds, r.person,
   r.urgent, r.urgent_why, r.urgent_by, r.lang, r.owner, r.owner_at, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, coalesce((SELECT title FROM proposal WHERE kind='todo' AND state IN ('open','later') AND ref IN (SELECT 'todo/'||id FROM message WHERE request=r.id) ORDER BY id LIMIT 1),'') AS todo,
+  EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.dir='called' AND m.state='write' AND m.id>coalesce((SELECT max(id) FROM message WHERE request=r.id AND dir IN ('in','out')),0)) AS writes,
   coalesce((SELECT by_name FROM message WHERE request=r.id AND author='person' AND id>coalesce((SELECT max(id) FROM message WHERE request=r.id AND dir='in'),0) ORDER BY id DESC LIMIT 1),'') AS said, r.asks, r.waits_since, CASE r.state WHEN 'working' THEN '' ELSE coalesce((SELECT max(until) FROM proposal WHERE ref='request/'||r.id AND state='later'),'') END AS later, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
   FROM request r JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic LEFT JOIN kit_person p ON p.sub=r.owner
   LEFT JOIN request o ON o.id=r.maybe AND o.customer=r.customer AND o.state IN ('working','you','waiting') `
