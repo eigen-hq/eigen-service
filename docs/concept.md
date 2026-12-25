@@ -244,7 +244,7 @@ else, or somebody came in; it lives in the open page only. A customer whose conn
 message leaves by itself when it is back, and it does, once: the page gives each message a key, and what comes twice
 is taken in once. A photo that did not make it is said before the words go without it. Nothing is cut silently.
 
-**S-41 One yes to many can be taken back like any other.** Until the mails leave, one press brings all of them back as
+**S-41 One yes to many can be taken back like any other.** *Refined by S-82.* Until the mails leave, one press brings all of them back as
 one thing to decide. What had left already is said.
 
 **S-42 What we always send along goes along by itself.** A form, a manual, a drawing belong to a topic like its
@@ -358,7 +358,7 @@ there already. Until it is connected it is the first of the steps of S-48. An ad
 is asked about before anything is tried, so a stranger's server does not get the password; servers and ports come only when
 nothing else helps.
 
-**S-67 What does not leave alone, even from a topic that may.** Complaints, faulty goods and guarantee claims are of the
+**S-67 What does not leave alone, even from a topic that may.** *Refined by S-80.* Complaints, faulty goods and guarantee claims are of the
 kinds of S-10: the first word after a disappointment is a person's. An answer also waits when it passes over
 something that was asked, when it says "come by" while a notice says closed, when it promises what somebody
 here has to do (lend, fetch, set aside, pay, call), and as long as something is still open for this customer. The second
@@ -371,7 +371,7 @@ when they are parted again. A task ends when somebody says it is done, not when 
 deliver to Austria" are both about shipping. The cause names whom it is about, only they stand on the card for all, and
 the others are answered one by one. With fewer than two waiting there is no such card.
 
-**S-70 A notice reads its own days.** "Closed from 2 to 6 January" ends on the 6th without anyone filling in a date, and
+**S-70 A notice reads its own days.** *Refined by S-80.* "Closed from 2 to 6 January" ends on the 6th without anyone filling in a date, and
 the card says which days were understood. One about days that have passed is refused with the reason. When another
 holds on the same days, it is named, so that customers do not read two that contradict each other.
 
@@ -394,7 +394,7 @@ look at what goes and what is better done before (`lookAtForgetting`), and the d
 work here get their own data in the settings. A copy goes along with an answer only to the one it is about, and not
 before a mail has come from their address. The code sees to that, whoever attaches it.
 
-**S-75 What leaves alone rests on what a person confirmed.** An answer nobody reads takes its facts from confirmed topics,
+**S-75 What leaves alone rests on what a person confirmed.** *Refined by S-81.* An answer nobody reads takes its facts from confirmed topics,
 the conversation, and what the company says about itself. A note an assistant wrote down, a topic an AI has changed and a
 text shown only on the page wait for a person's yes first. Where an answer is written in another language than the
 company's, both versions are checked, and the check of what is in the files covers the text a model could read of them.
@@ -415,6 +415,29 @@ and in whose name we answer. An assistant can prepare it; an admin says yes to a
 answer goes to, its whole text, what stands nowhere and why it would wait here. The yes counts for these words and no
 others. What is too long to read in a small window waits as a card here. What cannot work is said before anyone is
 asked. Requests, topics and customers go by their names there, and where a name fits several, they are listed.
+
+**S-80 A holiday nobody spoke of is no ordinary Saturday.** The hours of a topic are those of ordinary weeks. An answer that
+has somebody come, wait or count on us on a public holiday waits, with the day as its reason, until somebody here has said how
+it is then. From two weeks ahead one card asks it for all holidays that lie together, with one press for what is usual; it
+asks only where customers come or rely on hours, and only once (`sayHolidays`). Holidays of single states are asked about,
+never claimed. Closed days are compared day by day with what an answer offers, and what lies ready is written anew
+once such a day is known. What a colleague typed stays, with the reason on it.
+
+**S-81 A price that changes on a day changes on that day.** A topic may say "69 €, from 1 January 75 €". Until then the new
+price leaves only with its day, afterwards the old one no longer leaves at all. When the day has come the agent takes
+the old price out of the topic by itself. A model writes the text, the code checks that nothing else went or came, and
+only then the topic stays confirmed. It says so, and one press takes it back. If the text cannot be changed like that, it stays as it is.
+
+**S-82 A mistake is looked for wherever else it was told.** When an answer that left alone was not right, the agent reads what it
+wrote others on that topic since the topic last changed, at most 30 days and 40 answers back. One card names whom it told the
+same wrong thing and shows what they would read; each can be taken out, and nothing leaves without a yes. Whether it was
+wrong is judged for each of them by what they had asked: the same words can be right for one and wrong for another. Who has
+written since gets it with their own answer, and whose request was done does not wait again.
+
+**S-83 News is no question.** A supplier calls because the brake pads come later: a colleague notes it, nobody waits for an
+answer, and it is set aside. One card asks whether customers may know, names the last day it is told (two weeks, if nobody
+named one) and who is asking for just that right now; their answers are written anew. This holds for calls a colleague noted,
+not for mail: what a stranger writes is no news.
 
 ## What people see
 

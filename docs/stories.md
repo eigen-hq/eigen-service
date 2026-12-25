@@ -38,6 +38,10 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T29 | see which topics want my yes, and say "not yet" | |
 | T30 | choose how we sound with one tap, and take it back | |
 | T31 | tell someone that their data is deleted, and have the deletion ready beside it; tell nothing to an address somebody only typed | |
+| T32 | say once, before anyone asks, when we are there on the holidays that come | `zeit.spec.ts` |
+| T33 | write down a price that changes on a day, and see what is told until then and after | |
+| T34 | put right with everyone what was wrong in one answer, leave out whom I like, and get it back | |
+| T35 | note what a supplier says on the phone, and have those who ask for it told | |
 
 ## Their customers
 

@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// The built program with its example shop, one each for the team, its customers and how it looks, and an empty
-// one for the first day. PORT0 moves all four.
+// The built program with its example shop, one each for the team, its customers and how it looks, an empty one for
+// the first day, and one that asks about the holidays to come. PORT0 moves them all.
 const port = Number(process.env.PORT0 ?? 8190);
 export default defineConfig({
   testDir: "e2e",
@@ -17,6 +17,7 @@ export default defineConfig({
     { name: "customers", testMatch: "customers.spec.ts", use: { ...devices["Pixel 7"], locale: "de-DE", baseURL: `http://localhost:${port + 1}` } },
     { name: "first", testMatch: "first.spec.ts", use: { baseURL: `http://localhost:${port + 2}` } },
     { name: "look", testMatch: "look.spec.ts", use: { baseURL: `http://localhost:${port + 3}` } },
+    { name: "zeit", testMatch: "zeit.spec.ts", use: { baseURL: `http://localhost:${port + 4}` } },
   ],
-  webServer: ["", "", "-empty", ""].map((flag, i) => ({ command: `go run . demo ${flag} -port ${port + i}`, url: `http://localhost:${port + i}/ask`, reuseExistingServer: false, timeout: 120_000 })),
+  webServer: ["", "", "-empty", "", ""].map((flag, i) => ({ command: `go run . demo ${flag} -port ${port + i}`, url: `http://localhost:${port + i}/ask`, env: i === 4 ? { HOLIDAYS: "ask" } : undefined, reuseExistingServer: false, timeout: 120_000 })),
 });
