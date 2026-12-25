@@ -79,13 +79,14 @@ export const needs = (d: Decision): string =>
     keep: t("Soll ich mir das merken?", "Shall I keep this?"),
     renew: t("Stimmt das jetzt so?", "Is that right now?"),
     along: t("Soll das immer mit?", "Shall this always go along?"),
+    holidays: t("Bald fragen Kunden danach", "Customers will ask soon"),
     soon: t("Soll ich Bescheid geben?", "Shall I tell them?"),
     forgetPerson: t("Darf ich alles löschen?", "Shall I delete it all?"),
     todo: t("Steht noch aus", "Still to be done"),
     report: t("Das habe ich gefunden", "This is what I found"),
   })[d.card.kind] ?? t("Ein Vorschlag", "A suggestion");
 
-export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", along: "clip", soon: "clock", forgetPerson: "x", todo: "todo", askOutside: "mail", report: "clock" };
+export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", along: "clip", soon: "clock", holidays: "calendar", forgetPerson: "x", todo: "todo", askOutside: "mail", report: "clock" };
 
 /** What people found who read over what left alone. */
 export const over = (read: number, wrong: number) =>

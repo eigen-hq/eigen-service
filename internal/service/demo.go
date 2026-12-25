@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -173,6 +174,16 @@ func (d *demoWorld) found() error {
 	}
 	if _, err := d.s.DB.Insert(d.jana, "notice", store.Set{"text": "Am " + demoDay(at) + " schließt die Werkstatt schon um 14 Uhr, wir machen Inventur. Der Laden bleibt offen.", "starts": d.s.today0(), "ends": day(at), "by_name": "Jana Lindner", "at": ago(20 * time.Hour)}); err != nil {
 		return err
+	}
+	// The example is the same on every day of the year: its shop has said that it is there on holidays, too. HOLIDAYS=ask
+	// shows how it asks.
+	for i := 0; i < 60 && os.Getenv("HOLIDAYS") != "ask"; i++ {
+		x := now().In(d.s.Config.Zone).AddDate(0, 0, i)
+		if f, ok := feasted(x); ok && !f.eve {
+			if _, err := d.s.DB.Insert(d.jana, "holiday", store.Set{"day": f.key(x), "by_name": "Jana Lindner", "at": ago(0)}); err != nil {
+				return err
+			}
+		}
 	}
 	for i := range 14 {
 		for _, t := range []string{"Versand", "Öffnungszeiten", "Rückgabe"} {

@@ -28,21 +28,39 @@ func shutSpans(text string, near time.Time) []proof.Span {
 
 // shutOn: we are closed on that day, or open at other hours. A notice that names single days means just those.
 func (s *Service) shutOn(n Notice, d time.Time) bool {
-	return shut.MatchString(n.Text) && s.holdsOn(n, d)
+	return shuts(n.Text) && s.holdsOn(n, d)
 }
+
+// shuts: it says that we are closed, or when we are back.
+func shuts(text string) bool { return shut.MatchString(text) || again.MatchString(text) }
+
+var again = regexp.MustCompile(`(?i)\b(wieder (für (euch|sie) )?(da|offen|geöffnet)|(back|open again|reopen) (on|from|in))\b`)
 
 func (s *Service) holdsOn(n Notice, d time.Time) bool {
 	x := day(d)
 	if x < n.Starts || n.Ends != "" && x > n.Ends {
 		return false
 	}
-	l := shutSpans(n.Text, store.Parse(n.At).In(s.Config.Zone))
-	return len(l) < 2 || slices.ContainsFunc(l, func(x proof.Span) bool { return x.Has(d) })
+	names := false
+	for _, l := range shutSpans(n.Text, store.Parse(n.At).In(s.Config.Zone)) {
+		from, to := day(l.From), day(l.To)
+		if l.Till {
+			from = n.Starts
+		}
+		if l.Since && from == to {
+			to = "9999"
+		}
+		if from <= x && x <= to {
+			return true
+		}
+		names = names || to >= n.Starts
+	}
+	return !names
 }
 
 // speaks: it says something of whether we are there on that day.
 func (s *Service) speaks(n Notice, d time.Time) bool {
-	return (shut.MatchString(n.Text) || open.MatchString(n.Text)) && s.holdsOn(n, d)
+	return (shuts(n.Text) || open.MatchString(n.Text)) && s.holdsOn(n, d)
 }
 
 // shutDays are the days ahead a notice says we are closed on; sixty where nobody knows its end.
@@ -233,7 +251,7 @@ func (s *Service) away(ctx context.Context, text string, leaves time.Time, k *kn
 		return facts, out
 	}
 	for _, n := range k.notices {
-		if !shut.MatchString(n.Text) || heard(&n) {
+		if !shuts(n.Text) || heard(&n) {
 			continue
 		}
 		days := s.shutDays(n)

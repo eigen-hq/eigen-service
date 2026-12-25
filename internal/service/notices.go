@@ -49,7 +49,7 @@ func (n Notice) begun(s *Service) string {
 }
 
 var (
-	shut = regexp.MustCompile(`(?i)\b(zu|geschlossen|geschlossene[nrs]?|schlie(ß|ss)en|betriebs(ferien|urlaub)|ferien|urlaub|closed|shut|closing|holidays?|fermons|fermeture|cerrad[oa]s?|chius[oia]|gesloten|zamknię\w*|fechad[oa]s?)\b|\bfermé|\bkapalı|nicht (für euch |für sie )?(geöffnet|offen|da\b)|(andere|geänderte|verkürzte) öffnungszeiten|\b(not open|other (opening )?hours)\b`)
+	shut = regexp.MustCompile(`(?i)\bzu\s*([.,;:!?)“"]|$|\s(und|oder|bis|am|vom|von|wegen|über|zwischen)\b)|\b(zugemacht|geschlossen|geschlossene[nrs]?|schlie(ß|ss)en|betriebs(ferien|urlaub)|ferien|urlaub|closed|shut|closing|holidays?|fermons|fermeture|cerrad[oa]s?|chius[oia]|gesloten|zamknię\w*|fechad[oa]s?)\b|\bfermé|\bkapalı|nicht (für euch |für sie )?(geöffnet|offen|da\b)|(andere|geänderte|verkürzte) öffnungszeiten|\b(not open|other (opening )?hours)\b`)
 	open = regexp.MustCompile(`(?i)\b(offen|open(s|ed|ing)?|ouvert[es]*|abiert[oa]s?|apert[oia]|geopend|otwart\w*|abert[oa]s?|vorbei(kommen|bringen|schauen)|kommt? (gern |gerne |einfach )?vorbei|abhol(en|bereit)|(come|drop|stop) (by|in)|pick (it |them )?up)\b|geöffnet|öffnungszeit|açık`)
 )
 

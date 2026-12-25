@@ -50,7 +50,7 @@ type Fact struct {
 	Ref   string `json:"ref,omitempty" jsonschema:"where it comes from, such as topic/3; calendar: it fits the day beside it"`
 	Name  string `json:"name,omitempty"`
 	Quote string `json:"quote,omitempty" jsonschema:"the passage it stands in; with the calendar the day it is"`
-	Off   Off    `json:"off,omitempty" jsonschema:"stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's"`
+	Off   Off    `json:"off,omitempty" jsonschema:"stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's; free: a public holiday nobody has said anything about; shut: we are closed then; early: it only holds from a later day on; over: it no longer holds. With the last four, quote says why"`
 }
 
 // Holds says whether this fact may leave without a person: it is proved, or it is something about

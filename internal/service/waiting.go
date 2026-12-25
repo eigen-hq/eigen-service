@@ -33,6 +33,13 @@ func (s *Service) short(ctx context.Context, p desk.Proposal) app.Short {
 		out.Yes = words.T{De: "Ist erledigt", En: "It is done"}
 	case "forgetPerson":
 		out.Yes, out.No = words.T{De: "Für immer löschen", En: "Delete for good"}, words.T{De: "Nicht löschen", En: "Do not delete"}
+	case "holidays":
+		if c := s.holidayCard(p); c != nil && c.Shut == "" {
+			out.Yes = words.T{De: "Wie immer offen", En: "Open as always"}
+		} else {
+			out.Yes = words.T{De: "An den Feiertagen zu", En: "Closed on the holidays"}
+		}
+		out.No = words.T{De: "Nicht danach fragen", En: "Do not ask"}
 	case "soon":
 		out.Yes, out.No = words.T{De: "Ja, sag Bescheid", En: "Yes, tell them"}, words.T{De: "Nein", En: "No"}
 	}

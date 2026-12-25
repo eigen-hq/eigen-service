@@ -68,6 +68,7 @@ func TestAPublicHolidayNobodySpokeOf(t *testing.T) {
 		"Hallo Lena, ja, von 10 bis 15 Uhr.":                                saturday, // she named the day
 		"Hallo Lena, dein Rad ist bis Freitag fertig.":                      "Freitag ist der 25. Dezember, ein Feiertag. Habt ihr da offen?",
 		"Hallo Lena, morgen haben wir von 9 bis 18 Uhr offen.":              "",
+		"Hallo Lena, Freitag passt gut, das dauert bis zu 45 Minuten.":      "Freitag ist der 25. Dezember, ein Feiertag. Habt ihr da offen?",
 		"Hallo Lena, am 26. Dezember haben wir geschlossen.":                "Samstag ist der 26. Dezember, ein Feiertag. Habt ihr da zu?",
 		"Hallo Lena, wir haben Dienstag bis Freitag von 9 bis 18 Uhr offen": saturday, // the plan says nothing of it either
 	} {
@@ -244,6 +245,13 @@ func TestTheDaysOfANotice(t *testing.T) {
 	} {
 		if n := do[NoticeKept](w, "changeNotice", map[string]any{"text": x.text}); n.Starts != x.from || n.Ends != x.to {
 			t.Errorf("%s: %s to %s", x.text, n.Starts, n.Ends)
+		}
+	}
+	// Shown from today on, it still means the one day it names.
+	n := do[NoticeKept](w, "changeNotice", map[string]any{"text": "Am Dienstag, den 29. Dezember schließt die Werkstatt um 14 Uhr. Der Laden bleibt offen.", "starts": "2026-12-22", "ends": "2026-12-29"})
+	for d, want := range map[string]bool{"2026-12-26": false, "2026-12-29": true} {
+		if w.s.speaks(n.Notice, store.Parse(d)) != want {
+			t.Errorf("it speaks of %s: %v", d, !want)
 		}
 	}
 	if _, err := op.Call[NoticeKept](w.ctx, w.s.R, "changeNotice", map[string]any{"text": "Wir haben von Weihnachten bis zum Schluss der Messe zu."}); err == nil {

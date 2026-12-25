@@ -172,6 +172,8 @@
   const said = (words: string, did = t(`Gut. Ich schreibe ${first(r!.name)}.`, `Good. I am writing to ${first(r!.name)}.`)) =>
     settle(() => ((kind === "question" || kind === "handover") && !passed ? call("acceptProposal", { id: card.id, changes: { text: words } }) : api.tellAgent({ request: r!.id, text: words })), did, {}, true);
   const yes = (did: string) => settle(() => call("acceptProposal", { id: card.id }), did, { undo: true }, true);
+  /** When we are there on public holidays: as laid ready, as always, or in one's own words. */
+  const holidays = (changes: { usual?: boolean; say?: string }) => settle(() => call("acceptProposal", { id: card.id, changes }), changes.usual ? t("Gut, dann wie immer.", "Good, as always then.") : t("Gut. Wer danach fragt, erfährt es ab jetzt.", "Good. Whoever asks hears it from now on."), { undo: true }, true);
   const no = (did: string) => settle(() => call("declineProposal", { id: card.id }), did, { undo: true });
   /** Tells the customer at once what the card offers; the question or the task stays. */
   let word = $state(untrack(() => String((d.card.input as Record<string, any>).meanwhile ?? ""))), told = $state(false);
@@ -226,6 +228,7 @@
     ...(kind === "sendAnswer" && r?.email && !nowhere && text.trim() ? [{ label: t("Morgen um 8 senden", "Send tomorrow at 8"), press: () => sendAt(ahead(1, 8)) } as Item] : []),
     ...(back && r ? [{ label: t("Am Telefon geklärt", "Settled on the phone"), press: () => close(false, t("Gut, abgeschlossen.", "Good, closed.")) } as Item] : []),
     ...(card.state === "later" ? [{ label: t("Jetzt schon vornehmen", "Take it up now"), press: notYet } as Item] : card.id ? [{ label: t("Morgen wieder", "Again tomorrow"), press: () => later(1) } as Item] : []),
+    ...(kind === "holidays" ? (["-", { label: t("Nicht danach fragen", "Do not ask about it"), press: () => no(t("Gut. Antworten zu diesen Tagen zeige ich dir weiter.", "All right. I go on showing you the answers about these days.")) }] as Item[]) : []),
     ...(kind === "growing" ? (["-", { label: t("Das lassen wir so", "We leave it as it is"), press: () => no(t("Gut, es bleibt, wie es ist.", "All right, it stays as it is.")) }] as Item[]) : []),
     ...(r ? people.filter((p) => p.sub !== r.owner).slice(0, 6).map((p): Item => ({ label: t(`An ${first(p.name)} geben`, `Give it to ${first(p.name)}`), press: () => (giving = p) })) : []),
     ...(r && begins ? (["-", { label: t("Doch nicht schreiben", "Do not write after all"), press: () => close(false, t("Gut, ich schreibe nichts.", "All right, I write nothing.")) }] as Item[]) : r ? (["-", { label: t("Braucht keine Antwort", "Needs no answer"), press: () => close(false) }, { label: t("Ist keine Anfrage", "Is no request"), press: () => close(true) }] as Item[]) : []),
@@ -259,6 +262,8 @@
         return { label: t("Ja, ändern", "Yes, change it"), icon: "check", press: () => yes(t("Geändert. Gilt ab der nächsten Antwort.", "Changed. It counts from the next answer on.")) };
       case "along":
         return { label: t("Ja, schick es mit", "Yes, send it along"), icon: "check", press: () => yes(t("Gut, ich schicke es mit, wo es hilft.", "Good, I send it along where it helps.")) };
+      case "holidays":
+        return d.holiday?.shut ? { label: d.holiday.one ? t("Da haben wir zu", "We are closed then") : t("An den Feiertagen zu, sonst wie immer", "Closed on the holidays, else as always"), icon: "check", press: () => holidays({}) } : { label: t("Wie immer offen", "Open as always"), icon: "check", press: () => holidays({ usual: true }) };
       case "keep":
         return { label: t("Ja, merk dir das", "Yes, keep it"), icon: "check", press: () => yes(t("Gemerkt.", "Kept in mind.")) };
     }
@@ -311,6 +316,7 @@
       <p class="small t2">{t(`Das könnte ${first(r.name)} jetzt schon hören:`, `${first(r.name)} could hear this right now:`)}</p>
       <textarea bind:value={word} rows="1" aria-label={t("Schon mal Bescheid geben", "Send word in the meantime")}></textarea>
       {#if input.meanwhileOurs}<p class="small t2">{input.meanwhileOurs}</p>{/if}
+      {#if d.off?.length && word === input.meanwhile}<p class="why small"><Icon name="info" size={16} /><span>{d.off.map((o) => o.says).join(" ")}</span></p>{/if}
       <div><button class="b sm" disabled={wording.now || !word.trim()} onclick={tellNow}><Icon name="up" size={14} />{t("Schon mal senden", "Send this now")}</button><span class="small t2">{t(`An ${r.email}. Die Antwort kommt danach.`, `To ${r.email}. The answer comes after it.`)}</span></div>
       {#if wording.fault}<Fault fault={asFault(wording.fault)} small />{/if}
     </div>
@@ -418,6 +424,16 @@
       <div class="tells"><Change {input} topic={d.topic} /></div>
       {#if d.topic}<a class="lk small" href="/topics/{d.topic.id}">{t(`Zum Thema „${d.topic.title}“`, `To the topic “${d.topic.title}”`)}</a>{/if}
     </div>
+  {:else if kind === "holidays"}
+    <div class="ask">
+      <h2>{card.title}</h2>
+      {#if card.why}<p class="lead">{card.why}</p>{/if}
+      {#if d.holiday?.shut}<div class="tells"><p class="small t2">{t("Kunden erfahren dann:", "Customers then hear:")}</p><p>{d.holiday.shut}</p></div>{/if}
+      <form onsubmit={(e) => (e.preventDefault(), say.trim() && void holidays({ say: say.trim() }))}>
+        <input class="in" bind:value={say} autocomplete="off" placeholder={t("Anders? Ein Satz genügt mir.", "Different? One sentence is enough.")} aria-label={t("Was sollen Kunden stattdessen erfahren?", "What should customers hear instead?")} />
+        <button class="b l" disabled={!say.trim() || doing.now}>{t("So sagen", "Tell them this")}</button>
+      </form>
+    </div>
   {:else if kind === "forgetPerson"}
     <div class="ask">
       <h2>{card.title}</h2>
@@ -479,6 +495,8 @@
         {#if d.topic}<a class="b l" href="/topics/{d.topic.id}">{t("Wer fragt danach?", "Who is asking?")}</a>{/if}
       {:else if kind === "sudden"}
         <button class="b l" disabled={doing.now} onclick={() => no(t("Gut, dann beantworte ich sie einzeln.", "All right, I answer them one by one."))}>{t("Lieber einzeln", "Rather one by one")}</button>
+      {:else if kind === "holidays"}
+        {#if d.holiday?.shut}<button class="b l" disabled={doing.now} onclick={() => holidays({ usual: true })}>{t("Wie immer offen", "Open as always")}</button>{/if}
       {:else if kind === "growing"}
         {#if d.topic}<a class="b l" href="/topics/{d.topic.id}">{t("Wer fragt danach?", "Who is asking?")}</a>{/if}
       {:else}
