@@ -1,7 +1,7 @@
 # What people do with it
 
 Each story is walked by a test in a browser (`npm run e2e`): in the example shop, where a stand-in answers
-in place of a model. How good the words of a real model are, `TestModel` shows (S-30).
+in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How good the words of a real model are, `TestModel` shows (S-30).
 
 ## The team
 
