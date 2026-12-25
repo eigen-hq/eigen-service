@@ -23,6 +23,7 @@ type Brand struct {
 	Logo  string `json:"logo,omitempty" jsonschema:"where the logo is; empty: the first letter of the name"`
 	Pale  bool   `json:"pale,omitempty" jsonschema:"the logo is drawn in light ink and needs a dark ground"`
 	From  string `json:"from,omitempty" jsonschema:"where the logo is from. site: the company's website; own: put in here"`
+	Seen  bool   `json:"seen,omitempty" jsonschema:"the company's website was looked through for a logo"`
 }
 
 // plain is the color of a house that wants none.
@@ -86,7 +87,7 @@ func (s *Service) brand(ctx context.Context, h House) (Brand, error) {
 	if err != nil {
 		return Brand{}, err
 	}
-	b := Brand{Color: h.Color}
+	b := Brand{Color: h.Color, Seen: h.Logo == 0 && x.At != ""}
 	switch h.Color {
 	case "":
 		b.Color = x.Color
