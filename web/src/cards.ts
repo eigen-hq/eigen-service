@@ -13,6 +13,7 @@ export const looks: Record<string, Look> = {
   changeAddress: { card: Words, yes: { de: "Ja, dorthin", en: "Yes, there" }, did: { de: "Gut, Antworten gehen jetzt dorthin.", en: "Good, answers go there now." } },
   readWebsite: { card: Words, yes: { de: "Ja, lies sie", en: "Yes, read it" }, did: { de: "Ich lese sie. Was ich finde, steht gleich unter Themen.", en: "I am reading it. What I find will stand under Topics." } },
   changeNotice: { card: Words, yes: { de: "So sagen", en: "Tell them" }, did: { de: "Kunden erfahren es ab jetzt.", en: "Customers hear it from now on." } },
+  sayHolidays: { card: Words, yes: { de: "Stimmt so", en: "That is right" }, did: { de: "Gut. Wer danach fragt, erfährt es ab jetzt.", en: "Good. Whoever asks hears it from now on." } },
   showTopic: { card: Words, yes: { de: "Auf die Seite stellen", en: "Put it on the page" }, did: { de: "Steht auf eurer Seite.", en: "It is on your page." } },
   trustTopic: { card: Words, yes: { de: "Ja, mach das allein", en: "Yes, do it by yourself" }, did: { de: "Gut, das beantworte ich ab jetzt allein.", en: "Good, I answer that by myself from now on." } },
   tellWhoWaits: { card: Words, yes: { de: "Ja, sag Bescheid", en: "Yes, tell them" }, did: { de: "Gut. Wer länger wartet, hört es von mir.", en: "Good. Whoever waits longer hears it from me." } },

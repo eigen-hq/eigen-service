@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"maps"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -52,9 +51,6 @@ const (
 	byDay = `CASE WHEN r.due_at='' OR r.state NOT IN ('working','you','waiting') THEN '9' ELSE r.due_at END, r.urgent DESC, r.id`
 	alone = `m.dir='out' AND m.author='agent' AND m.state<>'failed'`
 )
-
-// salutation is the first line of an answer: it says nothing about what it is.
-var salutation = regexp.MustCompile(`^[^\n]{0,60},\s*\n+`)
 
 type requestIn struct {
 	Request int64 `json:"request" jsonschema:"the request's number"`

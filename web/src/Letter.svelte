@@ -86,7 +86,7 @@
   let from = 0;
   const starts = $derived(((from = 0), parts.map((p) => ((from += p.s.length), from - p.s.length))));
   const says = (f: Fact) =>
-    f.off === "stale" ? t("war an dem Tag richtig, an dem ich es schrieb. Und jetzt?", "was right on the day I wrote it. And now?") : f.off === "wrong" ? t("passt nicht zu dem Tag daneben.", "does not fit the day beside it.") : f.ref === "calendar" ? t("passt zum Kalender.", "fits the calendar.") : f.state === "open" ? t("steht nirgends. Stimmt das?", "stands nowhere. Is it right?") : f.state === "said" ? t("hat der Kunde geschrieben", "the customer wrote it") : f.ref?.startsWith("message/") ? t("steht im Gespräch", "stands in the conversation") : t(`steht in „${f.name}“`, `stands in “${f.name}”`);
+    f.off && f.quote ? f.quote : f.off === "stale" ? t("war an dem Tag richtig, an dem ich es schrieb. Und jetzt?", "was right on the day I wrote it. And now?") : f.off === "wrong" ? t("passt nicht zu dem Tag daneben.", "does not fit the day beside it.") : f.ref === "calendar" ? t("passt zum Kalender.", "fits the calendar.") : f.state === "open" ? t("steht nirgends. Stimmt das?", "stands nowhere. Is it right?") : f.state === "said" ? t("hat der Kunde geschrieben", "the customer wrote it") : f.ref?.startsWith("message/") ? t("steht im Gespräch", "stands in the conversation") : t(`steht in „${f.name}“`, `stands in “${f.name}”`);
 </script>
 
 <div class="l" class:still>
@@ -112,11 +112,11 @@
     <div class="src" aria-live="polite" bind:this={source}>
       {#if picked && !writing}
         <span class="dot {picked.state}"></span>
-        <span class="mid"><b>{picked.text}</b> {says(picked)}{#if picked.quote && picked.state !== "open" && picked.ref !== "calendar"}<q>{picked.quote}</q>{/if}</span>
+        <span class="mid"><b>{picked.text}{picked.off && picked.quote ? ":" : ""}</b> {says(picked)}{#if picked.quote && picked.state !== "open" && picked.ref !== "calendar"}<q>{picked.quote}</q>{/if}</span>
         {#if picked.ref && pathOf(picked.ref)}<a class="lk" href={pathOf(picked.ref)}>{t("Öffnen", "Open")}</a>{/if}
       {:else if off}
         <span class="dot open"></span>
-        <span class="mid"><b>{off.text}</b> {says(off)}</span>
+        <span class="mid"><b>{off.text}{off.quote ? ":" : ""}</b> {says(off)}</span>
       {:else if open.length || doubts.length}
         <span class="dot open"></span>
         <span class="mid">{#if open.length}<b>{open.map((f) => f.text).join(", ")}</b> {open.length === 1 ? t("steht nirgends, wo ich nachsehen kann. Stimmt das?", "stands nowhere I can look it up. Is it right?") : t("stehen nirgends, wo ich nachsehen kann. Stimmt das?", "stand nowhere I can look them up. Are they right?")}{:else}{t("Beim zweiten Lesen unsicher:", "Unsure on second reading:")} <q>{doubts[0]}</q>{/if}</span>

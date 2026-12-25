@@ -194,7 +194,7 @@ func TestNamed(t *testing.T) {
 	near := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC) // a Friday
 	for text, want := range map[string]string{
 		"Vom 24. Dezember bis 2. Januar ist zu.":                          "2026-12-24 2027-01-02",
-		"Am Dienstag, den 29. Dezember schließt die Werkstatt um 14 Uhr.": "2026-12-29 2026-12-29",
+		"Am Dienstag, den 29. Dezember schließt die Werkstatt um 14 Uhr.": "2026-12-29",
 		"Heute bleibt der Laden zu.":                                      "2026-12-25",
 		"Morgen sind wir erst ab 12 Uhr da.":                              "2026-12-26",
 		"Pakete dauern gerade fünf Tage länger.":                          "",

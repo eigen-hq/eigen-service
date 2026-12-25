@@ -37,6 +37,7 @@ type Topic struct {
 	EndedN     int          `json:"endedN,omitempty" db:"ended_n" jsonschema:"how many requests about it came in the week before"`
 	FileIDs    []int64      `json:"-" db:"files,json"`
 	Files      []files.File `json:"files,omitempty" db:"-" jsonschema:"what goes along with answers on it, such as a form or a manual, where a customer needs it"`
+	Turns      []PriceTurn  `json:"turns,omitempty" db:"-" jsonschema:"prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself"`
 	Gone       bool         `json:"-" db:"gone"`
 	At         string       `json:"at"`
 	ChangedAt  string       `json:"changedAt" db:"changed_at"`

@@ -291,10 +291,21 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		return nil, err
 	}
 	facts := s.calendar(a, proof.Check(a.Text, src))
-	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: append(slices.Clip(facts), proof.Check(a.Ours, src)...), Owned: r.Owner != "", Unfounded: a.Doubts, Unasked: a.Unasked, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner}
-	if in.Shut, err = s.passedOver(ctx, a.Text, facts); err != nil {
+	days, err := s.knownDays(ctx, ms, src)
+	if err != nil {
 		return nil, err
 	}
+	facts, away := s.away(ctx, orElse(a.Ours, a.Text), s.leaves(a), days, facts, a.Ours == "")
+	var from []Topic
+	for _, f := range facts {
+		if kind, id := split(f.Ref); kind == "topic" && f.Kind == "money" && !slices.ContainsFunc(from, func(t Topic) bool { return t.ID == id }) {
+			if t, err := s.topic(ctx, id); err == nil {
+				from = append(from, t)
+			}
+		}
+	}
+	away = append(away, s.priced(ctx, a, from, days, facts)...)
+	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: append(slices.Clip(facts), proof.Check(a.Ours, src)...), Owned: r.Owner != "", Unfounded: a.Doubts, Unasked: a.Unasked, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner, Away: away}
 	var ts []Topic
 	if t, err := s.topic(ctx, r.Topic); err == nil {
 		in.Topic, in.Released, in.Alone, ts = true, t.Released, t.Alone, append(ts, t)
@@ -555,11 +566,15 @@ func (s *Service) first(ctx context.Context, r Request, a Answer, c *Checked) er
 		heard[f.Code] = true
 		return f
 	}
-	var open, said, wrong []string
+	var open, said, wrong, off []string
 	for _, f := range c.Facts {
 		switch {
 		case f.Off == proof.Wrong:
 			wrong = append(wrong, f.Text)
+		case f.Off == proof.Free || f.Off == proof.Shut || f.Off == proof.Early || f.Off == proof.Over:
+			if !slices.Contains(off, f.Quote) {
+				off = append(off, f.Quote)
+			}
 		case f.State == proof.Open:
 			open = append(open, f.Text)
 		case !f.Holds():
@@ -575,6 +590,9 @@ func (s *Service) first(ctx context.Context, r Request, a Answer, c *Checked) er
 		return once(fault.New(409, "two-languages", "Ein Satz ist in einer anderen Sprache: "+q+". | | Schreib alles in der Sprache des Kunden, oder lass den Satz weg, wenn er nicht für ihn ist.", "One sentence is in another language: "+q+". | | Write all of it in the customer's language, or leave the sentence out when it is not meant for them."))
 	case len(open) > 0:
 		return once(nowhere(open))
+	case len(off) > 0:
+		q := strings.Join(off, " ")
+		return once(fault.New(409, "not-that-day", q+" | | Schreib, was dann gilt. Weiß es niemand, frag jemanden aus dem Team.", q+" | | Say what holds then. Where nobody has said it, ask a colleague."))
 	case c.Speaks != "" && len(a.Files) == 0:
 		return once(fault.New(409, "nothing-attached", "Im Text steht „"+c.Speaks+"“, es hängt aber nichts an. | | Nenn die Datei des Themas in files, oder nimm den Satz heraus.", "The text says \""+c.Speaks+"\", and nothing is attached. | | Name the topic's file in files, or take the sentence out."))
 	case a.Ours == "" && s.foreign(r):
@@ -895,6 +913,9 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 	if err == nil && a.Draft != "" && !byItself && !opening { // what we tell one customer unasked is no rule for others
 		err = s.Jobs.Add(ctx, "learn", itoa(out.Message), sendJob{out.Message}, at.Add(time.Second))
 	}
+	if wrong, ok := notHelped(r, ms); err == nil && ok && !byItself {
+		err = s.lookForOthers(ctx, wrong, "", out.Message)
+	}
 	return out, err
 }
 
@@ -1025,7 +1046,9 @@ func (s *Service) recallMany(ctx context.Context, in struct {
 			if err != nil {
 				return err
 			}
-			set["state"], set["done_at"] = You, ""
+			if set["waits_since"] != "" { // the others were through already
+				set["state"], set["done_at"] = You, ""
+			}
 			if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
 				return err
 			}
@@ -1288,6 +1311,9 @@ func (s *Service) heard(ctx context.Context, r Request, text string, files []int
 	if err != nil {
 		return err
 	}
+	if err := s.unlearn(ctx, r.ID); err != nil {
+		return err
+	}
 	return s.Jobs.Add(ctx, "learn", itoa(id), sendJob{id}, now().Add(10*time.Second))
 }
 
@@ -1299,6 +1325,7 @@ type ManyIn struct {
 	Wave     bool    `json:"wave,omitempty" jsonschema:"with topic: only those who write because of what makes many write right now"`
 	Text     string  `json:"text" jsonschema:"what everyone reads, after a greeting with their name, which is added"`
 	Done     bool    `json:"done,omitempty" jsonschema:"their requests are settled with it"`
+	Again    bool    `json:"again,omitempty" jsonschema:"it puts right what we wrote them before: whoever has written since is left out, their next answer is about that"`
 }
 
 type ManyOut struct {
@@ -1336,6 +1363,9 @@ func (s *Service) greets(ctx context.Context, r Request) string {
 
 // many are the requests one answer goes to.
 func (s *Service) many(ctx context.Context, in ManyIn) ([]int64, error) {
+	if in.Again {
+		return store.All[int64](ctx, s.DB, `SELECT id FROM request WHERE id IN (`+numbers(in.Requests)+`) AND waits_since='' ORDER BY id`)
+	}
 	if in.Topic == 0 {
 		return in.Requests, nil
 	}
@@ -1368,7 +1398,7 @@ func (s *Service) answerMany(ctx context.Context, in ManyIn) (ManyOut, error) {
 			continue
 		}
 		out.Sent, out.Messages = out.Sent+1, append(out.Messages, x.Message)
-		if in.Done {
+		if in.Done || r.State == Done { // what was settled stays so: nobody waits for an answer to this
 			if err := s.DB.Update(ctx, "request", id, store.Set{"state": Done, "done_at": store.Now()}); err != nil {
 				return out, err
 			}

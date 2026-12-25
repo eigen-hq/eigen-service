@@ -80,6 +80,9 @@ func (s *Service) judge(ctx context.Context, in judgeIn) (Request, error) {
 	if say == "" {
 		return r, nil
 	}
+	if err := s.lookForOthers(ctx, m, say, 0); err != nil {
+		return r, err
+	}
 	say = words.T{De: "Deine Antwort stimmte nicht. ", En: "Your answer was not right. "}.In(s.Lang()) + say
 	if in.Correct {
 		return s.tellAgent(ctx, TellIn{Request: r.ID, Text: say})

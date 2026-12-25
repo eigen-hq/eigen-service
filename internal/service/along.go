@@ -51,6 +51,7 @@ func (s *Service) filled(ctx context.Context, t Topic) Topic {
 			t.Files = append(t.Files, f)
 		}
 	}
+	t.Turns = s.turning(t)
 	return t
 }
 

@@ -30,6 +30,8 @@ func TestDays(t *testing.T) {
 		{"Ab Dienstag, 28. Dezember.", friday, map[string]string{"Dienstag": "open wrong", "28. Dezember": "open"}},
 		{"Ab Dienstag, 5. Januar.", friday, map[string]string{"Dienstag": "proved", "5. Januar": "open"}},
 		{"Ja, am Dienstag, 12. Januar. Am 13. Januar nicht.", friday, map[string]string{"Dienstag": "proved", "12. Januar": "proved", "13. Januar": "said"}},
+		{"Ja, Dienstag nächste Woche, dem 29. Dezember.", friday, map[string]string{"Dienstag": "proved", "29. Dezember": "proved"}},
+		{"Ja, Dienstag nächste Woche, dem 28. Dezember.", friday, map[string]string{"Dienstag": "open wrong", "28. Dezember": "open"}},
 		{"Guten Morgen, heute Morgen kam es an. Wir sind jeden Morgen da.", friday, map[string]string{}},
 	} {
 		got := map[string]string{}

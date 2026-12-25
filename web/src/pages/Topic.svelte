@@ -9,7 +9,7 @@
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { untrack } from "svelte";
-  import { api, live, over } from "../api.ts";
+  import { api, live, over, turning } from "../api.ts";
   import { unsent } from "../kept.ts";
   import Spell from "../Spell.svelte";
   import Along from "../Along.svelte";
@@ -42,8 +42,8 @@
   const doing = new Doing();
   const save = () =>
     doing.do(async () => {
-      await api.changeTopic({ topic: id, tell: says, how, released: true });
-      tell(t("Gemerkt. Gilt ab der nächsten Antwort.", "Kept in mind. It counts from the next answer on."), { undo: true });
+      const now = await api.changeTopic({ topic: id, tell: says, how, released: true });
+      tell(turning(now) ? `${t("Gemerkt.", "Kept in mind.")} ${turning(now)}` : t("Gemerkt. Gilt ab der nächsten Antwort.", "Kept in mind. It counts from the next answer on."), { undo: true });
       await topic.again();
     }, true);
   const confirm = () => doing.do(async () => (await api.changeTopic({ topic: id, released: true }), await topic.again()), true);
@@ -95,6 +95,7 @@
       <div class="stack">
         <section class="card">
           <label class="field"><span>{t("Das sage ich Kunden", "This is what I tell customers")}</span><textarea class="big" bind:value={says} placeholder={t("Was stimmt: Preise, Tage, Regeln, Links", "What is true: prices, days, rules, links")}></textarea></label>
+          {#if !dirty && turning(x)}<p class="small t2 turns"><Icon name="calendar" size={14} /><span>{turning(x)} {x.turns?.some((c) => c.old) && t("Den alten Preis nehme ich dann selbst aus dem Text.", "I then take the old price out of the text myself.") || ""}</span></p>{/if}
           {#if says !== x.tell}<div class="fix"><Spell text={says} change={(t) => (says = t)} /></div>{/if}
           <label class="field gap"><span>{t("So machen wir es (sehen Kunden nie)", "How we do it (customers never see this)")}</span><textarea bind:value={how} placeholder={t("Bei Stammkunden sind wir großzügig, ab 200 Euro entscheidet Tom", "We are generous with regulars, above 200 euros Tom decides")}></textarea></label>
           {#if dirty}<div class="acts save"><button class="b p l" disabled={doing.now} onclick={save}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => ((says = x.tell), (how = x.how ?? ""))}>{t("Verwerfen", "Discard")}</button></div>
@@ -193,6 +194,16 @@
   }
   .gap {
     margin-top: 18px;
+  }
+  .turns {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    line-height: 1.45;
+  }
+  .turns :global(svg) {
+    flex: none;
+    margin-top: 2px;
   }
   .save {
     margin-top: 14px;

@@ -49,52 +49,50 @@ func (n Notice) begun(s *Service) string {
 }
 
 var (
-	shut = regexp.MustCompile(`(?i)\b(zu|geschlossen|geschlossene[nrs]?|schlie(ß|ss)en|betriebs(ferien|urlaub)|ferien|urlaub|closed|shut|closing|holidays?|fermons|fermeture|cerrad[oa]s?|chius[oia]|gesloten|zamknię\w*|fechad[oa]s?)\b|\bfermé|\bkapalı|nicht (für euch |für sie )?(geöffnet|offen|da\b)|(andere|geänderte|verkürzte) öffnungszeiten|\b(not open|other (opening )?hours)\b`)
+	shut = regexp.MustCompile(`(?i)\bzu\s*([.,;:!?)“"]|$|\s(und|oder|bis|am|vom|von|wegen|über|zwischen)\b)|\b(zugemacht|geschlossen|geschlossene[nrs]?|schlie(ß|ss)en|betriebs(ferien|urlaub)|ferien|urlaub|closed|shut|closing|holidays?|fermons|fermeture|cerrad[oa]s?|chius[oia]|gesloten|zamknię\w*|fechad[oa]s?)\b|\bfermé|\bkapalı|nicht (für euch |für sie )?(geöffnet|offen|da\b)|(andere|geänderte|verkürzte) öffnungszeiten|\b(not open|other (opening )?hours)\b`)
 	open = regexp.MustCompile(`(?i)\b(offen|open(s|ed|ing)?|ouvert[es]*|abiert[oa]s?|apert[oia]|geopend|otwart\w*|abert[oa]s?|vorbei(kommen|bringen|schauen)|kommt? (gern |gerne |einfach )?vorbei|abhol(en|bereit)|(come|drop|stop) (by|in)|pick (it |them )?up)\b|geöffnet|öffnungszeit|açık`)
 )
 
-// passedOver is a notice that says we are closed, now or within two weeks, while an answer has someone come
-// and says nothing of it.
-func (s *Service) passedOver(ctx context.Context, text string, facts []proof.Fact) (string, error) {
-	hour := slices.ContainsFunc(facts, func(f proof.Fact) bool { return f.Kind == "time" })
-	if shut.MatchString(text) || !hour && !open.MatchString(text) {
-		return "", nil
-	}
-	l, err := s.notices(ctx)
-	soon := s.dayOf(now().AddDate(0, 0, 14))
-	for _, n := range l {
-		if n.Starts <= soon && shut.MatchString(n.Text) {
-			return n.Text, err
-		}
-	}
-	return "", err
-}
-
-// daysIn are the first and the last day a notice names in its own words: from 27 December to 5 January, until
-// Friday, on the 31st. Empty is what it does not say.
+// daysIn are the first and the last day a notice names in its own words: from 27 December to 5 January, from the 31st to
+// the 3rd, until Friday. A day we are back on ends it the day before. Empty is what it does not say.
 func (s *Service) daysIn(text string) (from, to string) {
-	var l []string
-	for _, d := range proof.Named(text, now().In(s.Config.Zone)) {
-		if x := day(d); !slices.Contains(l, x) {
-			l = append(l, x)
+	var first, last, back time.Time
+	n, since, till := 0, false, false
+	for _, x := range proof.Spans(text, now().In(s.Config.Zone)) {
+		if x.Back {
+			back = x.From
+			continue
 		}
+		if n++; first.IsZero() || x.From.Before(first) {
+			first = x.From
+		}
+		if x.To.After(last) {
+			last = x.To
+		}
+		since, till = since || x.Since, till || x.Till
 	}
 	switch {
-	case len(l) == 0 || len(l) > 2 || often.MatchString(text):
+	case often.MatchString(text):
 		return "", ""
-	case len(l) == 2:
-		return l[0], l[1]
-	case until.MatchString(text):
-		return "", l[0]
-	case since.MatchString(text):
-		return l[0], ""
+	case n == 0:
+		if !back.IsZero() {
+			to = day(back.AddDate(0, 0, -1))
+		}
+		return "", to
+	case !last.Equal(first):
+		return day(first), day(last)
+	case till:
+		return "", day(last)
+	case since && !back.IsZero():
+		return day(first), day(back.AddDate(0, 0, -1))
+	case since:
+		return day(first), ""
 	}
-	return l[0], l[0]
+	return day(first), day(first)
 }
 
 var (
-	until = regexp.MustCompile(`(?i)\b(bis|until|till|through|by)\b`)
-	since = regexp.MustCompile(`(?i)\b(ab|seit|von|vom|from|since|starting)\b`)
+	spans = regexp.MustCompile(`(?i)\b(vom|von|from)\b.{1,40}\b(bis|until|till|to)\b`)
 	often = regexp.MustCompile(`(?i)\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)s\b|\b(mon|tues|wednes|thurs|fri|satur|sun)days\b|\b(jede[nrs]?|every)\b`)
 )
 
@@ -180,6 +178,8 @@ type noticeIn struct {
 	Text   string `json:"text" jsonschema:"as customers read it, in one or two sentences, with the days written out"`
 	Starts op.Day `json:"starts,omitempty" jsonschema:"the first day it holds. With neither day given, the days its text names count; else today"`
 	Ends   op.Day `json:"ends,omitempty" jsonschema:"the last day it holds; left out: until someone ends it"`
+	// Who waits for just that hears of it, too.
+	Requests []int64 `json:"requests,omitempty" jsonschema:"requests that wait for an answer and that this changes: what lies ready for them is written anew"`
 }
 
 func (s *Service) notice(ctx context.Context, id int64) (Notice, error) {
@@ -201,6 +201,9 @@ func (s *Service) changeNotice(ctx context.Context, in noticeIn) (NoticeKept, er
 	if err != nil {
 		return NoticeKept{}, err
 	}
+	if err := s.reckon(ctx, s.shutDays(n), in.Requests); err != nil {
+		return NoticeKept{}, err
+	}
 	l, err := s.notices(ctx)
 	return NoticeKept{n, slices.DeleteFunc(l, func(o Notice) bool {
 		return o.ID == n.ID || o.Ends != "" && o.Ends < n.Starts || n.Ends != "" && n.Ends < o.Starts
@@ -215,7 +218,10 @@ func (s *Service) holdsFor(in noticeIn) (from, to string, err error) {
 	}
 	from, to = string(in.Starts), string(in.Ends)
 	if from == "" && to == "" {
-		from, to = s.daysIn(text)
+		if from, to = s.daysIn(text); to == "" && shut.MatchString(text) && spans.MatchString(text) && !often.MatchString(text) && !timed(text) {
+			// It would never end.
+			return "", "", fault.Bad("Von wann bis wann? | Die Tage im Satz kann ich nicht sicher lesen. | Schreib sie mit Monat, zum Beispiel: vom 31. Dezember bis 3. Januar.", "From when to when? | I cannot read the days in the sentence for sure. | Write them with their month, such as: from 31 December to 3 January.")
+		}
 	}
 	from = orElse(from, s.today0())
 	a, b := store.Parse(from), store.Parse(to)

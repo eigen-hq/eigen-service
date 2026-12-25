@@ -1,0 +1,375 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/jobs"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
+	"github.com/eigen-hq/eigen-service/internal/proof"
+)
+
+// Which days an answer has somebody come on, and whether we are there then: closed days by the day (S-67), public
+// holidays nobody has said anything about (S-80). By code: a model reads "Saturday" and thinks of the opening hours.
+
+// shutSpans are the days a notice names as those we are closed on.
+func shutSpans(text string, near time.Time) []proof.Span {
+	return slices.DeleteFunc(proof.Spans(text, near), func(x proof.Span) bool { return x.Back })
+}
+
+// shutOn: we are closed on that day, or open at other hours. A notice that names single days means just those.
+func (s *Service) shutOn(n Notice, d time.Time) bool {
+	return shuts(n.Text) && s.holdsOn(n, d)
+}
+
+// shuts: it says that we are closed, or when we are back.
+func shuts(text string) bool { return shut.MatchString(text) || again.MatchString(text) }
+
+var again = regexp.MustCompile(`(?i)\b(wieder (für (euch|sie) )?(da|offen|geöffnet)|(back|open again|reopen) (on|from|in))\b`)
+
+func (s *Service) holdsOn(n Notice, d time.Time) bool {
+	x := day(d)
+	if x < n.Starts || n.Ends != "" && x > n.Ends {
+		return false
+	}
+	names := false
+	for _, l := range shutSpans(n.Text, store.Parse(n.At).In(s.Config.Zone)) {
+		from, to := day(l.From), day(l.To)
+		if l.Till {
+			from = n.Starts
+		}
+		if l.Since && from == to {
+			to = "9999"
+		}
+		if from <= x && x <= to {
+			return true
+		}
+		names = names || to >= n.Starts
+	}
+	return !names
+}
+
+// speaks: it says something of whether we are there on that day.
+func (s *Service) speaks(n Notice, d time.Time) bool {
+	return (shuts(n.Text) || open.MatchString(n.Text)) && s.holdsOn(n, d)
+}
+
+// shutDays are the days ahead a notice says we are closed on; sixty where nobody knows its end.
+func (s *Service) shutDays(n Notice) (out []string) {
+	for i, t := 0, now().In(s.Config.Zone); i < 60; i++ {
+		if d := t.AddDate(0, 0, i); s.shutOn(n, d) {
+			out = append(out, day(d))
+		}
+	}
+	return out
+}
+
+var (
+	// there is what a sentence says that has somebody come, or be told, brought or sent something by a day.
+	there = regexp.MustCompile(`(?i)\b(da|passt|geht|klappt|gern|gerne|fertig|bereit|komm\w*|hol\w*|bring\w*|liefer\w*|schick\w*|versend\w*|meld\w*|ruf\w*|termine?|reserv\w*|bis|ab|by|until|ready|works?|fine|come|drop|pick|collect|deliver\w*|ship\w*|arrives?|call|reply|write|appointment|slot|suits?)\b|abhol|vorbei|abgabe|spätestens|zustell`)
+	// visit is what an answer says that names no day to someone who asked about one.
+	visit = regexp.MustCompile(`(?i)\b(ja|yes|passt|klappt|(wir|jemand) (ist|sind)[^.]{0,20} da|komm\w*|fertig|ready|works|fine|come)\b|abhol|vorbei`)
+	feier = regexp.MustCompile(`(?i)feiertag|(public|bank) holiday|\bholidays\b`)
+)
+
+func timed(text string) bool {
+	return slices.ContainsFunc(proof.Check(text, nil), func(f proof.Fact) bool { return f.Kind == "time" })
+}
+
+// known is what is said here about single days, looked up once for an answer.
+type known struct {
+	s       *Service
+	said    map[string]bool
+	notices []Notice
+	src     []proof.Source
+	ms      []Message
+}
+
+// told: a colleague named this day since the customer last wrote.
+func (k *known) told(d time.Time) bool {
+	last := int64(0)
+	for _, m := range k.ms {
+		if m.Dir == "in" {
+			last = m.ID
+		}
+	}
+	return slices.ContainsFunc(k.ms, func(m Message) bool {
+		return m.Dir == "note" && m.Author == "person" && m.ID > last && slices.ContainsFunc(proof.Spans(m.Text, store.Parse(m.At).In(k.s.Config.Zone)), func(x proof.Span) bool { return x.Has(d) })
+	})
+}
+
+// shutBy is the notice that says we are closed on that day.
+func (k *known) shutBy(d time.Time) *Notice {
+	for _, n := range k.notices {
+		if k.s.shutOn(n, d) && !k.told(d) {
+			return &n
+		}
+	}
+	return nil
+}
+
+// holiday is the reason why nobody knows whether we are there on that day; "" where it is one like any other, or
+// somebody has said it. closed: the answer says that we are not.
+func (k *known) holiday(d time.Time, closed bool, lang string) string {
+	f, ok := feasted(d)
+	if !ok || k.said[f.key(d)] || k.said[day(d)] || k.told(d) || slices.ContainsFunc(k.notices, func(n Notice) bool { return k.s.speaks(n, d) }) {
+		return ""
+	}
+	last := slices.IndexFunc(k.ms, func(m Message) bool { return m.Dir == "note" && m.Author == "person" && m.ID > newest(k.ms).ID })
+	if last >= 0 {
+		return "" // whoever told us what to write had the day before them
+	}
+	for _, x := range k.src {
+		if x.Said || !strings.HasPrefix(x.Ref, "topic/") && x.Ref != "house" {
+			continue
+		}
+		for _, line := range strings.FieldsFunc(x.Text, func(r rune) bool { return strings.ContainsRune("\n!?;", r) }) {
+			for _, part := range strings.Split(line, ". ") {
+				if feier.MatchString(part) && (shut.MatchString(part) && closed || !shut.MatchString(part) && open.MatchString(part)) {
+					return ""
+				}
+			}
+		}
+		if slices.ContainsFunc(proof.Spans(x.Text, d), func(x proof.Span) bool { return !x.Weekday && x.Has(d) }) {
+			return ""
+		}
+	}
+	out := f.is(d, now().In(k.s.Config.Zone))
+	if closed {
+		return words.T{De: out.De + " Habt ihr da zu?", En: out.En + " Are you closed then?"}.In(lang)
+	}
+	return words.T{De: out.De + " Habt ihr da offen?", En: out.En + " Are you open then?"}.In(lang)
+}
+
+func (s *Service) knownDays(ctx context.Context, ms []Message, src []proof.Source) (*known, error) {
+	k := &known{s: s, src: src, ms: ms}
+	var err error
+	if k.said, err = s.saidHolidays(ctx); err != nil {
+		return nil, err
+	}
+	k.notices, err = s.notices(ctx)
+	return k, err
+}
+
+// closedOn is what an answer passes over that has somebody come on such a day.
+func closedOn(n Notice, d, today time.Time) words.T {
+	on := dated(day(d))
+	de, en := "Am "+weekdays[d.Weekday()].De+", "+on.De+",", "On "+weekdays[d.Weekday()].En+", "+on.En+","
+	switch day(d) {
+	case day(today):
+		de, en = "Heute", "Today"
+	case day(today.AddDate(0, 0, 1)):
+		de, en = "Morgen", "Tomorrow"
+	}
+	if closes.MatchString(n.Text) {
+		return words.T{De: de + " habt ihr geschlossen. Davon sagt die Antwort nichts.", En: en + " you are closed. The answer says nothing of it."}
+	}
+	return words.T{De: de + " gilt: „" + n.Text + "“ Davon sagt die Antwort nichts.", En: en + " this holds: “" + n.Text + "” The answer says nothing of it."}
+}
+
+// away is why an answer waits that has somebody come on a day we are not there, or may not be. The day is marked
+// in it. text is what is read, marks whose facts they are.
+func (s *Service) away(ctx context.Context, text string, leaves time.Time, k *known, facts []proof.Fact, marks bool) ([]proof.Fact, []gate.Reason) {
+	lang, today := who.From(ctx).Lang, day(leaves)
+	var out []gate.Reason
+	add := func(code proof.Off, says string, at *proof.Span) {
+		if !slices.ContainsFunc(out, func(r gate.Reason) bool { return r.Says == says }) {
+			out = append(out, gate.Reason{Code: string(code), Says: says})
+		}
+		if at == nil || !marks {
+			return
+		}
+		hit := false
+		for i, f := range facts {
+			if f.Start < at.End && at.Start < f.End {
+				hit = true
+				if f.Off == "" {
+					facts[i].State, facts[i].Off, facts[i].Ref, facts[i].Name, facts[i].Quote = proof.Open, code, "", "", says
+				}
+			}
+		}
+		if !hit { // "today" is no fact of its own
+			facts = append(facts, proof.Fact{Text: at.Text, Kind: "date", Start: at.Start, End: at.End, State: proof.Open, Off: code, Quote: says})
+			sort.SliceStable(facts, func(i, j int) bool { return facts[i].Start < facts[j].Start })
+		}
+	}
+	heard := func(n *Notice) bool { // it goes by the hours of just that notice
+		return slices.ContainsFunc(facts, func(f proof.Fact) bool { return f.Kind == "time" && f.Ref == "notice/"+itoa(n.ID) })
+	}
+	about := func(d time.Time, closed bool, at *proof.Span) {
+		if n := k.shutBy(d); n != nil && !closed && !heard(n) {
+			add(proof.Shut, closedOn(*n, d, now().In(s.Config.Zone)).In(lang), at)
+		} else if n == nil {
+			if why := k.holiday(d, closed, lang); why != "" {
+				add(proof.Free, why, at)
+			}
+		}
+	}
+	named := false
+	for _, x := range proof.Spans(text, leaves) {
+		if x.Of || x.Listed || x.Back || day(x.To) < today {
+			continue
+		}
+		closed, comes := shut.MatchString(x.Around), open.MatchString(x.Around) || there.MatchString(x.Around) || timed(x.Around)
+		if !closed && !comes || feier.MatchString(x.Around) && !closed && !open.MatchString(x.Around) {
+			continue
+		}
+		named = true
+		for d := x.From; !d.After(x.To) && d.Before(x.From.AddDate(0, 0, 21)); d = d.AddDate(0, 0, 1) {
+			if on := time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, s.Config.Zone); day(on) >= today && (x.From.Equal(x.To) || d.Equal(x.From) || d.Equal(x.To)) {
+				about(on, closed, &x)
+			}
+		}
+	}
+	if named {
+		return facts, out
+	}
+	hour, says := false, shut.MatchString(text)
+	if marks { // they are this text's
+		hour = slices.ContainsFunc(facts, func(f proof.Fact) bool { return f.Kind == "time" })
+	} else {
+		hour = timed(text)
+	}
+	if !hour && !says && !open.MatchString(text) && !visit.MatchString(text) {
+		return facts, out
+	}
+	// It names no day itself: then it is about the one they asked for.
+	asked := false
+	for i := len(k.ms) - 1; i >= 0 && k.ms[i].Dir != "out"; i-- {
+		if m := k.ms[i]; m.Dir == "in" {
+			for _, x := range proof.Spans(m.Subject+"\n"+m.Text, store.Parse(m.At).In(s.Config.Zone)) {
+				if x.Of || x.Listed || day(x.From) < today || !x.From.Equal(x.To) {
+					continue
+				}
+				asked = true
+				about(time.Date(x.From.Year(), x.From.Month(), x.From.Day(), 12, 0, 0, 0, s.Config.Zone), says, nil)
+			}
+		}
+	}
+	if asked || says || !hour && !open.MatchString(text) {
+		return facts, out
+	}
+	for _, n := range k.notices {
+		if !shuts(n.Text) || heard(&n) {
+			continue
+		}
+		days := s.shutDays(n)
+		ahead := 14
+		if !slices.ContainsFunc(days, func(d string) bool { return !festive(store.Parse(d)) }) {
+			ahead = 2 // that nobody is there at Christmas surprises no one: only right before it
+		}
+		if len(days) == 0 || days[0] > s.dayOf(leaves.AddDate(0, 0, ahead)) {
+			continue
+		}
+		since := words.T{De: "Gerade gilt", En: "True right now"}
+		if n.Starts > today {
+			on := dated(n.Starts)
+			since = words.T{De: "Ab " + on.De + " gilt", En: "True from " + on.En + " on"}
+		}
+		add(proof.Shut, words.T{De: since.De + ": „" + n.Text + "“ Davon sagt die Antwort nichts.", En: since.En + ": “" + n.Text + "” The answer says nothing of it."}.In(lang), nil)
+		break
+	}
+	return facts, out
+}
+
+// offDays says the same of what stands on a card with a question or a task: what the customer could hear meanwhile.
+func (s *Service) offDays(ctx context.Context, p desk.Proposal, request int64) ([]gate.Reason, error) {
+	var in TellIn
+	if p.Op != "tellAgent" || json.Unmarshal(p.Input, &in) != nil || in.Meanwhile == "" {
+		return nil, nil
+	}
+	ms, err := s.messages(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	k, err := s.knownDays(ctx, ms, nil)
+	if err != nil {
+		return nil, err
+	}
+	_, out := s.away(ctx, orElse(in.MeanwhileOurs, in.Meanwhile), now().In(s.Config.Zone), k, nil, false)
+	return out, nil
+}
+
+type reckonJob struct {
+	Days     []string `json:"days,omitempty"`
+	Requests []int64  `json:"requests,omitempty"`
+}
+
+// reckon has what lies ready looked at once more after somebody said something about single days, or something that
+// touches these requests.
+func (s *Service) reckon(ctx context.Context, days []string, requests []int64) error {
+	if len(days)+len(requests) == 0 {
+		return nil
+	}
+	slices.Sort(days)
+	return s.Jobs.Add(ctx, "reckon", itoa(now().UnixNano()), reckonJob{slices.Compact(days), requests}, time.Time{})
+}
+
+func (s *Service) reckonJobs() { jobs.Handle(s.Jobs, "reckon", 1, 3, s.anew) }
+
+// anew has the agent write anew what lies ready and passes over what was just said: an answer that has somebody come on
+// a closed day, a question about it, one that only waited for this. What a colleague typed stays, with the reason on it.
+func (s *Service) anew(ctx context.Context, in reckonJob) error {
+	if !s.AI.Ready() {
+		return nil // the card says it, and nobody else could write it
+	}
+	ctx = s.auto(ctx)
+	l, err := store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal p WHERE op IN ('sendAnswer','tellAgent') AND state IN ('open','later') AND ref LIKE 'request/%'
+		AND NOT EXISTS (SELECT 1 FROM kit_job j WHERE j.kind='work' AND 'request/'||j.key=p.ref AND j.state IN ('waiting','running'))`)
+	if err != nil {
+		return err
+	}
+	for _, p := range l {
+		_, id := split(p.Ref)
+		again := slices.Contains(in.Requests, id)
+		if p.Op == "sendAnswer" {
+			var a Answer
+			if json.Unmarshal(p.Input, &a) != nil || a.Draft == "" || a.Text != a.Draft {
+				continue
+			}
+			if !again && len(in.Days) > 0 {
+				c, err := s.check(ctx, a)
+				if err != nil {
+					continue
+				}
+				again = len(c.Holds) == 0 || slices.ContainsFunc(c.Holds, func(h gate.Reason) bool { return h.Code == string(proof.Shut) })
+			}
+		} else if !again {
+			again = s.asksOf(ctx, p, id, in.Days)
+		}
+		if again {
+			if err := s.look(ctx, id); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// asksOf: a question or a task speaks of one of these days, or the customer does.
+func (s *Service) asksOf(ctx context.Context, p desk.Proposal, request int64, days []string) bool {
+	var in TellIn
+	_ = json.Unmarshal(p.Input, &in)
+	ms, err := s.messages(ctx, request)
+	if err != nil {
+		return false
+	}
+	m := newest(ms)
+	for text, at := range map[string]string{p.Title + "\n" + p.Why + "\n" + orElse(in.MeanwhileOurs, in.Meanwhile): p.At, m.Subject + "\n" + m.Text: m.At} {
+		for _, x := range proof.Spans(text, store.Parse(at).In(s.Config.Zone)) {
+			if !x.Of && !x.Listed && slices.ContainsFunc(days, func(d string) bool { return x.Has(store.Parse(d)) }) {
+				return true
+			}
+		}
+	}
+	return false
+}

@@ -18,11 +18,7 @@ import (
 
 // calendar looks at the days in an answer: written on one day, leaving on another.
 func (s *Service) calendar(a Answer, facts []proof.Fact) []proof.Fact {
-	leaves := now()
-	if t := store.Parse(a.Leaves); a.Leaves != "" && t.After(leaves) {
-		leaves = t
-	}
-	leaves = leaves.In(s.Config.Zone)
+	leaves := s.leaves(a)
 	written := leaves
 	if t, err := time.Parse(time.DateOnly, a.Written); err == nil {
 		written = t
@@ -43,11 +39,19 @@ func (s *Service) calendar(a Answer, facts []proof.Fact) []proof.Fact {
 	return kept
 }
 
+// leaves is when an answer goes out: now, or when somebody wants it to.
+func (s *Service) leaves(a Answer) time.Time {
+	if t := store.Parse(a.Leaves); a.Leaves != "" && t.After(now()) {
+		return t.In(s.Config.Zone)
+	}
+	return now().In(s.Config.Zone)
+}
+
 // daysOff is why an answer waits whose days do not fit.
 func daysOff(facts []proof.Fact, lang string) (out []gate.Reason) {
 	said := map[proof.Off]bool{}
 	for _, f := range facts {
-		if f.Off == "" || said[f.Off] {
+		if f.Off != proof.Stale && f.Off != proof.Wrong || said[f.Off] {
 			continue
 		}
 		said[f.Off] = true

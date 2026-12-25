@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -173,6 +174,16 @@ func (d *demoWorld) found() error {
 	}
 	if _, err := d.s.DB.Insert(d.jana, "notice", store.Set{"text": "Am " + demoDay(at) + " schließt die Werkstatt schon um 14 Uhr, wir machen Inventur. Der Laden bleibt offen.", "starts": d.s.today0(), "ends": day(at), "by_name": "Jana Lindner", "at": ago(20 * time.Hour)}); err != nil {
 		return err
+	}
+	// The example is the same on every day of the year: its shop has said that it is there on holidays, too. HOLIDAYS=ask
+	// shows how it asks.
+	for i := 0; i < 60 && os.Getenv("HOLIDAYS") != "ask"; i++ {
+		x := now().In(d.s.Config.Zone).AddDate(0, 0, i)
+		if f, ok := feasted(x); ok && !f.eve {
+			if _, err := d.s.DB.Insert(d.jana, "holiday", store.Set{"day": f.key(x), "by_name": "Jana Lindner", "at": ago(0)}); err != nil {
+				return err
+			}
+		}
 	}
 	for i := range 14 {
 		for _, t := range []string{"Versand", "Öffnungszeiten", "Rückgabe"} {
@@ -533,9 +544,11 @@ func (d *demoWorld) now() error {
 
 var (
 	topicLine  = regexp.MustCompile(`(?m)^(\d+)\. ([^:\n]+): `)
+	demoAsked  = regexp.MustCompile(`(?m)^to (\d+), who asked: (.*)$`)
 	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\n(?:\([^\n]*\)\n)?What we tell customers:\n(.*?)\n(?:Files that can go along, by number: ([^\n]*)\n)?(?:How we go about it:|</topic>)`)
 	demoTurn   = regexp.MustCompile(`(?s)<(The customer|We answered|We asked|[^|>]*, whom we asked|A colleague[^|>]*)[^>]*>\n(.*?)(?:\n<|\z)`)
 	demoSlips  = strings.NewReplacer("nciht", "nicht", "udn", "und", "wiederrum", "wiederum", "vieleicht", "vielleicht", "ihc", "ich", "morgne", "morgen", "kanst", "kannst", "zurük", "zurück", "Addresse", "Adresse", "teh ", "the ")
+	demoLate   = regexp.MustCompile(`(\p{Lu}\p{L}+) kommen [\p{L} ]*später`) // what a supplier says on the phone
 	demoClause = regexp.MustCompile(`^[^,.!?:]+`)
 	demoFrom   = regexp.MustCompile(`number \d+, (?:by \w+, from|with) ([^,.\n]+)`)
 	demoEnds   = regexp.MustCompile(`[^.!?]+(?:\d\.\d+[^.!?]*)*[.!?]+`)
@@ -582,6 +595,9 @@ func demoThink(q thought) (string, any, string) {
 				}
 				break
 			}
+		}
+		if m := demoLate.FindStringSubmatch(newest); m != nil && strings.Contains(q.text, "Came by: phone") {
+			return "answer", noted{Sorted: out, News: &Heard{Text: m[0] + ".", About: m[1]}}, ""
 		}
 		return "answer", out, ""
 	case "write":
@@ -663,10 +679,27 @@ func demoThink(q thought) (string, any, string) {
 			return "answer", kept{}, ""
 		}
 		what := strings.TrimSpace(q.text[i+len("about this request:\n"):])
+		if _, newer, ok := strings.Cut(what, "disagrees with that:\n"); ok {
+			what = newer
+		}
 		if strings.HasPrefix(what, "Frag bitte per Mail") {
 			return "answer", kept{}, ""
 		}
 		return "answer", kept{Keep: true, What: first(what, 160), Tell: strings.TrimSpace(m[3] + " " + what)}, ""
+	case "others":
+		out := sameMistake{Same: []int64{}}
+		_, asked, _ := strings.Cut(q.text, "The customer had asked: ")
+		asked, wrong, _ := strings.Cut(asked, "\nThe wrong answer:\n")
+		_, right, _ := strings.Cut(wrong, "\n\nWhat a colleague said is right:\n")
+		right, _, _ = strings.Cut(right, "\n\nThe other answers:\n")
+		for _, m := range demoAsked.FindAllStringSubmatch(q.text, -1) {
+			if id, err := strconv.ParseInt(m[1], 10, 64); err == nil && m[2] == asked {
+				out.Same, out.Text = append(out.Same, id), "in meiner letzten Antwort stimmte etwas nicht, entschuldige. Richtig ist: "+right
+			}
+		}
+		return "answer", out, ""
+	case "turn":
+		return "answer", turned{}, ""
 	case "gather":
 		return "answer", demoFound(q.text), ""
 	case "translate":

@@ -1,4 +1,4 @@
-import { first as word, lang, onDay, ops, t, time } from "@cell/app";
+import { day, first as word, lang, onDay, ops, t, time } from "@cell/app";
 import type { IconName } from "@cell/ui/icons";
 import type { paths } from "./ops.d.ts";
 
@@ -56,6 +56,14 @@ export const backAt = (iso: string) => {
 /** One or many: n(3, "Mensch wartet", "Menschen warten"). */
 export const many = (n: number, one: string, more: string) => (n === 1 ? one : more);
 
+/** Prices that change on a day to come: what I say until then, and from then on. */
+export const turning = (x?: { turns?: { from: string; old?: string; new: string }[] }) => {
+  const l = x?.turns ?? [];
+  if (l.length > 2) return t(`${l.length} Preise ändern sich ${onDay(l[0]!.from)} oder später. Bis dahin sage ich die alten.`, `${l.length} prices change ${onDay(l[0]!.from)} or later. Until then I tell the old ones.`);
+  const last = (from: string) => day(new Date(+new Date(from) - 864e5).toISOString().slice(0, 10));
+  return l.map((c) => (c.old ? t(`Bis ${last(c.from)} sage ich ${c.old}, ab ${day(c.from)} ${c.new}.`, `Until ${last(c.from)} I say ${c.old}, from ${day(c.from)} on ${c.new}.`) : t(`${c.new} sage ich erst ab ${day(c.from)}.`, `I say ${c.new} only from ${day(c.from)} on.`))).join(" ");
+};
+
 /** What names a decision, also in an address: /?card=c12. */
 export const keyOf = (d: Decision) => (d.card.id ? `c${d.card.id}` : `r${d.request?.id}`);
 
@@ -77,18 +85,21 @@ export const needs = (d: Decision): string =>
     askOutside: t("Darf ich nachfragen?", "May I ask them?"),
     bare: d.request?.call ? t("Bitte anrufen", "Please call") : d.request?.state === "working" ? t("Ich schreibe noch", "I am still writing") : d.tells ? t("Noch nicht geschrieben", "Not written yet") : t("Noch ohne Antwort", "No answer yet"),
     sudden: t("Plötzlich viele", "Suddenly many"),
+    others: t("Eine Richtigstellung", "A correction"),
+    news: t("Dürfen Kunden das wissen?", "May customers know this?"),
     growing: t("Kommt immer öfter", "Comes more and more"),
     trustTopic: t("Darf ich das allein?", "May I do this alone?"),
     keep: t("Soll ich mir das merken?", "Shall I keep this?"),
     renew: t("Stimmt das jetzt so?", "Is that right now?"),
     along: t("Soll das immer mit?", "Shall this always go along?"),
+    holidays: t("Bald fragen Kunden danach", "Customers will ask soon"),
     soon: t("Soll ich Bescheid geben?", "Shall I tell them?"),
     forgetPerson: t("Darf ich alles löschen?", "Shall I delete it all?"),
     todo: t("Steht noch aus", "Still to be done"),
     report: t("Das habe ich gefunden", "This is what I found"),
   })[d.card.kind] ?? t("Ein Vorschlag", "A suggestion");
 
-export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", along: "clip", soon: "clock", forgetPerson: "x", todo: "todo", askOutside: "mail", report: "clock" };
+export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", along: "clip", soon: "clock", holidays: "calendar", others: "team", news: "phone", forgetPerson: "x", todo: "todo", askOutside: "mail", report: "clock" };
 
 /** What people found who read over what left alone. */
 export const over = (read: number, wrong: number) =>

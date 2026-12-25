@@ -6,7 +6,6 @@ import (
 	"slices"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/eigen-hq/eigen-kit/store"
@@ -143,9 +142,7 @@ func (s *Service) usually(ctx context.Context, since time.Time) (by string, late
 		return "", false, err
 	}
 	at := h.by(since.In(zone), func(d time.Time) bool {
-		return !(here && day(d) == today) && (festive(d) || slices.ContainsFunc(ns, func(n Notice) bool {
-			return closes.MatchString(n.Text) && n.Starts <= day(d) && (n.Ends == "" || day(d) <= n.Ends)
-		}))
+		return !(here && day(d) == today) && (festive(d) || slices.ContainsFunc(ns, func(n Notice) bool { return closes.MatchString(n.Text) && s.shutOn(n, d) }))
 	})
 	switch t := now().In(zone); {
 	case at.IsZero():
@@ -159,41 +156,6 @@ func (s *Service) usually(ctx context.Context, since time.Time) (by string, late
 
 // closes: a notice that says nobody is there.
 var closes = regexp.MustCompile(`(?i)\b(geschlossen|ferien|betriebsferien|betriebsurlaub|urlaub|closed|on holiday|not in the office)\b|\b(ist|sind|haben|hat|bleibt|bleiben)\b[^.]{0,60}\bzu(\s*[.,;!]|\s+und\b|\s*$)|\bnicht (da|erreichbar)\b`)
-
-// festive are holidays most offices keep somewhere. One too many only makes what we say come true earlier.
-func festive(d time.Time) bool {
-	switch d.Format("01-02") {
-	case "01-01", "05-01", "10-03", "12-25", "12-26":
-		return true
-	}
-	// Easter, by Gauss, and what counts from it.
-	y := d.Year()
-	c := y / 100
-	k := (19*(y%19) + c - c/4 - (8*c+13)/25 + 15) % 30
-	k -= k / 28 * (1 - 29/(k+1)*((21-y%19)/11))
-	j := (y + y/4 + k + 2 - c + c/4) % 7
-	easter := time.Date(y, 3, 28+k-j, 0, 0, 0, 0, d.Location())
-	for _, n := range []int{-2, 1, 39, 50} {
-		if day(easter.AddDate(0, 0, n)) == day(d) {
-			return true
-		}
-	}
-	return false
-}
-
-// free names the holidays of the next days to a model: a Friday looks like any other in a date.
-func (s *Service) free() string {
-	var l []string
-	for i, t := 0, now().In(s.Config.Zone); i < 9; i++ {
-		if d := t.AddDate(0, 0, i); festive(d) {
-			l = append(l, d.Format("Monday, 2 January"))
-		}
-	}
-	if len(l) == 0 {
-		return ""
-	}
-	return ". Public holidays in many places: " + strings.Join(l, "; ")
-}
 
 // byWhen says a time as one tells someone who waits: never to the minute.
 func byWhen(at, now time.Time) words.T {

@@ -45,6 +45,48 @@ type kept struct {
 // taken back drops the job.
 func onItsWay() error { return jobs.Again{At: now().Add(10 * time.Second)} }
 
+// unlearn takes the offers to remember what was said about a request off the desk: whoever says something more may just
+// have corrected it ("Ich hab mich vertan, 9,90 €"). What still holds is offered again, read together with the new words.
+func (s *Service) unlearn(ctx context.Context, request int64) error {
+	l, err := store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE op='changeTopic' AND kind='keep' AND state IN ('open','later')`)
+	if err != nil {
+		return err
+	}
+	for _, p := range l {
+		var c TopicChange
+		if json.Unmarshal(p.Input, &c) != nil || !slices.ContainsFunc(c.Learned, func(n News) bool { return n.Request == request }) || slices.ContainsFunc(c.Learned, func(n News) bool { return n.Request == 0 }) {
+			continue // what a document says stands in it, too: the next words go on top of it
+		}
+		if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='gone', decided_at=? WHERE id=?`, store.Now(), p.ID); err != nil {
+			return err
+		}
+		for _, n := range c.Learned { // others said something for the same card: they are read once more
+			if id, err := store.One[int64](ctx, s.DB, `SELECT coalesce(max(id),0) FROM message WHERE request=? AND author='person' AND dir IN ('note','out')`, n.Request); err != nil {
+				return err
+			} else if id != 0 && n.Request != request {
+				if err := s.Jobs.Add(ctx, "learn", itoa(id), sendJob{id}, now().Add(10*time.Second)); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// saidSince is what colleagues said about this request before a note, since the last answer or since one of them
+// turned down to remember it.
+func (s *Service) saidSince(ctx context.Context, m Message) ([]string, error) {
+	return store.All[string](ctx, s.DB, `SELECT text FROM message WHERE request=?1 AND dir='note' AND author='person' AND id<?2
+		AND id>(SELECT coalesce(max(id),0) FROM message WHERE request=?1 AND dir='out' AND id<?2)
+		AND at>(SELECT coalesce(max(p.decided_at),'') FROM proposal p, json_each(p.input,'$.learned') l WHERE p.kind='keep' AND p.state='no' AND json_extract(l.value,'$.request')=?1) ORDER BY id`, m.Request, m.ID)
+}
+
+// corrected: a colleague has said something more since.
+func (s *Service) corrected(ctx context.Context, m Message) bool {
+	n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request=? AND dir='note' AND author='person' AND id>?`, m.Request, m.ID)
+	return err == nil && n > 0 && m.Dir == "note"
+}
+
 // learn looks at what a person did with a draft or said to the agent, and keeps what holds for the future.
 func (s *Service) learn(ctx context.Context, in sendJob) error {
 	m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE id=?`, in.Message)
@@ -53,6 +95,9 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 	}
 	if m.State == "leaving" {
 		return onItsWay()
+	}
+	if s.corrected(ctx, m) {
+		return nil // both are read with the newer words
 	}
 	r, err := s.request(ctx, m.Request)
 	if err != nil {
@@ -75,6 +120,13 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 		return err
 	}
 	said := "A colleague said to the agent about this request:\n" + m.Text
+	before, err := s.saidSince(ctx, m)
+	if err != nil {
+		return err
+	}
+	if len(before) > 0 {
+		said = "A colleague said to the agent about this request:\n" + strings.Join(before, "\n") + "\n\nAnd then, which counts where it disagrees with that:\n" + m.Text
+	}
 	if m.Dir == "out" {
 		said = "The agent had written:\n" + m.Draft + "\n\nThe colleague changed it and sent:\n" + m.Text
 	}
@@ -92,7 +144,7 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 			return err
 		}
 	}
-	if !k.Keep || k.What == "" || k.Tell == "" && k.How == "" {
+	if !k.Keep || k.What == "" || k.Tell == "" && k.How == "" || s.corrected(ctx, m) {
 		return nil
 	}
 	// Who asked goes into no topic: it speaks to everyone who comes after them.

@@ -1444,6 +1444,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sayHolidays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Settle the holidays
+         * @description Says when the company is there on the public holidays that come next: closed on them and else as usual (say nothing more), there as on any other day (usual), or something else in a sentence (say). Customers hear of it wherever it matters, prepared answers about these days are written anew, and nobody is asked about them again. Until someone says it, no answer about such a day leaves by itself. Only with the person's own word.
+         */
+        post: operations["sayHolidays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sayLater": {
         parameters: {
             query?: never;
@@ -1962,6 +1982,8 @@ export interface operations {
                     text: string;
                     /** @description their requests are settled with it */
                     done?: boolean;
+                    /** @description it puts right what we wrote them before: whoever has written since is left out, their next answer is about that */
+                    again?: boolean;
                 };
             };
         };
@@ -2049,6 +2071,14 @@ export interface operations {
                             mime: string;
                             size: number;
                             at: string;
+                        }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
                         }[];
                         at: string;
                         changedAt: string;
@@ -2407,6 +2437,8 @@ export interface operations {
                     starts?: string;
                     /** @description the last day it holds; left out: until someone ends it */
                     ends?: string;
+                    /** @description requests that wait for an answer and that this changes: what lies ready for them is written anew */
+                    requests?: (number | string)[];
                 };
             };
         };
@@ -2643,6 +2675,14 @@ export interface operations {
                             size: number;
                             at: string;
                         }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
+                        }[];
                         at: string;
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
@@ -2734,7 +2774,7 @@ export interface operations {
                             name?: string;
                             /** @description the passage it stands in; with the calendar the day it is */
                             quote?: string;
-                            /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's */
+                            /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's; free: a public holiday nobody has said anything about; shut: we are closed then; early: it only holds from a later day on; over: it no longer holds. With the last four, quote says why */
                             off?: string;
                         }[];
                         /** @description why it does not leave by itself; empty: it could */
@@ -3520,6 +3560,14 @@ export interface operations {
                             mime: string;
                             size: number;
                             at: string;
+                        }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
                         }[];
                         at: string;
                         changedAt: string;
@@ -4723,7 +4771,7 @@ export interface operations {
                                 name?: string;
                                 /** @description the passage it stands in; with the calendar the day it is */
                                 quote?: string;
-                                /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's */
+                                /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's; free: a public holiday nobody has said anything about; shut: we are closed then; early: it only holds from a later day on; over: it no longer holds. With the last four, quote says why */
                                 off?: string;
                             }[];
                             /** @description why it does not leave by itself; empty: it could */
@@ -4820,6 +4868,14 @@ export interface operations {
                                 mime: string;
                                 size: number;
                                 at: string;
+                            }[];
+                            /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                            turns?: {
+                                /** @description the first day of the new price */
+                                from: string;
+                                /** @description the price until then */
+                                old?: string;
+                                new: string;
                             }[];
                             at: string;
                             changedAt: string;
@@ -5123,7 +5179,7 @@ export interface operations {
                                     name?: string;
                                     /** @description the passage it stands in; with the calendar the day it is */
                                     quote?: string;
-                                    /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's */
+                                    /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's; free: a public holiday nobody has said anything about; shut: we are closed then; early: it only holds from a later day on; over: it no longer holds. With the last four, quote says why */
                                     off?: string;
                                 }[];
                                 /** @description why it does not leave by itself; empty: it could */
@@ -5221,12 +5277,20 @@ export interface operations {
                                     size: number;
                                     at: string;
                                 }[];
+                                /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                                turns?: {
+                                    /** @description the first day of the new price */
+                                    from: string;
+                                    /** @description the price until then */
+                                    old?: string;
+                                    new: string;
+                                }[];
                                 at: string;
                                 changedAt: string;
                                 /** @description what a person still has to do about what was just changed */
                                 next?: string;
                             };
-                            /** @description everyone who waits because of the same */
+                            /** @description everyone who waits because of the same; on a card of the kind others whom the same mistake was told */
                             same?: {
                                 /** @description its number, which customers see too */
                                 id: number;
@@ -5298,6 +5362,22 @@ export interface operations {
                             began?: string;
                             /** @description it belongs to a colleague and has been lying there since then, for more than a working day: anyone may take it over */
                             lies?: string;
+                            /** @description what the customer could hear meanwhile names a day that does not work, and why */
+                            off?: {
+                                code: string;
+                                says: string;
+                                /** @description a person can settle this for all further requests of the topic */
+                                settles?: boolean;
+                            }[];
+                            /** @description the public holidays a card asks about; sayHolidays answers it */
+                            holiday?: {
+                                /** @description the days it is about */
+                                days: string[];
+                                /** @description what customers read where we are closed on all of them; empty where only an evening before is left */
+                                shut?: string;
+                                /** @description it is one day only */
+                                one?: boolean;
+                            };
                             /** @description where one answer goes to many: how it begins for the first of them, each has their own name in it */
                             hello?: string;
                         }[];
@@ -5629,6 +5709,14 @@ export interface operations {
                             size: number;
                             at: string;
                         }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
+                        }[];
                         at: string;
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
@@ -5813,6 +5901,14 @@ export interface operations {
                             mime: string;
                             size: number;
                             at: string;
+                        }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
                         }[];
                         at: string;
                         changedAt: string;
@@ -6646,6 +6742,14 @@ export interface operations {
                                 size: number;
                                 at: string;
                             }[];
+                            /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                            turns?: {
+                                /** @description the first day of the new price */
+                                from: string;
+                                /** @description the price until then */
+                                old?: string;
+                                new: string;
+                            }[];
                             at: string;
                             changedAt: string;
                             /** @description what a person still has to do about what was just changed */
@@ -6883,6 +6987,14 @@ export interface operations {
                             mime: string;
                             size: number;
                             at: string;
+                        }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
                         }[];
                         at: string;
                         changedAt: string;
@@ -7569,6 +7681,14 @@ export interface operations {
                             size: number;
                             at: string;
                         }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
+                        }[];
                         at: string;
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
@@ -7834,6 +7954,61 @@ export interface operations {
             };
         };
     };
+    sayHolidays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description one of the holidays meant (2026-12-25), those close to it belong to it; left out: the next ones */
+                    day?: string;
+                    /** @description we are there on them as on any other day */
+                    usual?: boolean;
+                    /** @description what holds then in one or two sentences, as customers read it, where it is neither closed nor as usual: Vom 24. Dezember bis 3. Januar haben wir geschlossen */
+                    say?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description the days meant */
+                        days: string[];
+                        /** @description what customers are told; left out where all is as usual */
+                        notice?: {
+                            id: number;
+                            /** @description as customers read it, in one or two sentences */
+                            text: string;
+                            /** @description the first day it holds (2026-01-31) */
+                            starts: string;
+                            /** @description the last day it holds; empty: until someone ends it */
+                            ends?: string;
+                            byName?: string;
+                            at: string;
+                        };
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     sayLater: {
         parameters: {
             query?: never;
@@ -7952,6 +8127,14 @@ export interface operations {
                             mime: string;
                             size: number;
                             at: string;
+                        }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
                         }[];
                         at: string;
                         changedAt: string;
@@ -8217,6 +8400,14 @@ export interface operations {
                             mime: string;
                             size: number;
                             at: string;
+                        }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
                         }[];
                         at: string;
                         changedAt: string;
@@ -8504,6 +8695,14 @@ export interface operations {
                             size: number;
                             at: string;
                         }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
+                        }[];
                         at: string;
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
@@ -8599,6 +8798,14 @@ export interface operations {
                                 size: number;
                                 at: string;
                             }[];
+                            /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                            turns?: {
+                                /** @description the first day of the new price */
+                                from: string;
+                                /** @description the price until then */
+                                old?: string;
+                                new: string;
+                            }[];
                             at: string;
                             changedAt: string;
                             /** @description what a person still has to do about what was just changed */
@@ -8626,7 +8833,7 @@ export interface operations {
                                 name?: string;
                                 /** @description the passage it stands in; with the calendar the day it is */
                                 quote?: string;
-                                /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's */
+                                /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's; free: a public holiday nobody has said anything about; shut: we are closed then; early: it only holds from a later day on; over: it no longer holds. With the last four, quote says why */
                                 off?: string;
                             }[];
                             /** @description why it does not leave by itself; empty: it could */

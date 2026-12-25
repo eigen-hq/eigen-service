@@ -44,6 +44,10 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T39 | read over what went out by itself | |
 | T40 | have the slips taken out of my own words, or have them changed, and get them back | |
 | T41 | note a second call while the first is half written, and one without a name; make one of two about the same order | |
+| T32 | say once, before anyone asks, when we are there on the holidays that come | `zeit.spec.ts` |
+| T33 | write down a price that changes on a day, and see what is told until then and after | |
+| T34 | put right with everyone what was wrong in one answer, leave out whom I like, and get it back | |
+| T35 | note what a supplier says on the phone, and have those who ask for it told | |
 
 ## Their customers
 
