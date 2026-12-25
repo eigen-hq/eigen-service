@@ -417,6 +417,7 @@
     <div class="ask ring">
       <h3>{callee ? t(`Ruf ${callee} an`, `Call ${callee}`) : t("Ruf zurück", "Call back")}</h3>
       {@render number(r)}
+      {#if r.sayFirst}<p class="why grave"><Icon name="warn" size={16} /><span>{r.sayFirst}</span></p>{/if}
       {#if kind === "handover"}<p>{card.title}</p>{#if card.why}<p class="t2">{card.why}</p>{/if}
       {:else if working}<p class="t2">{t("Was du sagen kannst, schreibe ich gerade dazu. Du musst nicht darauf warten.", "I am writing down what you can say. You need not wait for it.")}</p>{/if}
     </div>

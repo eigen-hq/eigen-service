@@ -49,6 +49,24 @@ test("T36 whoever just rang a customer says so with one sentence", async ({ page
   await expect(row(page, /Bremsbeläge/)).toBeVisible({ timeout: 10_000 });
 });
 
+test("T49 on the phone: what to say first, a sentence for each question, and whoever was told on the spot needs no call back", async ({ page }) => {
+  const sheet = await note(page);
+  await words(sheet).fill("Das Ladegerät raucht. Was kostet eine Durchsicht und habt ihr Samstag offen?");
+  await expect(sheet).toContainText("Sag zuerst: nicht mehr benutzen");
+  await expect(sheet).toContainText("Eine Durchsicht kostet 69 €");
+  await expect(sheet).toContainText("Samstag von 10 bis 15 Uhr");
+  await sheet.getByRole("textbox", { name: "Telefon" }).fill("0341 777 13");
+  await sheet.getByRole("button", { name: "Notieren", exact: true }).click();
+  await expect(page.getByRole("article")).toContainText("Sag zuerst: nicht mehr benutzen");
+  const next = await note(page);
+  await words(next).fill("Wann habt ihr am Samstag offen?");
+  await next.getByRole("button", { name: "Schon beantwortet" }).click();
+  await expect(said(page)).toContainText("Notiert. Damit ist es erledigt.");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("radio", { name: "Erledigt" }).click();
+  await expect(page.getByRole("link", { name: /Wann habt ihr am Samstag offen/ })).toBeVisible();
+});
+
 test("T37 danger is on Today before the model has said anything, and what one types stays when it has", async ({ page }) => {
   await page.goto("/");
   await page.request.post("/api/createRequest", { data: { text: "Der Akku qualmt und wird heiß. Kann ich ihn zur Durchsicht bringen, und was kostet die?", name: "Uwe Kern", email: "uwe.kern@mail.example" } });

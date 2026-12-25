@@ -49,7 +49,7 @@ func App(ui fs.FS, version string) app.App {
 		Guide: `- What waits for a yes: getToday. Say each with its reason and what a yes does.
 - A customer's request: findRequests, then getRequest. What someone says to it ("tell her Friday works", "the refund is booked"): tellAgent with their words, and the answer is written anew. When they give you its wording: sendAnswer.
 - A fact or a rule for all answers to come: changeTopic, with released when they say that it is right. Something with an end, such as closed days: changeNotice.
-- A call or a visit: createRequest. Something nobody asked about: writeFirst. The same to many who wait: answerMany, never one by one.
+- A call or a visit: createRequest, settled when they were told everything on the spot. Something nobody asked about: writeFirst. The same to many who wait: answerMany, never one by one.
 - Whether it wrote anything wrong: read them the answers under lately in getToday, then judgeAnswer with what they say.
 - How it went over some days: getNumbers, whose numbers are counted; never add up your own.`,
 		MayFile: func(ctx context.Context, f files.File) error { return s.mayFile(ctx, f) },

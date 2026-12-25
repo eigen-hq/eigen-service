@@ -88,6 +88,7 @@ type Request struct {
 	DueAt      string      `json:"dueAt,omitempty" db:"due_at" jsonschema:"the day we promised something, or the law set"`
 	DueWhy     string      `json:"dueWhy,omitempty" db:"due_why"`
 	Call       bool        `json:"call,omitempty" db:"-" jsonschema:"they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went"`
+	SayFirst   string      `json:"sayFirst,omitempty" db:"-" jsonschema:"they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else"`
 	Todo       string      `json:"todo,omitempty" jsonschema:"what an answer that has left still has someone do"`
 	Said       string      `json:"said,omitempty" jsonschema:"the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it"`
 	Asks       string      `json:"asks,omitempty" jsonschema:"whom outside we asked about it and wait for, by name; the customer goes on waiting for us"`
@@ -119,7 +120,10 @@ var nameless = words.T{De: "Ohne Namen", En: "No name"}
 func (s *Service) list(ctx context.Context, where string, args ...any) ([]Request, error) {
 	l, err := store.All[Request](ctx, s.DB, requests+where, args...)
 	for i, r := range l {
-		l[i].Call = byPhone(r)
+		if l[i].Call = byPhone(r); l[i].Call && r.AnsweredAt == "" && slices.Contains(r.Kinds, gate.Danger) {
+			said, _ := store.One[string](ctx, s.DB, `SELECT group_concat(text, char(10)) FROM message WHERE request=? AND dir='in'`, r.ID)
+			l[i].SayFirst = sayFirst(said, r.Kinds).In(who.From(ctx).Lang)
+		}
 		if r.Name == "" {
 			l[i].Name = orElse(orElse(r.Email, r.Phone), nameless.In(who.From(ctx).Lang))
 		}

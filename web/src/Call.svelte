@@ -1,7 +1,7 @@
 <script lang="ts">
   // Someone called, or stood in the shop: who, and what about. Who calls back and by when can stand in the same
   // sentence. The rest goes on like with any other request.
-  import { ahead, call, data, day, Doing, first, go, here, local, onDay, t, tell } from "@cell/app";
+  import { ahead, call, data, day, Doing, first, go, here, lastAct, local, onDay, t, tell } from "@cell/app";
   import Fault from "@cell/app/Fault.svelte";
   import Sheet from "@cell/app/Sheet.svelte";
   import Icon from "@cell/ui/Icon.svelte";
@@ -30,12 +30,15 @@
   const people = data(() => call<{ people: { sub: string; name: string }[] }>("listPeople"), ["kit_person"]);
   const today = local(new Date().toISOString()).slice(0, 10), tomorrow = local(ahead(1, 12)).slice(0, 10);
   const doing = new Doing();
-  const note = () =>
+  /** settled: they had their answer on the spot, so it is only kept. */
+  const note = (settled = false) =>
     doing.do(async () => {
       if (!x.text.trim()) return void ((asked = true), field?.focus());
-      const about = { text: x.text.trim(), channel: "phone" as const, owner: x.owner || undefined, due: x.due || undefined, urgent: x.urgent ? 2 : undefined, phone: x.phone.trim() || undefined };
+      const about = { text: x.text.trim(), channel: "phone" as const, owner: x.owner || undefined, due: x.due || undefined, urgent: x.urgent ? 2 : undefined, phone: x.phone.trim() || undefined, settled: settled || undefined };
       const r = await api.createRequest({ ...about, ...(x.to ? { customer: x.to.id } : { name: x.who.trim(), email: x.email.trim() }) });
+      const act = lastAct() || undefined;
       end();
+      if (r.state === "done") return void tell(t("Notiert. Damit ist es erledigt.", "Noted. That settles it."), { act });
       const by = r.owner === here.me?.person.sub ? t("Du rufst", "You call") : r.ownerName ? t(`${first(r.ownerName)} ruft`, `${first(r.ownerName)} calls`) : "", on = r.dueAt ? ` ${onDay(r.dueAt)}` : "";
       tell(!r.call ? t("Notiert. Ich schreibe eine Antwort.", "Noted. I am writing an answer.") : by ? t(`Notiert. ${by}${on} zurück.`, `Noted. ${by} back${on}.`) : t(`Notiert. Der Rückruf steht${on || " jetzt"} unter Heute.`, `Noted. The call back stands under Today${on}.`));
       go(`/requests/${r.id}`);
@@ -62,7 +65,7 @@
     </div>
     {#if doing.fault}<Fault fault={doing.fault} small />{/if}
   </form>
-  {#snippet foot()}<button class="b p l" form="call" disabled={doing.now}>{t("Notieren", "Note it")}</button>{#if some}<button class="b l" onclick={end}>{t("Verwerfen", "Drop it")}</button>{:else}<button class="b l" onclick={onclose}>{t("Abbrechen", "Cancel")}</button>{/if}{/snippet}
+  {#snippet foot()}<button class="b p l" form="call" disabled={doing.now}>{t("Notieren", "Note it")}</button><button class="b l" disabled={doing.now} onclick={() => note(true)}>{t("Schon beantwortet", "Answered already")}</button>{#if some}<button class="b l" onclick={end}>{t("Verwerfen", "Drop it")}</button>{:else}<button class="b l" onclick={onclose}>{t("Abbrechen", "Cancel")}</button>{/if}{/snippet}
 </Sheet>
 
 <style>

@@ -182,7 +182,7 @@ func (s *Service) requestOps() {
 		About: "One request in full: the conversation, what waits for a decision, where each fact of the prepared answer comes from, and the customer's other requests."},
 		func(ctx context.Context, in requestIn) (Whole, error) { return s.whole(ctx, in.Request) })
 	op.Add(s.R, op.Op{Name: "createRequest", Kind: op.Write, Does: words.T{De: "Anfrage aufnehmen", En: "Take down a request"}, Title: words.T{De: "Anfrage aufgenommen", En: "Took down a request"},
-		About: "Takes down a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. It goes to the customer's mail address; without one it is ready to be told by phone."},
+		About: "Takes down a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. It goes to the customer's mail address; without one it is ready to be told by phone. With settled it is only kept, for what was answered on the spot."},
 		s.createRequest)
 	op.Add(s.R, op.Op{Name: "changeRequest", Kind: op.Write, Does: words.T{De: "Anfrage ändern", En: "Change a request"}, Title: words.T{De: "Anfrage geändert", En: "Changed a request"},
 		About: "Changes who takes care of a request (with a word to that colleague), its topic, how urgent it is, or the day it comes back by itself. With another topic the answer is written anew."},
@@ -360,6 +360,8 @@ type NewRequest struct {
 	// What a note of a call says of this is read by itself.
 	Owner op.Mate `json:"owner,omitempty" jsonschema:"who takes care of it, such as who calls back: a colleague's name or me. Left out: whom the text names for it"`
 	Due   op.Day  `json:"due,omitempty" jsonschema:"by which day someone calls back or does it. Left out: the day the text names for it"`
+	// Answered on the spot (S-105).
+	Settled bool `json:"settled,omitempty" jsonschema:"they have their answer already and nothing is left to do: it is only kept, nobody calls back and no answer is written"`
 	// Who is known already is not written down a second time.
 	Customer Whom `json:"customer,omitempty" named:"-" jsonschema:"instead of name and address: their number, name or mail address; somebody only the CRM or the ERP knows comes along with their address"`
 }
@@ -392,6 +394,9 @@ func (s *Service) createRequest(ctx context.Context, in NewRequest) (Request, er
 		owner, on, why, err := s.callBack(ctx, in.Text, orElse(known.Name, in.Name))
 		if err != nil {
 			return Request{}, err
+		}
+		if c.settled = in.Settled || c.owner+c.due+why == "" && in.Urgent == 0 && s.settledNote(in.Text); c.settled {
+			owner, on, why, c.due = "", "", "", ""
 		}
 		c.owner, c.due = orElse(c.owner, owner), orElse(c.due, on)
 		if c.dueWhy = why; why == "" && c.due != "" {
@@ -427,6 +432,7 @@ type came struct {
 	urgent           int      // as a colleague says who puts it in
 	owner            string
 	due, dueWhy      string
+	settled          bool // they were told on the spot
 }
 
 // person finds or makes the customer.
@@ -499,6 +505,9 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 			}
 			if c.due != "" {
 				set["due_at"], set["due_why"] = c.due, c.dueWhy
+			}
+			if c.settled {
+				set["state"], set["why"], set["waits_since"], set["answered_at"], set["done_at"] = Done, words.T{De: "Am Telefon beantwortet", En: "Answered on the phone"}.Both(), "", at, at
 			}
 			if c.never {
 				set["no_by"] = who.Rule // so it is still known when the old ones are deleted

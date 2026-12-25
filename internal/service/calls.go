@@ -206,6 +206,20 @@ var (
 	sentence = regexp.MustCompile(`(?:\d\.\d{1,2}\.(?:\d|\s+\p{Ll})|\d\.(?:\d|\s*(?:Jan|Feb|Mär|Mar|Apr|Mai|May|Jun|Jul|Aug|Sep|Okt|Oct|Nov|Dez|Dec))|[^.!?\n])+[.!?]*`)
 )
 
+// saidIt: the last clause of a note says that they were told everything: "erledigt, hab ihr beides gesagt". Not what they
+// were told ("hab ihr gesagt, dass ...") and not what is still open ("noch nicht erledigt").
+var saidIt = regexp.MustCompile(`(?i)(?:^\s*|[.,;:!–-]\s*|\b(?:und|schon|bereits|alles|damit|hat sich)\s+)(?:erledigt|beantwortet|geklärt|sorted|settled|all done|answered(?: already)?|already answered)[\s.!]*$|` +
+	`\bhab(?:e|en)?\s+(?:ich\s+|wir\s+)?(?:(?:ihr|ihm|ihnen|es|das|dem kunden|der kundin)\s+)*(?:alles|beides|es|das|schon|gleich|direkt|bereits)\s+(?:\pL+\s+)?(?:gesagt|erklärt|beantwortet|geklärt)[\s.!]*$|` +
+	`\b(?:told|answered)\s+(?:her|him|them)\s+(?:both|everything|all of it|it all|already|on the spot)[\s.!]*$`)
+
+func settledBy(line string) bool { return saidIt.MatchString(line) }
+
+// settledNote: whoever noted it told them everything already, and we promised nothing.
+func (s *Service) settledNote(text string) bool {
+	l := sentence.FindAllString(strings.TrimSpace(text), -1)
+	return len(l) > 0 && settledBy(l[len(l)-1]) && !wantsBack.MatchString(text) && s.promises(text) == nil
+}
+
 // callBack reads in a colleague's note of a call who is to call back, and by when: "Tom soll nachmittags zurückrufen".
 // Code reads it, so it counts at once and also while no model answers: a name counts only where exactly one person
 // here has it, a day only where it is still to come.

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/eigen-hq/eigen-kit/app"
@@ -32,5 +33,78 @@ func TestWhatAYesConfirmsIsAllThere(t *testing.T) {
 	d := do[Today](w, "getToday", app.None{}).Decisions
 	if len(d) < 2 || d[0].Card.ID != l.Proposal {
 		t.Fatalf("%+v", d)
+	}
+}
+
+// Who was told on the phone is noted and done with: nobody calls back and nothing is written (S-105). A note that says so
+// does the same, and one that says what is still open does not.
+func TestAnsweredOnTheSpot(t *testing.T) {
+	w := start(t)
+	w.on(2026, 10, 14)
+	w.think = func(q thought) (string, any, string) { return "answer", sorts(0), "" }
+	in := func(text string, more ...any) Request {
+		m := map[string]any{"text": text, "name": "Frau Kern", "phone": "0341 77710"}
+		for i := 0; i < len(more); i += 2 {
+			m[more[i].(string)] = more[i+1]
+		}
+		return do[Request](w, "createRequest", m)
+	}
+	for _, r := range []Request{
+		in("Wollte wissen, was eine Durchsicht kostet.", "settled", true),
+		in("Fragte nach Öffnungszeiten und Preis der Durchsicht, erledigt, hab ihr beides gesagt"),
+		in("Asked for the opening hours, told her everything."),
+	} {
+		if r.State != Done || r.AnsweredAt == "" || r.DoneAt == "" || r.WaitsSince != "" || r.DueAt != "" {
+			t.Errorf("%+v", r)
+		}
+	}
+	w.idle()
+	if d := do[Today](w, "getToday", app.None{}).Decisions; len(d) != 0 {
+		t.Errorf("%+v", d)
+	}
+	for _, text := range []string{
+		"Fragt, ob ihre Reparatur erledigt ist.",
+		"Die Reparatur ist noch nicht erledigt.",
+		"Hab ihr gesagt, dass wir uns melden.",
+		"Preis hab ich ihr schon gesagt. Tom soll wegen der Lieferzeit zurückrufen.",
+		"Rahmen gebrochen, wir melden uns morgen, hab ihr alles gesagt.",
+	} {
+		if r := in(text); r.State == Done {
+			t.Errorf("%s: %+v", text, r)
+		}
+	}
+	if r := in("Schon beantwortet.", "due", day(now())); r.State == Done || r.DueAt == "" {
+		t.Errorf("%+v", r)
+	}
+}
+
+// Whoever has somebody on the phone sees a sentence for each thing they ask, and where it is dangerous what to say before
+// anything else (S-105). It stays on the card until somebody has spoken to them.
+func TestTheSentencesForThePhone(t *testing.T) {
+	w := start(t)
+	w.on(2026, 10, 14)
+	w.s.AI.URL = ""
+	w.topic("Werkstatt", "Eine Durchsicht kostet 69 €. Einen Termin gibt es innerhalb von 10 Tagen.", false)
+	w.topic("Öffnungszeiten", "Samstag haben wir von 10 bis 15 Uhr offen. Sonntag ist zu.", false)
+	w.topic("Versand", shipping, false)
+	l := do[FoundTopics](w, "findTopics", map[string]any{"text": "Was kostet eine Durchsicht und habt ihr am Samstag offen? Tom soll zurückrufen.", "limit": 3})
+	if len(l.Topics) != 2 || l.Topics[0].Says != "Eine Durchsicht kostet 69 €." || l.Topics[1].Says != "Samstag haben wir von 10 bis 15 Uhr offen." || l.SayFirst != "" {
+		t.Errorf("%+v", l)
+	}
+	text := "Der Akku qualmt. Was kostet eine Durchsicht?"
+	if l = do[FoundTopics](w, "findTopics", map[string]any{"text": text}); len(l.Topics) != 1 {
+		t.Errorf("%+v", l)
+	}
+	tells1(t, l.SayFirst, "nicht mehr benutzen", "112")
+	if l = do[FoundTopics](w, "findTopics", map[string]any{"text": "Er sagt, er will sich umbringen."}); l.SayFirst == "" || strings.Contains(l.SayFirst, "benutzen") {
+		t.Errorf("%+v", l)
+	}
+	r := do[Request](w, "createRequest", map[string]any{"text": text, "name": "Uwe Kern", "phone": "0341 77711"})
+	d := do[Today](w, "getToday", app.None{}).Decisions
+	if len(d) != 1 || !strings.Contains(d[0].Request.SayFirst, "nicht mehr benutzen") {
+		t.Fatalf("%+v", d)
+	}
+	if n := do[CallNoted](w, "noteCall", map[string]any{"request": r.ID, "reached": true, "text": "Akku liegt draußen, er bringt ihn morgen."}); n.SayFirst != "" {
+		t.Errorf("%+v", n)
 	}
 }

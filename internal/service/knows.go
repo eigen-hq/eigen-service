@@ -2,11 +2,16 @@ package service
 
 import (
 	"context"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
 
 	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
 )
 
 // Knows is a topic with the sentence of it someone looks for.
@@ -19,7 +24,20 @@ type Knows struct {
 }
 
 type FoundTopics struct {
-	Topics []Knows `json:"topics"`
+	Topics   []Knows `json:"topics"`
+	SayFirst string  `json:"sayFirst,omitempty" jsonschema:"the words tell of danger: what the customer has to hear before anything else"`
+}
+
+// sayFirst is what somebody in danger has to hear first (S-105). Code knows it, so it is there while they are still on
+// the phone, whatever the model says later.
+func sayFirst(text string, kinds []gate.Kind) words.T {
+	switch {
+	case harm.MatchString(text):
+		return words.T{De: "Sag zuerst: Gut, dass du anrufst. Bleib dran, bis jemand bei ihnen ist. Ist es ernst, hol Hilfe über die 112.", En: "Say first: good that you called. Stay on the line until someone is with them. If it is serious, get help at 112."}
+	case slices.Contains(kinds, gate.Danger):
+		return words.T{De: "Sag zuerst: nicht mehr benutzen, bei Feuer, Rauch oder Verletzten die 112.", En: "Say first: stop using it, and with fire, smoke or anyone hurt, call 112."}
+	}
+	return words.T{}
 }
 
 type findTopicsIn struct {
@@ -30,12 +48,9 @@ type findTopicsIn struct {
 // findTopics finds topics by any word in them, not only by their name: whoever has a customer on the phone looks
 // for "Durchsicht", and the topic is called Werkstatt.
 func (s *Service) findTopics(ctx context.Context, in findTopicsIn) (FoundTopics, error) {
-	out, asked := FoundTopics{Topics: []Knows{}}, terms(first(in.Text, 600))
+	out, asked := FoundTopics{Topics: []Knows{}, SayFirst: sayFirst(in.Text, gate.Signs(in.Text)).In(who.From(ctx).Lang)}, terms(first(in.Text, 600))
 	if len(asked) == 0 {
 		return out, nil
-	}
-	if in.Limit <= 0 {
-		in.Limit = 2
 	}
 	l, err := store.All[Topic](ctx, s.DB, newTopic+`WHERE gone=0 ORDER BY id`)
 	if err != nil {
@@ -44,6 +59,32 @@ func (s *Service) findTopics(ctx context.Context, in findTopicsIn) (FoundTopics,
 	own := make([]string, len(l))
 	for i, t := range l {
 		own[i] = strings.Join([]string{t.Title, t.Covers, t.Tell, t.How}, " ")
+	}
+	// Whoever asks two things hears two sentences: each question has a look of its own.
+	if in.Limit <= 0 {
+		in.Limit = 2
+	}
+	var each []Knows
+	if parts := questions(in.Text); len(parts) > 1 {
+		whole := weigh(own, asked)
+		for _, part := range parts {
+			best, top := -1, 0.0
+			for i, x := range weigh(own, part) {
+				if x += weigh([]string{l[i].Title}, part)[0] / 4; x >= enough && x+whole[i]/2 > top {
+					best, top = i, x+whole[i]/2
+				}
+			}
+			if best < 0 || len(each) == in.Limit {
+				continue
+			}
+			if k := knows(l[best], part); !slices.ContainsFunc(each, func(o Knows) bool { return o.Topic == k.Topic && o.Says == k.Says }) {
+				each = append(each, k)
+			}
+		}
+		if len(each) > 1 {
+			out.Topics = each
+			return out, nil
+		}
 	}
 	score, at := weigh(own, asked), make([]int, len(l))
 	for i, t := range l {
@@ -55,6 +96,9 @@ func (s *Service) findTopics(ctx context.Context, in findTopicsIn) (FoundTopics,
 		if score[i] >= enough && score[i] >= 0.6*score[at[0]] && len(out.Topics) < in.Limit {
 			out.Topics = append(out.Topics, knows(l[i], asked))
 		}
+	}
+	if len(out.Topics) == 0 {
+		out.Topics = append(out.Topics, each...)
 	}
 	if len(out.Topics) > 0 {
 		return out, nil
@@ -78,6 +122,19 @@ func (s *Service) findTopics(ctx context.Context, in findTopicsIn) (FoundTopics,
 		}
 	}
 	return out, nil
+}
+
+// nextQuestion is where one question ends and the next begins.
+var nextQuestion = regexp.MustCompile(`(?i)[.?!;:]\s|[,\n]|\s(?:und|and|sowie|außerdem|also|plus)\s`)
+
+// questions are the words of each thing a note asks for. Who is to call back is none.
+func questions(text string) (out [][]string) {
+	for _, line := range nextQuestion.Split(first(text, 600), -1) {
+		if l := terms(line); len(l) > 0 && !wantsBack.MatchString(line) && !settledBy(line) {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // knows picks the sentence that has most of the words; of two alike the one with a price or a number in it, for
