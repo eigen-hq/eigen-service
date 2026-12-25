@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eigen-hq/eigen-kit/app"
+	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
@@ -325,6 +326,16 @@ func TestATalkIsNotARelease(t *testing.T) {
 	// A topic it answers alone waits for a look, one it does not is read with each answer.
 	w.ctx = chat
 	if got := do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping + " Rechnung 4711 ist offen.", "released": true}); got.Released || !got.Alone {
+		t.Fatalf("%+v", got)
+	}
+	w.ctx = page
+	do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping})
+	raw, _ := json.Marshal(map[string]any{"topic": ship.ID, "tell": shipping + " Auch nach Basel."})
+	p, err := w.s.Desk.Propose(w.ctx, desk.Proposal{Op: "changeTopic", Input: raw, Kind: "keep", Ref: topicRef(ship.ID), Title: "Soll ich mir das merken?"})
+	w.ok(err)
+	w.ctx = chat
+	do[any](w, "acceptProposal", map[string]any{"id": p.ID, "changes": map[string]any{"tell": shipping + " Rechnung 4711 ist offen."}})
+	if got := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); got.Released || !got.Alone {
 		t.Fatalf("%+v", got)
 	}
 	do[Topic](w, "askFirst", map[string]any{"topic": ship.ID})

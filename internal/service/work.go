@@ -16,7 +16,6 @@ import (
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/jobs"
 	"github.com/eigen-hq/eigen-kit/store"
-	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
 )
@@ -692,18 +691,6 @@ func (s *Service) secondLook(ctx context.Context, r Request, a Answer) ([]string
 
 // decided hears what a person decided, so the agent learns from it.
 func (s *Service) decided(ctx context.Context, p desk.Proposal) error {
-	if via := who.From(ctx).Via; p.State == "done" && p.Op == "tellAgent" && (via == who.Chat || via == who.Assistant) {
-		// They answered in a talk: an AI put their words into the card.
-		var in TellIn
-		if err := json.Unmarshal(p.Input, &in); err != nil {
-			return err
-		}
-		id, err := store.One[int64](ctx, s.DB, `SELECT coalesce(max(id),0) FROM message WHERE request=? AND dir='note' AND author='person'`, in.Request)
-		if err != nil {
-			return err
-		}
-		return s.DB.Update(ctx, "message", id, store.Set{"via": relayed})
-	}
 	if p.State != "no" {
 		return nil
 	}
