@@ -194,3 +194,34 @@ func dated(f Fact, near time.Time) (out []time.Time) {
 	}
 	return out
 }
+
+// Named are the days a text names, seen from a day near it, the earliest first: a date without a year is the
+// closest, a weekday the next one.
+func Named(text string, near time.Time) []time.Time {
+	near = midnight(near)
+	var out []time.Time
+	if reToday.MatchString(lower(text)) {
+		out = append(out, near)
+	}
+	for _, f := range Check(text, nil) {
+		can := dated(f, near)
+		sort.Slice(can, func(i, j int) bool { return can[i].Sub(near).Abs() < can[j].Sub(near).Abs() })
+		if len(can) > 0 {
+			out = append(out, can[0])
+			continue
+		}
+		for _, k := range days(f) {
+			if soon.MatchString(k) {
+				out = append(out, near.AddDate(0, 0, int(k[len(k)-1]-'0')))
+			}
+		}
+		for n := 0; n < 7 && single(f); n++ {
+			if on := near.AddDate(0, 0, n); is(f, on) {
+				out = append(out, on)
+				break
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Before(out[j]) })
+	return out
+}

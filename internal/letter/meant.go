@@ -11,13 +11,28 @@ var providers = strings.Fields(`gmail.com googlemail.com gmx.de gmx.net gmx.at g
 	outlook.com outlook.de hotmail.com hotmail.de live.com live.de yahoo.com yahoo.de icloud.com posteo.de mailbox.org
 	proton.me protonmail.com aol.com arcor.de bluewin.ch orange.fr free.fr laposte.net libero.it hotmail.fr yahoo.fr`)
 
+// ending is what a mail address on the internet ends with: two letters at least, or one written in
+// another alphabet.
+var ending = regexp.MustCompile(`(?i)^([\p{L}\d]([\p{L}\d-]*[\p{L}\d])?\.)+(\p{L}{2,}|xn--[a-z\d-]+)$`)
+
+// Ends says whether a domain has an ending at all. Nothing ever arrives at lena@gmail or heinz@gmx.d.
+func Ends(domain string) bool { return ending.MatchString(domain) }
+
 // Meant is the address somebody probably meant to type: one slip away from a provider everyone
-// knows. Empty: nothing suggests a slip. A short name has many honest neighbours (gmx.be, wab.de), so
-// such a guess is only sure when nothing arrives there.
+// knows, or its name without the ending. Empty: nothing suggests a slip. A short name has many honest
+// neighbours (gmx.be, wab.de), so such a guess is only sure when nothing arrives there.
 func Meant(address string) (meant string, sure bool) {
 	who, domain, ok := strings.Cut(strings.ToLower(address), "@")
 	if !ok {
 		return "", false
+	}
+	if domain = strings.Trim(domain, "."); !Ends(domain) {
+		sure = true
+		for _, p := range providers { // the first is the one most people have
+			if name, _, _ := strings.Cut(p, "."); name == domain {
+				return who + "@" + p, true
+			}
+		}
 	}
 	for _, p := range providers {
 		if p == domain {
@@ -27,7 +42,7 @@ func Meant(address string) (meant string, sure bool) {
 	for _, p := range providers {
 		if slip(domain, p) {
 			name, _, _ := strings.Cut(p, ".")
-			return who + "@" + p, len(name) > 4
+			return who + "@" + p, sure || len(name) > 4
 		}
 	}
 	return "", false
@@ -72,4 +87,21 @@ func Addresses(text string) []string {
 		}
 	}
 	return out
+}
+
+var called = regexp.MustCompile(`^\+?[\d (/).-]+$`)
+
+// Phone is a telephone number as somebody typed it, with single spaces; empty when it is none.
+func Phone(s string) string {
+	s = strings.Join(strings.Fields(strings.ReplaceAll(s, "\u00a0", " ")), " ")
+	n := 0
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			n++
+		}
+	}
+	if n < 5 || n > 15 || !called.MatchString(s) {
+		return ""
+	}
+	return s
 }

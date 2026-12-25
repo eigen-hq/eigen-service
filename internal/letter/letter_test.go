@@ -79,6 +79,7 @@ func TestBelongs(t *testing.T) {
 func TestMeant(t *testing.T) {
 	for in, want := range map[string]string{
 		"lena@gmial.com": "lena@gmail.com", "lena@gmail.con": "lena@gmail.com", "lena@gmail.co": "lena@gmail.com", "lena@hotmal.de": "lena@hotmail.de", "Lena@t-onlin.de": "lena@t-online.de", "lena@webb.de": "lena@web.de?",
+		"lena@gmail": "lena@gmail.com", "kowalski@web": "kowalski@web.de", "heinz@gmx.d": "heinz@gmx.de", "lena@gmail.": "lena@gmail.com", "lena@radwerk": "",
 		"lena@gmail.com": "", "lena@radwerk.example": "", "lena@kunde.de": "", "lena": "",
 	} {
 		got, sure := Meant(in)
@@ -91,5 +92,18 @@ func TestMeant(t *testing.T) {
 	}
 	if got := Addresses("Schreibt bitte an Lena@Kunde.de, nicht an lena@kunde.de. Oder mailto:a.b@x.example."); len(got) != 2 || got[0] != "lena@kunde.de" || got[1] != "a.b@x.example" {
 		t.Error(got)
+	}
+}
+
+func TestEndsAndPhone(t *testing.T) {
+	for d, want := range map[string]bool{"gmail.com": true, "kunde.example": true, "münchen.de": true, "x.xn--p1ai": true, "gmail": false, "gmx.d": false, "a..de": false, "kunde.x1": false, "": false} {
+		if Ends(d) != want {
+			t.Errorf("%q ends: %v", d, !want)
+		}
+	}
+	for in, want := range map[string]string{" 0341  12 34 56 ": "0341 12 34 56", "+49 (0)171/555-01-23": "+49 (0)171/555-01-23", "lena@kunde.de": "", "12": "", "Tom 0171 5550123": ""} {
+		if got := Phone(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
 	}
 }

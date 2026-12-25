@@ -1,7 +1,9 @@
 package proof
 
 import (
+	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 )
 
@@ -184,6 +186,26 @@ func TestSums(t *testing.T) {
 		fs := Check(in, src)
 		if f := fs[len(fs)-1]; f.State != want {
 			t.Errorf("%s: %+v", in, f)
+		}
+	}
+}
+
+func TestNamed(t *testing.T) {
+	near := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC) // a Friday
+	for text, want := range map[string]string{
+		"Vom 24. Dezember bis 2. Januar ist zu.":                          "2026-12-24 2027-01-02",
+		"Am Dienstag, den 29. Dezember schließt die Werkstatt um 14 Uhr.": "2026-12-29 2026-12-29",
+		"Heute bleibt der Laden zu.":                                      "2026-12-25",
+		"Morgen sind wir erst ab 12 Uhr da.":                              "2026-12-26",
+		"Pakete dauern gerade fünf Tage länger.":                          "",
+		"We are closed on Monday.":                                        "2026-12-28",
+	} {
+		var got []string
+		for _, d := range Named(text, near) {
+			got = append(got, d.Format(time.DateOnly))
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("%q: %q, want %q", text, s, want)
 		}
 	}
 }
