@@ -45,17 +45,8 @@ func (s *Service) laying() {
 	ask := s.R.Ask
 	s.R.Ask = func(ctx context.Context, o *op.Op, in json.RawMessage, title, about, why string) (any, error) {
 		kind, id := split(about)
-		if o.Name == "trustTopic" && kind == "topic" {
-			t, err := s.topic(ctx, id)
-			if err != nil {
-				return nil, err
-			}
-			if err := trustable(t); err != nil {
-				return nil, err
-			}
-			if !t.Released {
-				why = strings.TrimSpace(words.T{De: "Mit deinem Ja sagst du auch, dass das stimmt: „" + t.Tell + "“", En: "Your yes also says that this is right: “" + t.Tell + "”"}.In(who.From(ctx).Lang) + "\n\n" + why)
-			}
+		if o.Name == "trustTopic" && o.Text(ctx, in) != "" { // the text itself stands on the card
+			why = strings.TrimSpace(words.T{De: "Mit deinem Ja sagst du auch, dass das stimmt.", En: "Your yes also says that this is right."}.In(who.From(ctx).Lang) + " " + why)
 		}
 		if kind != "request" {
 			return ask(ctx, o, in, title, about, why)
@@ -99,4 +90,45 @@ func (s *Service) laying() {
 		}
 		return l, nil
 	}
+}
+
+// readAnswer is an answer as someone reads it who says yes elsewhere than in the app: its text, and what the
+// app shows around it. The address and the files stand in the title.
+func (s *Service) readAnswer(ctx context.Context, a Answer) string {
+	out := also(ctx, a.Text, a.Ours)
+	c, err := s.check(ctx, a)
+	if err != nil {
+		return out
+	}
+	var more []words.T
+	if len(c.Copies) > 0 {
+		var to []string
+		for _, w := range c.Copies {
+			to = append(to, orElse(w.Name, w.Address))
+		}
+		more = append(more, words.T{De: "Eine Kopie bekommt " + strings.Join(to, ", ") + ".", En: "A copy goes to " + strings.Join(to, ", ") + "."})
+	}
+	for _, f := range c.Facts {
+		if f.State == proof.Open {
+			more = append(more, words.T{De: "„" + f.Text + "“ steht hier nirgends.", En: "“" + f.Text + "” stands nowhere here."})
+		}
+	}
+	for _, h := range c.Holds {
+		more = append(more, words.T{De: h.Says, En: h.Says})
+	}
+	for i, m := range more {
+		if i == 0 {
+			out += "\n\n" + words.T{De: "Vor deinem Ja:", En: "Before your yes:"}.In(who.From(ctx).Lang)
+		}
+		out += "\n- " + m.In(who.From(ctx).Lang)
+	}
+	return out
+}
+
+// also is a text for a customer, with what it says in the company's language below where that is another one.
+func also(ctx context.Context, text, ours string) string {
+	if text, ours = strings.TrimSpace(text), strings.TrimSpace(ours); ours == "" {
+		return text
+	}
+	return text + "\n\n" + words.T{De: "Das heißt:", En: "That means:"}.In(who.From(ctx).Lang) + "\n\n" + ours
 }

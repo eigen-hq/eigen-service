@@ -124,15 +124,15 @@ func (s *Service) noticeOps() {
 			return Notices{l}, err
 		})
 	// Reach: from its first day on every customer can read it on the page.
-	op.Add(s.R, op.Op{Name: "changeNotice", Kind: op.Reach, Counter: "endNotice", Title: words.T{De: "Hinweis für Kunden", En: "A notice for customers"},
+	op.Add(s.R, op.Op{Name: "changeNotice", Kind: op.Reach, Counter: "endNotice", Does: words.T{De: "Kunden einen Hinweis geben", En: "Give customers a notice"}, Title: words.T{De: "Hinweis für Kunden", En: "A notice for customers"},
 		About: "Tells customers what holds for a while: closed for holidays, a delay, something broken. Customers hear of it from now on wherever it matters to them, with the days it holds, and the page where they ask shows it from a week before. It goes before what topics say, and ends by itself after its last day. Use it whenever someone names something with an end. Is there one on it already (listNotices)? Then change that one by its number."},
 		s.changeNotice,
 		op.Card(func(ctx context.Context, in noticeIn) (string, string) {
-			lang, from, to := who.From(ctx).Lang, in.Starts, in.Ends
-			if from == "" && to == "" {
-				from, to = s.daysIn(in.Text)
+			from, to, err := s.holdsFor(in)
+			if err != nil {
+				return "", ""
 			}
-			from = orElse(from, s.today0())
+			lang := who.From(ctx).Lang
 			a, b := dated(from), dated(to)
 			span := words.T{De: "ab " + a.De, En: "from " + a.En}
 			switch {
@@ -142,8 +142,16 @@ func (s *Service) noticeOps() {
 				span = words.T{De: a.De + " bis " + b.De, En: a.En + " to " + b.En}
 			}
 			return words.T{De: "Kunden sagen, " + span.De + ": " + first(in.Text, 160), En: "Tell customers, " + span.En + ": " + first(in.Text, 160)}.In(lang), ""
+		}), op.Reads(func(_ context.Context, in noticeIn) string {
+			if first(in.Text, 160) == strings.TrimSpace(in.Text) {
+				return "" // the title says it all
+			}
+			return in.Text
+		}), op.Try(func(_ context.Context, in noticeIn) error {
+			_, _, err := s.holdsFor(in)
+			return err
 		}))
-	op.Add(s.R, op.Op{Name: "endNotice", Kind: op.Reach, Title: words.T{De: "Hinweis beendet", En: "Ended a notice"},
+	op.Add(s.R, op.Op{Name: "endNotice", Kind: op.Reach, Does: words.T{De: "Hinweis beenden", En: "End a notice"}, Title: words.T{De: "Hinweis beendet", En: "Ended a notice"},
 		About: "Ends a notice for customers before its last day."},
 		func(ctx context.Context, in struct {
 			Notice int64 `json:"notice"`
@@ -170,8 +178,8 @@ func (s *Service) noticeOps() {
 type noticeIn struct {
 	Notice int64  `json:"notice,omitempty" jsonschema:"the notice's number, to change it"`
 	Text   string `json:"text" jsonschema:"as customers read it, in one or two sentences, with the days written out"`
-	Starts string `json:"starts,omitempty" jsonschema:"the first day it holds (2026-01-31). With neither day given, the days its text names count; else today"`
-	Ends   string `json:"ends,omitempty" jsonschema:"the last day it holds; left out: until someone ends it"`
+	Starts op.Day `json:"starts,omitempty" jsonschema:"the first day it holds. With neither day given, the days its text names count; else today"`
+	Ends   op.Day `json:"ends,omitempty" jsonschema:"the last day it holds; left out: until someone ends it"`
 }
 
 func (s *Service) notice(ctx context.Context, id int64) (Notice, error) {
@@ -199,27 +207,37 @@ func (s *Service) changeNotice(ctx context.Context, in noticeIn) (NoticeKept, er
 	})}, err
 }
 
-func (s *Service) keepNotice(ctx context.Context, in noticeIn) (Notice, error) {
+// holdsFor are the first and the last day a notice holds, or why it cannot be given like this.
+func (s *Service) holdsFor(in noticeIn) (from, to string, err error) {
 	text := strings.TrimSpace(in.Text)
 	if text == "" {
-		return Notice{}, fault.Bad("Was sollen Kunden wissen? | | Ein Satz genügt, zum Beispiel: Vom 24. Dezember bis 2. Januar ist zu.", "What should customers know? | | One sentence is enough, such as: We are closed from 24 December to 2 January.")
+		return "", "", fault.Bad("Was sollen Kunden wissen? | | Ein Satz genügt, zum Beispiel: Vom 24. Dezember bis 2. Januar ist zu.", "What should customers know? | | One sentence is enough, such as: We are closed from 24 December to 2 January.")
 	}
-	from, to := in.Starts, in.Ends
+	from, to = string(in.Starts), string(in.Ends)
 	if from == "" && to == "" {
 		from, to = s.daysIn(text)
 	}
 	from = orElse(from, s.today0())
 	a, b := store.Parse(from), store.Parse(to)
 	if a.IsZero() || to != "" && b.IsZero() {
-		return Notice{}, fault.Bad("Welchen Tag meinst du? | | Nenn ihn mit Tag und Monat.", "Which day do you mean? | | Name it with day and month.")
+		return "", "", fault.Bad("Welchen Tag meinst du? | | Nenn ihn mit Tag und Monat.", "Which day do you mean? | | Name it with day and month.")
 	}
 	if to != "" && (b.Before(a) || day(b) < s.today0()) {
-		return Notice{}, fault.Bad("Das wäre schon vorbei. | Der letzte Tag liegt vor dem ersten oder vor heute. | Nenn einen späteren.", "That would be over already. | The last day is before the first, or before today. | Name a later one.")
+		return "", "", fault.Bad("Das wäre schon vorbei. | Der letzte Tag liegt vor dem ersten oder vor heute. | Nenn einen späteren.", "That would be over already. | The last day is before the first, or before today. | Name a later one.")
 	}
-	set := store.Set{"text": text, "starts": day(a), "ends": "", "by_name": who.From(ctx).Name}
 	if to != "" {
-		set["ends"] = day(b)
+		to = day(b)
 	}
+	return day(a), to, nil
+}
+
+func (s *Service) keepNotice(ctx context.Context, in noticeIn) (Notice, error) {
+	text := strings.TrimSpace(in.Text)
+	from, to, err := s.holdsFor(in)
+	if err != nil {
+		return Notice{}, err
+	}
+	set := store.Set{"text": text, "starts": from, "ends": to, "by_name": who.From(ctx).Name}
 	id := in.Notice
 	store.Note(ctx, "", first(text, 80))
 	if id != 0 {

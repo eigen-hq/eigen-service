@@ -74,7 +74,7 @@ func (s *Service) source(ctx context.Context, id int64) (Source, error) {
 }
 
 func (s *Service) sourceOps() {
-	op.Add(s.R, op.Op{Name: "listSources", Kind: op.Read, Title: words.T{De: "Gelesenes ansehen", En: "See what was read"},
+	op.Add(s.R, op.Op{Name: "listSources", Kind: op.Read, Rare: true, Title: words.T{De: "Gelesenes ansehen", En: "See what was read"},
 		About: "The documents and websites topics were learned from, the newest first: how far reading is, and what came of each."},
 		func(ctx context.Context, _ app.None) (Sources, error) {
 			l, err := store.All[Source](ctx, s.DB, sources+`ORDER BY at DESC, id DESC LIMIT 30`)
@@ -84,10 +84,10 @@ func (s *Service) sourceOps() {
 			n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM topic WHERE gone=0`)
 			return Sources{l, n}, err
 		})
-	op.Add(s.R, op.Op{Name: "readDocument", Kind: op.Write, Title: words.T{De: "Dokument gelesen", En: "Read a document"},
+	op.Add(s.R, op.Op{Name: "readDocument", Kind: op.Write, Rare: true, Does: words.T{De: "Dokument lesen", En: "Read a document"}, Title: words.T{De: "Dokument gelesen", En: "Read a document"},
 		About: "Reads a document the company has, such as a price list, its terms or a page of questions and answers, and writes topics from it. Takes a minute or two. A person confirms each new topic, and what they confirmed before changes only with their yes. Use it when someone hands over a document to learn from."},
 		s.readDocument, carries(s, func(in documentIn) []int64 { return some(in.File) }))
-	op.Add(s.R, op.Op{Name: "forgetSource", Kind: op.Final, Title: words.T{De: "Dokument gelöscht", En: "Deleted a document"},
+	op.Add(s.R, op.Op{Name: "forgetSource", Kind: op.Final, Rare: true, Does: words.T{De: "Dokument löschen", En: "Delete a document"}, Title: words.T{De: "Dokument gelöscht", En: "Deleted a document"},
 		About: "Deletes a document that was read, for good. The topics written from it stay."},
 		s.forgetSource,
 		op.Card(func(ctx context.Context, in sourceIn) (string, string) {

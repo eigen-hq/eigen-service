@@ -41,21 +41,17 @@ func (s *Service) spanOps() {
 	op.Add(s.R, op.Op{Name: "getNumbers", Kind: op.Read, Title: words.T{De: "Zahlen ansehen", En: "See the numbers"},
 		About: "How the service went over any days: how many asked and about what, how many answers the agent gave by itself, how fast the first answer was, how many it helped, and the same for the days before. Use it for: how did December go, are we getting faster, what do people ask about most this month. It counts the team as a whole, never one colleague."},
 		func(ctx context.Context, in struct {
-			From string `json:"from,omitempty" jsonschema:"the first day (2026-01-31); 30 days up to the last when left out"`
-			To   string `json:"to,omitempty" jsonschema:"the last day; today when left out"`
+			From op.Day `json:"from,omitempty" jsonschema:"the first day; 30 days up to the last when left out"`
+			To   op.Day `json:"to,omitempty" jsonschema:"the last day; today when left out"`
 		}) (Span, error) {
 			local := now().In(s.Config.Zone)
 			to := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, s.Config.Zone)
-			from, err := to, error(nil)
 			if in.To != "" {
-				if to, err = time.ParseInLocation(time.DateOnly, in.To, s.Config.Zone); err != nil {
-					return Span{}, noDay()
-				}
+				to = s.begins(in.To)
 			}
-			if from = to.AddDate(0, 0, -29); in.From != "" {
-				if from, err = time.ParseInLocation(time.DateOnly, in.From, s.Config.Zone); err != nil {
-					return Span{}, noDay()
-				}
+			from := to.AddDate(0, 0, -29)
+			if in.From != "" {
+				from = s.begins(in.From)
 			}
 			days := int(to.Sub(from).Hours()/24+0.5) + 1
 			if days < 1 || days > longestSpan {
@@ -66,8 +62,10 @@ func (s *Service) spanOps() {
 		})
 }
 
-func noDay() error {
-	return fault.Bad("Diesen Tag verstehe ich nicht. | | Schreib ihn so: 2026-01-31.", "I do not understand this day. | | Write it like this: 2026-01-31.")
+// begins is when a day begins here.
+func (s *Service) begins(d op.Day) time.Time {
+	t, _ := time.ParseInLocation(time.DateOnly, string(d), s.Config.Zone)
+	return t
 }
 
 func (s *Service) span(ctx context.Context, from, end, before time.Time) (Span, error) {

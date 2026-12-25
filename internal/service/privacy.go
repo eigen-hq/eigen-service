@@ -14,7 +14,7 @@ import (
 // Nothing is kept longer than needed. What there is about somebody, and how it goes when they ask: person.go.
 
 func (s *Service) privacyOps() {
-	op.Add(s.R, op.Op{Name: "countOld", Kind: op.Read, Title: words.T{De: "Alte Anfragen gezählt", En: "Counted old requests"},
+	op.Add(s.R, op.Op{Name: "countOld", Kind: op.Read, Rare: true, Does: words.T{De: "Alte Anfragen zählen", En: "Count old requests"}, Title: words.T{De: "Alte Anfragen gezählt", En: "Counted old requests"},
 		About: "How many settled requests forgetAfter would delete right away. Look here before setting it."},
 		func(ctx context.Context, in keepIn) (Old, error) {
 			if in.Months <= 0 {
@@ -23,7 +23,7 @@ func (s *Service) privacyOps() {
 			n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM request WHERE `+old, s.before(in.Months), noRequest())
 			return Old{Requests: n}, err
 		})
-	op.Add(s.R, op.Op{Name: "forgetAfter", Kind: op.Final, Admin: true, Title: words.T{De: "Festgelegt, wann Altes gelöscht wird", En: "Set when old requests are deleted"},
+	op.Add(s.R, op.Op{Name: "forgetAfter", Kind: op.Final, Admin: true, Rare: true, Does: words.T{De: "Festlegen, wann Altes gelöscht wird", En: "Set when old requests are deleted"}, Title: words.T{De: "Festgelegt, wann Altes gelöscht wird", En: "Set when old requests are deleted"},
 		About: "Sets after how many months settled requests are deleted for good, with their files and, once nothing else is left, the customer; what was no request at all goes after 30 days. What was learned from them stays in the topics. Zero months: nothing is deleted by itself. From the start it is 36, as long as someone may claim something from it in Germany."},
 		func(ctx context.Context, in keepIn) (House, error) {
 			if in.Months != 0 && (in.Months < 3 || in.Months > 120) {

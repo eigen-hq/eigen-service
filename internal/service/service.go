@@ -43,7 +43,12 @@ func App(ui fs.FS, version string) app.App {
 			{Name: words.T{De: "Einen Anruf notieren", En: "Note a call"}, URL: "/?say"},
 			{Name: words.T{De: "Anfragen", En: "Requests"}, URL: "/requests"},
 		},
-		Prompt:     func(ctx context.Context, _ *app.Kit) string { return s.prompt(ctx) },
+		Prompt: func(ctx context.Context, _ *app.Kit) string { return s.prompt(ctx) },
+		Guide: `- What waits for a yes: getToday. Say each with its reason; the answer itself stands in getRequest.
+- A customer's request: findRequests, then getRequest. What someone says to it ("tell her Friday works", "the refund is booked"): tellAgent with their words, and the answer is written anew. Write the answer yourself only when they give you its wording: sendAnswer.
+- A fact or a rule for all answers to come: changeTopic. Something with an end, such as closed days: changeNotice.
+- A call or a visit: createRequest. Something a customer did not ask about: writeFirst. The same to many who wait: answerMany, never one by one.
+- How it went over some days: getNumbers, whose numbers are counted; never add up your own.`,
 		MayFile:    func(ctx context.Context, f files.File) error { return s.mayFile(ctx, f) },
 		Short:      func(ctx context.Context, p desk.Proposal) app.Short { return s.short(ctx, p) },
 		Waiting:    func(ctx context.Context, _ *app.Kit) ([]app.Waiting, error) { return s.waiting(ctx) },
@@ -63,6 +68,7 @@ func (s *Service) setup() error {
 	op.Enum(s.R, Working, You, Waiting, Done, Aside)
 	op.Enum(s.R, ByMail, ByPage, ByPhone, ByAssistant, ByUs)
 	s.laying()
+	s.naming()
 	s.houseOps()
 	s.boxOps()
 	s.siteOps()

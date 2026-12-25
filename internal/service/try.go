@@ -36,7 +36,7 @@ type Tried struct {
 }
 
 func (s *Service) tryOps() {
-	op.Add(s.R, op.Op{Name: "tryQuestion", Kind: op.Read, Title: words.T{De: "Probefrage gestellt", En: "Asked a trial question"},
+	op.Add(s.R, op.Op{Name: "tryQuestion", Kind: op.Read, Does: words.T{De: "Probefrage stellen", En: "Ask a trial question"}, Title: words.T{De: "Probefrage gestellt", En: "Asked a trial question"},
 		About: "Shows what the agent would answer to a customer's question, where each fact comes from, and whether it would leave without anyone reading it. Nothing is kept or sent. Use it to check a topic after changing it, or when someone wants to see how answers sound."},
 		s.try)
 }

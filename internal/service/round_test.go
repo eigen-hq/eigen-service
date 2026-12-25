@@ -653,7 +653,7 @@ func TestAllOfThemBack(t *testing.T) {
 		ids = append(ids, r.ID)
 		do[Request](w, "changeRequest", map[string]any{"request": r.ID, "topic": ship.ID})
 	}
-	raw, _ := json.Marshal(ManyIn{Topic: ship.ID, Since: store.Time(now().Add(-time.Hour)), Text: "Es geht wieder."})
+	raw, _ := json.Marshal(ManyIn{Topic: ship.ID, Since: op.When(store.Time(now().Add(-time.Hour))), Text: "Es geht wieder."})
 	p, err := w.s.Desk.Propose(w.ctx, desk.Proposal{Op: "answerMany", Input: raw, Kind: "sudden", Ref: topicRef(ship.ID), Title: "Lastschrift geht nicht"})
 	w.ok(err)
 	do[any](w, "acceptProposal", map[string]any{"id": p.ID, "changes": map[string]any{"text": "Es geht wieder, seit eben."}})

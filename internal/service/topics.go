@@ -106,6 +106,16 @@ func (s *Service) topic(ctx context.Context, id int64) (Topic, error) {
 	return s.filled(ctx, t), nil
 }
 
+// mayShow says why customers cannot read a topic on their page yet.
+func mayShow(t Topic) error {
+	if strings.TrimSpace(t.Tell) == "" || !t.Released {
+		return fault.New(409, "not-released",
+			"Dieses Thema hat noch niemand bestätigt. | Kunden sollen nur lesen, was stimmt. | Sieh dir den Text an und bestätige ihn, dann geht es.",
+			"Nobody has confirmed this topic yet. | Customers should only read what is right. | Look at its text and confirm it, then it works.").Then("changeTopic")
+	}
+	return nil
+}
+
 func (s *Service) topicOps() {
 	op.Add(s.R, op.Op{Name: "listTopics", Kind: op.Read, Title: words.T{De: "Themen ansehen", En: "See topics"},
 		About: "Everything customers ask about, the most asked first: what they are told, how we go about it, whether the agent answers alone, and how it goes. Use it to answer what we tell customers about something."},
@@ -124,7 +134,7 @@ func (s *Service) topicOps() {
 			out.Lessons, err = store.All[Lesson](ctx, s.DB, `SELECT *, coalesce((SELECT f.mime FROM kit_file f WHERE f.id=lesson.file),'') AS mime FROM lesson WHERE topic=? ORDER BY id DESC LIMIT 20`, in.Topic)
 			return out, err
 		})
-	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
+	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Does: words.T{De: "Etwas merken", En: "Keep something in mind"}, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
 		About: "Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. While released is false, a person still has to confirm it on the topic's page: say so, with the link to it (next). Until then someone reads each answer that uses it."},
 		s.changeTopic, carries(s, func(in TopicChange) []int64 {
 			if in.Files == nil {
@@ -160,8 +170,20 @@ func (s *Service) topicOps() {
 				more = words.T{De: " Es steht dann auch auf der Seite für Kunden.", En: " It then also stands on the page for customers."}
 			}
 			return words.T{De: "Darf ich „" + t.Title + "“ allein beantworten?" + more.De, En: "May I answer “" + t.Title + "” by myself?" + more.En}.In(who.From(ctx).Lang), topicRef(t.ID)
+		}), op.Reads(func(ctx context.Context, in topicIn) string {
+			t, err := s.topic(ctx, in.Topic)
+			if err != nil || t.Released {
+				return ""
+			}
+			return words.T{De: "Mit deinem Ja sagst du auch, dass das stimmt: „" + t.Tell + "“", En: "Your yes also says that this is right: “" + t.Tell + "”"}.In(who.From(ctx).Lang)
+		}), op.Try(func(ctx context.Context, in topicIn) error {
+			t, err := s.topic(ctx, in.Topic)
+			if err != nil {
+				return err
+			}
+			return trustable(t)
 		}))
-	op.Add(s.R, op.Op{Name: "askFirst", Kind: op.Write, Title: words.T{De: "Vorher fragen lassen", En: "Made it ask first"},
+	op.Add(s.R, op.Op{Name: "askFirst", Kind: op.Write, Does: words.T{De: "Wieder vorher fragen lassen", En: "Have it ask first again"}, Title: words.T{De: "Vorher fragen lassen", En: "Made it ask first"},
 		About: "Makes the agent ask a person again before each answer on a topic."},
 		func(ctx context.Context, in topicIn) (Topic, error) {
 			t, err := s.topic(ctx, in.Topic)
@@ -171,17 +193,15 @@ func (s *Service) topicOps() {
 			// That is a "not yet": it takes a longer streak until it asks again, and never asks right back.
 			return s.settleTopic(ctx, t, store.Set{"alone": false, "asked_at": store.Now(), "changed_at": store.Now()})
 		})
-	op.Add(s.R, op.Op{Name: "showTopic", Kind: op.Reach, Counter: "hideTopic", Title: words.T{De: "Auf die Kundenseite gestellt", En: "Put on the customers' page"},
+	op.Add(s.R, op.Op{Name: "showTopic", Kind: op.Reach, Counter: "hideTopic", Does: words.T{De: "Auf die Kundenseite stellen", En: "Put on the customers' page"}, Title: words.T{De: "Auf die Kundenseite gestellt", En: "Put on the customers' page"},
 		About: "Shows what a topic tells customers on the page where they ask, so they find the answer without writing. Only topics a person here confirmed."},
 		func(ctx context.Context, in topicIn) (Topic, error) {
 			t, err := s.topic(ctx, in.Topic)
 			if err != nil {
 				return t, err
 			}
-			if strings.TrimSpace(t.Tell) == "" || !t.Released {
-				return t, fault.New(409, "not-released",
-					"Dieses Thema hat noch niemand bestätigt. | Kunden sollen nur lesen, was stimmt. | Sieh dir den Text an und bestätige ihn, dann geht es.",
-					"Nobody has confirmed this topic yet. | Customers should only read what is right. | Look at its text and confirm it, then it works.").Then("changeTopic")
+			if err := mayShow(t); err != nil {
+				return t, err
 			}
 			return s.settleTopic(ctx, t, store.Set{"shown": true, "changed_at": store.Now()})
 		},
@@ -191,8 +211,17 @@ func (s *Service) topicOps() {
 				return "", ""
 			}
 			return words.T{De: "„" + t.Title + "“ auf der Kundenseite zeigen", En: "Show “" + t.Title + "” on the customers' page"}.In(who.From(ctx).Lang), topicRef(t.ID)
+		}), op.Reads(func(ctx context.Context, in topicIn) string {
+			t, _ := s.topic(ctx, in.Topic)
+			return t.Tell
+		}), op.Try(func(ctx context.Context, in topicIn) error {
+			t, err := s.topic(ctx, in.Topic)
+			if err != nil {
+				return err
+			}
+			return mayShow(t)
 		}))
-	op.Add(s.R, op.Op{Name: "hideTopic", Kind: op.Write, Title: words.T{De: "Von der Kundenseite genommen", En: "Took off the customers' page"},
+	op.Add(s.R, op.Op{Name: "hideTopic", Kind: op.Write, Rare: true, Does: words.T{De: "Von der Kundenseite nehmen", En: "Take off the customers' page"}, Title: words.T{De: "Von der Kundenseite genommen", En: "Took off the customers' page"},
 		About: "Takes a topic off the page where customers ask. It is still used for answers."},
 		func(ctx context.Context, in topicIn) (Topic, error) {
 			t, err := s.topic(ctx, in.Topic)
@@ -201,7 +230,7 @@ func (s *Service) topicOps() {
 			}
 			return s.settleTopic(ctx, t, store.Set{"shown": false, "changed_at": store.Now()})
 		})
-	op.Add(s.R, op.Op{Name: "mergeTopics", Kind: op.Write, Title: words.T{De: "Themen zusammengelegt", En: "Merged topics"},
+	op.Add(s.R, op.Op{Name: "mergeTopics", Kind: op.Write, Rare: true, Does: words.T{De: "Themen zusammenlegen", En: "Merge topics"}, Title: words.T{De: "Themen zusammengelegt", En: "Merged topics"},
 		About: "Puts one topic into another when they are about the same: requests move along. Afterwards change the texts and files of the one that stays, if something of the other is missing there."},
 		func(ctx context.Context, in struct {
 			From int64 `json:"from" jsonschema:"the topic that goes"`
@@ -250,7 +279,7 @@ func (s *Service) topicOps() {
 			}
 			return s.topic(ctx, b.ID)
 		})
-	op.Add(s.R, op.Op{Name: "removeTopic", Kind: op.Write, Title: words.T{De: "Thema entfernt", En: "Removed a topic"},
+	op.Add(s.R, op.Op{Name: "removeTopic", Kind: op.Write, Rare: true, Does: words.T{De: "Thema entfernen", En: "Remove a topic"}, Title: words.T{De: "Thema entfernt", En: "Removed a topic"},
 		About: "Takes a topic away. Its requests stay; new ones like them have no topic until one fits."},
 		func(ctx context.Context, in topicIn) (Topic, error) {
 			t, err := s.topic(ctx, in.Topic)

@@ -27,7 +27,7 @@ type EndIn struct {
 }
 
 func (s *Service) endedOps() {
-	op.Add(s.R, op.Op{Name: "endCause", Kind: op.Write, Title: words.T{De: "Ursache behoben", En: "Took care of the cause"},
+	op.Add(s.R, op.Op{Name: "endCause", Kind: op.Write, Does: words.T{De: "Sagen, dass die Ursache behoben ist", En: "Say that the cause is taken care of"}, Title: words.T{De: "Ursache behoben", En: "Took care of the cause"},
 		About: "Keeps that what made so many people ask about a topic is taken care of: it stands on the website now, it is repaired, they hear of it beforehand. After two weeks the agent looks whether fewer ask, and says so. It writes to nobody and changes no answer."},
 		func(ctx context.Context, in EndIn) (Topic, error) {
 			t, err := s.topic(ctx, in.Topic)

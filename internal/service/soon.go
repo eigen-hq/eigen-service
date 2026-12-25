@@ -37,7 +37,7 @@ var onIt = map[string]string{
 }
 
 func (s *Service) soonOps() {
-	op.Add(s.R, op.Op{Name: "tellWhoWaits", Kind: op.Reach, Title: words.T{De: "Bescheid geben, wenn es dauert", En: "Say so when it takes longer"},
+	op.Add(s.R, op.Op{Name: "tellWhoWaits", Kind: op.Reach, Rare: true, Title: words.T{De: "Bescheid geben, wenn es dauert", En: "Say so when it takes longer"},
 		About: "Sends whoever still waits after some hours one short mail: it arrived and lies with a person. Once per request, in fixed words, by day only. Zero hours switch it off."},
 		func(ctx context.Context, in soonIn) (House, error) {
 			if in.Hours < 0 || in.Hours > 72 {
@@ -173,17 +173,26 @@ type wordIn struct {
 	Ours    string `json:"ours,omitempty" jsonschema:"where that is another language than the company's: the same in the company's"`
 }
 
+// mayHear says what stands in the way of telling them something at once.
+func mayHear(r Request, text string) error {
+	switch {
+	case strings.TrimSpace(text) == "":
+		return fault.Bad("Was soll darin stehen? | | Ein Satz genügt.", "What should it say? | | One sentence is enough.")
+	case r.Email == "":
+		return fault.New(409, "no-address", r.Name+" hat keine Mailadresse. | | Ruf kurz an, oder trag eine Adresse ein.", r.Name+" has no mail address. | | Give them a call, or put in an address.").Then("changeAddress")
+	}
+	return nil
+}
+
 // sendWord tells a customer something at once while a colleague is still at it.
 func (s *Service) sendWord(ctx context.Context, in wordIn) (Request, error) {
 	r, err := s.request(ctx, in.Request)
 	if err != nil {
 		return r, err
 	}
-	if in.Text = strings.TrimSpace(in.Text); in.Text == "" {
-		return r, fault.Bad("Was soll darin stehen? | | Ein Satz genügt.", "What should it say? | | One sentence is enough.")
-	}
-	if r.Email == "" {
-		return r, fault.New(409, "no-address", r.Name+" hat keine Mailadresse. | | Ruf kurz an, oder trag eine Adresse ein.", r.Name+" has no mail address. | | Give them a call, or put in an address.").Then("changeAddress")
+	in.Text = strings.TrimSpace(in.Text)
+	if err := mayHear(r, in.Text); err != nil {
+		return r, err
 	}
 	me := who.From(ctx)
 	if err := s.word(ctx, r, store.Set{"author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": in.Text, "ours": in.Ours, "signature": s.ending(ctx, r, me, false, in.Text)}, now()); err != nil {

@@ -65,14 +65,15 @@ func (s *Service) requestOps() {
 	op.Add(s.R, op.Op{Name: "findRequests", Kind: op.Read, Title: words.T{De: "Anfragen suchen", En: "Find requests"},
 		About: "Finds customers' requests by words, customer, topic or state: what fits best first, without words the newest. Use it to see what a customer has open with us, who else asked about something, or who waits longest (waits: true). It says how many there are in all (total)."},
 		func(ctx context.Context, in struct {
-			Text  string `json:"text,omitempty" jsonschema:"words from the conversation, a name or an address"`
-			Email string `json:"email,omitempty" jsonschema:"only this customer's"`
-			Topic int64  `json:"topic,omitempty"`
-			State State  `json:"state,omitempty"`
-			Open  bool   `json:"open,omitempty" jsonschema:"only what is not finished"`
-			Waits bool   `json:"waits,omitempty" jsonschema:"only customers who wait for us now, the longest first"`
-			Since string `json:"since,omitempty" jsonschema:"only those that came from this day on (2026-01-31)"`
-			Limit int    `json:"limit,omitempty" jsonschema:"20 when left out, at most 200"`
+			Text  string   `json:"text,omitempty" jsonschema:"words from the conversation, a name or an address"`
+			Email string   `json:"email,omitempty" jsonschema:"only this customer's"`
+			Topic int64    `json:"topic,omitempty"`
+			Owner op.Whose `json:"owner,omitempty" jsonschema:"only what this colleague takes care of: a name or me; nobody: what nobody took"`
+			State State    `json:"state,omitempty"`
+			Open  bool     `json:"open,omitempty" jsonschema:"only what is not finished"`
+			Waits bool     `json:"waits,omitempty" jsonschema:"only customers who wait for us now, the longest first"`
+			Since op.Day   `json:"since,omitempty" jsonschema:"only those that came from this day on"`
+			Limit int      `json:"limit,omitempty" jsonschema:"20 when left out, at most 200"`
 		}) (Requests, error) {
 			q, args, fits := `WHERE r.joined=0`, []any{}, map[int64]hit(nil)
 			add := func(cond string, a ...any) { q += ` AND ` + cond; args = append(args, a...) }
@@ -95,6 +96,13 @@ func (s *Service) requestOps() {
 			if in.Topic != 0 {
 				add(`r.topic=?`, in.Topic)
 			}
+			switch in.Owner {
+			case "":
+			case op.Nobody:
+				add(`r.owner=''`)
+			default:
+				add(`r.owner=?`, in.Owner)
+			}
 			if in.State != "" {
 				add(`r.state=?`, in.State)
 			}
@@ -102,7 +110,7 @@ func (s *Service) requestOps() {
 				add(`r.state IN ('working','you','waiting')`)
 			}
 			if in.Since != "" {
-				add(`r.at>=?`, store.Time(store.Parse(in.Since)))
+				add(`r.at>=?`, store.Time(s.begins(in.Since)))
 			}
 			order := `r.last_at DESC`
 			if in.Waits {
@@ -141,13 +149,13 @@ func (s *Service) requestOps() {
 	op.Add(s.R, op.Op{Name: "getRequest", Kind: op.Read, Title: words.T{De: "Anfrage ansehen", En: "See a request"},
 		About: "One request in full: the conversation, the customer, what waits for a decision, where each fact of the prepared answer comes from, and the customer's other requests."},
 		func(ctx context.Context, in requestIn) (Whole, error) { return s.whole(ctx, in.Request) })
-	op.Add(s.R, op.Op{Name: "createRequest", Kind: op.Write, Title: words.T{De: "Anfrage aufgenommen", En: "Took down a request"},
+	op.Add(s.R, op.Op{Name: "createRequest", Kind: op.Write, Does: words.T{De: "Anfrage aufnehmen", En: "Take down a request"}, Title: words.T{De: "Anfrage aufgenommen", En: "Took down a request"},
 		About: "Puts in a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. The answer goes to the customer's mail address; without one it is ready to be told by phone."},
 		s.createRequest)
-	op.Add(s.R, op.Op{Name: "changeRequest", Kind: op.Write, Title: words.T{De: "Anfrage geändert", En: "Changed a request"},
+	op.Add(s.R, op.Op{Name: "changeRequest", Kind: op.Write, Does: words.T{De: "Anfrage ändern", En: "Change a request"}, Title: words.T{De: "Anfrage geändert", En: "Changed a request"},
 		About: "Changes who takes care of a request (with a word to that colleague), its topic, how urgent it is, or the day it comes back by itself. With another topic the answer is written anew."},
 		s.changeRequest)
-	op.Add(s.R, op.Op{Name: "closeRequest", Kind: op.Write, Title: words.T{De: "Abgeschlossen", En: "Closed a request"},
+	op.Add(s.R, op.Op{Name: "closeRequest", Kind: op.Write, Does: words.T{De: "Anfrage abschließen", En: "Close a request"}, Title: words.T{De: "Abgeschlossen", En: "Closed a request"},
 		About: "Closes a request without another answer: it is settled, or (aside) it was no request at all, such as an advertisement. A new mail from the customer opens it again."},
 		func(ctx context.Context, in struct {
 			Request int64  `json:"request"`
@@ -164,7 +172,7 @@ func (s *Service) requestOps() {
 			}
 			return s.close(ctx, r, state, in.Why)
 		})
-	op.Add(s.R, op.Op{Name: "reopenRequest", Kind: op.Write, Title: words.T{De: "Wieder geöffnet", En: "Opened again"},
+	op.Add(s.R, op.Op{Name: "reopenRequest", Kind: op.Write, Does: words.T{De: "Wieder öffnen", En: "Open a request again"}, Title: words.T{De: "Wieder geöffnet", En: "Opened again"},
 		About: "Opens a closed request again, or brings back one that was set aside. The agent takes a fresh look at it."},
 		func(ctx context.Context, in requestIn) (Request, error) {
 			r, err := s.request(ctx, in.Request)
@@ -185,7 +193,7 @@ func (s *Service) requestOps() {
 			}
 			return s.request(ctx, r.ID)
 		})
-	op.Add(s.R, op.Op{Name: "changeCustomer", Kind: op.Write, Title: words.T{De: "Kontakt geändert", En: "Changed a contact"},
+	op.Add(s.R, op.Op{Name: "changeCustomer", Kind: op.Write, Does: words.T{De: "Kontakt ändern", En: "Change a contact"}, Title: words.T{De: "Kontakt geändert", En: "Changed a contact"},
 		About: "Changes a customer's name, phone, company, or the note about them that only colleagues see. Their mail address is changed with changeAddress."},
 		func(ctx context.Context, in struct {
 			Customer int64   `json:"customer"`
@@ -211,7 +219,7 @@ func (s *Service) requestOps() {
 			return s.customer(ctx, c.ID)
 		})
 	// All we answer from then on goes there, so a person looks at where that is.
-	op.Add(s.R, op.Op{Name: "changeAddress", Kind: op.Reach, Title: words.T{De: "Mailadresse geändert", En: "Changed a mail address"},
+	op.Add(s.R, op.Op{Name: "changeAddress", Kind: op.Reach, Does: words.T{De: "Mailadresse ändern", En: "Change a mail address"}, Title: words.T{De: "Mailadresse geändert", En: "Changed a mail address"},
 		About: "Changes the mail address a customer's answers go to. If someone with that address is known already, the requests of both belong together from then on."},
 		func(ctx context.Context, in addressIn) (Customer, error) {
 			c, err := s.customer(ctx, in.Customer)
@@ -509,13 +517,13 @@ func (s *Service) reindex(ctx context.Context, id int64) error {
 
 // RequestChange changes what is given.
 type RequestChange struct {
-	Request int64   `json:"request"`
-	Owner   *string `json:"owner,omitempty" jsonschema:"the colleague who takes it, by sub from listPeople; me: the person asking; empty: nobody in particular"`
-	Topic   *int64  `json:"topic,omitempty" jsonschema:"the topic it belongs to"`
-	Urgent  *int    `json:"urgent,omitempty" jsonschema:"0 not, 1 soon, 2 now"`
-	Due     *string `json:"due,omitempty" jsonschema:"the day it comes back by itself (2026-01-31); empty: none"`
-	DueWhy  *string `json:"dueWhy,omitempty" jsonschema:"what is due then, in a few words"`
-	Word    string  `json:"word,omitempty" jsonschema:"with owner: a sentence to that colleague, such as what to look at first. Only colleagues see it, and nothing is written because of it"`
+	Request int64    `json:"request"`
+	Owner   *op.Mate `json:"owner,omitempty" jsonschema:"who takes it: a colleague's name, me, or nobody"`
+	Topic   *int64   `json:"topic,omitempty" jsonschema:"the topic it belongs to"`
+	Urgent  *int     `json:"urgent,omitempty" jsonschema:"0 not, 1 soon, 2 now"`
+	Due     *op.Day  `json:"due,omitempty" jsonschema:"the day it comes back by itself; empty: none"`
+	DueWhy  *string  `json:"dueWhy,omitempty" jsonschema:"what is due then, in a few words"`
+	Word    string   `json:"word,omitempty" jsonschema:"with owner: a sentence to that colleague, such as what to look at first. Only colleagues see it, and nothing is written because of it"`
 }
 
 func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request, error) {
@@ -525,16 +533,7 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 	}
 	set, again := store.Set{}, false
 	if in.Owner != nil {
-		o := *in.Owner
-		if o == "me" {
-			o = who.From(ctx).Sub
-		}
-		if o != "" {
-			if _, err := s.Auth.Get(ctx, o); err != nil {
-				return r, fault.Missing("Diesen Menschen", "This person").With(err)
-			}
-		}
-		set["owner"] = o
+		set["owner"] = string(*in.Owner)
 	}
 	if in.Topic != nil && *in.Topic != r.Topic {
 		if *in.Topic == 0 {
@@ -552,14 +551,7 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 		set["urgent"] = max(0, min(2, *in.Urgent))
 	}
 	if in.Due != nil {
-		t := store.Parse(*in.Due)
-		if *in.Due != "" && t.IsZero() {
-			return r, fault.Bad("Wann soll das wiederkommen? | Ich habe keinen Tag verstanden. | Nenn einen Tag, zum Beispiel nächsten Montag.", "When should this come back? | I did not understand a day. | Name a day, such as next Monday.")
-		}
-		set["due_at"] = ""
-		if !t.IsZero() {
-			set["due_at"] = day(t)
-		}
+		set["due_at"] = string(*in.Due)
 	}
 	if in.DueWhy != nil {
 		set["due_why"] = strings.TrimSpace(*in.DueWhy)

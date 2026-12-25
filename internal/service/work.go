@@ -15,6 +15,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/jobs"
+	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
@@ -813,7 +814,7 @@ func (s *Service) step(at, ctx context.Context, r Request, c ai.Call) (say strin
 			return "", false, err
 		}
 		err := s.act(at, "prepareAnswer", words.T{De: "Antwort geschrieben", En: "Wrote an answer"}, func(ctx context.Context) error {
-			_, err := s.prepareAnswer(ctx, Written{Request: r.ID, Text: in.Text, Subject: in.Subject, Ours: in.Ours, Topics: in.Topics, Files: in.Files, Promise: in.Promise, PromiseDay: in.PromiseDay, Before: in.Before, Besides: in.Besides})
+			_, err := s.prepareAnswer(ctx, Written{Request: r.ID, Text: in.Text, Subject: in.Subject, Ours: in.Ours, Topics: in.Topics, Files: in.Files, Promise: in.Promise, PromiseDay: op.Day(in.PromiseDay), Before: in.Before, Besides: in.Besides})
 			return err
 		})
 		return "ok", err == nil, err

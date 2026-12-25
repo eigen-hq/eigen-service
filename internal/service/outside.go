@@ -67,7 +67,7 @@ func (m Message) to(r Request) string {
 }
 
 func (s *Service) outsideOps() {
-	op.Add(s.R, op.Op{Name: "askOutside", Kind: op.Reach, Counter: "recallAnswer", Title: words.T{De: "Außerhalb nachgefragt", En: "Asked someone outside"},
+	op.Add(s.R, op.Op{Name: "askOutside", Kind: op.Reach, Counter: "recallAnswer", Does: words.T{De: "Außerhalb nachfragen", En: "Ask someone outside"}, Title: words.T{De: "Außerhalb nachgefragt", En: "Asked someone outside"},
 		About: "Asks someone who is neither the customer nor a colleague here about a request, by mail: the parcel service, a supplier. What they answer comes into the same request, and the agent writes the customer's answer with it. Until then the customer goes on waiting for us. To have the agent write the question, tell it with tellAgent whom to ask and at which address."},
 		s.askOutside,
 		op.Card(func(ctx context.Context, in Ask) (string, string) {
@@ -76,6 +76,18 @@ func (s *Service) outsideOps() {
 				to = in.Name + " (" + in.To + ")"
 			}
 			return words.T{De: "Frage an " + to, En: "Question to " + to}.In(who.From(ctx).Lang), ref(in.Request)
+		}), op.Reads(func(ctx context.Context, in Ask) string {
+			out := strings.TrimSpace(in.Text)
+			if r, err := s.request(ctx, in.Request); err == nil && in.Meanwhile != "" && r.Email != "" {
+				out += "\n\n" + words.T{De: r.Name + " bekommt zugleich:", En: r.Name + " gets at the same time:"}.In(who.From(ctx).Lang) + "\n\n" + also(ctx, in.Meanwhile, in.MeanwhileOurs)
+			}
+			return out
+		}), op.Try(func(ctx context.Context, in Ask) error {
+			r, err := s.request(ctx, in.Request)
+			if err != nil {
+				return err
+			}
+			return s.mayAskThem(ctx, r, in)
 		}), carries(s, func(in Ask) []int64 { return in.Files }))
 	op.Add(s.R, op.Op{Name: "listAsked", Kind: op.Read, Title: words.T{De: "Wen wir schon gefragt haben", En: "Whom we asked before"},
 		About: "Names the people outside who were asked about a request before, the last ones first, with their mail address: for askOutside."},
@@ -106,25 +118,38 @@ func (s *Service) outsiders(ctx context.Context, n int) ([]Outsider, error) {
 	return l, err
 }
 
+// mayAskThem says what stands in the way of this question.
+func (s *Service) mayAskThem(ctx context.Context, r Request, a Ask) error {
+	to := letter.Address(a.To).Address
+	switch {
+	case strings.TrimSpace(a.Text) == "":
+		return fault.Bad("Was soll ich fragen? | | Ein Satz genügt.", "What shall I ask? | | One sentence is enough.")
+	case to == "":
+		return badAddress()
+	case strings.EqualFold(to, r.Email):
+		return fault.Bad("Das ist die Adresse von "+r.Name+". | Diese Mail ist für jemand anderen, der es wissen könnte. | Trag dessen Adresse ein, oder schreib "+r.Name+" eine Antwort.",
+			"That is the address of "+r.Name+". | This mail is for someone else who may know. | Put in their address, or write "+r.Name+" an answer.").Then("sendAnswer")
+	case slices.ContainsFunc(s.ours(ctx), func(o string) bool { return strings.EqualFold(o, to) }):
+		return fault.Bad("Das ist eure eigene Adresse. | Die Mail käme hier wieder an. | Trag die Adresse von jemandem ein, der es weiß.",
+			"That is your own address. | The mail would come back here. | Put in the address of someone who knows.")
+	}
+	ms, err := s.messages(ctx, r.ID)
+	if err == nil && slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == asked && m.State == "leaving" }) {
+		err = oneLeaves()
+	}
+	return err
+}
+
 func (s *Service) askOutside(ctx context.Context, a Ask) (Sent, error) {
 	r, err := s.request(ctx, a.Request)
 	if err != nil {
 		return Sent{}, err
 	}
-	if a.Text = strings.TrimSpace(a.Text); a.Text == "" {
-		return Sent{}, fault.Bad("Was soll ich fragen? | | Ein Satz genügt.", "What shall I ask? | | One sentence is enough.")
+	a.Text = strings.TrimSpace(a.Text)
+	if err := s.mayAskThem(ctx, r, a); err != nil {
+		return Sent{}, err
 	}
-	if a.To = letter.Address(a.To).Address; a.To == "" {
-		return Sent{}, badAddress()
-	}
-	switch {
-	case strings.EqualFold(a.To, r.Email):
-		return Sent{}, fault.Bad("Das ist die Adresse von "+r.Name+". | Diese Mail ist für jemand anderen, der es wissen könnte. | Trag dessen Adresse ein, oder schreib "+r.Name+" eine Antwort.",
-			"That is the address of "+r.Name+". | This mail is for someone else who may know. | Put in their address, or write "+r.Name+" an answer.").Then("sendAnswer")
-	case slices.ContainsFunc(s.ours(ctx), func(o string) bool { return strings.EqualFold(o, a.To) }):
-		return Sent{}, fault.Bad("Das ist eure eigene Adresse. | Die Mail käme hier wieder an. | Trag die Adresse von jemandem ein, der es weiß.",
-			"That is your own address. | The mail would come back here. | Put in the address of someone who knows.")
-	}
+	a.To = letter.Address(a.To).Address
 	ms, err := s.messages(ctx, r.ID)
 	if err != nil {
 		return Sent{}, err
@@ -137,9 +162,6 @@ func (s *Service) askOutside(ctx context.Context, a Ask) (Sent, error) {
 	set := store.Set{"request": r.ID, "dir": asked, "author": "person", "by_sub": me.Sub, "by_name": me.Name, "who": mail.Who{Name: first(a.Name, 80), Address: a.To}, "text": a.Text, "files": orNone(a.Files),
 		"signature": s.ending(ctx, Request{Lang: s.Lang()}, me, false, a.Text), "subject": letter.Begins(orElse(a.Subject, words.T{De: "Eine Frage von " + s.Company(ctx), En: "A question from " + s.Company(ctx)}.In(s.Lang())), r.ID), "via": "mail", "mail_id": mail.NewID(box.Address), "state": "leaving", "send_at": store.Time(at), "at": store.Now()}
 	for _, m := range ms {
-		if m.Dir == asked && m.State == "leaving" {
-			return Sent{}, oneLeaves()
-		}
 		if m.Who != nil && strings.EqualFold(m.Who.Address, a.To) && m.MailID != "" && m.State != "failed" { // it goes on where we were with them
 			set["refs"], set["subject"] = append(append([]string{}, m.Refs...), m.MailID), letter.WithNumber(m.Subject, r.ID)
 		}

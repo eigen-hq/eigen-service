@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-service/internal/gate"
@@ -206,7 +208,7 @@ func TestAnAssistantHearsTheTruth(t *testing.T) {
 	}
 	var c desk.Waiting
 	w.ok(call("trustTopic", map[string]any{"topic": kept.ID}, &c))
-	if p := do[desk.Proposal](w, "getProposal", map[string]any{"id": c.Proposal}); !strings.Contains(p.Why, "Zwei Jahre.") || !strings.Contains(p.Title, "Seite für Kunden") {
+	if p := do[desk.Proposal](w, "getProposal", map[string]any{"id": c.Proposal}); !strings.Contains(p.Why, "dass das stimmt") || !strings.Contains(p.Title, "Seite für Kunden") {
 		t.Fatalf("%+v", p)
 	}
 	do[Topic](w, "trustTopic", map[string]any{"topic": ship.ID})
@@ -224,4 +226,65 @@ func TestAnAssistantHearsTheTruth(t *testing.T) {
 	if !there {
 		t.Fatalf("%+v", all)
 	}
+}
+
+// Whoever is asked for a yes in their own assistant reads there what goes out and what is wrong with it, and
+// is not asked for what cannot work.
+func TestAYesElsewhere(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	ship := w.topic("Versandkosten", shipping, false)
+	w.topic("Versand ins Ausland", "In die Schweiz 9,90 €.", false)
+	w.mail("lena@kunde.example", "Akku", "Was kostet der Versand zurück?")
+	id := w.only().Request.ID
+	as := who.As(w.ctx, who.Assistant)
+	run := func(ctx context.Context, name string, in map[string]any) (any, error) {
+		w.Helper()
+		raw, err := json.Marshal(in)
+		w.ok(err)
+		return w.s.R.Run(ctx, name, raw)
+	}
+	asked := func(name string, in map[string]any) (q op.Question, err error) {
+		w.Helper()
+		if _, err = run(op.Asking(as, "", false), name, in); !errors.As(err, &q) {
+			return q, err
+		}
+		return q, nil
+	}
+	refused := func(code, name string, in map[string]any) {
+		w.Helper()
+		if _, err := asked(name, in); fault.Of(err).Code != code {
+			w.Fatalf("%s: %v", name, err)
+		}
+	}
+	// Things go by their names.
+	mail := map[string]any{"request": "lena@kunde.example", "text": "Hallo Lena, der Versand kostet 7,77 €."}
+	q, err := asked("sendAnswer", mail)
+	w.ok(err)
+	if !strings.Contains(q.Title, "Antwort an") || !strings.Contains(q.Text, "der Versand kostet 7,77 €.") || !strings.Contains(q.Text, "„7,77 €“ steht hier nirgends.") {
+		t.Fatalf("%+v", q)
+	}
+	q, err = asked("trustTopic", map[string]any{"topic": "versandkosten"})
+	w.ok(err)
+	if !strings.Contains(q.Title, "„Versandkosten“") {
+		t.Fatalf("%+v", q)
+	}
+	refused("which-topic", "askFirst", map[string]any{"topic": "Versand"})
+	refused("no-such-topic", "askFirst", map[string]any{"topic": "Garantie"})
+	refused("nothing-open", "tellAgent", map[string]any{"request": "Max", "text": "Ja."})
+	do[Topic](w, "trustTopic", map[string]any{"topic": ship.ID})
+	refused("already-alone", "trustTopic", map[string]any{"topic": ship.ID})
+	refused("input", "changeNotice", map[string]any{"text": "Wir haben zu.", "starts": "2026-01-05", "ends": "2026-01-02"})
+	refused("input", "sendWord", map[string]any{"request": id, "text": " "})
+	refused("input", "askOutside", map[string]any{"request": id, "to": "lena@kunde.example", "text": "Wo ist es?"})
+	// With their yes to these words it leaves, and to no others.
+	q, err = asked("sendAnswer", mail)
+	w.ok(err)
+	mail["text"] = "Hallo Lena, der Versand kostet 8,88 €."
+	if _, err := run(op.Asking(as, q.State(), false), "sendAnswer", mail); !errors.As(err, &q) || !strings.Contains(q.Text, "8,88") {
+		t.Fatal(err)
+	}
+	_, err = run(op.Asking(as, q.State(), false), "sendAnswer", mail)
+	w.ok(err)
+	refused("one-leaves", "sendAnswer", mail)
 }

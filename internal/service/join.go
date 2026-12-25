@@ -20,7 +20,7 @@ type joinIn struct {
 }
 
 func (s *Service) joinOps() {
-	op.Add(s.R, op.Op{Name: "joinRequests", Kind: op.Write, Counter: "partRequests", Title: words.T{De: "Anfragen zusammengelegt", En: "Joined requests"},
+	op.Add(s.R, op.Op{Name: "joinRequests", Kind: op.Write, Counter: "partRequests", Does: words.T{De: "Anfragen zusammenlegen", En: "Join requests"}, Title: words.T{De: "Anfragen zusammengelegt", En: "Joined requests"},
 		About: "Puts two requests of the same customer together when they are about the same matter: they wrote twice, or called after their mail. One conversation and one answer stay, and the agent writes it anew from both. What was prepared for either goes. Both numbers lead there from then on."},
 		func(ctx context.Context, in joinIn) (Request, error) {
 			a, err := s.request(ctx, in.Request)
@@ -49,7 +49,7 @@ func (s *Service) joinOps() {
 			}
 			return s.request(ctx, a.ID)
 		})
-	op.Add(s.R, op.Op{Name: "partRequests", Kind: op.Write, Title: words.T{De: "Anfragen wieder getrennt", En: "Parted requests again"},
+	op.Add(s.R, op.Op{Name: "partRequests", Kind: op.Write, Rare: true, Does: words.T{De: "Anfragen wieder trennen", En: "Part requests again"}, Title: words.T{De: "Anfragen wieder getrennt", En: "Parted requests again"},
 		About: "Takes a request out of the one it was joined to, by a person or by the agent, because they are two matters after all. Each has its own conversation again, and the agent writes to each what is still open."},
 		func(ctx context.Context, in struct {
 			Request int64 `json:"request" jsonschema:"the number of the one that comes out, see came of its messages"`

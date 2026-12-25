@@ -18,6 +18,7 @@ import (
 
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/mail"
+	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
@@ -364,7 +365,7 @@ func (d *demoWorld) now() error {
 			w.Topics = append(w.Topics, d.topics[t])
 		}
 		if strings.Contains(text, "bis Donnerstag") {
-			w.Promise, w.PromiseDay = "Ein neues Paket schicken, falls es nicht auftaucht", day(now().AddDate(0, 0, 3))
+			w.Promise, w.PromiseDay = "Ein neues Paket schicken, falls es nicht auftaucht", op.Day(day(now().AddDate(0, 0, 3)))
 		}
 		_, err = s.prepareAnswer(d.agent, w)
 		return err
@@ -506,7 +507,7 @@ func (d *demoWorld) now() error {
 	if err = s.DB.Update(d.jana, "topic", pay, store.Set{"cause": why + " " + end}); err != nil {
 		return err
 	}
-	many, _ := json.Marshal(ManyIn{Topic: pay, Since: ago(3 * time.Hour), Text: "danke für deine Nachricht. Die Zahlung mit Karte klemmt gerade, wir sind dran.\n\nBis es wieder geht, kannst du im Shop per Lastschrift oder auf Rechnung bezahlen."})
+	many, _ := json.Marshal(ManyIn{Topic: pay, Since: op.When(ago(3 * time.Hour)), Text: "danke für deine Nachricht. Die Zahlung mit Karte klemmt gerade, wir sind dran.\n\nBis es wieder geht, kannst du im Shop per Lastschrift oder auf Rechnung bezahlen."})
 	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Op: "answerMany", Input: many, Kind: "sudden", Ref: topicRef(pay), Rank: 60, Title: "7 Menschen können seit heute Vormittag nicht mit Karte bezahlen", Why: why + "\n\n" + end}); err != nil {
 		return err
 	}

@@ -126,7 +126,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		var in ManyIn
 		_ = json.Unmarshal(c.Input, &in)
 		if _, id := split(c.Ref); in.Topic == 0 {
-			in.Topic, in.Since = id, store.Time(store.Parse(c.At).Add(-3*time.Hour))
+			in.Topic, in.Since = id, op.When(store.Time(store.Parse(c.At).Add(-3*time.Hour)))
 		}
 		if len(in.Requests) > 0 { // recalled: it is still for those
 			l, _ := json.Marshal(in.Requests)

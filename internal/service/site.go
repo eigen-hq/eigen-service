@@ -22,7 +22,7 @@ type siteIn struct {
 }
 
 func (s *Service) siteOps() {
-	op.Add(s.R, op.Op{Name: "readWebsite", Kind: op.Reach, Title: words.T{De: "Website gelesen", En: "Read the website"},
+	op.Add(s.R, op.Op{Name: "readWebsite", Kind: op.Reach, Rare: true, Does: words.T{De: "Website lesen", En: "Read the website"}, Title: words.T{De: "Website gelesen", En: "Read the website"},
 		About: "Reads the company's own website and writes topics from it: shipping, prices, opening hours, returns. Takes a minute; the topics appear one after another, and a person confirms them."},
 		func(ctx context.Context, in siteIn) (House, error) {
 			u := strings.TrimSpace(in.URL)

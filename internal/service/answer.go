@@ -52,7 +52,7 @@ type Answer struct {
 	Leaves  string `json:"leaves,omitempty" jsonschema:"for checkAnswer: when it is to leave, if not now (RFC 3339)"`
 	// A promise becomes a day on which the request comes back.
 	Promise    string `json:"promise,omitempty" jsonschema:"what the answer promises to do later, in a few words; empty when it promises nothing"`
-	PromiseDay string `json:"promiseDay,omitempty" jsonschema:"by which day (2026-01-31)"`
+	PromiseDay op.Day `json:"promiseDay,omitempty" jsonschema:"by which day"`
 	Draft      string `json:"draft,omitempty" jsonschema:"what the agent had written; leave it as it is"`
 	Ours       string `json:"ours,omitempty" jsonschema:"what the agent's text says in the company's language, where it is in another one; leave it as it is"`
 	Private    bool   `json:"private,omitempty" jsonschema:"only to the customer, not to those they copied in"`
@@ -89,10 +89,10 @@ type Checked struct {
 }
 
 func (s *Service) answerOps() {
-	op.Add(s.R, op.Op{Name: "prepareAnswer", Kind: op.Write, Title: words.T{De: "Antwort geschrieben", En: "Wrote an answer"},
+	op.Add(s.R, op.Op{Name: "prepareAnswer", Kind: op.Write, Does: words.T{De: "Antwort schreiben", En: "Write an answer"}, Title: words.T{De: "Antwort geschrieben", En: "Wrote an answer"},
 		About: "Lays an answer to a customer ready. Every price, date, number and link in it is looked up in the topics named and in the conversation; it says what stands nowhere. A person decides on it, or it leaves by itself where the topic allows that."},
 		s.prepareAnswer)
-	op.Add(s.R, op.Op{Name: "sendAnswer", Kind: op.Reach, Counter: "recallAnswer", Title: words.T{De: "Antwort gesendet", En: "Sent an answer"},
+	op.Add(s.R, op.Op{Name: "sendAnswer", Kind: op.Reach, Counter: "recallAnswer", Does: words.T{De: "Antwort senden", En: "Send an answer"}, Title: words.T{De: "Antwort gesendet", En: "Sent an answer"},
 		About: "Sends an answer to the customer, from the address they wrote to."},
 		func(ctx context.Context, in Answer) (Sent, error) { return s.send(ctx, in, false) },
 		op.Card(func(ctx context.Context, in Answer) (string, string) {
@@ -115,8 +115,24 @@ func (s *Service) answerOps() {
 				to.De, to.En = to.De+", mit "+strings.Join(with, ", "), to.En+", with "+strings.Join(with, ", ")
 			}
 			return to.In(who.From(ctx).Lang), ref(r.ID)
+		}), op.Reads(s.readAnswer), op.Try(func(ctx context.Context, in Answer) error {
+			r, err := s.request(ctx, in.Request)
+			if err != nil {
+				return err
+			}
+			ms, err := s.messages(ctx, r.ID)
+			if err != nil {
+				return err
+			}
+			if in.To != "" {
+				if letter.Address(in.To).Address == "" {
+					return badAddress()
+				}
+				r.Email = in.To
+			}
+			return s.mayLeave(ctx, r, ms, in)
 		}), carries(s, func(in Answer) []int64 { return in.Files }))
-	op.Add(s.R, op.Op{Name: "recallAnswer", Kind: op.Write, Title: words.T{De: "Antwort zurückgeholt", En: "Recalled an answer"},
+	op.Add(s.R, op.Op{Name: "recallAnswer", Kind: op.Write, Does: words.T{De: "Antwort zurückholen", En: "Recall an answer"}, Title: words.T{De: "Antwort zurückgeholt", En: "Recalled an answer"},
 		About: "Takes back an answer that has not left yet. It lies ready again as it was."},
 		s.recall)
 	op.Add(s.R, op.Op{Name: "checkAnswer", Kind: op.Read, Title: words.T{De: "Antwort prüfen", En: "Check an answer"},
@@ -128,7 +144,7 @@ func (s *Service) answerOps() {
 			}
 			return *c, nil
 		})
-	op.Add(s.R, op.Op{Name: "sendWord", Kind: op.Reach, Lasting: "The customer has the mail.", Title: words.T{De: "Schon mal Bescheid gegeben", En: "Sent word in the meantime"},
+	op.Add(s.R, op.Op{Name: "sendWord", Kind: op.Reach, Lasting: store.WhyOut, Does: words.T{De: "Schon mal Bescheid geben", En: "Send word in the meantime"}, Title: words.T{De: "Schon mal Bescheid gegeben", En: "Sent word in the meantime"},
 		About: "Writes to a customer at once while a colleague still has to do or find out something: that it is here, who looks at it, what to do until then. It is no answer, the request stays open. A card with a question or a task may hold a text for it (meanwhile)."},
 		s.sendWord,
 		op.Card(func(ctx context.Context, in wordIn) (string, string) {
@@ -137,19 +153,29 @@ func (s *Service) answerOps() {
 				return "", ""
 			}
 			return words.T{De: r.Name + " schon mal Bescheid geben, an " + r.Email, En: "Send " + r.Name + " word in the meantime, to " + r.Email}.In(who.From(ctx).Lang), ref(r.ID)
+		}), op.Reads(func(ctx context.Context, in wordIn) string { return also(ctx, in.Text, in.Ours) }),
+		op.Try(func(ctx context.Context, in wordIn) error {
+			r, err := s.request(ctx, in.Request)
+			if err != nil {
+				return err
+			}
+			return mayHear(r, in.Text)
 		}))
-	op.Add(s.R, op.Op{Name: "tellAgent", Kind: op.Write, Title: words.T{De: "Gesagt, was zu tun ist", En: "Said what to do"},
+	op.Add(s.R, op.Op{Name: "tellAgent", Kind: op.Write, Does: words.T{De: "Sagen, was zu tun ist", En: "Say what to do"}, Title: words.T{De: "Gesagt, was zu tun ist", En: "Said what to do"},
 		About: "Tells the agent of this app something about a request, in plain words: what to answer, what was done, what it asked for. It writes the answer anew with it, and asks whether the same holds for requests like it."},
 		s.tellAgent, carries(s, func(in TellIn) []int64 { return in.Files }))
-	op.Add(s.R, op.Op{Name: "answerMany", Kind: op.Reach, Counter: "recallMany", Title: words.T{De: "Vielen geschrieben", En: "Wrote to many"},
+	op.Add(s.R, op.Op{Name: "answerMany", Kind: op.Reach, Counter: "recallMany", Does: words.T{De: "Vielen dasselbe schreiben", En: "Write the same to many"}, Title: words.T{De: "Vielen geschrieben", En: "Wrote to many"},
 		About: "Writes the same news to everyone of several open requests, each with their name, in their own request. For an outage that is over or a delay everyone waits on. Find the requests first."},
 		s.answerMany,
 		op.Card(func(ctx context.Context, in ManyIn) (string, string) {
 			ids, _ := s.many(ctx, in)
 			n := len(ids)
 			return words.T{De: fmt.Sprintf("%d Menschen dasselbe schreiben", n), En: fmt.Sprintf("Write the same to %d people", n)}.In(who.From(ctx).Lang), ""
+		}), op.Reads(func(_ context.Context, in ManyIn) string { return in.Text }), op.Try(func(ctx context.Context, in ManyIn) error {
+			_, err := s.toMany(ctx, in)
+			return err
 		}))
-	op.Add(s.R, op.Op{Name: "recallMany", Kind: op.Write, Title: words.T{De: "Alle zurückgeholt", En: "Recalled them all"},
+	op.Add(s.R, op.Op{Name: "recallMany", Kind: op.Write, Rare: true, Does: words.T{De: "Alle zurückholen", En: "Recall them all"}, Title: words.T{De: "Alle zurückgeholt", En: "Recalled them all"},
 		About: "Takes back what answerMany just sent to many, as far as it has not left. It lies ready again as one message to all of them."},
 		s.recallMany)
 }
@@ -493,7 +519,7 @@ type Written struct {
 	Files      []int64 `json:"files,omitempty" jsonschema:"files to send along, by number"`
 	Ours       string  `json:"ours,omitempty" jsonschema:"where the customer writes in another language than the company's: the same answer in the company's, for whoever releases it"`
 	Promise    string  `json:"promise,omitempty" jsonschema:"what it promises we do later, in a few words; left out when it promises nothing"`
-	PromiseDay string  `json:"promiseDay,omitempty" jsonschema:"by which day (2026-01-31)"`
+	PromiseDay op.Day  `json:"promiseDay,omitempty" jsonschema:"by which day"`
 	Before     string  `json:"before,omitempty" jsonschema:"what a colleague should know or look at before this answer leaves, in one short sentence; with it someone reads the answer first"`
 	Besides    string  `json:"besides,omitempty" jsonschema:"what a colleague has to do beside this answer, in one short sentence with a verb; with it someone reads the answer first, and it stays on the list until it is done"`
 }
@@ -683,6 +709,26 @@ func rank(r Request) int {
 	return n
 }
 
+func empty() error {
+	return fault.Bad("Die Antwort ist leer. | | Schreib etwas, oder schließ die Anfrage ab.", "The answer is empty. | | Write something, or close the request.")
+}
+
+// mayLeave says what stands in the way of this answer to this request, before anyone is asked for a yes to it.
+func (s *Service) mayLeave(ctx context.Context, r Request, ms []Message, a Answer) error {
+	if strings.TrimSpace(a.Text) == "" {
+		return empty()
+	}
+	if slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "out" && m.State == "leaving" }) {
+		return oneLeaves()
+	}
+	if b := backOf(ms); b != nil && b.Why == "gone" && b.To == r.Email {
+		return fault.New(409, "address-gone",
+			"An "+b.To+" kommt nichts an. | Diese Adresse gibt es nicht, die letzte Antwort kam zurück. | Trag die richtige ein, oder ruf kurz an.",
+			"Nothing arrives at "+b.To+". | There is no such address, the last answer came back. | Put in the right one, or give them a call.").Then("changeAddress")
+	}
+	return s.mayGo(ctx, r, ms, a.Files)
+}
+
 // send takes an answer on its way. It leaves a little later, so it can be recalled.
 func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, error) {
 	me := who.From(ctx)
@@ -690,9 +736,8 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 	if err != nil {
 		return Sent{}, err
 	}
-	a.Text = strings.TrimSpace(a.Text)
-	if a.Text == "" {
-		return Sent{}, fault.Bad("Die Antwort ist leer. | | Schreib etwas, oder schließ die Anfrage ab.", "The answer is empty. | | Write something, or close the request.")
+	if a.Text = strings.TrimSpace(a.Text); a.Text == "" {
+		return Sent{}, empty()
 	}
 	if a.To != "" && !strings.EqualFold(a.To, r.Email) {
 		c, err := s.customer(ctx, r.Customer)
@@ -712,19 +757,11 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		return Sent{}, err
 	}
 	for _, m := range ms {
-		if m.Dir == "out" && m.State == "leaving" {
-			return Sent{}, oneLeaves()
-		}
 		if m.Dir == "in" {
 			last = m
 		}
 	}
-	if b := backOf(ms); b != nil && b.Why == "gone" && b.To == r.Email {
-		return Sent{}, fault.New(409, "address-gone",
-			"An "+b.To+" kommt nichts an. | Diese Adresse gibt es nicht, die letzte Antwort kam zurück. | Trag die richtige ein, oder ruf kurz an.",
-			"Nothing arrives at "+b.To+". | There is no such address, the last answer came back. | Put in the right one, or give them a call.").Then("changeAddress")
-	}
-	if err := s.mayGo(ctx, r, ms, a.Files); err != nil {
+	if err := s.mayLeave(ctx, r, ms, a); err != nil {
 		return Sent{}, err
 	}
 	subject := s.subject(ctx, r, last, byItself)
@@ -766,7 +803,7 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 			set["refs"] = append(append([]string{}, last.Refs...), last.MailID)
 		}
 	}
-	promised := store.Parse(a.PromiseDay)
+	promised := store.Parse(string(a.PromiseDay))
 	law := lawful(r)
 	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
 		// Two may have said yes in the same moment.
@@ -901,7 +938,7 @@ func (s *Service) recall(ctx context.Context, in struct {
 		if err != nil {
 			return err
 		}
-		raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Written: day(store.Parse(m.At).In(s.Config.Zone)), Subject: r.Subject, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft, Ours: m.Ours, Private: len(m.Cc) == 0, Promise: r.DueWhy, PromiseDay: r.DueAt, Besides: besides})
+		raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Written: day(store.Parse(m.At).In(s.Config.Zone)), Subject: r.Subject, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft, Ours: m.Ours, Private: len(m.Cc) == 0, Promise: r.DueWhy, PromiseDay: op.Day(r.DueAt), Besides: besides})
 		if err != nil {
 			return err
 		}
@@ -1220,7 +1257,7 @@ func (s *Service) heard(ctx context.Context, r Request, text string, files []int
 type ManyIn struct {
 	Requests []int64 `json:"requests,omitempty" jsonschema:"the requests' numbers"`
 	Topic    int64   `json:"topic,omitempty" jsonschema:"in place of numbers: everyone who waits for an answer on this topic"`
-	Since    string  `json:"since,omitempty" jsonschema:"with topic: only those who wrote since then"`
+	Since    op.When `json:"since,omitempty" jsonschema:"with topic: only those who wrote since then"`
 	Wave     bool    `json:"wave,omitempty" jsonschema:"with topic: only those who write because of what makes many write right now"`
 	Text     string  `json:"text" jsonschema:"what everyone reads, after a greeting with their name, which is added"`
 	Done     bool    `json:"done,omitempty" jsonschema:"their requests are settled with it"`
@@ -1267,14 +1304,20 @@ func (s *Service) many(ctx context.Context, in ManyIn) ([]int64, error) {
 	return store.All[int64](ctx, s.DB, `SELECT id FROM request WHERE topic=? AND waits_since<>'' AND at>=? AND kinds='[]' AND wave>=? ORDER BY id`, in.Topic, in.Since, in.Wave)
 }
 
+// toMany are the requests the same goes to, or why it cannot.
+func (s *Service) toMany(ctx context.Context, in ManyIn) ([]int64, error) {
+	ids, err := s.many(ctx, in)
+	if err == nil && (strings.TrimSpace(in.Text) == "" || len(ids) == 0) {
+		err = fault.Bad("Wem soll ich was schreiben? | | Sag mir, um welche Anfragen es geht, und die Nachricht.", "What should I write to whom? | | Tell me which requests, and the message.")
+	}
+	return ids, err
+}
+
 func (s *Service) answerMany(ctx context.Context, in ManyIn) (ManyOut, error) {
 	out := ManyOut{Messages: []int64{}}
-	ids, err := s.many(ctx, in)
+	ids, err := s.toMany(ctx, in)
 	if err != nil {
 		return out, err
-	}
-	if strings.TrimSpace(in.Text) == "" || len(ids) == 0 {
-		return out, fault.Bad("Wem soll ich was schreiben? | | Sag mir, um welche Anfragen es geht, und die Nachricht.", "What should I write to whom? | | Tell me which requests, and the message.")
 	}
 	for _, id := range ids {
 		r, err := s.request(ctx, id)

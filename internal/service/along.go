@@ -33,7 +33,7 @@ type AlongIn struct {
 }
 
 func (s *Service) alongOps() {
-	op.Add(s.R, op.Op{Name: "sendAlong", Kind: op.Write, Title: words.T{De: "Geht ab jetzt mit", En: "Goes along from now on"},
+	op.Add(s.R, op.Op{Name: "sendAlong", Kind: op.Write, Rare: true, Does: words.T{De: "Immer mitschicken", En: "Always send along"}, Title: words.T{De: "Geht ab jetzt mit", En: "Goes along from now on"},
 		About: "Sends one more file along with the answers on a topic from now on, wherever a customer needs it: a form, a manual, a size chart. It reaches everyone who asks, so nothing that belongs to one customer. To take one away, give changeTopic the files that stay."},
 		func(ctx context.Context, in AlongIn) (Topic, error) {
 			t, err := s.topic(ctx, in.Topic)

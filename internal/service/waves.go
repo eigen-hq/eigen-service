@@ -13,6 +13,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/ai"
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/cause"
@@ -134,7 +135,7 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 		}
 		if sudden && c.Say != "" && waits >= crowd {
 			p.Op = "answerMany"
-			p.Input, _ = json.Marshal(ManyIn{Topic: t.ID, Since: store.Time(w.Since), Wave: true, Text: c.Say})
+			p.Input, _ = json.Marshal(ManyIn{Topic: t.ID, Since: op.When(store.Time(w.Since)), Wave: true, Text: c.Say})
 		}
 		if !sudden {
 			p.Input, _ = json.Marshal(EndIn{Topic: t.ID, What: c.End, Words: ready(c.Words, t)})

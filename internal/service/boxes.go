@@ -63,7 +63,7 @@ func (s *Service) boxOps() {
 		About: "The mailboxes customers write to, whether they can be read right now, and which could be connected."},
 		func(ctx context.Context, _ app.None) (Boxes, error) { return s.boxes(ctx) })
 	// Reach: from then on everyone who may open this app reads that mailbox, and answers leave from it.
-	op.Add(s.R, op.Op{Name: "connectCellBox", Kind: op.Reach, Admin: true, Title: words.T{De: "Postfach verbunden", En: "Connected a mailbox"},
+	op.Add(s.R, op.Op{Name: "connectCellBox", Kind: op.Reach, Admin: true, Rare: true, Does: words.T{De: "Postfach verbinden", En: "Connect a mailbox"}, Title: words.T{De: "Postfach verbunden", En: "Connected a mailbox"},
 		About: "Connects a shared mailbox of the cell, such as contact@: the app reads what customers write there and answers from it. If there is none with this address, it is made. Needs an admin of the cell."},
 		s.connectCellBox,
 		op.Card(func(ctx context.Context, in cellBoxIn) (string, string) {
@@ -74,10 +74,10 @@ func (s *Service) boxOps() {
 			return words.T{De: "Postfach „" + first(in.Address, 80) + "“ verbinden: Alle hier lesen es dann, und Antworten gehen von dort raus" + as,
 				En: "Connect the mailbox “" + first(in.Address, 80) + "”: everyone here reads it then, and answers leave from it" + as}.In(who.From(ctx).Lang), ""
 		}))
-	op.Add(s.R, op.Op{Name: "connectBox", Kind: op.Write, Admin: true, Closed: words.T{De: "Ein Passwort gibst nur du selbst ein.", En: "Only you type a password."}.En, Title: words.T{De: "Postfach verbunden", En: "Connected a mailbox"},
+	op.Add(s.R, op.Op{Name: "connectBox", Kind: op.Write, Admin: true, Closed: words.T{De: "Ein Passwort gibst nur du selbst ein.", En: "Only you type a password."}.En, Does: words.T{De: "Postfach verbinden", En: "Connect a mailbox"}, Title: words.T{De: "Postfach verbunden", En: "Connected a mailbox"},
 		About: "Connects a mailbox with any other provider, with its address and password. The servers are found by themselves where the provider names them."},
 		s.connectBox)
-	op.Add(s.R, op.Op{Name: "changeBox", Kind: op.Reach, Admin: true, Title: words.T{De: "Postfach geändert", En: "Changed a mailbox"},
+	op.Add(s.R, op.Op{Name: "changeBox", Kind: op.Reach, Admin: true, Rare: true, Does: words.T{De: "Postfach ändern", En: "Change a mailbox"}, Title: words.T{De: "Postfach geändert", En: "Changed a mailbox"},
 		About: "Changes the sender's name customers see for a mailbox."},
 		func(ctx context.Context, in struct {
 			Box  int64  `json:"box"`
@@ -96,7 +96,7 @@ func (s *Service) boxOps() {
 			return words.T{De: "Mails von " + b.Address + " tragen den Namen „" + first(in.Name, 80) + "“", En: "Mail from " + b.Address + " carries the name “" + first(in.Name, 80) + "”"}.In(who.From(ctx).Lang), ""
 		}))
 	// Reach: from then on nobody here hears of what customers write there.
-	op.Add(s.R, op.Op{Name: "disconnectBox", Kind: op.Reach, Admin: true, Title: words.T{De: "Postfach getrennt", En: "Disconnected a mailbox"},
+	op.Add(s.R, op.Op{Name: "disconnectBox", Kind: op.Reach, Admin: true, Rare: true, Does: words.T{De: "Postfach trennen", En: "Disconnect a mailbox"}, Title: words.T{De: "Postfach getrennt", En: "Disconnected a mailbox"},
 		About: "Stops reading a mailbox. The mail in it and the requests here stay."},
 		func(ctx context.Context, in struct {
 			Box int64 `json:"box"`

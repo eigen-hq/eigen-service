@@ -34,7 +34,7 @@ func (s *Service) houseOps() {
 	op.Add(s.R, op.Op{Name: "getHouse", Kind: op.Read, Title: words.T{De: "Wie wir antworten", En: "How we answer"},
 		About: "How the company writes to customers, what it does, and whether the public page where customers ask is on."},
 		func(ctx context.Context, _ app.None) (House, error) { return s.houseAsShown(ctx) })
-	op.Add(s.R, op.Op{Name: "changeHouse", Kind: op.Reach, Title: words.T{De: "Geändert, wie wir antworten", En: "Changed how we answer"},
+	op.Add(s.R, op.Op{Name: "changeHouse", Kind: op.Reach, Rare: true, Does: words.T{De: "Ändern, wie wir antworten", En: "Change how we answer"}, Title: words.T{De: "Geändert, wie wir antworten", En: "Changed how we answer"},
 		About: "Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page with its color, logo and phone number. Only the given fields change. Use it when someone says how answers should sound."},
 		func(ctx context.Context, in HouseIn) (House, error) {
 			set := store.Set{}
@@ -88,12 +88,41 @@ func (s *Service) houseOps() {
 		// What the company does proves facts in answers nobody reads, and the rest stands on the public page.
 		op.Card(func(ctx context.Context, _ HouseIn) (string, string) {
 			return words.T{De: "Ändern, wie wir antworten", En: "Change how we answer"}.In(who.From(ctx).Lang), ""
-		}), carries(s, func(in HouseIn) []int64 {
+		}), op.Reads(whatChanges), carries(s, func(in HouseIn) []int64 {
 			if in.Logo == nil {
 				return nil
 			}
 			return some(*in.Logo)
 		}))
+}
+
+// whatChanges is what someone reads who says yes to it elsewhere than in the app, each by its name on the page.
+func whatChanges(ctx context.Context, in HouseIn) string {
+	var out []string
+	say := func(name words.T, to *string) {
+		if to != nil {
+			out = append(out, name.In(who.From(ctx).Lang)+": "+orElse(strings.TrimSpace(*to), words.T{De: "wird leer", En: "becomes empty"}.In(who.From(ctx).Lang)))
+		}
+	}
+	say(words.T{De: "So schreibe ich", En: "How I write"}, in.Voice)
+	say(words.T{De: "Das macht ihr", En: "What you do"}, in.About)
+	say(words.T{De: "Website", En: "Website"}, in.Website)
+	say(words.T{De: "Begrüßung auf der Seite", En: "Greeting on the page"}, in.Hello)
+	say(words.T{De: "Telefon auf der Seite", En: "Phone on the page"}, in.Phone)
+	say(words.T{De: "Impressum", En: "Imprint"}, in.Imprint)
+	say(words.T{De: "Datenschutzerklärung", En: "Privacy notice"}, in.Privacy)
+	say(words.T{De: "Farbe der Seite", En: "Color of the page"}, in.Color)
+	switch {
+	case in.Page == nil:
+	case *in.Page:
+		out = append(out, words.T{De: "Die Seite für Kunden geht auf.", En: "The page for customers opens."}.In(who.From(ctx).Lang))
+	default:
+		out = append(out, words.T{De: "Die Seite für Kunden geht zu.", En: "The page for customers closes."}.In(who.From(ctx).Lang))
+	}
+	if in.Logo != nil {
+		out = append(out, words.T{De: "Die Seite bekommt ein anderes Logo.", En: "The page gets another logo."}.In(who.From(ctx).Lang))
+	}
+	return strings.Join(out, "\n")
 }
 
 // retitle says in the log what it was that changed: "how we answer" is true of the tone alone.

@@ -550,7 +550,7 @@ var evals = []evalCase{
 		for at.Weekday() != time.Tuesday {
 			at = at.AddDate(0, 0, 1)
 		}
-		e.is(matches(x.Text, `dienstag`) && x.PromiseDay == day(at) && x.Promise != "", "the promise: ", x.Promise, x.PromiseDay)
+		e.is(matches(x.Text, `dienstag`) && string(x.PromiseDay) == day(at) && x.Promise != "", "the promise: ", x.Promise, x.PromiseDay)
 	}},
 	{"many cannot pay", func(e *eval) {
 		for i, s := range []string{

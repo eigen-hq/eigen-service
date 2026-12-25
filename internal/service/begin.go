@@ -33,7 +33,7 @@ type Begun struct {
 }
 
 func (s *Service) beginOps() {
-	op.Add(s.R, op.Op{Name: "writeFirst", Kind: op.Write, Title: words.T{De: "Nachricht begonnen", En: "Began a message"},
+	op.Add(s.R, op.Op{Name: "writeFirst", Kind: op.Write, Does: words.T{De: "Eine Nachricht beginnen", En: "Begin a message"}, Title: words.T{De: "Nachricht begonnen", En: "Began a message"},
 		About: "Writes to a customer who did not ask: their repair is ready, an appointment has to move. Say what they should hear; the agent writes the mail in the company's voice, which takes about a minute, and lays it ready as a card. Nothing leaves before a person has read it and said yes. For a customer with an open request about the same matter use tellAgent with that request. Not for advertising."},
 		func(ctx context.Context, in BeginIn) (Begun, error) {
 			r, err := s.writeFirst(ctx, in)

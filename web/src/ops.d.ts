@@ -14,7 +14,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Said yes
+         * Say yes
          * @description Says yes to a prepared step and carries it out. Only after the person themself said yes to exactly this step, having seen it.
          */
         post: operations["acceptProposal"];
@@ -54,7 +54,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Wrote to many
+         * Write the same to many
          * @description Writes the same news to everyone of several open requests, each with their name, in their own request. For an outage that is over or a delay everyone waits on. Find the requests first.
          */
         post: operations["answerMany"];
@@ -74,7 +74,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Made it ask first
+         * Have it ask first again
          * @description Makes the agent ask a person again before each answer on a topic.
          */
         post: operations["askFirst"];
@@ -94,7 +94,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Asked someone outside
+         * Ask someone outside
          * @description Asks someone who is neither the customer nor a colleague here about a request, by mail: the parcel service, a supplier. What they answer comes into the same request, and the agent writes the customer's answer with it. Until then the customer goes on waiting for us. To have the agent write the question, tell it with tellAgent whom to ask and at which address.
          */
         post: operations["askOutside"];
@@ -114,7 +114,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Changed a mail address
+         * Change a mail address
          * @description Changes the mail address a customer's answers go to. If someone with that address is known already, the requests of both belong together from then on.
          */
         post: operations["changeAddress"];
@@ -134,7 +134,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Changed a mailbox
+         * Change a mailbox
          * @description Changes the sender's name customers see for a mailbox.
          */
         post: operations["changeBox"];
@@ -154,7 +154,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Changed a contact
+         * Change a contact
          * @description Changes a customer's name, phone, company, or the note about them that only colleagues see. Their mail address is changed with changeAddress.
          */
         post: operations["changeCustomer"];
@@ -174,7 +174,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Changed how we answer
+         * Change how we answer
          * @description Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page with its color, logo and phone number. Only the given fields change. Use it when someone says how answers should sound.
          */
         post: operations["changeHouse"];
@@ -194,7 +194,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * A notice for customers
+         * Give customers a notice
          * @description Tells customers what holds for a while: closed for holidays, a delay, something broken. Customers hear of it from now on wherever it matters to them, with the days it holds, and the page where they ask shows it from a week before. It goes before what topics say, and ends by itself after its last day. Use it whenever someone names something with an end. Is there one on it already (listNotices)? Then change that one by its number.
          */
         post: operations["changeNotice"];
@@ -214,7 +214,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Changed a request
+         * Change a request
          * @description Changes who takes care of a request (with a word to that colleague), its topic, how urgent it is, or the day it comes back by itself. With another topic the answer is written anew.
          */
         post: operations["changeRequest"];
@@ -234,7 +234,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Kept in mind
+         * Keep something in mind
          * @description Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. While released is false, a person still has to confirm it on the topic's page: say so, with the link to it (next). Until then someone reads each answer that uses it.
          */
         post: operations["changeTopic"];
@@ -274,7 +274,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Closed a request
+         * Close a request
          * @description Closes a request without another answer: it is settled, or (aside) it was no request at all, such as an advertisement. A new mail from the customer opens it again.
          */
         post: operations["closeRequest"];
@@ -294,7 +294,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Connected a mailbox
+         * Connect a mailbox
          * @description Connects a mailbox with any other provider, with its address and password. The servers are found by themselves where the provider names them. Not for an AI: Only you type a password.
          */
         post: operations["connectBox"];
@@ -314,7 +314,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Connected a mailbox
+         * Connect a mailbox
          * @description Connects a shared mailbox of the cell, such as contact@: the app reads what customers write there and answers from it. If there is none with this address, it is made. Needs an admin of the cell.
          */
         post: operations["connectCellBox"];
@@ -334,7 +334,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Counted old requests
+         * Count old requests
          * @description How many settled requests forgetAfter would delete right away. Look here before setting it.
          */
         post: operations["countOld"];
@@ -354,7 +354,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Took down a request
+         * Take down a request
          * @description Puts in a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. The answer goes to the customer's mail address; without one it is ready to be told by phone.
          */
         post: operations["createRequest"];
@@ -374,7 +374,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Declined
+         * Decline
          * @description Says no to a prepared step, with the reason if the person gave one.
          */
         post: operations["declineProposal"];
@@ -394,7 +394,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Disconnected a mailbox
+         * Disconnect a mailbox
          * @description Stops reading a mailbox. The mail in it and the requests here stay.
          */
         post: operations["disconnectBox"];
@@ -414,7 +414,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Deleted a standing order
+         * Delete a standing order
          * @description Ends a standing order of this person. For "you need not tell me that any more". To stop it only for a while, pause it with updateRoutine.
          */
         post: operations["dropRoutine"];
@@ -434,7 +434,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Took care of the cause
+         * Say that the cause is taken care of
          * @description Keeps that what made so many people ask about a topic is taken care of: it stands on the website now, it is repaired, they hear of it beforehand. After two weeks the agent looks whether fewer ask, and says so. It writes to nobody and changes no answer.
          */
         post: operations["endCause"];
@@ -454,7 +454,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ended a notice
+         * End a notice
          * @description Ends a notice for customers before its last day.
          */
         post: operations["endNotice"];
@@ -574,7 +574,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Deleted somebody's data
+         * Delete somebody's data
          * @description Deletes for good what nobody needs any more about somebody who asks for it (GDPR, article 17) or is in here by mistake: out of the history, the cards and the talks too, out of this one a little later. What a law wants stays, and goes by itself on the day the answer names. Call lookAtForgetting first. ref is customer/12, with the customer's number from getRequest or findRequests.
          */
         post: operations["forgetPerson"];
@@ -594,7 +594,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Deleted a document
+         * Delete a document
          * @description Deletes a document that was read, for good. The topics written from it stay.
          */
         post: operations["forgetSource"];
@@ -794,7 +794,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Handed on
+         * Hand on
          * @description Hands a prepared step to a colleague, takes one over (to: me), or leaves it to whoever comes first.
          */
         post: operations["handProposal"];
@@ -814,7 +814,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Took off the customers' page
+         * Take off the customers' page
          * @description Takes a topic off the page where customers ask. It is still used for answers.
          */
         post: operations["hideTopic"];
@@ -834,7 +834,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Joined requests
+         * Join requests
          * @description Puts two requests of the same customer together when they are about the same matter: they wrote twice, or called after their mail. One conversation and one answer stay, and the agent writes it anew from both. What was prepared for either goes. Both numbers lead there from then on.
          */
         post: operations["joinRequests"];
@@ -1114,7 +1114,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Looked at what can be deleted
+         * Look at what can be deleted
          * @description What forgetPerson would do with the same input: what goes for good, what has to stay, why and until when, which loose papers go too, what is better done before (first), and the answer they would get. It changes nothing. Tell the person before you ask for their yes. ref is customer/12, with the customer's number from getRequest or findRequests.
          */
         post: operations["lookAtForgetting"];
@@ -1134,7 +1134,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Merged topics
+         * Merge topics
          * @description Puts one topic into another when they are about the same: requests move along. Afterwards change the texts and files of the one that stays, if something of the other is missing there.
          */
         post: operations["mergeTopics"];
@@ -1154,7 +1154,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Parted requests again
+         * Part requests again
          * @description Takes a request out of the one it was joined to, by a person or by the agent, because they are two matters after all. Each has its own conversation again, and the agent writes to each what is still open.
          */
         post: operations["partRequests"];
@@ -1194,7 +1194,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Wrote an answer
+         * Write an answer
          * @description Lays an answer to a customer ready. Every price, date, number and link in it is looked up in the topics named and in the conversation; it says what stands nowhere. A person decides on it, or it leaves by itself where the topic allows that.
          */
         post: operations["prepareAnswer"];
@@ -1254,7 +1254,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Recalled an answer
+         * Recall an answer
          * @description Takes back an answer that has not left yet. It lies ready again as it was.
          */
         post: operations["recallAnswer"];
@@ -1274,7 +1274,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Recalled them all
+         * Recall them all
          * @description Takes back what answerMany just sent to many, as far as it has not left. It lies ready again as one message to all of them.
          */
         post: operations["recallMany"];
@@ -1294,7 +1294,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Removed a topic
+         * Remove a topic
          * @description Takes a topic away. Its requests stay; new ones like them have no topic until one fits.
          */
         post: operations["removeTopic"];
@@ -1314,7 +1314,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Opened again
+         * Open a request again
          * @description Opens a closed request again, or brings back one that was set aside. The agent takes a fresh look at it.
          */
         post: operations["reopenRequest"];
@@ -1334,7 +1334,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Did a standing order right away
+         * Do a standing order right away
          * @description Carries out a standing order once, now, in the background; what it finds lies on their desk in a few minutes. Its fixed times stay as they are. If they want to know right here, do the task yourself instead.
          */
         post: operations["runRoutine"];
@@ -1394,7 +1394,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Goes along from now on
+         * Always send along
          * @description Sends one more file along with the answers on a topic from now on, wherever a customer needs it: a form, a manual, a size chart. It reaches everyone who asks, so nothing that belongs to one customer. To take one away, give changeTopic the files that stay.
          */
         post: operations["sendAlong"];
@@ -1414,7 +1414,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Sent an answer
+         * Send an answer
          * @description Sends an answer to the customer, from the address they wrote to.
          */
         post: operations["sendAnswer"];
@@ -1434,7 +1434,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Sent word in the meantime
+         * Send word in the meantime
          * @description Writes to a customer at once while a colleague still has to do or find out something: that it is here, who looks at it, what to do until then. It is no answer, the request stays open. A card with a question or a task may hold a text for it (meanwhile).
          */
         post: operations["sendWord"];
@@ -1494,7 +1494,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Said what to do
+         * Say what to do
          * @description Tells the agent of this app something about a request, in plain words: what to answer, what was done, what it asked for. It writes the answer anew with it, and asks whether the same holds for requests like it.
          */
         post: operations["tellAgent"];
@@ -1554,7 +1554,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Asked a trial question
+         * Ask a trial question
          * @description Shows what the agent would answer to a customer's question, where each fact comes from, and whether it would leave without anyone reading it. Nothing is kept or sent. Use it to check a topic after changing it, or when someone wants to see how answers sound.
          */
         post: operations["tryQuestion"];
@@ -1594,7 +1594,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Changed a standing order
+         * Change a standing order
          * @description Changes a standing order of this person: what to do, the days, the time, or pauses it and lets it run again. Give only what is different. Say back when it runs from now on.
          */
         post: operations["updateRoutine"];
@@ -1614,7 +1614,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Began a message
+         * Begin a message
          * @description Writes to a customer who did not ask: their repair is ready, an appointment has to move. Say what they should hear; the agent writes the mail in the company's voice, which takes about a minute, and lays it ready as a card. Nothing leaves before a person has read it and said yes. For a customer with an open request about the same matter use tellAgent with that request. Not for advertising.
          */
         post: operations["writeFirst"];
@@ -1659,7 +1659,7 @@ export interface operations {
                     id: number;
                     /** @description its title word for word; an assistant gives it, so that the person sees what they agree to */
                     title?: string;
-                    /** @description when to do it, if not now: a time in UTC (RFC 3339) */
+                    /** @description when to do it, if not now: a time, 2026-01-31 10:00, local */
                     at?: string;
                     /** @description fields of its input the person changed on the page, by name */
                     changes?: {
@@ -1819,9 +1819,9 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @description the requests' numbers */
-                    requests?: number[];
-                    /** @description in place of numbers: everyone who waits for an answer on this topic */
-                    topic?: number;
+                    requests?: (number | string)[];
+                    /** @description in place of numbers: everyone who waits for an answer on this topic (or title) */
+                    topic?: number | string;
                     /** @description with topic: only those who wrote since then */
                     since?: string;
                     /** @description with topic: only those who write because of what makes many write right now */
@@ -1870,8 +1870,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the topic's number */
-                    topic: number;
+                    /** @description the topic's number (or title) */
+                    topic: number | string;
                 };
             };
         };
@@ -1946,7 +1946,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    request: number;
+                    /** @description its number, #12, or the customer when they have one open */
+                    request: number | string;
                     /** @description their mail address, never the customer's */
                     to: string;
                     /** @description who they are, as one says it here, such as Deutsche Post */
@@ -2003,7 +2004,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    customer: number;
+                    /** @description its number, name or mail address */
+                    customer: number | string;
                     email: string;
                 };
             };
@@ -2115,7 +2117,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    customer: number;
+                    /** @description its number, name or mail address */
+                    customer: number | string;
                     name?: null | string;
                     phone?: null | string;
                     company?: null | string;
@@ -2256,7 +2259,7 @@ export interface operations {
                     notice?: number;
                     /** @description as customers read it, in one or two sentences, with the days written out */
                     text: string;
-                    /** @description the first day it holds (2026-01-31). With neither day given, the days its text names count; else today */
+                    /** @description the first day it holds. With neither day given, the days its text names count; else today */
                     starts?: string;
                     /** @description the last day it holds; left out: until someone ends it */
                     ends?: string;
@@ -2316,14 +2319,15 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    request: number;
-                    /** @description the colleague who takes it, by sub from listPeople; me: the person asking; empty: nobody in particular */
+                    /** @description its number, #12, or the customer when they have one open */
+                    request: number | string;
+                    /** @description who takes it: a colleague's name, me, or nobody */
                     owner?: null | string;
-                    /** @description the topic it belongs to */
-                    topic?: null | number;
+                    /** @description the topic it belongs to (or title) */
+                    topic?: null | number | string;
                     /** @description 0 not, 1 soon, 2 now */
                     urgent?: null | number;
-                    /** @description the day it comes back by itself (2026-01-31); empty: none */
+                    /** @description the day it comes back by itself; empty: none */
                     due?: null | string;
                     /** @description what is due then, in a few words */
                     dueWhy?: null | string;
@@ -2414,8 +2418,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the topic's number; left out, a new one is made */
-                    topic?: number;
+                    /** @description the topic's number; left out, a new one is made (or title) */
+                    topic?: number | string;
                     /** @description two or three words */
                     title?: null | string;
                     /** @description which questions belong to it, in one sentence */
@@ -2434,8 +2438,8 @@ export interface operations {
                     learned?: {
                         /** @description what is new, in one sentence */
                         what: string;
-                        /** @description the request it came up in */
-                        request?: number;
+                        /** @description the request it came up in (or #12, or the customer when they have one open) */
+                        request?: number | string;
                         /** @description the document it stands in */
                         file?: number;
                         /** @description who said it */
@@ -2515,7 +2519,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    request: number;
+                    /** @description its number, #12, or the customer when they have one open */
+                    request: number | string;
                     /** @description the whole answer as the customer reads it, from the greeting on, without closing words and name: those are added */
                     text: string;
                     /** @description another mail address of theirs, where the one we have leads nowhere; it is kept */
@@ -2523,7 +2528,7 @@ export interface operations {
                     /** @description only where we write first (channel us): the mail's subject */
                     subject?: string;
                     /** @description the topics its facts come from */
-                    topics?: number[];
+                    topics?: (number | string)[];
                     /** @description files to send along, by number */
                     files?: number[];
                     /** @description the day the text was written, set by itself (2026-01-31) */
@@ -2532,7 +2537,7 @@ export interface operations {
                     leaves?: string;
                     /** @description what the answer promises to do later, in a few words; empty when it promises nothing */
                     promise?: string;
-                    /** @description by which day (2026-01-31) */
+                    /** @description by which day */
                     promiseDay?: string;
                     /** @description what the agent had written; leave it as it is */
                     draft?: string;
@@ -2654,7 +2659,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    request: number;
+                    /** @description its number, #12, or the customer when they have one open */
+                    request: number | string;
                     /** @description it was no request at all */
                     aside?: boolean;
                     /** @description in a few words */
@@ -2945,8 +2951,8 @@ export interface operations {
                      * @enum {string}
                      */
                     channel?: "mail" | "page" | "phone" | "assistant" | "us";
-                    /** @description instead of name and address: the customer's number, see findCustomers */
-                    customer?: number;
+                    /** @description instead of name and address: the customer's number, see findCustomers (or name or mail address) */
+                    customer?: number | string;
                 };
             };
         };
@@ -3240,7 +3246,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    topic: number;
+                    /** @description its number, title */
+                    topic: number | string;
                     /** @description what was done, where it is something else than what was recommended, in one sentence and only what they said */
                     what?: string;
                     /** @description the words on the website, only where they gave them */
@@ -3537,14 +3544,17 @@ export interface operations {
                     text?: string;
                     /** @description only this customer's */
                     email?: string;
-                    topic?: number;
+                    /** @description its number, title */
+                    topic?: number | string;
+                    /** @description only what this colleague takes care of: a name or me; nobody: what nobody took */
+                    owner?: string;
                     /** @enum {string} */
                     state?: "working" | "you" | "waiting" | "done" | "aside";
                     /** @description only what is not finished */
                     open?: boolean;
                     /** @description only customers who wait for us now, the longest first */
                     waits?: boolean;
-                    /** @description only those that came from this day on (2026-01-31) */
+                    /** @description only those that came from this day on */
                     since?: string;
                     /** @description 20 when left out, at most 200 */
                     limit?: number;
@@ -4039,7 +4049,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the first day (2026-01-31); 30 days up to the last when left out */
+                    /** @description the first day; 30 days up to the last when left out */
                     from?: string;
                     /** @description the last day; today when left out */
                     to?: string;
@@ -4220,8 +4230,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the request's number */
-                    request: number;
+                    /** @description the request's number (or #12, or the customer when they have one open) */
+                    request: number | string;
                 };
             };
         };
@@ -5207,8 +5217,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the topic's number */
-                    topic: number;
+                    /** @description the topic's number (or title) */
+                    topic: number | string;
                 };
             };
         };
@@ -5320,7 +5330,7 @@ export interface operations {
                 "application/json": {
                     /** @description the proposal's number */
                     id: number;
-                    /** @description the colleague's sub from listPeople, or me; left out: whoever comes first */
+                    /** @description a colleague: name or me; left out: whoever comes first */
                     to?: string;
                 };
             };
@@ -5392,8 +5402,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the topic's number */
-                    topic: number;
+                    /** @description the topic's number (or title) */
+                    topic: number | string;
                 };
             };
         };
@@ -5468,8 +5478,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description one of the two */
-                    request: number;
+                    /** @description one of the two (or #12, or the customer when they have one open) */
+                    request: number | string;
                     /** @description the other one, of the same customer */
                     with: number;
                 };
@@ -6328,6 +6338,8 @@ export interface operations {
                                     href: string;
                                 };
                             };
+                            /** @description the number of the card, for getProposal, acceptProposal and declineProposal */
+                            "cell.internal:proposal"?: number;
                             /** @description buttons: a tool of this app and what to call it with once the person pressed it; the first is what we recommend */
                             "cell.internal:actions"?: {
                                 title: string;
@@ -6516,8 +6528,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the number of the one that comes out, see came of its messages */
-                    request: number;
+                    /** @description the number of the one that comes out, see came of its messages (or #12, or the customer when they have one open) */
+                    request: number | string;
                 };
             };
         };
@@ -6605,7 +6617,7 @@ export interface operations {
                 "application/json": {
                     /** @description the proposal's number */
                     id: number;
-                    /** @description when it comes back: a day (2026-01-31) or a time in UTC (RFC 3339) */
+                    /** @description when it comes back: a day, 2026-01-31, or a time, 2026-01-31 10:00, local */
                     until: string;
                 };
             };
@@ -6677,20 +6689,21 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    request: number;
+                    /** @description its number, #12, or the customer when they have one open */
+                    request: number | string;
                     /** @description the whole answer as the customer reads it, from the greeting on, in their language, without closing words and name: those are added */
                     text: string;
                     /** @description only where we write first (channel us): the mail's subject */
                     subject?: string;
                     /** @description every topic a fact in it comes from, by number */
-                    topics?: number[];
+                    topics?: (number | string)[];
                     /** @description files to send along, by number */
                     files?: number[];
                     /** @description where the customer writes in another language than the company's: the same answer in the company's, for whoever releases it */
                     ours?: string;
                     /** @description what it promises we do later, in a few words; left out when it promises nothing */
                     promise?: string;
-                    /** @description by which day (2026-01-31) */
+                    /** @description by which day */
                     promiseDay?: string;
                     /** @description what a colleague should know or look at before this answer leaves, in one short sentence; with it someone reads the answer first */
                     before?: string;
@@ -7002,8 +7015,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the topic's number */
-                    topic: number;
+                    /** @description the topic's number (or title) */
+                    topic: number | string;
                 };
             };
         };
@@ -7078,8 +7091,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the request's number */
-                    request: number;
+                    /** @description the request's number (or #12, or the customer when they have one open) */
+                    request: number | string;
                 };
             };
         };
@@ -7368,7 +7381,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    topic: number;
+                    /** @description its number, title */
+                    topic: number | string;
                     /** @description its number */
                     file: number;
                 };
@@ -7445,7 +7459,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    request: number;
+                    /** @description its number, #12, or the customer when they have one open */
+                    request: number | string;
                     /** @description the whole answer as the customer reads it, from the greeting on, without closing words and name: those are added */
                     text: string;
                     /** @description another mail address of theirs, where the one we have leads nowhere; it is kept */
@@ -7453,7 +7468,7 @@ export interface operations {
                     /** @description only where we write first (channel us): the mail's subject */
                     subject?: string;
                     /** @description the topics its facts come from */
-                    topics?: number[];
+                    topics?: (number | string)[];
                     /** @description files to send along, by number */
                     files?: number[];
                     /** @description the day the text was written, set by itself (2026-01-31) */
@@ -7462,7 +7477,7 @@ export interface operations {
                     leaves?: string;
                     /** @description what the answer promises to do later, in a few words; empty when it promises nothing */
                     promise?: string;
-                    /** @description by which day (2026-01-31) */
+                    /** @description by which day */
                     promiseDay?: string;
                     /** @description what the agent had written; leave it as it is */
                     draft?: string;
@@ -7520,7 +7535,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    request: number;
+                    /** @description its number, #12, or the customer when they have one open */
+                    request: number | string;
                     /** @description one to three sentences in their language, from the greeting on, without closing words and name: that it is here, who looks at it, what they should do or leave until then */
                     text: string;
                     /** @description where that is another language than the company's: the same in the company's */
@@ -7610,8 +7626,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the topic's number */
-                    topic: number;
+                    /** @description the topic's number (or title) */
+                    topic: number | string;
                 };
             };
         };
@@ -7721,7 +7737,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    request: number;
+                    /** @description its number, #12, or the customer when they have one open */
+                    request: number | string;
                     /** @description what to answer, what was done, or the answer to what the agent asked, in plain words */
                     text: string;
                     files?: number[];
@@ -7885,8 +7902,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the topic's number */
-                    topic: number;
+                    /** @description the topic's number (or title) */
+                    topic: number | string;
                 };
             };
         };
@@ -8154,6 +8171,10 @@ export interface operations {
                         back: number;
                         /** @description rows someone changed again since, left as they are */
                         kept: number;
+                        /** @description by name, at most 20: what the act added and is still here, because something new came to it since */
+                        stays?: string[];
+                        /** @description how many more of these there are */
+                        more?: number;
                     };
                 };
             };
@@ -8258,8 +8279,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the customer's number, when we know them */
-                    customer?: number;
+                    /** @description the customer's number, when we know them (or name or mail address) */
+                    customer?: number | string;
                     name?: string;
                     /** @description needed for someone we do not know yet */
                     email?: string;
