@@ -53,6 +53,9 @@ export const backAt = (iso: string) => {
 /** One or many: n(3, "Mensch wartet", "Menschen warten"). */
 export const many = (n: number, one: string, more: string) => (n === 1 ? one : more);
 
+/** The sentence of a topic someone looked for, and whether customers may hear it. */
+export const said = (x: Out<"findTopics">["topics"][number]) => (x.internal ? t("Nur für euch: ", "Only for you: ") : "") + (x.says || t("Dazu ist noch nichts aufgeschrieben.", "Nothing is written down on it yet."));
+
 /** What names a decision, also in an address: /?card=c12. */
 export const keyOf = (d: Decision) => (d.card.id ? `c${d.card.id}` : `r${d.request?.id}`);
 

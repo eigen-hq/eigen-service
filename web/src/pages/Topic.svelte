@@ -9,6 +9,7 @@
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import { api, live, over } from "../api.ts";
   import { unsent } from "../kept.ts";
   import Along from "../Along.svelte";
@@ -37,6 +38,8 @@
     if (dirty) unsent.put(`topic/${id}`, { was, says, how });
     else if (x) unsent.drop(`topic/${id}`);
   });
+  // On a phone what one looks up while a customer waits stands first; who answers comes after it.
+  const phone = new MediaQuery("max-width: 720px");
   const asks = $derived(!!x?.released && !x.alone && x.inARow >= x.needed);
   const doing = new Doing();
   const save = () =>
@@ -74,9 +77,8 @@
       <p class="lead">{x.covers}</p>
     </header>
 
-    {#if !x.released}
-      <section class="card ready call"><Mascot mood="think" size={52} /><div class="grow"><h2 class="t-title">{t("Stimmt das noch?", "Is this still right?")}</h2><p class="t2">{from}. {t("Lies kurz, was unten steht. Erst nach deinem Ja nutze ich es ohne Rückfrage.", "Have a quick look at what stands below. I use it without asking only after your yes.")}</p></div><button class="b p l" disabled={doing.now} onclick={dirty ? save : confirm}><Icon name="check" size={14} />{dirty ? t("So stimmt es", "Now it is right") : t("Ja, stimmt", "Yes, it is right")}</button></section>
-    {:else if asks}
+    {#snippet alone()}
+    {#if asks}
       <section class="card ready call"><Mascot mood="happy" size={52} /><div class="grow"><h2 class="t-title">{t("Darf ich das allein?", "May I do this alone?")}</h2><p class="t2">{t(`Die letzten ${num(x.inARow)} Antworten gingen unverändert raus. Unfälle, Beschwerden, Geld zurück, Kündigungen, Rechtliches und was ich nicht belegen kann, kommen trotzdem zu dir.`, `The last ${num(x.inARow)} answers went out unchanged. Accidents, complaints, money back, cancellations, legal matters and what I cannot trace still come to you.`)}</p></div><button class="b p l" disabled={doing.now} onclick={() => trust(true)}><Icon name="check" size={14} />{t("Ja, mach das allein", "Yes, do it by yourself")}</button><button class="b l" disabled={doing.now} onclick={() => trust(false)}>{t("Zeig mir weiter jede", "Keep showing me each")}</button></section>
     {:else}
       <section class="card call" class:ready={x.alone}>
@@ -87,6 +89,11 @@
         </div>
         <button class="sw" role="switch" aria-checked={x.alone} aria-label={t("Allein antworten", "Answer alone")} disabled={doing.now} onclick={() => trust(!x.alone)}></button>
       </section>
+    {/if}
+    {/snippet}
+    {#if !x.released}
+      <section class="card ready call"><Mascot mood="think" size={52} /><div class="grow"><h2 class="t-title">{t("Stimmt das noch?", "Is this still right?")}</h2><p class="t2">{from}. {t("Lies kurz, was unten steht. Erst nach deinem Ja nutze ich es ohne Rückfrage.", "Have a quick look at what stands below. I use it without asking only after your yes.")}</p></div><button class="b p l" disabled={doing.now} onclick={dirty ? save : confirm}><Icon name="check" size={14} />{dirty ? t("So stimmt es", "Now it is right") : t("Ja, stimmt", "Yes, it is right")}</button></section>
+    {:else if !phone.current}{@render alone()}
     {/if}
     {#if doing.fault}<Fault fault={doing.fault} small />{/if}
 
@@ -100,6 +107,7 @@
           <Along topic={id} files={x.files ?? []} shown={!!house.value?.page && x.released && x.shown} done={topic.again} />
           {#if house.value?.page && x.released && x.tell}<div class="page-too"><div><p class="b1">{t("Auf eurer Seite für Kunden", "On your page for customers")}</p><p class="small t2">{x.shown ? t("Wer dort danach sucht, findet es sofort und muss nicht erst schreiben.", "Whoever looks for it there finds it at once and need not write.") : t("Stell es dorthin, dann finden Kunden es, bevor sie schreiben.", "Put it there, and customers find it before they write.")}</p></div><button class="sw" role="switch" aria-checked={x.shown} aria-label={t("Auf der Seite für Kunden zeigen", "Show it on the page for customers")} disabled={doing.now || dirty} onclick={() => show(!x.shown)}></button></div>{/if}
         </section>
+        {#if x.released && phone.current}{@render alone()}{/if}
         <Try hint={t(`Etwas zu „${x.title}“ fragen`, `Ask something about “${x.title}”`)} />
         {#if x.lessons.length}
           <section class="card">

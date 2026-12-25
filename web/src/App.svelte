@@ -5,7 +5,7 @@
   import Pages from "@cell/app/Pages.svelte";
   import Sheet from "@cell/app/Sheet.svelte";
   import Start from "@cell/app/Start.svelte";
-  import { api, live } from "./api.ts";
+  import { api, live, said } from "./api.ts";
   import { noted } from "./back.ts";
   import { keys, left, press } from "./keys.svelte.ts";
   import Keys from "./Keys.svelte";
@@ -41,10 +41,9 @@
   $effect(noted);
 
   const find = async (q: string): Promise<Hit[]> => {
-    const [r, l] = await Promise.all([api.findRequests({ text: q, limit: 5 }), api.listTopics()]);
-    const low = q.toLowerCase();
+    const [r, l] = await Promise.all([api.findRequests({ text: q, limit: 5 }), api.findTopics({ text: q })]);
     return [
-      ...l.topics.filter((x) => x.title.toLowerCase().includes(low)).slice(0, 2).map((x): Hit => ({ href: `/topics/${x.id}`, title: x.title, sub: t("Thema", "Topic"), icon: "book" })),
+      ...l.topics.map((x): Hit => ({ href: `/topics/${x.topic}`, title: x.title, sub: said(x), icon: "book" })),
       ...r.requests.map((x): Hit => ({ href: `/requests/${x.id}`, title: x.name, sub: x.gist })),
     ];
   };

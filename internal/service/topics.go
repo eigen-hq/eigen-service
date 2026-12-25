@@ -123,6 +123,9 @@ func (s *Service) topicOps() {
 			l, err := s.topics(ctx, 0)
 			return Topics{l}, err
 		})
+	op.Add(s.R, op.Op{Name: "findTopics", Kind: op.Read, Title: words.T{De: "Thema suchen", En: "Find a topic"},
+		About: "Which topics a few words stand in, the best first, each with the one sentence that says it. For a quick look, such as what something costs while a customer is on the phone."},
+		s.findTopics)
 	op.Add(s.R, op.Op{Name: "getTopic", Kind: op.Read, Title: words.T{De: "Thema ansehen", En: "See a topic"},
 		About: "One topic in full, with how it goes."},
 		func(ctx context.Context, in topicIn) (TopicWhole, error) {
@@ -153,8 +156,8 @@ func (s *Service) topicOps() {
 			if err := trustable(t); err != nil && fault.Of(err).Code != "already-alone" {
 				return t, err
 			}
-			// What it tells everyone who asks, it may show them before they ask.
-			set := store.Set{"alone": true, "alone_at": store.Now(), "shown": true, "changed_at": store.Now()}
+			// One yes, one change: whether it also stands on the page for customers is a switch of its own.
+			set := store.Set{"alone": true, "alone_at": store.Now(), "changed_at": store.Now()}
 			if !t.Released { // whoever lets it answer alone has said that what it tells is right
 				set["released"], set["released_by"] = true, who.From(ctx).Name
 			}
@@ -165,11 +168,7 @@ func (s *Service) topicOps() {
 			if err != nil {
 				return "", ""
 			}
-			more := words.T{}
-			if !t.Shown {
-				more = words.T{De: " Es steht dann auch auf der Seite für Kunden.", En: " It then also stands on the page for customers."}
-			}
-			return words.T{De: "Darf ich „" + t.Title + "“ allein beantworten?" + more.De, En: "May I answer “" + t.Title + "” by myself?" + more.En}.In(who.From(ctx).Lang), topicRef(t.ID)
+			return words.T{De: "Darf ich „" + t.Title + "“ allein beantworten?", En: "May I answer “" + t.Title + "” by myself?"}.In(who.From(ctx).Lang), topicRef(t.ID)
 		}), op.Reads(func(ctx context.Context, in topicIn) string {
 			t, err := s.topic(ctx, in.Topic)
 			if err != nil || t.Released {
