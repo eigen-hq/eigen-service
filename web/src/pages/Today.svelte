@@ -252,7 +252,7 @@
       <section class="card"><Empty mood="happy" title={t("Für dich ist nichts zu tun.", "There is nothing for you to do.")} text={t("Was hereinkommt, beantworte ich. Wenn ich dich brauche, steht es hier.", "I answer what comes in. When I need you, it stands here.")} /></section>
     {/if}
 
-    {#if v && !reading}<Next {v} again={today.again} bind:first={asks} />{/if}
+    {#if v && !reading}<Next {me} {v} again={today.again} bind:first={asks} />{/if}
 
     {#if leaving.length}
       <section class="card">

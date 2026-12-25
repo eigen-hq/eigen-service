@@ -1,12 +1,13 @@
 <script lang="ts">
-  // The one step that helps most after the mailbox is connected: something to look things up in, then the page
-  // where customers ask. Who puts it off is not asked again in this browser.
-  import { data, Doing, t, tell } from "@cell/app";
+  // The one step that helps most: the mailbox, where customers write already, then something to look things up
+  // in, then the page where they ask. Who puts it off is not asked again in this browser.
+  import { data, Doing, t, tell, type Me } from "@cell/app";
   import Fault from "@cell/app/Fault.svelte";
   import { api, type Today } from "./api.ts";
+  import Boxes from "./Boxes.svelte";
   import Papers from "./Papers.svelte";
   import Site from "./Site.svelte";
-  let { v, again, first = $bindable() }: { v: Today; again: () => Promise<void>; /** Whether it asks for the first thing it needs; unknown until it knows the company. */ first?: boolean } = $props();
+  let { me, v, again, first = $bindable() }: { me: Me; v: Today; again: () => Promise<void>; /** Whether it asks for the first thing it needs; unknown until it knows the company. */ first?: boolean } = $props();
   const house = data(() => api.getHouse(), ["house"]);
   let later = $state(localStorage.getItem("next-later") ?? "");
   const put = (step: string) => {
@@ -20,10 +21,11 @@
   const step = $derived.by(() => {
     const h = house.value;
     if (!h) return "";
+    if (!v.boxes.length && me.person.admin && !later.includes("box")) return "box";
     if (!h.website && !v.drafts && v.topics < 5 && !later.includes("site")) return "site";
     return !h.page && v.topics > 2 && !later.includes("page") ? "page" : "";
   });
-  $effect(() => void (house.value && (first = step === "site")));
+  $effect(() => void (house.value && (first = step === "box" || step === "site")));
   const doing = new Doing();
   const open = () =>
     doing.do(async () => {
@@ -33,7 +35,14 @@
     }, true);
 </script>
 
-{#if step === "site"}
+{#if step === "box"}
+  <section class="card next">
+    <h2 class="t-title">{t("Eure Mails kenne ich noch nicht.", "I do not know your mails yet.")}</h2>
+    <p class="t2">{t("Bisher höre ich nur, wer auf eurer Seite fragt. Verbinde das Postfach, an das Kunden schreiben: Dann beantworte ich auch die, und lerne aus euren alten Antworten, wie ihr es macht.", "So far I hear only who asks on your page. Connect the mailbox customers write to: then I answer those too, and learn from your old answers how you do it.")}</p>
+    <Boxes {me} first />
+    <button class="b later" onclick={() => put("box")}>{t("Jetzt nicht", "Not now")}</button>
+  </section>
+{:else if step === "site"}
   <section class="card next">
     <h2 class="t-title">{v.topics ? t("Gib mir mehr zum Nachlesen.", "Give me more to look things up in.") : t("Noch weiß ich nichts über euch.", "I know nothing about you yet.")}</h2>
     <p class="t2">{t("So müsste ich bei fast jeder Frage dich fragen. Nenn mir eure Website: Dort lese ich Preise, Öffnungszeiten und Versand nach und schreibe die meisten Antworten gleich selbst.", "This way I would have to ask you about almost every question. Tell me your website: there I look up prices, opening hours and shipping, and write most answers myself right away.")}</p>

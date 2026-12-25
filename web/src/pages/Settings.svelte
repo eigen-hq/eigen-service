@@ -13,11 +13,16 @@
   let { me }: { me: Me } = $props();
   const house = data(() => api.getHouse(), ["house"]);
   const h = $derived(house.value);
-  let about = $state(""), voice = $state(""), site = $state(""), hello = $state(""), privacy = $state(""), imprint = $state(""), was = "";
+  let about = $state(""), voice = $state(""), site = $state(""), hello = $state(""), privacy = $state(""), imprint = $state(""), was: typeof h;
+  // What one is typing stays when something else on this page changes.
   $effect(() => {
-    const now = h && JSON.stringify(h);
-    if (!now || now === was) return;
-    untrack(() => ((was = now), (about = h!.about), (voice = h!.voice), (site = h!.website), (hello = h!.hello ?? ""), (privacy = h!.privacy ?? ""), (imprint = h!.imprint ?? "")));
+    if (!h) return;
+    const now = h, old = was;
+    was = now;
+    untrack(() => {
+      const next = (mine: string, of: "about" | "voice" | "website" | "hello" | "privacy" | "imprint") => (!old || mine === (old[of] ?? "") ? (now[of] ?? "") : mine);
+      [about, voice, site, hello, privacy, imprint] = [next(about, "about"), next(voice, "voice"), next(site, "website"), next(hello, "hello"), next(privacy, "privacy"), next(imprint, "imprint")];
+    });
   });
   const doing = new Doing(), reading = new Doing();
   const save = (x: Parameters<typeof api.changeHouse>[0], did = t("Gemerkt.", "Kept in mind.")) => doing.do(async () => (await api.changeHouse(x), tell(did, { undo: true }), await house.again()), true);
@@ -53,14 +58,14 @@
     <div class="grid2">
       <section class="card form">
         <h2 class="ct"><Icon name="write" />{t("So schreibe ich", "How I write")}</h2>
-        <div class="tones">{#each tones as [l, v] (l)}<button class="b" aria-pressed={voice === v} onclick={() => (voice = v)}>{l}</button>{/each}</div>
+        <div class="tones">{#each tones as [l, v] (l)}<button class="b" aria-pressed={voice === v} disabled={doing.now} onclick={() => voice !== v && ((voice = v), save({ voice }, t("Gut, so schreibe ich ab jetzt.", "Good, I write like this from now on.")))}>{l}</button>{/each}</div>
         <label class="field"><span>{t("In euren Worten", "In your words")}</span><textarea bind:value={voice} placeholder={t("Wir duzen, sind freundlich und kommen schnell zum Punkt. Wir sagen Rad, nicht Fahrrad.", "We are friendly and get to the point. We say bike, not bicycle.")}></textarea></label>
-        {#if voice !== h.voice}<div class="acts"><button class="b p l" disabled={doing.now} onclick={() => save({ voice })}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => (voice = h.voice)}>{t("Verwerfen", "Discard")}</button></div>{/if}
+        {#if voice !== h.voice && !doing.now}<div class="acts"><button class="b p l" disabled={doing.now} onclick={() => save({ voice })}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => (voice = h.voice)}>{t("Verwerfen", "Discard")}</button></div>{/if}
       </section>
       <section class="card form">
         <h2 class="ct"><Icon name="home" />{t("Das seid ihr", "This is you")}</h2>
         <label class="field"><span>{t("Was macht ihr?", "What do you do?")}</span><textarea bind:value={about} placeholder={t("Fahrradladen mit Werkstatt in Leipzig, seit 1998", "Bike shop with a workshop in Leeds, since 1998")}></textarea></label>
-        {#if about !== h.about}<div class="acts"><button class="b p l" disabled={doing.now} onclick={() => save({ about })}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => (about = h.about)}>{t("Verwerfen", "Discard")}</button></div>{/if}
+        {#if about !== h.about && !doing.now}<div class="acts"><button class="b p l" disabled={doing.now} onclick={() => save({ about })}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => (about = h.about)}>{t("Verwerfen", "Discard")}</button></div>{/if}
         <form class="site" onsubmit={(e) => (e.preventDefault(), site.trim() && void read())}><label class="field"><span>{t("Website, dort lese ich Preise und Zeiten nach", "Website, where I look up prices and hours")}</span><input bind:value={site} inputmode="url" placeholder="example.com" /></label><button class="b l" disabled={!site.trim() || reading.now}>{h.website && h.website === site ? t("Neu lesen", "Read again") : t("Lies sie", "Read it")}</button></form>
         {#if reading.fault}<Fault fault={reading.fault} small />{/if}
       </section>
