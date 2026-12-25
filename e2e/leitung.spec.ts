@@ -8,7 +8,7 @@ test("T42 what an answer promises is asked before it leaves", async ({ page }) =
   await page.goto("/");
   const card = page.locator("article").first();
   await expect(card).toContainText("Sabine Krüger");
-  await expect(card).toContainText("Zugesagt wird: wir holen es ab, Wir sehen uns die Bremse sofort an und du bekommst so lange ein Leihrad. Haltet ihr das?");
+  await expect(card).toContainText("Zugesagt wird: wir holen es ab, wir sehen uns die Bremse sofort an und du bekommst so lange ein Leihrad. Haltet ihr das?");
   await expect(card.locator(".vow", { hasText: "Leihrad" })).toBeVisible();
   await expect(card).not.toContainText("ich weiß von jeder");
   await card.getByRole("button", { name: "Weiterlesen" }).click();

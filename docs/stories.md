@@ -53,6 +53,10 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T44 | have whoever wants to be deleted hear it from us first, with only what is true | |
 | T45 | be asked on the first day who our mail is with, not for its servers; hear while nobody can reach us, and open the page for customers with our name on it | |
 | T46 | find what we tell people about something by any word of it, also with somebody on the phone; look at the example as each of its people | |
+| T49 | hear what to say while somebody is on the phone, first of all where it is dangerous, and be done with a call I answered on the spot | `anruf.spec.ts` |
+| T50 | say what an answer lacks and never have it lost, also when no new one comes | `laid_test.go` |
+| T51 | give what is still to be done to a colleague or to a day, and never have it back on a day nobody is here | `team.spec.ts` |
+| T52 | read in one line what the day came to | `anruf.spec.ts` |
 
 ## With one's own assistant
 
@@ -63,6 +67,7 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | A3 | hear what was answered without me today, have a wrong one put right, and take that freedom back with a word | |
 | A4 | find somebody whose name I only half remember, and hear what is still owed before they are deleted | |
 | A5 | ask for something for a customer only our CRM or ERP knows, by the name I know | `elsewhere_test.go` |
+| A6 | hear the whole of what a yes confirms, and which of the answers given without me were wrong | `team_test.go` |
 
 ## Their customers
 

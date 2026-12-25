@@ -212,7 +212,7 @@
     if (waiting && v.longest && clock - +new Date(v.longest) > 6e5) s.push(t(`Am längsten wartet jemand seit ${spanOf(v.longest, clock)}.`, `The longest wait is ${spanOf(v.longest, clock)}.`));
     if (v.day.byUs) {
       const n = v.day.alone + v.day.byUs, de = [v.day.alone && `${num(v.day.alone)} davon von mir allein`, v.day.phone && `${num(v.day.phone)}${v.day.alone ? "" : " davon"} am Telefon`], en = [v.day.alone && `${num(v.day.alone)} of them by me alone`, v.day.phone && `${num(v.day.phone)}${v.day.alone ? "" : " of them"} on the phone`];
-      s.push(t([`Heute ${n === 1 ? "ist eine Anfrage" : `sind ${num(n)} Anfragen`} beantwortet`, ...(n === 1 ? [] : de.filter(Boolean))].join(", ") + ".", [`Today ${n === 1 ? "one request is" : `${num(n)} requests are`} answered`, ...(n === 1 ? [] : en.filter(Boolean))].join(", ") + "."));
+      s.push(t([`Heute ${n === 1 ? "ist eine Anfrage" : `sind ${num(n)} Anfragen`} beantwortet`, ...(n === 1 ? [] : de.filter(Boolean))].join(", ") + ".", [`${n === 1 ? "One request was" : `${num(n)} requests were`} answered today`, ...(n === 1 ? [] : en.filter(Boolean))].join(", ") + "."));
     } else if (v.day.alone) s.push(t(`Heute habe ich ${v.day.alone === 1 ? "eine Anfrage" : `${num(v.day.alone)} Anfragen`} schon allein beantwortet.`, `Today I already answered ${v.day.alone === 1 ? "one request" : `${num(v.day.alone)} requests`} by myself.`));
     else if (v.week.alone) s.push(t(`In den letzten sieben Tagen habe ich ${num(v.week.alone)} Anfragen allein beantwortet.`, `In the last seven days I answered ${num(v.week.alone)} requests by myself.`));
     return s.join(" ");
