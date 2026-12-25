@@ -2921,6 +2921,13 @@ export interface operations {
                             day: string;
                             text: string;
                         };
+                        /** @description what someone here has said about it since and is not in it yet: this is the text from before */
+                        missing?: {
+                            /** @description their words */
+                            said: string;
+                            /** @description the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again */
+                            writing?: boolean;
+                        };
                     };
                 };
             };
@@ -5021,6 +5028,13 @@ export interface operations {
                                 day: string;
                                 text: string;
                             };
+                            /** @description what someone here has said about it since and is not in it yet: this is the text from before */
+                            missing?: {
+                                /** @description their words */
+                                said: string;
+                                /** @description the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again */
+                                writing?: boolean;
+                            };
                         };
                         topic?: {
                             id: number;
@@ -5436,6 +5450,13 @@ export interface operations {
                                     /** @description 2026-01-31 */
                                     day: string;
                                     text: string;
+                                };
+                                /** @description what someone here has said about it since and is not in it yet: this is the text from before */
+                                missing?: {
+                                    /** @description their words */
+                                    said: string;
+                                    /** @description the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again */
+                                    writing?: boolean;
                                 };
                             };
                             topic?: {
@@ -8817,7 +8838,7 @@ export interface operations {
                 "application/json": {
                     /** @description its number, #12, or the customer when they have one open */
                     request: number | string;
-                    /** @description what to answer, what was done, or the answer to what the agent asked, in plain words */
+                    /** @description what to answer, what was done, or the answer to what the agent asked, in plain words. Empty only to have it try once more what was said and is not in the answer yet (missing) */
                     text: string;
                     files?: number[];
                     /** @description a text of their own the person had begun: it is changed as they say, and kept as they wrote it where they say nothing */
@@ -9252,6 +9273,13 @@ export interface operations {
                                 /** @description 2026-01-31 */
                                 day: string;
                                 text: string;
+                            };
+                            /** @description what someone here has said about it since and is not in it yet: this is the text from before */
+                            missing?: {
+                                /** @description their words */
+                                said: string;
+                                /** @description the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again */
+                                writing?: boolean;
                             };
                         };
                     };

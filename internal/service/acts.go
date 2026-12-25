@@ -159,6 +159,20 @@ func (s *Service) counted(ctx context.Context, topic int64) error {
 // yes says what a yes to a card does, where its title alone may be read as something else; "" where it says it.
 func (s *Service) yes(ctx context.Context, p desk.Proposal) words.T {
 	switch p.Kind {
+	case "sendAnswer":
+		_, id := split(p.Ref)
+		r, err := s.request(ctx, id)
+		if err != nil {
+			return words.T{}
+		}
+		out := words.T{De: "Ein Ja schickt genau diesen Text.", En: "A yes sends exactly this text."}
+		if r.Email == "" {
+			out = words.T{De: "Ein Ja heißt: Das hat jemand am Telefon gesagt.", En: "A yes says that someone said this on the phone."}
+		}
+		if missing, _ := s.lacks(ctx, id); missing {
+			out = words.T{De: "Was seitdem gesagt wurde, fehlt darin. " + out.De + " Mit tellAgent ohne Text wird er neu geschrieben.", En: "What was said since is not in it. " + out.En + " tellAgent without a text has it written anew."}
+		}
+		return out
 	case "question":
 		return words.T{De: "Hier hilft kein Ja: Sag mir die Antwort mit tellAgent.", En: "A yes does not help here: tell the answer with tellAgent."}
 	case "handover":

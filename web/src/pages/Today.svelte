@@ -190,7 +190,7 @@
   const hello = $derived(`${hour < 5 ? t("Gute Nacht", "Good night") : hour < 11 ? t("Guten Morgen", "Good morning") : hour < 18 ? t("Hallo", "Hello") : t("Guten Abend", "Good evening")}${me.person.name ? ", " + first(me.person.name) : ""}`);
   // The numbers go with the card, not a moment later.
   const waiting = $derived(Math.max(0, (v?.waiting ?? 0) - (v?.decisions ?? []).reduce((n, d) => n + (gone[key(d)] ? (d.same?.length ?? (d.request?.waitsSince ? 1 : 0)) : 0), 0)));
-  const ready = $derived(all.filter((d) => d.card.kind === "sendAnswer").length);
+  const ready = $derived(all.filter((d) => d.card.kind === "sendAnswer" && !d.check?.missing).length);
   /** Nothing is connected: nobody can reach it, and it must not sound as if all ran. */
   const deaf = $derived(!!v && !v.boxes.length && !v.page);
   const headline = $derived.by(() => {

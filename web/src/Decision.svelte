@@ -57,7 +57,10 @@
   // What one says to a question stands in the card itself: there the bar would only cover it.
   const under = innerWidth <= 720 ? 140 : 170; // what the line below, and the yes above it, cover of the window
   const bar = $derived(!unsure && (letter || (kind !== "question" && kind !== "handover" && !rings)));
-  const holds = $derived(d.check?.holds ?? []);
+  // What was said of this answer is not in it: nobody sends it by the same press as one that is right. Whoever changed the
+  // text by hand has put it right.
+  const lacks = $derived(kind === "sendAnswer" && !passed && text === String(input.text ?? "") ? d.check?.missing : undefined);
+  const holds = $derived((d.check?.holds ?? []).filter((h) => h.code !== "older"));
   // The last answer came back: this one needs an address that works.
   const back = $derived(kind === "sendAnswer" && !["here", "box"].includes(d.check?.back?.why ?? "") ? d.check?.back : undefined);
   let to = $state(untrack(() => was?.to ?? (d.check?.back?.meant || (d.check?.back?.why === "gone" ? "" : (d.request?.email ?? "")))));
@@ -286,7 +289,7 @@
     ...(r && !rings && kind !== "forgetPerson" ? [{ label: t("Ich habe angerufen", "I called them"), press: () => (ringing = true) } as Item] : []),
     ...(rings && r?.email ? [{ label: t("Lieber schreiben", "Rather write"), press: () => (mailing = true) } as Item] : []),
     ...(r && here.me?.tools && letter ? [{ label: t("In den anderen Apps nachsehen", "Look in the other apps"), press: look }] : []),
-    ...(kind === "sendAnswer" && r?.email && !nowhere && text.trim() ? [{ label: t("Morgen um 8 senden", "Send tomorrow at 8"), press: () => sendAt(ahead(1, 8)) } as Item] : []),
+    ...(kind === "sendAnswer" && r?.email && !nowhere && !lacks && text.trim() ? [{ label: t("Morgen um 8 senden", "Send tomorrow at 8"), press: () => sendAt(ahead(1, 8)) } as Item] : []),
     ...(back && r ? [{ label: t("Am Telefon geklärt", "Settled on the phone"), press: () => close(false, t("Gut, abgeschlossen.", "Good, closed.")) } as Item] : []),
     ...(card.state === "later" ? [{ label: t("Jetzt schon vornehmen", "Take it up now"), press: notYet } as Item] : card.id ? [{ label: t("Morgen wieder", "Again tomorrow"), press: () => later(1) } as Item] : []),
     ...(kind === "holidays" ? (["-", { label: t("Nicht danach fragen", "Do not ask about it"), press: () => no(t("Gut. Antworten zu diesen Tagen zeige ich dir weiter.", "All right. I go on showing you the answers about these days.")) }] as Item[]) : []),
@@ -295,12 +298,14 @@
     ...(r && begins ? (["-", { label: t("Doch nicht schreiben", "Do not write after all"), press: () => close(false, t("Gut, ich schreibe nichts.", "All right, I write nothing.")) }] as Item[]) : r ? (["-", { label: t("Braucht keine Antwort", "Needs no answer"), press: () => close(false) }, { label: t("Ist keine Anfrage", "Is no request"), press: () => close(true) }] as Item[]) : []),
   ]);
   const tellMe = () => ((telling = true), setTimeout(() => field?.focus()));
+  const anew = () => settle(() => api.tellAgent({ request: r!.id, text: "" }), t("Gut, ich versuche es noch einmal.", "Good, I try once more."), {}, true);
   /** The one yes of this card. */
   type Step = { label: string; icon: IconName; press: () => unknown; off?: boolean };
   // What stands nowhere leaves on the word of whoever sends it: so the button says that.
   const vouch = $derived(!vouched.length ? (vows.length ? t("Halten wir", "We keep it") : "") : vows.length ? t("Stimmt alles", "All of it is right") : vouched.length > 1 ? t("Stimmt alles", "All of it is right") : /^.{3,18}$/.test(vouched[0]!) ? t(`${vouched[0]} stimmt`, `${vouched[0]} is right`) : t("Stimmt so", "It is right"));
   const main = $derived.by((): Step | undefined => {
     if (rings) return { label: t("Gesprochen", "We spoke"), icon: "check", press: () => (ringing = true) };
+    if (lacks) return lacks.writing ? undefined : { label: t("Noch einmal versuchen", "Try once more"), icon: "ai", press: anew };
     if ((letter ? text.trim() : kind === "sudden" || kind === "others" || question) && read === false) return { label: t("Weiterlesen", "Read on"), icon: "caret", press: () => (wait(), (sheet ?? foot)?.on()) };
     if (letter && r) return { label: vouch ? t(`${vouch}, senden`, `${vouch}, send`) : passed && !passed.card ? t("Trotzdem senden", "Send all the same") : t("Senden", "Send"), icon: "up", press: () => send(), off: putting.now || !text.trim() || nowhere || (!r.email && !!r.call) };
     if (passed) return;
@@ -418,6 +423,7 @@
   {/if}
   {#if letter && r}
     {#if rings}<p class="small t2 lay">{t("Das kannst du sagen:", "This is what you can say:")}</p>{/if}
+    {#if lacks}<p class="why"><Icon name="ai" size={16} /><span>{#if lacks.writing}{t("Ich schreibe sie gerade um. Das ist noch nicht drin:", "I am changing it right now. This is not in it yet:")}{:else}{t("Das habe ich noch nicht geschafft. Es fehlt darin:", "I have not managed this yet. It is missing in it:")}{/if} <q>{lacks.said}</q></span></p>{/if}
     {#if back && bare}
       <!-- It stands below the message that came back. -->
     {:else if why && kind === "sendAnswer"}
@@ -599,6 +605,7 @@
         <!-- Said above: send it all the same, or drop it. -->
       {:else if rings || letter || question}
         {#if rings}<button class="b l" disabled={doing.now} onclick={missed}>{t("Nicht erreicht", "No answer")}</button>{/if}
+        {#if lacks && !rings}<button class="b l" disabled={early || doing.now || nowhere} onclick={() => send()}>{t("Trotzdem senden", "Send all the same")}</button>{/if}
         <button class="b l" disabled={doing.now} onclick={tellMe}><Icon name="ai" size={14} />{kind === "bare" && !text.trim() ? t("Sag mir etwas dazu", "Tell me about it") : t("Sag, was anders soll", "Say what to change")}</button>
       {:else if kind === "question" || kind === "handover"}
         {#if r && here.me?.tools}<button class="b l" disabled={talk.busy} onclick={look}><Icon name="search" size={14} />{t("Sieh in den anderen Apps nach", "Look in the other apps")}</button>{/if}

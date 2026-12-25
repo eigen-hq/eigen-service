@@ -82,13 +82,18 @@ func (s *Service) layBack(ctx context.Context, r Request) error {
 	return err
 }
 
-// saidAfter is what somebody here told the agent about a request after an answer was laid ready.
-func (s *Service) saidAfter(ctx context.Context, request int64, at string) (string, error) {
-	l, err := store.All[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='note' AND author='person' ORDER BY id DESC LIMIT 1`, request)
-	if err != nil || len(l) == 0 || !store.Parse(l[0].At).After(store.Parse(at)) {
-		return "", err
+// saidAfter parts a conversation: what was there when an answer was laid ready, and what somebody here has told the agent
+// since and is not in it.
+func saidAfter(ms []Message, at string) (had []Message, said string) {
+	var l []string
+	for _, m := range ms {
+		if m.Dir == "note" && m.Author == "person" && store.Parse(m.At).After(store.Parse(at)) {
+			l = append(l, m.Text)
+		} else {
+			had = append(had, m)
+		}
 	}
-	return first(l[0].Text, 160), nil
+	return had, strings.Join(l, " ")
 }
 
 // catchUp goes over what was given up while no model answered, or while it refused what we ask: after
@@ -108,7 +113,8 @@ func (s *Service) catchUp(ctx context.Context) error {
 			(SELECT count(*) FROM kit_job j WHERE j.kind='work' AND j.key=CAST(r.id AS TEXT) AND j.state='failed') AS n,
 			(SELECT coalesce(max(run_at),'') FROM kit_job j WHERE j.kind='work' AND j.key=CAST(r.id AS TEXT) AND j.state='failed') AS last
 		FROM request r WHERE r.state IN ('you','working') AND CASE WHEN r.channel='us' AND r.waits_since='' THEN r.last_at ELSE r.waits_since END>?
-		AND NOT EXISTS (SELECT 1 FROM proposal p WHERE p.ref='request/'||r.id AND p.state IN ('open','later','timed','failed'))
+		AND NOT EXISTS (SELECT 1 FROM proposal p WHERE p.ref='request/'||r.id AND p.state IN ('open','later','timed','failed')
+			AND NOT (p.op='sendAnswer' AND p.state='open' AND EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.dir='note' AND m.author='person' AND m.at>p.at))) -- what was said of it is not in it yet
 		AND NOT EXISTS (SELECT 1 FROM kit_job j WHERE j.kind='work' AND j.key=CAST(r.id AS TEXT) AND j.state IN ('waiting','running')))
 		WHERE read_to=0 OR n>0 OR state='working'`, since) // working, and nothing on its way: closing it was taken back
 	if err != nil {
