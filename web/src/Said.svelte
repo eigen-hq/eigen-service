@@ -11,7 +11,7 @@
   import To from "./To.svelte";
   let { input, change, done }: { p: Proposal; input: Record<string, any>; change: (x: Record<string, any>) => void; done?: boolean } = $props();
   const all = $derived<number[]>(input.requests ?? []), request = $derived(Number(input.request ?? all[0] ?? 0)), many = $derived(!input.request);
-  const more = $derived({ to: input.to, files: input.files, private: input.private });
+  const more = $derived({ to: input.to, files: input.files, private: input.private, vows: input.vows });
   let check = $state.raw<Checked>(), whole = $state.raw<Whole>();
   const asked = $derived(whole?.messages.findLast((m) => m.dir === "in"));
   untrack(() => {

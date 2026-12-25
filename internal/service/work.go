@@ -542,14 +542,15 @@ func (s *Service) askAgain(ctx context.Context, topic int64, why words.T) error 
 }
 
 type writeIn struct {
-	Text       string  `json:"text" jsonschema:"the whole answer from the greeting on, without closing words and name: those are added below it"`
-	Ours       string  `json:"ours,omitempty" jsonschema:"only when that is another language than the company's: the same answer in the company's language, so the colleague who releases it knows what it says"`
-	Topics     []int64 `json:"topics" jsonschema:"every topic a fact in it comes from, by number; empty when all of it comes from the conversation or a colleague's note"`
-	Files      []int64 `json:"files,omitempty" jsonschema:"files of these topics to send along, by number, where they help with what was asked; the text says that they are attached"`
-	Before     string  `json:"before,omitempty" jsonschema:"only when a colleague should know or look at something before this answer is sent, such as a day in it that is a public holiday: what, in one short sentence in the company's language. A colleague then reads the answer first"`
-	Besides    string  `json:"besides,omitempty" jsonschema:"only when a colleague has to do something beside this answer that does not change it (send the label it speaks of): what and for whom, in one short sentence with a verb, in the company's language. It stays on their list after the answer is sent, until it is done"`
-	Promise    string  `json:"promise,omitempty" jsonschema:"what it tells them we do later (call, send, find out and write), in a few words, also where besides names the work for it; left out when it promises nothing"`
-	PromiseDay string  `json:"promiseDay,omitempty" jsonschema:"by which day (2026-01-31)"`
+	Text       string   `json:"text" jsonschema:"the whole answer from the greeting on, without closing words and name: those are added below it"`
+	Ours       string   `json:"ours,omitempty" jsonschema:"only when that is another language than the company's: the same answer in the company's language, so the colleague who releases it knows what it says"`
+	Topics     []int64  `json:"topics" jsonschema:"every topic a fact in it comes from, by number; empty when all of it comes from the conversation or a colleague's note"`
+	Files      []int64  `json:"files,omitempty" jsonschema:"files of these topics to send along, by number, where they help with what was asked; the text says that they are attached"`
+	Before     string   `json:"before,omitempty" jsonschema:"only when a colleague should know or look at something before this answer is sent, such as a day in it that is a public holiday: what, in one short sentence in the company's language. A colleague then reads the answer first"`
+	Besides    string   `json:"besides,omitempty" jsonschema:"only when a colleague has to do something beside this answer that does not change it (send the label it speaks of): what and for whom, in one short sentence with a verb, in the company's language. It stays on their list after the answer is sent, until it is done"`
+	Promise    string   `json:"promise,omitempty" jsonschema:"what it tells them we do later (call, send, find out and write), in a few words, also where besides names the work for it; left out when it promises nothing"`
+	PromiseDay string   `json:"promiseDay,omitempty" jsonschema:"by which day (2026-01-31)"`
+	Vows       []string `json:"vows,omitempty" jsonschema:"word for word from text: each phrase by which one of us has to do or give them something (we fetch it, you get a loan bike, someone looks at it today, it is set aside) and that neither what we tell customers nor a colleague promises just so. A colleague says yes to these first. Left out when there is none"`
 }
 
 // hold is what a customer hears while a colleague is still at it.
@@ -814,7 +815,7 @@ func (s *Service) step(at, ctx context.Context, r Request, c ai.Call) (say strin
 			return "", false, err
 		}
 		err := s.act(at, "prepareAnswer", words.T{De: "Antwort geschrieben", En: "Wrote an answer"}, func(ctx context.Context) error {
-			_, err := s.prepareAnswer(ctx, Written{Request: r.ID, Text: in.Text, Subject: in.Subject, Ours: in.Ours, Topics: in.Topics, Files: in.Files, Promise: in.Promise, PromiseDay: op.Day(in.PromiseDay), Before: in.Before, Besides: in.Besides})
+			_, err := s.prepareAnswer(ctx, Written{Request: r.ID, Text: in.Text, Subject: in.Subject, Ours: in.Ours, Topics: in.Topics, Files: in.Files, Promise: in.Promise, PromiseDay: op.Day(in.PromiseDay), Before: in.Before, Besides: in.Besides, Vows: in.Vows})
 			return err
 		})
 		return "ok", err == nil, err

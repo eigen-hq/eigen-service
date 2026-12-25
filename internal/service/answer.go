@@ -62,6 +62,7 @@ type Answer struct {
 	Doubts  []string `json:"doubts,omitempty" jsonschema:"what the second look found nowhere; leave it as it is"`
 	Unasked []string `json:"unasked,omitempty" jsonschema:"what the second look says it passes over; leave it as it is"`
 	Inner   bool     `json:"inner,omitempty" jsonschema:"the agent wrote it knowing how we go about things; leave it as it is"`
+	Vows    []string `json:"vows,omitempty" jsonschema:"what it promises that one of us has to keep, in its own words; leave it as it is"`
 }
 
 // Sent is what became of an answer.
@@ -76,6 +77,7 @@ type Checked struct {
 	Facts  []proof.Fact  `json:"facts"`
 	Holds  []gate.Reason `json:"holds" jsonschema:"why it does not leave by itself; empty: it could"`
 	Doubts []string      `json:"doubts" jsonschema:"what the second look found nowhere"`
+	Vows   []string      `json:"vows,omitempty" jsonschema:"what it promises that one of us has to keep (fetch, lend, look at it today), word for word: nobody has said yes to it yet"`
 	Back   *Back         `json:"back,omitempty" jsonschema:"the last answer did not arrive: nobody has read it"`
 	First  bool          `json:"first,omitempty" jsonschema:"we write first here: the mail needs a subject"`
 	Ending string        `json:"ending" jsonschema:"what is added below the text when it leaves"`
@@ -287,7 +289,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		return nil, err
 	}
 	facts := s.calendar(a, proof.Check(a.Text, src))
-	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: append(slices.Clip(facts), proof.Check(a.Ours, src)...), Owned: r.Owner != "", Unfounded: a.Doubts, Unasked: a.Unasked, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner}
+	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: append(slices.Clip(facts), proof.Check(a.Ours, src)...), Owned: r.Owner != "", Unfounded: a.Doubts, Unasked: a.Unasked, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner, Vows: vowed(a.Text, a.Vows, src)}
 	if in.Shut, err = s.passedOver(ctx, a.Text, facts); err != nil {
 		return nil, err
 	}
@@ -309,6 +311,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		}
 	}
 	theirs := false // files that came from them
+	said := []string{a.Text, a.Ours}
 	for _, m := range ms {
 		in.Relayed, in.Doubtful = in.Relayed || m.Via == relayed, in.Doubtful || m.Via == doubtful
 		in.Unread += len(m.Lost)
@@ -316,7 +319,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		case m.Dir == "out" && m.Author == "agent":
 			in.InARow++
 		case m.Dir == "out":
-			in.InARow, in.Noted, in.Outside, in.Undone = 0, false, "", ""
+			in.InARow, in.Noted, in.Outside, in.Undone, said = 0, false, "", "", said[:2]
 		case m.Dir == "note" && m.Author == "person":
 			in.InARow, in.Noted, in.Undone = 0, true, ""
 		case m.Via == undone:
@@ -326,7 +329,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		case m.Dir == "note" && m.Via == "": // what a colleague, or an AI, wanted to be reminded of
 			in.Noted = true
 		case m.Dir == "in":
-			theirs = theirs || len(m.Files)+len(m.Lost) > 0
+			theirs, said = theirs || len(m.Files)+len(m.Lost) > 0, append(said, m.Subject, m.Text, m.Ours)
 			if utf8.RuneCountInString(m.Text) > mostRead {
 				in.Unread++
 			}
@@ -342,6 +345,11 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 			}
 		}
 	}
+	h, err := s.house(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in.Own = gate.Own(h.Never, said...)
 	_, left := forModel(ms)
 	in.Unread += left
 	if r.Email != "" {
@@ -356,7 +364,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		in.Bare = speaks
 	}
 	lang := who.From(ctx).Lang
-	out := &Checked{Speaks: speaks, Facts: facts, Holds: gate.Holds(in, lang), Doubts: a.Doubts, Ending: s.ending(ctx, r, who.From(ctx), false, a.Text), Copies: s.copies(ctx, ms, r, a)}
+	out := &Checked{Speaks: speaks, Facts: facts, Holds: gate.Holds(in, lang), Doubts: a.Doubts, Vows: in.Vows, Ending: s.ending(ctx, r, who.From(ctx), false, a.Text), Copies: s.copies(ctx, ms, r, a)}
 	out.To, out.Rights = r.Email, rights(r, ms)
 	if guessed(r, ms) {
 		if out.Typed = byForm; r.Channel == ByPage {
@@ -512,16 +520,17 @@ type Prepared struct {
 
 // Written is an answer as it is written.
 type Written struct {
-	Request    int64   `json:"request"`
-	Text       string  `json:"text" jsonschema:"the whole answer as the customer reads it, from the greeting on, in their language, without closing words and name: those are added"`
-	Subject    string  `json:"subject,omitempty" jsonschema:"only where we write first (channel us): the mail's subject"`
-	Topics     []int64 `json:"topics,omitempty" jsonschema:"every topic a fact in it comes from, by number"`
-	Files      []int64 `json:"files,omitempty" jsonschema:"files to send along, by number"`
-	Ours       string  `json:"ours,omitempty" jsonschema:"where the customer writes in another language than the company's: the same answer in the company's, for whoever releases it"`
-	Promise    string  `json:"promise,omitempty" jsonschema:"what it promises we do later, in a few words; left out when it promises nothing"`
-	PromiseDay op.Day  `json:"promiseDay,omitempty" jsonschema:"by which day"`
-	Before     string  `json:"before,omitempty" jsonschema:"what a colleague should know or look at before this answer leaves, in one short sentence; with it someone reads the answer first"`
-	Besides    string  `json:"besides,omitempty" jsonschema:"what a colleague has to do beside this answer, in one short sentence with a verb; with it someone reads the answer first, and it stays on the list until it is done"`
+	Request    int64    `json:"request"`
+	Text       string   `json:"text" jsonschema:"the whole answer as the customer reads it, from the greeting on, in their language, without closing words and name: those are added"`
+	Subject    string   `json:"subject,omitempty" jsonschema:"only where we write first (channel us): the mail's subject"`
+	Topics     []int64  `json:"topics,omitempty" jsonschema:"every topic a fact in it comes from, by number"`
+	Files      []int64  `json:"files,omitempty" jsonschema:"files to send along, by number"`
+	Ours       string   `json:"ours,omitempty" jsonschema:"where the customer writes in another language than the company's: the same answer in the company's, for whoever releases it"`
+	Promise    string   `json:"promise,omitempty" jsonschema:"what it promises we do later, in a few words; left out when it promises nothing"`
+	PromiseDay op.Day   `json:"promiseDay,omitempty" jsonschema:"by which day"`
+	Before     string   `json:"before,omitempty" jsonschema:"what a colleague should know or look at before this answer leaves, in one short sentence; with it someone reads the answer first"`
+	Besides    string   `json:"besides,omitempty" jsonschema:"what a colleague has to do beside this answer, in one short sentence with a verb; with it someone reads the answer first, and it stays on the list until it is done"`
+	Vows       []string `json:"vows,omitempty" jsonschema:"word for word from text: each phrase by which one of us has to do or give them something (we fetch it, you get a loan bike, someone looks at it today) and that neither what we tell customers nor a colleague promises just so; whoever sends it says yes to these"`
 }
 
 type strictKey struct{}
@@ -597,7 +606,7 @@ func needsOurs() *fault.Fault {
 }
 
 func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error) {
-	a := Answer{Request: w.Request, Inner: inside(ctx), Text: w.Text, Subject: first(w.Subject, 150), Topics: w.Topics, Files: w.Files, Ours: strings.TrimSpace(w.Ours), Promise: w.Promise, PromiseDay: w.PromiseDay, Before: strings.TrimSpace(w.Before), Besides: strings.TrimSpace(w.Besides)}
+	a := Answer{Request: w.Request, Inner: inside(ctx), Text: w.Text, Subject: first(w.Subject, 150), Topics: w.Topics, Files: w.Files, Ours: strings.TrimSpace(w.Ours), Promise: w.Promise, PromiseDay: w.PromiseDay, Before: strings.TrimSpace(w.Before), Besides: strings.TrimSpace(w.Besides), Vows: w.Vows}
 	var out Prepared
 	r, err := s.request(ctx, a.Request)
 	if err != nil {

@@ -48,6 +48,38 @@ var Why = map[Kind]words.T{
 	Unhappy: {De: "Die letzte Antwort hat nicht geholfen.", En: "The last answer did not help."},
 }
 
+// Always is what a person looks at first whatever a topic allows, in words for whoever is responsible: the kinds
+// above and what an answer may hold (S-95).
+func Always() []words.T {
+	var out []words.T
+	for _, k := range Kinds {
+		out = append(out, Why[k])
+	}
+	return append(out,
+		words.T{De: "Eine Angabe steht nirgends, wo ich nachsehen kann.", En: "A fact in it stands nowhere I can look it up."},
+		words.T{De: "Die Antwort verspricht etwas, das jemand von euch halten muss.", En: "The answer promises something one of you has to keep."})
+}
+
+// Own finds the first of the company's own words in one of the texts, within longer words too: "Leihrad" also
+// stands in "Leihräder" and in "E-Bike-Leihrad".
+func Own(own []string, texts ...string) string {
+	if len(own) == 0 {
+		return ""
+	}
+	fold := func(s string) string {
+		return strings.ToLower(strings.NewReplacer("ä", "a", "ö", "o", "ü", "u", "Ä", "a", "Ö", "o", "Ü", "u", "ß", "ss").Replace(plain(s)))
+	}
+	for i, t := range texts {
+		texts[i] = fold(t)
+	}
+	for _, w := range own {
+		if f := fold(w); f != "" && slices.ContainsFunc(texts, func(t string) bool { return strings.Contains(t, f) }) {
+			return w
+		}
+	}
+	return ""
+}
+
 func rx(s string) *regexp.Regexp { return regexp.MustCompile(`(?i)` + s) }
 
 var (
@@ -178,6 +210,7 @@ type In struct {
 	Topic     bool // the request has a topic at all
 	Kinds     []Kind
 	Facts     []proof.Fact
+	Own       string   // a word the company wants to see each time, and it stands in the question or the answer
 	Unread    int      // attachments no model could read
 	InARow    int      // answers it already gave alone since a person last wrote in this request
 	Owned     bool     // a colleague took this request
@@ -191,6 +224,7 @@ type In struct {
 	Doubtful  bool     // a machine wrote it, or someone under another's name
 	Before    bool     // a colleague should look at something before it leaves
 	Besides   bool     // a colleague has something to do beside the answer: who would tell them otherwise
+	Vows      []string // what it promises that a colleague has to keep and nobody has said yes to
 	Strange   string   // a sentence in another language than the rest
 	Stray     bool     // a file goes along that no topic has as a person confirmed it
 	Unasked   []string // what they asked or wanted and the answer passes over, as the second look read it
@@ -285,6 +319,9 @@ func Holds(in In, lang string) []Reason {
 			out = append(out, Reason{Code: string(k), Says: Why[k].In(lang)})
 		}
 	}
+	if in.Own != "" {
+		add("own", "Darin geht es um „"+in.Own+"“. Das wollt ihr immer selbst sehen.", "It is about “"+in.Own+"”. You always want to see that yourselves.")
+	}
 	open, theirs := 0, 0
 	for _, f := range in.Facts {
 		switch {
@@ -322,6 +359,9 @@ func Holds(in In, lang string) []Reason {
 	}
 	if in.Besides {
 		add("besides", "Dazu gehört etwas, das jemand von euch tun muss.", "Something comes with it that one of you has to do.")
+	}
+	if len(in.Vows) > 0 {
+		add("vows", "Zugesagt wird: „"+in.Vows[0]+"“. Das muss jemand von euch halten.", "It promises: “"+in.Vows[0]+"”. One of you has to keep that.")
 	}
 	if in.Shut != "" {
 		add("shut", "Gerade gilt: „"+in.Shut+"“ Davon sagt die Antwort nichts.", "True right now: “"+in.Shut+"” The answer says nothing of it.")

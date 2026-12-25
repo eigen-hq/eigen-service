@@ -81,7 +81,7 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 			if err := json.Unmarshal(c.Args, &w); err != nil || strings.TrimSpace(w.Text) == "" {
 				return "", false, bad(err)
 			}
-			a := Answer{Text: strings.TrimSpace(w.Text), Ours: strings.TrimSpace(w.Ours), Topics: w.Topics, Files: w.Files, Before: strings.TrimSpace(w.Before), Besides: strings.TrimSpace(w.Besides)}
+			a := Answer{Text: strings.TrimSpace(w.Text), Ours: strings.TrimSpace(w.Ours), Topics: w.Topics, Files: w.Files, Before: strings.TrimSpace(w.Before), Besides: strings.TrimSpace(w.Besides), Vows: w.Vows}
 			if err := s.attachable(at, r, a.Topics, a.Files); err != nil {
 				return "", false, err
 			}

@@ -72,6 +72,7 @@ func (s *Service) requestOps() {
 			State State    `json:"state,omitempty"`
 			Open  bool     `json:"open,omitempty" jsonschema:"only what is not finished"`
 			Waits bool     `json:"waits,omitempty" jsonschema:"only customers who wait for us now, the longest first"`
+			Upset bool     `json:"upset,omitempty" jsonschema:"only who complained, or said that our answer did not help"`
 			Since op.Day   `json:"since,omitempty" jsonschema:"only those that came from this day on"`
 			Limit int      `json:"limit,omitempty" jsonschema:"20 when left out, at most 200"`
 		}) (Requests, error) {
@@ -108,6 +109,9 @@ func (s *Service) requestOps() {
 			}
 			if in.Open {
 				add(`r.state IN ('working','you','waiting')`)
+			}
+			if in.Upset {
+				add(upset)
 			}
 			if in.Since != "" {
 				add(`r.at>=?`, store.Time(s.begins(in.Since)))
