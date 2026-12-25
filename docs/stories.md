@@ -38,6 +38,11 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T29 | see which topics want my yes, and say "not yet" | |
 | T30 | choose how we sound with one tap, and take it back | |
 | T31 | tell someone that their data is deleted, and have the deletion ready beside it; tell nothing to an address somebody only typed | |
+| T42 | see what an answer promises in our name before I send it | `leitung.spec.ts` |
+| T43 | read in one place what it never does alone, and add words of our own | |
+| T44 | have whoever wants to be deleted hear it from us first, with only what is true | |
+| T45 | be asked on the first day who our mail is with, not for its servers; hear while nobody can reach us, and open the page for customers with our name on it | |
+| T46 | find what we tell people about something by any word of it, also with somebody on the phone; look at the example as each of its people | |
 
 ## Their customers
 
