@@ -13,6 +13,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
 )
 
 // Decision is something a person decides, with what they need to decide it.
@@ -27,6 +28,8 @@ type Decision struct {
 	Topic   *Topic        `json:"topic,omitempty"`
 	Same    []Request     `json:"same,omitempty" jsonschema:"everyone who waits because of the same"`
 	Handed  *Handed       `json:"handed,omitempty" jsonschema:"what the colleague said who gave this to someone"`
+	Off     []gate.Reason `json:"off,omitempty" jsonschema:"what the customer could hear meanwhile names a day that does not work, and why"`
+	Holiday *HolidayCard  `json:"holiday,omitempty" jsonschema:"the public holidays a card asks about; sayHolidays answers it"`
 	Hello   string        `json:"hello,omitempty" jsonschema:"where one answer goes to many: how it begins for the first of them, each has their own name in it"`
 }
 
@@ -155,6 +158,9 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 			continue
 		}
 		d := Decision{Card: c, Same: same[c.ID]}
+		if c.Kind == "holidays" {
+			d.Holiday = s.holidayCard(c)
+		}
 		if len(d.Same) > 0 {
 			d.Hello = s.greets(ctx, d.Same[0])
 		}
@@ -191,6 +197,9 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 				if d.Check, err = s.checkCard(ctx, c); err != nil {
 					return out, err
 				}
+			}
+			if d.Off, err = s.offDays(ctx, c, r.ID); err != nil {
+				return out, err
 			}
 			if t, err := s.topic(ctx, r.Topic); err == nil {
 				d.Topic = &t

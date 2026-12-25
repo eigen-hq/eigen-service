@@ -287,10 +287,12 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		return nil, err
 	}
 	facts := s.calendar(a, proof.Check(a.Text, src))
-	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: append(slices.Clip(facts), proof.Check(a.Ours, src)...), Owned: r.Owner != "", Unfounded: a.Doubts, Unasked: a.Unasked, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner}
-	if in.Shut, err = s.passedOver(ctx, a.Text, facts); err != nil {
+	days, err := s.knownDays(ctx, ms, src)
+	if err != nil {
 		return nil, err
 	}
+	facts, away := s.away(ctx, orElse(a.Ours, a.Text), s.leaves(a), days, facts, a.Ours == "")
+	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: append(slices.Clip(facts), proof.Check(a.Ours, src)...), Owned: r.Owner != "", Unfounded: a.Doubts, Unasked: a.Unasked, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner, Away: away}
 	var ts []Topic
 	if t, err := s.topic(ctx, r.Topic); err == nil {
 		in.Topic, in.Released, in.Alone, ts = true, t.Released, t.Alone, append(ts, t)
@@ -545,11 +547,15 @@ func (s *Service) first(ctx context.Context, r Request, a Answer, c *Checked) er
 		heard[f.Code] = true
 		return f
 	}
-	var open, said, wrong []string
+	var open, said, wrong, off []string
 	for _, f := range c.Facts {
 		switch {
 		case f.Off == proof.Wrong:
 			wrong = append(wrong, f.Text)
+		case f.Off == proof.Free || f.Off == proof.Shut || f.Off == proof.Early || f.Off == proof.Over:
+			if !slices.Contains(off, f.Quote) {
+				off = append(off, f.Quote)
+			}
 		case f.State == proof.Open:
 			open = append(open, f.Text)
 		case !f.Holds():
@@ -565,6 +571,9 @@ func (s *Service) first(ctx context.Context, r Request, a Answer, c *Checked) er
 		return once(fault.New(409, "two-languages", "Ein Satz ist in einer anderen Sprache: "+q+". | | Schreib alles in der Sprache des Kunden, oder lass den Satz weg, wenn er nicht für ihn ist.", "One sentence is in another language: "+q+". | | Write all of it in the customer's language, or leave the sentence out when it is not meant for them."))
 	case len(open) > 0:
 		return once(nowhere(open))
+	case len(off) > 0:
+		q := strings.Join(off, " ")
+		return once(fault.New(409, "not-that-day", q+" | | Schreib, was dann gilt. Weiß es niemand, frag jemanden aus dem Team.", q+" | | Say what holds then. Where nobody has said it, ask a colleague."))
 	case c.Speaks != "" && len(a.Files) == 0:
 		return once(fault.New(409, "nothing-attached", "Im Text steht „"+c.Speaks+"“, es hängt aber nichts an. | | Nenn die Datei des Themas in files, oder nimm den Satz heraus.", "The text says \""+c.Speaks+"\", and nothing is attached. | | Name the topic's file in files, or take the sentence out."))
 	case a.Ours == "" && s.foreign(r):

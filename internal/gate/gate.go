@@ -183,7 +183,7 @@ type In struct {
 	Owned     bool     // a colleague took this request
 	Twice     bool     // they wrote about the same before, and that waits for an answer, too
 	Relayed   bool     // an AI put a colleague's words in while they talked: what it wrote down, nobody has read
-	Shut      string   // a notice that we are closed, which the answer passes over while it has someone come
+	Away      []Reason // it has someone come on a day we are closed, or on a holiday nobody has said anything about
 	Undone    string   // what a person was to do or answer here when two requests became one, and nobody has since
 	Noted     bool     // a colleague told the agent something since our last answer: that is for it, not for the customer
 	Inner     bool     // it was written knowing how we go about things: that is for us, not for the customer
@@ -285,9 +285,11 @@ func Holds(in In, lang string) []Reason {
 			out = append(out, Reason{Code: string(k), Says: Why[k].In(lang)})
 		}
 	}
+	out = append(out, in.Away...)
 	open, theirs := 0, 0
 	for _, f := range in.Facts {
 		switch {
+		case f.Off != "": // it has a reason of its own
 		case f.State == proof.Said && !f.Holds():
 			theirs++
 		case !f.Holds():
@@ -322,9 +324,6 @@ func Holds(in In, lang string) []Reason {
 	}
 	if in.Besides {
 		add("besides", "Dazu gehört etwas, das jemand von euch tun muss.", "Something comes with it that one of you has to do.")
-	}
-	if in.Shut != "" {
-		add("shut", "Gerade gilt: „"+in.Shut+"“ Davon sagt die Antwort nichts.", "True right now: “"+in.Shut+"” The answer says nothing of it.")
 	}
 	if in.Undone != "" {
 		add("undone", "Zwei Anfragen wurden hier zusammengelegt oder getrennt. "+in.Undone, "Two requests were joined or parted here. "+in.Undone)

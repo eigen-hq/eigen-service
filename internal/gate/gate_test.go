@@ -33,7 +33,7 @@ func TestHolds(t *testing.T) {
 		"twice":        func(i *In) { i.Twice = true },
 		"relayed":      func(i *In) { i.Relayed = true },
 		"law":          func(i *In) { i.Kinds = []Kind{Law} },
-		"shut":         func(i *In) { i.Shut = "x" },
+		"shut":         func(i *In) { i.Away = []Reason{{Code: "shut", Says: "x"}} },
 		"undone":       func(i *In) { i.Undone = "x" },
 		"noted":        func(i *In) { i.Noted = true },
 		"often":        func(i *In) { i.Often = true },

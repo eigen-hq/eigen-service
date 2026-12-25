@@ -40,6 +40,7 @@ func (s *Service) work() {
 	jobs.Handle(s.Jobs, "learnSite", 1, 3, s.learnSite)
 	jobs.Handle(s.Jobs, "learnFile", 1, 3, s.learnFile)
 	jobs.Handle(s.Jobs, "logoOf", 1, 3, s.findLogo)
+	s.reckonJobs()
 	s.Jobs.Every("logo", 24*time.Hour, s.seekLogo)
 	s.Jobs.Every("catchUp", 5*time.Minute, s.catchUp)
 }
@@ -728,7 +729,7 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 	if about == "erase" || about == "both" {
 		b.WriteString(". They want their data deleted. A colleague deletes all we hold here right after your answer has left, so it may say that we do it now; what the law has us keep, such as invoices, stays that long")
 	}
-	fmt.Fprintf(&b, ". Now it is %s%s.\n\n%s", now().In(s.Config.Zone).Format("Monday, 2 January 2006, 15:04"), s.free(), s.talkOf(ms, !alone))
+	fmt.Fprintf(&b, ". Now it is %s%s.\n\n%s", now().In(s.Config.Zone).Format("Monday, 2 January 2006, 15:04"), s.free(ctx), s.talkOf(ms, !alone))
 	user := ai.Msg{Role: "user", Text: b.String()}
 	if user.Files, err = s.attached(ctx, ms); err != nil {
 		return false, err

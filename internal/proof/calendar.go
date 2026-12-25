@@ -15,12 +15,16 @@ type Off string
 const (
 	Stale Off = "stale" // "today", written on another day than it leaves on
 	Wrong Off = "wrong" // "Tuesday, 28 December", which is a Monday
+	Free  Off = "free"  // a public holiday, and nobody has said whether we are there
+	Shut  Off = "shut"  // we said that we are closed then
+	Early Off = "early" // a price that begins on a later day, and the answer does not say so
+	Over  Off = "over"  // one that ended
 )
 
 var (
 	reToday = rx(`heute|today|aujourd['’]hui|hoy|oggi|vandaag|dzisiaj|dziś|hoje|bugün`)
 	// What may stand between "today" and its day, and between a weekday and its date.
-	beside = regexp.MustCompile(`^(?: (?:morgen|früh|vormittag|mittag|nachmittag|abend|morning|afternoon|evening))?(?:,? ?\(|[, ]) ?(?:also |am |den |dem |der |on |the |le |el |il )?$`)
+	beside = regexp.MustCompile(`^(?: (?:morgen|früh|vormittag|mittag|nachmittag|abend|morning|afternoon|evening|nächste woche|nächster woche|kommende woche|kommender woche|diese woche|dieser woche|next week|this week))?(?:,? ?\(|[, ]) ?(?:also |am |den |dem |der |on |the |le |el |il )?$`)
 	soon   = regexp.MustCompile(`^rel:[12]$`)
 	wdKey  = regexp.MustCompile(`^wd:(\d)$`)
 	dayKey = regexp.MustCompile(`^date:(?:(\d{4})-)?(\d\d-\d\d)$`)
@@ -36,7 +40,7 @@ func Days(answer string, facts []Fact, written, leaves time.Time) []Fact {
 	written, leaves = midnight(written), midnight(leaves)
 	u := utf16.Encode([]rune(answer))
 	near := func(from, to int) bool {
-		return from <= to && to-from <= 20 && beside.MatchString(strings.ToLower(string(utf16.Decode(u[from:to]))))
+		return from <= to && to-from <= 24 && beside.MatchString(strings.ToLower(string(utf16.Decode(u[from:to]))))
 	}
 	next := func(end int, kinds ...string) *Fact {
 		for i := range facts {
@@ -192,36 +196,5 @@ func dated(f Fact, near time.Time) (out []time.Time) {
 			}
 		}
 	}
-	return out
-}
-
-// Named are the days a text names, seen from a day near it, the earliest first: a date without a year is the
-// closest, a weekday the next one.
-func Named(text string, near time.Time) []time.Time {
-	near = midnight(near)
-	var out []time.Time
-	if reToday.MatchString(lower(text)) {
-		out = append(out, near)
-	}
-	for _, f := range Check(text, nil) {
-		can := dated(f, near)
-		sort.Slice(can, func(i, j int) bool { return can[i].Sub(near).Abs() < can[j].Sub(near).Abs() })
-		if len(can) > 0 {
-			out = append(out, can[0])
-			continue
-		}
-		for _, k := range days(f) {
-			if soon.MatchString(k) {
-				out = append(out, near.AddDate(0, 0, int(k[len(k)-1]-'0')))
-			}
-		}
-		for n := 0; n < 7 && single(f); n++ {
-			if on := near.AddDate(0, 0, n); is(f, on) {
-				out = append(out, on)
-				break
-			}
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Before(out[j]) })
 	return out
 }
