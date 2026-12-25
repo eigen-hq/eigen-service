@@ -101,7 +101,7 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 				}
 			}
 			out.Does, out.Text, out.Ours, out.Before, out.Besides, out.Check, out.Alone = "answers", a.Text, a.Ours, a.Before, a.Besides, k, len(k.Holds) == 0
-			k.Ending = s.ending(ctx, r, who.From(ctx), out.Alone)
+			k.Ending = s.ending(ctx, r, who.From(ctx), out.Alone, a.Text)
 			return "ok", true, nil
 		case "ask":
 			var q askIn

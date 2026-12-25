@@ -285,7 +285,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		in.Bare = speaks
 	}
 	lang := who.From(ctx).Lang
-	out := &Checked{Speaks: speaks, Facts: facts, Holds: gate.Holds(in, lang), Doubts: a.Doubts, Ending: s.ending(ctx, r, who.From(ctx), false), Copies: s.copies(ctx, ms, r, a)}
+	out := &Checked{Speaks: speaks, Facts: facts, Holds: gate.Holds(in, lang), Doubts: a.Doubts, Ending: s.ending(ctx, r, who.From(ctx), false, a.Text), Copies: s.copies(ctx, ms, r, a)}
 	out.To, out.Typed = r.Email, r.Email != "" && r.Channel == ByPage && !slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "in" && m.Via == string(ByMail) })
 	if a.To != "" && !strings.EqualFold(a.To, r.Email) {
 		out.To, out.Was, out.Typed = a.To, r.Email, false
@@ -613,7 +613,7 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 	if a.Text != a.Draft {
 		a.Ours = "" // it says what stood there before
 	}
-	set := store.Set{"request": r.ID, "dir": "out", "author": author, "ours": a.Ours, "by_sub": me.Sub, "by_name": name, "text": a.Text, "signature": s.ending(ctx, r, me, byItself), "draft": a.Draft, "topic": r.Topic, "topics": orNone(a.Topics), "files": orNone(a.Files),
+	set := store.Set{"request": r.ID, "dir": "out", "author": author, "ours": a.Ours, "by_sub": me.Sub, "by_name": name, "text": a.Text, "signature": s.ending(ctx, r, me, byItself, a.Text), "draft": a.Draft, "topic": r.Topic, "topics": orNone(a.Topics), "files": orNone(a.Files),
 		"subject": subject, "state": "leaving", "send_at": store.Time(at), "at": store.Now()}
 	out := Sent{LeavesAt: store.Time(at)}
 	var box Box
@@ -942,34 +942,40 @@ func (s *Service) quote(m Message, r Request) string {
 	return head + "\n> " + strings.Join(lines, "\n> ")
 }
 
-// endings are the closing words, and the line below an answer no person released, in the
-// customer's language. The law asks that people know when a machine wrote to them (AI Act, article
+// endings are the closing words, the line below an answer no person released, and the one that leads
+// back to the page (see way), in the customer's language. The law asks that people know when a machine wrote to them (AI Act, article
 // 50), and nothing here switches it off.
-var endings = map[string][2]string{
-	"de": {"Viele Grüße", "Diese Antwort hat unsere KI geschrieben. Lieber ein Mensch? Antworte einfach mit „Mensch“, oder hier: "},
-	"en": {"Kind regards", "Our AI wrote this answer. Rather a person? Just reply with “person”, or here: "},
-	"fr": {"Cordialement", "Cette réponse a été rédigée par notre IA. Vous préférez une personne ? Répondez simplement « person », ou ici : "},
-	"es": {"Saludos cordiales", "Esta respuesta la ha escrito nuestra IA. ¿Prefieres hablar con una persona? Responde «person», o aquí: "},
-	"it": {"Cordiali saluti", "Questa risposta è stata scritta dalla nostra IA. Preferisci una persona? Rispondi «person», oppure qui: "},
-	"nl": {"Met vriendelijke groet", "Dit antwoord is geschreven door onze AI. Liever een mens? Antwoord met “person”, of hier: "},
-	"pl": {"Pozdrawiamy", "Tę odpowiedź napisała nasza sztuczna inteligencja. Wolisz rozmowę z człowiekiem? Odpowiedz „person” albo tutaj: "},
-	"pt": {"Com os melhores cumprimentos", "Esta resposta foi escrita pela nossa IA. Prefere uma pessoa? Responda “person”, ou aqui: "},
-	"tr": {"Saygılarımızla", "Bu yanıtı yapay zekâmız yazdı. Bir insanla mı görüşmek istersiniz? “person” diye yanıtlayın ya da buradan: "},
+var endings = map[string][3]string{
+	"de": {"Viele Grüße", "Diese Antwort hat unsere KI geschrieben. Lieber ein Mensch? Antworte einfach mit „Mensch“, oder hier: ", "Das ganze Gespräch: "},
+	"en": {"Kind regards", "Our AI wrote this answer. Rather a person? Just reply with “person”, or here: ", "The whole conversation: "},
+	"fr": {"Cordialement", "Cette réponse a été rédigée par notre IA. Vous préférez une personne ? Répondez simplement « person », ou ici : ", "Toute la conversation : "},
+	"es": {"Saludos cordiales", "Esta respuesta la ha escrito nuestra IA. ¿Prefieres hablar con una persona? Responde «person», o aquí: ", "Toda la conversación: "},
+	"it": {"Cordiali saluti", "Questa risposta è stata scritta dalla nostra IA. Preferisci una persona? Rispondi «person», oppure qui: ", "Tutta la conversazione: "},
+	"nl": {"Met vriendelijke groet", "Dit antwoord is geschreven door onze AI. Liever een mens? Antwoord met “person”, of hier: ", "Het hele gesprek: "},
+	"pl": {"Pozdrawiamy", "Tę odpowiedź napisała nasza sztuczna inteligencja. Wolisz rozmowę z człowiekiem? Odpowiedz „person” albo tutaj: ", "Cała rozmowa: "},
+	"pt": {"Com os melhores cumprimentos", "Esta resposta foi escrita pela nossa IA. Prefere uma pessoa? Responda “person”, ou aqui: ", "Toda a conversa: "},
+	"tr": {"Saygılarımızla", "Bu yanıtı yapay zekâmız yazdı. Bir insanla mı görüşmek istersiniz? “person” diye yanıtlayın ya da buradan: ", "Yazışmanın tamamı: "},
 }
 
 // ending is what stands below an answer: from the person who released it, or from the AI, which says so.
-func (s *Service) ending(ctx context.Context, r Request, me who.Person, byItself bool) string {
-	e, ok := endings[r.Lang]
-	if !ok {
-		if e = endings["en"]; r.Lang == "" {
-			e = endings[s.Lang()]
-		}
-	}
-	house := s.Company(ctx)
+// What a person typed below it themselves is not said twice.
+func (s *Service) ending(ctx context.Context, r Request, me who.Person, byItself bool, text string) string {
+	e, house := endingOf(r.Lang, s.Lang()), s.Company(ctx)
 	if byItself {
 		return strings.TrimSpace(e[0]+"\n"+house) + "\n\n" + e[1] + s.Config.URL + "/ask/" + r.Token
 	}
-	return strings.TrimSpace(e[0] + "\n" + strings.TrimSpace(me.Name+"\n"+house))
+	greets, named, housed := signed(text, me.Name, house)
+	var out []string
+	if !greets && !named {
+		out = append(out, e[0])
+	}
+	if !named {
+		out = append(out, me.Name)
+	}
+	if !housed {
+		out = append(out, house)
+	}
+	return strings.TrimSpace(strings.TrimSpace(strings.Join(out, "\n")) + "\n\n" + s.way(ctx, r))
 }
 
 // TellIn is something a colleague says about a request.

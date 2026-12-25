@@ -135,7 +135,7 @@ func (s *Service) askOutside(ctx context.Context, a Ask) (Sent, error) {
 	}
 	me, at := who.From(ctx), now().Add(personWait)
 	set := store.Set{"request": r.ID, "dir": asked, "author": "person", "by_sub": me.Sub, "by_name": me.Name, "who": mail.Who{Name: first(a.Name, 80), Address: a.To}, "text": a.Text, "files": orNone(a.Files),
-		"signature": s.ending(ctx, Request{Lang: s.Lang()}, me, false), "subject": letter.Begins(orElse(a.Subject, words.T{De: "Eine Frage von " + s.Company(ctx), En: "A question from " + s.Company(ctx)}.In(s.Lang())), r.ID), "via": "mail", "mail_id": mail.NewID(box.Address), "state": "leaving", "send_at": store.Time(at), "at": store.Now()}
+		"signature": s.ending(ctx, Request{Lang: s.Lang()}, me, false, a.Text), "subject": letter.Begins(orElse(a.Subject, words.T{De: "Eine Frage von " + s.Company(ctx), En: "A question from " + s.Company(ctx)}.In(s.Lang())), r.ID), "via": "mail", "mail_id": mail.NewID(box.Address), "state": "leaving", "send_at": store.Time(at), "at": store.Now()}
 	for _, m := range ms {
 		if m.Dir == asked && m.State == "leaving" {
 			return Sent{}, oneLeaves()
@@ -158,7 +158,7 @@ func (s *Service) askOutside(ctx context.Context, a Ask) (Sent, error) {
 			return err
 		}
 		if a.Meanwhile = strings.TrimSpace(a.Meanwhile); a.Meanwhile != "" && r.Email != "" {
-			if err := s.word(ctx, r, store.Set{"author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": a.Meanwhile, "ours": a.MeanwhileOurs, "signature": s.ending(ctx, r, me, false)}, at); err != nil {
+			if err := s.word(ctx, r, store.Set{"author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": a.Meanwhile, "ours": a.MeanwhileOurs, "signature": s.ending(ctx, r, me, false, a.Meanwhile)}, at); err != nil {
 				return err
 			}
 		}

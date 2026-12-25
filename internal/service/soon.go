@@ -117,7 +117,7 @@ func (s *Service) sayOnIt(ctx context.Context, r Request) error {
 		}
 	}
 	return s.act(ctx, "sayOnIt", words.T{De: "Bescheid gegeben, dass jemand dran ist", En: "Said that someone is on it"}, func(ctx context.Context) error {
-		return s.word(ctx, r, store.Set{"author": "rule", "text": fmt.Sprintf(onIt[lang], r.ID), "signature": s.Company(ctx)}, now())
+		return s.word(ctx, r, store.Set{"author": "rule", "text": fmt.Sprintf(onIt[lang], r.ID), "signature": strings.TrimSpace(s.Company(ctx) + "\n\n" + s.way(ctx, r))}, now())
 	})
 }
 
@@ -179,7 +179,7 @@ func (s *Service) sendWord(ctx context.Context, in wordIn) (Request, error) {
 		return r, fault.New(409, "no-address", r.Name+" hat keine Mailadresse. | | Ruf kurz an, oder trag eine Adresse ein.", r.Name+" has no mail address. | | Give them a call, or put in an address.").Then("changeAddress")
 	}
 	me := who.From(ctx)
-	if err := s.word(ctx, r, store.Set{"author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": in.Text, "ours": in.Ours, "signature": s.ending(ctx, r, me, false)}, now()); err != nil {
+	if err := s.word(ctx, r, store.Set{"author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": in.Text, "ours": in.Ours, "signature": s.ending(ctx, r, me, false, in.Text)}, now()); err != nil {
 		return r, err
 	}
 	// What the card offered is said.
