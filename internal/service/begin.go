@@ -19,9 +19,9 @@ import (
 
 // BeginIn is what someone wants a customer to hear.
 type BeginIn struct {
-	Customer int64   `json:"customer,omitempty" jsonschema:"the customer's number, when we know them"`
+	Customer Whom    `json:"customer,omitempty" named:"-" jsonschema:"their number, name or mail address; also somebody only the CRM or the ERP knows"`
 	Name     string  `json:"name,omitempty"`
-	Email    string  `json:"email,omitempty" jsonschema:"needed for someone we do not know yet"`
+	Email    string  `json:"email,omitempty" jsonschema:"needed for someone nobody here knows yet"`
 	Say      string  `json:"say" jsonschema:"what they should hear, in plain words, with every fact that belongs in it"`
 	Files    []int64 `json:"files,omitempty" jsonschema:"files to send along, by number"`
 }
@@ -80,13 +80,15 @@ func (s *Service) writeFirst(ctx context.Context, in BeginIn) (Request, error) {
 	if in.Say = strings.TrimSpace(in.Say); in.Say == "" {
 		return Request{}, fault.Bad("Was soll ich schreiben? | | Ein Satz genügt, zum Beispiel: Das Rad ist fertig, abholen geht bis 18 Uhr.", "What shall I write? | | One sentence is enough, such as: The bike is ready, to be picked up until 6 pm.")
 	}
+	p, err := s.somebodyNamed(ctx, in.Customer)
+	if err != nil && in.Email == "" {
+		return Request{}, err
+	}
 	var r Request
-	err := s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
-		var p Customer
+	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
 		var err error
-		if in.Customer != 0 {
-			p, err = s.customer(ctx, in.Customer)
-		} else {
+		if p.ID == 0 {
+			in.Name, in.Email = orElse(strings.TrimSpace(in.Name), p.Name), orElse(in.Email, p.Email)
 			a := letter.Address(in.Email).Address
 			if a == "" && strings.TrimSpace(in.Email) != "" {
 				return badAddress()
@@ -94,7 +96,7 @@ func (s *Service) writeFirst(ctx context.Context, in BeginIn) (Request, error) {
 			if a == "" {
 				return noAddress()
 			}
-			p, err = s.person(ctx, came{who: mail.Who{Name: strings.TrimSpace(in.Name), Address: a}})
+			p, err = s.person(ctx, came{who: mail.Who{Name: in.Name, Address: a}, phone: p.Phone, company: p.Company})
 		}
 		if err != nil {
 			return err

@@ -79,6 +79,7 @@
       const back = wanted(l) ?? l.find((d) => mine.has(key(d)) && !(key(d) in gone));
       if (!back) return;
       mine.delete(key(back));
+      delete gone[key(back)]; // taken back faster than the list could know that it was settled
       unseen = unseen.filter((k) => k !== key(back));
       if (!unsent.get(picked)) picked = key(back);
     });

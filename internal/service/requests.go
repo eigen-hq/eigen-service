@@ -361,21 +361,22 @@ type NewRequest struct {
 	Owner op.Mate `json:"owner,omitempty" jsonschema:"who takes care of it, such as who calls back: a colleague's name or me. Left out: whom the text names for it"`
 	Due   op.Day  `json:"due,omitempty" jsonschema:"by which day someone calls back or does it. Left out: the day the text names for it"`
 	// Who is known already is not written down a second time.
-	Customer int64 `json:"customer,omitempty" jsonschema:"instead of name and address: the customer's number, see findCustomers"`
+	Customer Whom `json:"customer,omitempty" named:"-" jsonschema:"instead of name and address: their number, name or mail address; somebody only the CRM or the ERP knows comes along with their address"`
 }
 
 func (s *Service) createRequest(ctx context.Context, in NewRequest) (Request, error) {
 	if strings.TrimSpace(in.Text) == "" {
 		return Request{}, fault.Bad("Worum geht es? | | Ein Satz genügt.", "What is it about? | | One sentence is enough.")
 	}
-	var known Customer
-	if in.Customer != 0 {
-		var err error
-		if known, err = s.customer(ctx, in.Customer); err != nil {
-			return Request{}, err
+	known, err := s.somebodyNamed(ctx, in.Customer)
+	if err != nil && in.Email == "" && in.Phone == "" {
+		return Request{}, err
+	}
+	if known.ID == 0 { // new here, with what is known of them elsewhere
+		in.Name, in.Email, in.Phone, in.Company = orElse(strings.TrimSpace(in.Name), known.Name), orElse(in.Email, known.Email), orElse(in.Phone, known.Phone), orElse(in.Company, known.Company)
+		if noName.MatchString(in.Name) {
+			in.Name = "" // nobody is called "weiß nicht"
 		}
-	} else if in.Name = strings.TrimSpace(in.Name); noName.MatchString(in.Name) {
-		in.Name = "" // nobody is called "weiß nicht"
 	}
 	if in.Email != "" {
 		if in.Email = letter.Address(in.Email).Address; in.Email == "" {

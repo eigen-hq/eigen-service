@@ -423,7 +423,7 @@ var evals = []evalCase{
 	{"first: in their language", func(e *eval) {
 		e.mail("lena@customer.example", "Test ride", "Hi, how long is a parcel to Leipzig on its way? Cheers, Lena")
 		id := e.only().Request.Customer
-		r := do[Begun](e.world, "writeFirst", BeginIn{Customer: id, Say: "ihr stadtrad ist da, probefahrt geht samstag um 11"})
+		r := do[Begun](e.world, "writeFirst", BeginIn{Customer: Whom(itoa(id)), Say: "ihr stadtrad ist da, probefahrt geht samstag um 11"})
 		e.idle()
 		w := e.whole(do[Whole](e.world, "getRequest", map[string]any{"request": r.ID}))
 		x := laid(w)

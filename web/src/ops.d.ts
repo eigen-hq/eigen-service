@@ -3298,7 +3298,7 @@ export interface operations {
                     owner?: string;
                     /** @description by which day someone calls back or does it. Left out: the day the text names for it */
                     due?: string;
-                    /** @description instead of name and address: the customer's number, see findCustomers (or name or mail address) */
+                    /** @description instead of name and address: their number, name or mail address; somebody only the CRM or the ERP knows comes along with their address */
                     customer?: number | string;
                 };
             };
@@ -9403,10 +9403,10 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the customer's number, when we know them (or name or mail address) */
+                    /** @description their number, name or mail address; also somebody only the CRM or the ERP knows */
                     customer?: number | string;
                     name?: string;
-                    /** @description needed for someone we do not know yet */
+                    /** @description needed for someone nobody here knows yet */
                     email?: string;
                     /** @description what they should hear, in plain words, with every fact that belongs in it */
                     say: string;

@@ -40,17 +40,32 @@ func (s *Service) briefs() {
 	}
 	set("getToday", op.Short(s.briefToday))
 	set("getRequest", op.Short(s.briefWhole))
+	// url is where it opens: whoever searches the whole cell at once goes there from what was found.
+	type found struct {
+		lineRequest
+		URL string `json:"url"`
+	}
 	set("findRequests", op.Short(func(_ context.Context, l Requests) any {
 		return struct {
 			Requests
-			List []lineRequest `json:"requests"`
-		}{l, each(l.Requests, func(r Request) lineRequest {
+			List []found `json:"requests"`
+		}{l, each(l.Requests, func(r Request) found {
 			x := lineOfRequest(r)
 			if l.Total <= 5 {
 				x.Email = r.Email
 			}
-			return x
+			return found{x, "/to/" + ref(r.ID)}
 		})}
+	}))
+	set("findCustomers", op.Short(func(_ context.Context, l Customers) any {
+		type somebody struct {
+			Known
+			URL string `json:"url"`
+		}
+		return struct {
+			Customers
+			List []somebody `json:"customers"`
+		}{l, each(l.Customers, func(c Known) somebody { return somebody{c, "/to/" + customerRef(c.ID)} })}
 	}))
 	set("listTopics", op.Short(func(_ context.Context, l Topics) any {
 		return map[string]any{"topics": each(l.Topics, lineOfTopic)}

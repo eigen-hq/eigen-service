@@ -79,7 +79,7 @@ func TestWeWriteFirst(t *testing.T) {
 
 	// Said in a talk, an AI wrote it down: that stands there, too.
 	talk := who.With(w.ctx, who.Person{Sub: "jana", Name: "Jana Lindner", Via: who.Chat, Lang: "de"})
-	r, err := op.Call[Begun](talk, w.s.R, "writeFirst", BeginIn{Customer: found[0].ID, Say: "Sie kann bis 18 Uhr kommen"})
+	r, err := op.Call[Begun](talk, w.s.R, "writeFirst", BeginIn{Customer: Whom(itoa(found[0].ID)), Say: "Sie kann bis 18 Uhr kommen"})
 	w.ok(err)
 	w.idle()
 	x = do[Whole](w, "getRequest", map[string]any{"request": r.ID})

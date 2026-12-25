@@ -265,7 +265,7 @@
   const [cause, end] = $derived((card.why ?? "").split("\n\n").slice(card.op ? 1 : 0)); // where a yes does something, the news stands first
   // What is owed to somebody stands in what the deletion does, and where an assistant laid it also at the head of its reason.
   const because = $derived((card.ref ?? "").startsWith("todo/") ? card.why : (card.why ?? "").split("\n\n")[1]);
-  const name = $derived(kind !== "sendAnswer" || !r ? news(d) : begins ? t(`Nachricht an ${r.name}`, `Message to ${r.name}`) : t(`Antwort an ${r.name}`, `Answer to ${r.name}`));
+  const name = $derived(kind !== "sendAnswer" || !r ? news(d) : rings ? t(`Anruf bei ${r.name}`, `Call to ${r.name}`) : begins ? t(`Nachricht an ${r.name}`, `Message to ${r.name}`) : t(`Antwort an ${r.name}`, `Answer to ${r.name}`));
   const mine = () => (r?.email || !r?.call ? ((own = true), (write = true)) : (ringing = true));
   // Whom to call: "Herrn Wolters", or only a number.
   const callee = $derived(!r ? "" : r.name === r.phone ? t("diese Nummer", "this number") : [t("Ohne Namen", "No name"), r.email].includes(r.name) ? "" : t(r.name.replace(/^Herr\b/, "Herrn"), r.name));

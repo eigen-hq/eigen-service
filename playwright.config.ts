@@ -3,6 +3,11 @@ import { defineConfig, devices } from "@playwright/test";
 // The built program with its example shop, one each for the team, its customers, how it looks and somebody's own
 // assistant, an empty one for the first day, and one that asks about the holidays to come. PORT0 moves them all.
 const port = Number(process.env.PORT0 ?? 8190);
+const shops: [port: number, projects: string[], flag?: string, env?: Record<string, string>][] = [
+  [0, ["team"]], [1, ["customers"]], [2, ["first"], "-empty"], [3, ["look"]], [4, ["zeit"], "", { HOLIDAYS: "ask" }], [5, ["anruf"]], [6, ["kunde"]], [7, ["assist"]], [8, ["leitung"]], [9, ["leitung"], "-empty"],
+];
+// Only the shops of the projects asked for are opened (--project team).
+const picked = process.argv.flatMap((a, i, l) => (a === "--project" ? [l[i + 1]!] : a.startsWith("--project=") ? [a.slice(10)] : []));
 export default defineConfig({
   testDir: "e2e",
   // Each story has a customer of its own, so they can run side by side against one shop.
@@ -23,5 +28,5 @@ export default defineConfig({
     { name: "assist", testMatch: "assist.spec.ts", use: { baseURL: `http://localhost:${port + 7}` } },
     { name: "leitung", testMatch: "leitung.spec.ts", use: { baseURL: `http://localhost:${port + 8}` } },
   ],
-  webServer: Object.entries({ 0: "", 1: "", 2: "-empty", 3: "", 4: "", 5: "", 6: "", 7: "", 8: "", 9: "-empty" }).map(([i, flag]) => ({ command: `go run . demo ${flag} -port ${port + Number(i)}`, url: `http://localhost:${port + Number(i)}/ask`, env: i === "4" ? { HOLIDAYS: "ask" } : undefined, reuseExistingServer: false, timeout: 120_000 })),
+  webServer: shops.filter(([, of]) => !picked.length || of.some((p) => picked.includes(p))).map(([i, , flag = "", env]) => ({ command: `./eigen-service demo ${flag} -port ${port + i}`, url: `http://localhost:${port + i}/ask`, env, reuseExistingServer: false, timeout: 120_000 })),
 });

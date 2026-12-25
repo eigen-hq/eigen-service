@@ -62,6 +62,7 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | A2 | change a price in one sentence, hear what goes for it, and confirm it there and then | |
 | A3 | hear what was answered without me today, have a wrong one put right, and take that freedom back with a word | |
 | A4 | find somebody whose name I only half remember, and hear what is still owed before they are deleted | |
+| A5 | ask for something for a customer only our CRM or ERP knows, by the name I know | `elsewhere_test.go` |
 
 ## Their customers
 

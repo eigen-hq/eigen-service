@@ -7,11 +7,14 @@
 package proof
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf16"
@@ -521,8 +524,42 @@ func iban(s string) (string, int) {
 	return "", 0
 }
 
-// claims finds what a text says that can be right or wrong. Longer things first, each character once.
+// known keeps what the last texts were found to say, in two halves that take turns: the page asks for the same answers
+// and the same topics with every look at it. The texts themselves are not kept.
+var known struct {
+	sync.Mutex
+	now, before map[[sha256.Size]byte][]claim
+	size        int
+}
+
+// enough is how many bytes of text one half of known stands for.
+const enough = 512 << 10
+
+// claims finds what a text says that can be right or wrong. Whoever gets it changes no more than the span.
 func claims(text string) []claim {
+	key := sha256.Sum256([]byte(text))
+	known.Lock()
+	l, ok := known.now[key]
+	if !ok {
+		l, ok = known.before[key]
+	}
+	known.Unlock()
+	if ok {
+		return slices.Clone(l)
+	}
+	l = claimed(text)
+	known.Lock()
+	defer known.Unlock()
+	if known.now == nil || known.size > enough {
+		known.now, known.before, known.size = map[[sha256.Size]byte][]claim{}, known.now, 0
+	}
+	known.now[key] = l
+	known.size += len(text) + 64
+	return slices.Clone(l)
+}
+
+// claimed reads a text: longer things first, each character once.
+func claimed(text string) []claim {
 	left, low := []byte(text), lower(text)
 	var out []claim
 	var here span // the match f looks at

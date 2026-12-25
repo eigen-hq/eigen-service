@@ -37,11 +37,7 @@ type called struct {
 
 // byName finds what is called so: exactly, else as a part of it.
 func byName(all []called, said string) []called {
-	ws := strings.Fields(said)
-	for len(ws) > 1 && polite[strings.ToLower(ws[0])] { // Frau Vogt
-		ws = ws[1:]
-	}
-	f := table.Fold(strings.Join(ws, " "))
+	f := table.Fold(justName(said))
 	if f == "" {
 		return nil
 	}

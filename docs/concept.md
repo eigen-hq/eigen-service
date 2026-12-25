@@ -539,6 +539,13 @@ notice is missing. As long as neither a mailbox nor that page is connected, Toda
 letting a topic be answered alone does not put it on the page. What we know is found by any word in it, with the sentence
 that says it (`findTopics`), in the search line and while somebody is on the phone.
 
+**S-98 Whom the company knows, this app finds.** "Take down a request for Hotel Adler" names somebody the CRM or the ERP
+knows, though they never wrote here. A name nobody here has is looked up there, as the person who asks and with their
+rights, and comes along with address, phone and company. Called exactly so goes before nearly so, whoever can be written
+to before who cannot, and between two it asks. A mail address nobody knows is somebody new. Any app with `findPeople`,
+`findCompanies` or `listPartners` will do, and without one everything works as before. What is found here says where it
+opens, so that one search over the whole cell leads to it.
+
 ## What it takes from the platform
 
 Sign-in, the model, mail server and shared mailbox, backups, updates, the company's knowledge (it

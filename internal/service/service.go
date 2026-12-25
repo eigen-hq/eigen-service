@@ -73,6 +73,7 @@ func (s *Service) setup() error {
 	op.Enum(s.R, gate.Kinds...)
 	op.Enum(s.R, Working, You, Waiting, Done, Aside)
 	op.Enum(s.R, ByMail, ByPage, ByPhone, ByAssistant, ByUs)
+	whom(s.R)
 	s.laying()
 	s.naming()
 	s.houseOps()

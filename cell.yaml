@@ -116,6 +116,8 @@ spec:
   mcp:
     path: /mcp
     waiting: listWaiting
+    # What the cell's one search asks here.
+    search: [findCustomers, findRequests]
   health:
     path: /healthz
     timeoutSeconds: 120
