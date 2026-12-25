@@ -56,14 +56,19 @@ func TestHolds(t *testing.T) {
 
 func TestSigns(t *testing.T) {
 	for text, want := range map[string][]Kind{
-		"Ich möchte mein Abo kündigen.":                      {Cancel},
-		"Wenn das nicht klappt, gehe ich zum Anwalt.":        {Law},
-		"Bitte löschen Sie alle meine Daten.":                {Privacy},
-		"Auskunft nach Art. 15 DSGVO":                        {Privacy},
-		"Ich will mein Geld zurück!":                         {Money},
-		"Please refund my order.":                            {Money},
-		"Der Akku ist explodiert, mein Sohn ist verletzt.":   {Danger},
-		"Kann ich bitte mit einem echten Menschen sprechen?": {Person},
+		"Ich möchte mein Abo kündigen.":                                                      {Cancel},
+		"Wenn das nicht klappt, gehe ich zum Anwalt.":                                        {Law},
+		"Bitte löschen Sie alle meine Daten.":                                                {Privacy},
+		"Auskunft nach Art. 15 DSGVO":                                                        {Privacy},
+		"Bitte löscht alle meine Daten.":                                                     {Privacy},
+		"Könnt ihr mein Kundenkonto löschen? Also mein Konto bei euch bitte ganz entfernen.": {Privacy},
+		"Please erase all of my personal data.":                                              {Privacy},
+		"Meine Daten für die Rechnung: Ida Roth, Hafenweg 3.":                                nil,
+		"Kann ich den Kindersitz von meinem Rad entfernen?":                                  nil,
+		"Ich will mein Geld zurück!":                                                         {Money},
+		"Please refund my order.":                                                            {Money},
+		"Der Akku ist explodiert, mein Sohn ist verletzt.":                                   {Danger},
+		"Kann ich bitte mit einem echten Menschen sprechen?":                                 {Person},
 		"Mensch":                                     {Person},
 		"Je vais en parler à mon avocat.":            {Law},
 		"Quiero cancelar mi contrato.":               {Cancel},
@@ -129,6 +134,16 @@ func TestReady(t *testing.T) {
 	}
 	if _, ok := Ready(past(30), now.Add(-25*time.Hour)); !ok {
 		t.Error("never asks again after a no")
+	}
+}
+
+func TestRights(t *testing.T) {
+	for text, want := range map[string][2]bool{"Bitte löscht meine Daten": {true, false}, "Please delete my account": {true, false}, "Je veux effacer mes données": {true, false},
+		"Welche Daten habt ihr über mich gespeichert?": {false, true}, "Auskunft nach Art. 15 DSGVO": {false, true}, "Mir geht es um meine Daten.": {false, true},
+		"Bitte löschen Sie alles. Außerdem möchte ich wissen, was Sie gespeichert haben.": {true, true}} {
+		if e, a := Rights(text); e != want[0] || a != want[1] {
+			t.Errorf("%q: %v %v", text, e, a)
+		}
 	}
 }
 

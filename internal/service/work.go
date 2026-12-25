@@ -646,11 +646,12 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 	if s.foreign(r) {
 		b.WriteString(". Your answer is in that language, and its ours says the same in the company's")
 	}
-	switch rights(r, ms) {
-	case "erase":
-		b.WriteString(". They want their data deleted. A colleague deletes all we hold here right after your answer has left, so it may say that; what the law has us keep, such as invoices, stays that long")
-	case "copy":
+	about := rights(r, ms)
+	if about == "copy" || about == "both" {
 		b.WriteString(". They ask which data we have. A colleague attaches the file with all we hold here, so your answer may say that it is attached")
+	}
+	if about == "erase" || about == "both" {
+		b.WriteString(". They want their data deleted. A colleague deletes all we hold here right after your answer has left, so it may say that we do it now; what the law has us keep, such as invoices, stays that long")
 	}
 	if lawful(r) && guessed(r, ms) {
 		b.WriteString(". But that address was only typed on our page, so anyone may have asked in their name: your answer only asks them to reply to this mail once, so we know it is them, and says that we go on then. It says nothing of what we hold, not even whether there is anything, and attaches nothing")

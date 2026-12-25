@@ -2552,7 +2552,7 @@ export interface operations {
                         was?: string;
                         /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
                         typed?: boolean;
-                        /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer). With typed, they first confirm by mail who they are */
+                        /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer); both. With typed, they first confirm by mail who they are */
                         rights?: string;
                         /** @description what goes along */
                         files?: {
@@ -4285,7 +4285,7 @@ export interface operations {
                             was?: string;
                             /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
                             typed?: boolean;
-                            /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer). With typed, they first confirm by mail who they are */
+                            /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer); both. With typed, they first confirm by mail who they are */
                             rights?: string;
                             /** @description what goes along */
                             files?: {
@@ -4663,7 +4663,7 @@ export interface operations {
                                 was?: string;
                                 /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
                                 typed?: boolean;
-                                /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer). With typed, they first confirm by mail who they are */
+                                /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer); both. With typed, they first confirm by mail who they are */
                                 rights?: string;
                                 /** @description what goes along */
                                 files?: {
@@ -7809,7 +7809,7 @@ export interface operations {
                             was?: string;
                             /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
                             typed?: boolean;
-                            /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer). With typed, they first confirm by mail who they are */
+                            /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer); both. With typed, they first confirm by mail who they are */
                             rights?: string;
                             /** @description what goes along */
                             files?: {

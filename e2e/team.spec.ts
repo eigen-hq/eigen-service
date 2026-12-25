@@ -406,7 +406,8 @@ test("T22 the open card stays: whoever comes in goes on top, a reload keeps the 
   // Somebody new: on top of the list and marked, while one goes on typing.
   await asks(page, "Nele Sommer", "Was kostet eine Durchsicht für mein Einrad?");
   await expect(row(page, /mein Einrad/)).toContainText("Neu", { timeout: 15_000 });
-  await expect(page.getByRole("complementary", { name: "Der Reihe nach" }).getByRole("listitem").first()).toContainText("mein Einrad");
+  const list = page.getByRole("complementary", { name: "Der Reihe nach" }).getByRole("listitem"); // others come in at the same time
+  await expect.poll(async () => (await list.allTextContents()).map((x) => /mein (Einrad|Tandem)/.exec(x)?.[1]).filter(Boolean)).toEqual(["Einrad", "Tandem"]);
   await page.keyboard.type(".");
   await expect(letter(page)).toHaveValue(/Bis bald im Laden\.$/);
   await expect(row(page, /mein Tandem/)).toContainText("Entwurf");
@@ -607,4 +608,28 @@ test("T30 a tone is taken with one tap and taken back with one, and what one is 
   await expect(page.getByRole("textbox", { name: "Was macht ihr?" })).toHaveValue(/jetzt auch mit Verleih/);
   await said(page).getByRole("button", { name: "Rückgängig" }).click();
   await expect(own).toHaveValue(was);
+});
+
+test("T31 whoever wants their data deleted hears it, and the deletion lies ready beside the answer", async ({ page, request }) => {
+  const id = await asks(page, "Ria Sandt", "Bitte löscht alle meine Daten.");
+  await page.goto(`/requests/${id}`);
+  const answer = page.getByRole("article", { name: "Antwort an Ria Sandt" });
+  await expect(answer).toContainText("Ist die Antwort raus, lege ich dir das Löschen hin.");
+  await send(answer);
+  await page.goto("/");
+  await row(page, /alles über Ria Sandt löschen/).click();
+  const card = page.getByRole("article", { name: "Jetzt alles über Ria Sandt löschen?" });
+  await expect(card).toContainText("eine Anfrage mit 2 Nachrichten");
+  await card.getByRole("button", { name: "Für immer löschen" }).click();
+  await expect(said(page)).toContainText("Alles gelöscht.");
+  await page.goto("/requests?q=Ria");
+  await expect(page.getByText("Ria Sandt")).toHaveCount(0);
+
+  // Somebody typed an address on the page: they confirm it first, and nothing is offered before.
+  await request.post("/ask/api/new", { data: { text: "Welche Daten habt ihr über mich gespeichert?", name: "Udo Lenz", email: "udo@mail.example", sure: true } });
+  await open(page, "Udo Lenz");
+  const ask = page.getByRole("article", { name: "Antwort an Udo Lenz" });
+  await expect(ask).toContainText("Ob wirklich Udo fragt, weiß noch niemand");
+  await expect(ask).toContainText("Antworte bitte einmal kurz auf diese Mail");
+  await expect(ask.getByRole("button", { name: /zusammenstellen/ })).toHaveCount(0);
 });

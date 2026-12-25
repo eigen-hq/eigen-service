@@ -74,7 +74,7 @@ type Checked struct {
 	To     string        `json:"to,omitempty" jsonschema:"the address it goes to"`
 	Was    string        `json:"was,omitempty" jsonschema:"their address so far, where this answer goes to another one"`
 	Typed  bool          `json:"typed,omitempty" jsonschema:"someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs"`
-	Rights string        `json:"rights,omitempty" jsonschema:"they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer). With typed, they first confirm by mail who they are"`
+	Rights string        `json:"rights,omitempty" jsonschema:"they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer); both. With typed, they first confirm by mail who they are"`
 	Files  []files.File  `json:"files,omitempty" jsonschema:"what goes along"`
 	Speaks string        `json:"speaks,omitempty" jsonschema:"the words that say something is attached; without a file it was forgotten"`
 	Copies []mail.Who    `json:"copies,omitempty" jsonschema:"who gets a copy, because the customer copied them in"`
@@ -685,7 +685,7 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		if err := s.leave(ctx, r, out.Message, a.Besides); err != nil {
 			return err
 		}
-		if rights(r, ms) == "erase" && !guessed(r, ms) {
+		if lawful(r) && rights(r, ms) != "copy" && !guessed(r, ms) {
 			if err := s.leaveErasing(ctx, r, out.Message); err != nil {
 				return err
 			}

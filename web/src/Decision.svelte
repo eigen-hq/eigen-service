@@ -42,7 +42,7 @@
   // Whoever sends one and presses once more does not send the next one unread: what just came takes no yes for a moment.
   let early = $state(true), soon: ReturnType<typeof setTimeout>;
   const wait = () => ((early = true), clearTimeout(soon), (soon = setTimeout(() => (early = false), 900)));
-  $effect(() => (wait(), () => clearTimeout(soon)));
+  $effect(() => (void read, untrack(wait), () => clearTimeout(soon))); // nor does "Read on", the moment it turns into the yes
   // What one says to a question stands in the card itself: there the bar would only cover it.
   const under = innerWidth <= 720 ? 140 : 170; // what the line below, and the yes above it, cover of the window
   const bar = $derived(!unsure && (letter || (kind !== "question" && kind !== "handover")));
@@ -83,7 +83,8 @@
   const foreign = $derived(!!r?.lang && (!!d.ours || !!input.ours) ? r.lang : "");
   const translate = () => said(t(`Antworte genau das, in der Sprache, in der angefragt wurde: ${text}`, `Answer exactly this, in the language of the request: ${text}`));
   // Someone asks what we know about them: it is one press away, with the answer.
-  const theirs = $derived(!letter || along.some((f) => /^(Auskunft|Your data)/.test(f.name)) ? "" : d.check?.rights && d.check.typed ? "who" : (d.check?.rights ?? ""));
+  const theirs = $derived(!letter ? "" : d.check?.rights && d.check.typed ? "who" : (d.check?.rights ?? ""));
+  const collected = $derived(along.some((f) => /^(Auskunft|Your data)/.test(f.name)));
   const collect = () => putting.do(async () => void along.push((await api.collectCustomer({ customer: r!.customer })).file), true);
 
   // The next card takes this one's place as soon as it is settled: what is still said about it is read before.
@@ -340,8 +341,10 @@
     </Letter>
     {#if putting.fault}<Fault fault={asFault(putting.fault)} small />{/if}
     {#if theirs === "who"}<p class="offer"><span>{t(`Ob wirklich ${first(r.name)} fragt, weiß noch niemand: Die Adresse wurde auf eurer Seite nur eingetippt. Erst wenn von dort eine Mail kommt, geht es um die Daten.`, `Nobody knows yet whether it is really ${first(r.name)}: the address was only typed on your page. Once a mail comes from there, it is about the data.`)}</span></p>
-    {:else if theirs === "erase"}<p class="offer"><span>{t(`Ist die Antwort raus, lege ich dir das Löschen hin. Ein Klick, dann ist alles über ${first(r.name)} weg.`, `Once the answer has left, I lay the deletion before you. One press, and all about ${first(r.name)} is gone.`)}</span></p>
-    {:else if theirs}<p class="offer"><span>{t(`${first(r.name)} hat ein Recht darauf, zu erfahren, was wir gespeichert haben.`, `${first(r.name)} has a right to know what we hold.`)}</span><button class="b sm" disabled={putting.now} onclick={collect}><Icon name="clip" size={14} />{t("Alles zusammenstellen und anhängen", "Collect it all and attach it")}</button></p>{/if}
+    {:else}
+      {#if (theirs === "copy" || theirs === "both") && !collected}<p class="offer"><span>{t(`${first(r.name)} hat ein Recht darauf, zu erfahren, was wir gespeichert haben.`, `${first(r.name)} has a right to know what we hold.`)}</span><button class="b sm" disabled={putting.now} onclick={collect}><Icon name="clip" size={14} />{t("Alles zusammenstellen und anhängen", "Collect it all and attach it")}</button></p>{/if}
+      {#if theirs === "erase" || theirs === "both"}<p class="offer"><span>{t(`Ist die Antwort raus, lege ich dir das Löschen hin. Ein Klick, dann ist alles über ${first(r.name)} weg.`, `Once the answer has left, I lay the deletion before you. One press, and all about ${first(r.name)} is gone.`)}</span></p>{/if}
+    {/if}
     {#if foreign && kind !== "sendAnswer" && text.trim()}<p class="offer"><span>{t(`Angefragt wurde auf ${tongue(foreign)}.`, `The request is in ${tongue(foreign)}.`)}</span><button class="b sm" disabled={doing.now} onclick={translate}><Icon name="ai" size={14} />{t("Von mir übersetzen lassen", "Have me translate it")}</button></p>{/if}
     {#if input.promise}<p class="small t2 promise"><Icon name="calendar" size={14} />{t(`Darin versprichst du etwas bis ${day(input.promiseDay)}: ${input.promise}. Ich erinnere dich.`, `It promises something by ${day(input.promiseDay)}: ${input.promise}. I will remind you.`)}</p>{/if}
   {:else if kind === "question"}

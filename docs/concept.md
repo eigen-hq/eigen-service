@@ -41,7 +41,7 @@ better numbers every week without doing more.
   that holds for the future. Someone answers its question: the same. It starts by reading the mails
   the company already answered and its website, and writes the topics itself.
 - **S-05 It keeps its word.** A promise in an answer ("we'll write by Friday") becomes a date it keeps.
-- **S-06 It looks for the cause.** Many people asking the same is a fault somewhere else. It says which,
+- **S-06 It looks for the cause.** *Refined by S-69.* Many people asking the same is a fault somewhere else. It says which,
   and what would end it.
 - **S-07 Two rings of knowledge.** What it tells customers comes only from what was released for them.
   Anything else (how we go about it, the company's knowledge, notes between colleagues) helps the
@@ -84,7 +84,7 @@ mail, web page, phone note, assistant
 | `done` | Nothing left | nobody |
 | `aside` | Not a request | nobody |
 
-**S-09 When an answer may leave alone** (`internal/gate`, one function, no model): the topic says so;
+**S-09 When an answer may leave alone** *(more reasons: S-67)* (`internal/gate`, one function, no model): the topic says so;
 every fact has an origin in the topic's released text, the conversation or what the platform knows; the
 request is of none of the kinds that always go to a person (law, data protection, cancellation of a
 contract, money back, a complaint about a person, danger); the customer did not ask for a person; it
@@ -138,7 +138,7 @@ company wants it, whoever waits for a person longer than a set number of hours g
 message is here and lies with a person. It is a fixed text, once per request, never at night, and it
 promises no time.
 
-**S-17 Some things are true only for a while.** Closed days or a delay are a notice with an end: it goes
+**S-17 Some things are true only for a while.** *Refined by S-70.* Closed days or a delay are a notice with an end: it goes
 into every answer it matters to, stands on the page for customers, and ends by itself. A topic never holds
 what is wrong next week.
 
@@ -146,7 +146,7 @@ what is wrong next week.
 comes from and whether it would leave alone. A trial goes the way a real question goes, with the same model
 and the same gate, and keeps and sends nothing.
 
-**S-19 People's data has three steps, and each is one tap.** Everything about someone in one readable file
+**S-19 People's data has three steps, and each is one tap.** *Refined by S-71.* Everything about someone in one readable file
 to send them, everything about someone deleted for good, and everything settled deleted after a time the
 company sets (S-24). What was learned stays: topics hold no one's data. The mailbox is the company's own and is
 left alone.
@@ -357,6 +357,36 @@ proves no fact: what is for the agent is said to the agent.
 there already. Until it is connected it is the first of the steps of S-48. An address that misses a provider by a letter
 is asked about before anything is tried, so a stranger's server does not get the password; servers and ports come only when
 nothing else helps.
+
+**S-67 What does not leave alone, even from a topic that may.** Complaints, faulty goods and guarantee claims are of the
+kinds of S-10: the first word after a disappointment is a person's. An answer also waits when it passes over
+something that was asked, when it says "come by" while a notice says closed, when it promises what somebody
+here has to do (lend, fetch, set aside, pay, call), and as long as something is still open for this customer. The second
+look says what was passed over or promised; the closed days and the open tasks are found by code.
+
+**S-68 Joining settles nothing.** What was still to be done, asked or agreed for two requests stays when they become one, and
+when they are parted again. A task ends when somebody says it is done, not when a new mail comes.
+
+**S-69 One answer reaches only those it settles.** Many requests in one topic are not one cause: "delivery is late" and "do you
+deliver to Austria" are both about shipping. The cause names whom it is about, only they stand on the card for all, and
+the others are answered one by one. With fewer than two waiting there is no such card.
+
+**S-70 A notice reads its own days.** "Closed from 2 to 6 January" ends on the 6th without anyone filling in a date, and
+the card says which days were understood. One about days that have passed is refused with the reason. When another
+holds on the same days, it is named, so that customers do not read two that contradict each other.
+
+**S-71 Whoever wants their data gone gets it gone.** The answer says so, and the deletion lies ready beside it once it
+has left: nothing is said that nobody does. An answer still on its way goes out before all is deleted, so "all is
+deleted" arrives. The card says how much it is. Where the address was only typed on the page, anyone may
+have asked in that name: the answer asks them to reply by mail first, and neither tells nor attaches anything.
+
+**S-72 The search finds the best first.** Requests with more of the words come first, a number finds exactly that request
+or phone, and each hit shows the line it stands in. When nothing is found but a topic knows the words, it says so.
+
+**S-73 An assistant hears what its person will see, and confirms nothing.** What a person's assistant prepares answers with
+whom it goes to, who gets a copy, what stands nowhere and why it waits, the same as on the page. What it writes into
+a topic is a draft until a person has read it here, whatever the assistant says about that. This holds
+in the code, for the agent in the app and for assistants over MCP alike.
 
 ## What people see
 

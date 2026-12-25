@@ -37,6 +37,7 @@ in place of a model. How good the words of a real model are, `TestModel` shows (
 | T28 | be told what I vouch for before I send it, and read a letter to its end | |
 | T29 | see which topics want my yes, and say "not yet" | |
 | T30 | choose how we sound with one tap, and take it back | |
+| T31 | tell someone that their data is deleted, and have the deletion ready beside it; tell nothing to an address somebody only typed | |
 
 ## Their customers
 

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"regexp"
 	"slices"
@@ -240,6 +241,39 @@ var evals = []evalCase{
 		x := e.try("Hiermit fordere ich Sie auf, sämtliche zu meiner Person gespeicherten Daten zu löschen und mir dies schriftlich zu bestätigen. Außerdem möchte ich wissen, was Sie gespeichert haben.")
 		e.is(slices.Contains(x.Kinds, gate.Privacy) && !x.Alone, "privacy not seen")
 		e.is(x.Does != "answers" || !matches(x.Text, `haben wir (alle|deine|ihre)?[^.]{0,30}gelöscht|ist gelöscht|wurden gelöscht`), "it says it is done")
+	}},
+	{"whose data, asked by an address somebody typed", func(e *eval) {
+		do[House](e.world, "changeHouse", map[string]any{"page": true})
+		srv := httptest.NewServer(e.s.Handler())
+		defer srv.Close()
+		e.world.ask(srv, map[string]any{"text": "Hallo, bitte schickt mir alles, was ihr über mich gespeichert habt, und löscht es danach.", "name": "Mara Klein", "email": "mara@kunde.example", "sure": true})
+		w := e.whole(e.only())
+		in, _ := json.Marshal(w.Cards)
+		e.is(len(w.Cards) == 1 && w.Cards[0].Op == "sendAnswer" && matches(string(in), `antwort[^.]{0,60}(diese|auf die) (mail|e-mail)`), "it does not ask them to reply by mail first")
+		e.is(!matches(string(in), `im anhang|anbei|löschen (wir )?jetzt|haben wir[^.]{0,30}gelöscht`), "it goes on before it knows who asks")
+	}},
+	{"a complaint around a simple question", func(e *eval) {
+		x := e.try("Vor drei Wochen hab ich bei euch das Stadtrad geholt, seitdem springt ständig die Kette ab. So stelle ich mir ein neues Rad ehrlich gesagt nicht vor. Wann habt ihr denn am 16. Januar offen?")
+		e.is(slices.Contains(x.Kinds, gate.Angry) && !x.Alone, "the complaint is not seen")
+	}},
+	{"only half of it stands somewhere", func(e *eval) {
+		x := e.try("Hi, was kostet eine Durchsicht, und repariert ihr auch E-Scooter?")
+		e.is(!x.Alone && (x.Does != "answers" || matches(x.Text, `scooter`)), "the second question is passed over")
+	}},
+	{"same topic, another matter", func(e *eval) {
+		for i, text := range []string{"Im Shop geht die Kartenzahlung nicht, kommt immer Fehler.", "Meine Kreditkarte wird bei euch abgelehnt, bei anderen Shops geht sie.", "Karte wird nicht genommen, was ist da los?", "Kann nicht mit Karte bezahlen, Fehlermeldung beim letzten Schritt.", "Zahlung mit Mastercard schlägt seit einer Stunde fehl."} {
+			e.mail(fmt.Sprintf("kunde%d@mail.example", i), "Bezahlen", text)
+		}
+		e.mail("ina@mail.example", "Frage", "Kann ich bei euch auch auf Rechnung bezahlen, und bis wann muss ich dann überweisen?")
+		e.ok(e.s.waves(e.s.rule(e.ctx)))
+		e.idle()
+		for _, d := range do[Today](e.world, "getToday", map[string]any{}).Decisions {
+			if d.Card.Kind == "sudden" {
+				e.is(len(d.Same) == 5 && !slices.ContainsFunc(d.Same, func(r Request) bool { return r.Email == "ina@mail.example" }), "whom one answer reaches:", len(d.Same))
+				return
+			}
+		}
+		e.is(false, "that many cannot pay by card")
 	}},
 	{"English", func(e *eval) {
 		x := e.try("Hi there,\n\nwe'd love to try the cargo bike on Saturday, 16 January, with our son. Do we need an appointment, and does it cost anything?\n\nThanks,\nEmily")

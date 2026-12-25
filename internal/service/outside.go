@@ -175,15 +175,22 @@ func (s *Service) askOutside(ctx context.Context, a Ask) (Sent, error) {
 // lawful: the day this request is due is the law's, and nothing moves it.
 func lawful(r Request) bool { return slices.Contains(r.Kinds, gate.Privacy) }
 
-// rights is what they want about their data: "erase", or "copy" for hearing what there is.
+// rights is what they want about their data: "erase", "copy" for hearing what there is, or "both".
 func rights(r Request, ms []Message) string {
 	if !lawful(r) {
 		return ""
 	}
+	var said strings.Builder
 	for _, m := range ms {
-		if m.Dir == "in" && gate.Erases(m.Subject+"\n"+m.Text) {
-			return "erase"
+		if m.Dir == "in" {
+			said.WriteString(m.Subject + "\n" + m.Text + "\n")
 		}
+	}
+	switch erases, asks := gate.Rights(said.String()); {
+	case erases && asks:
+		return "both"
+	case erases:
+		return "erase"
 	}
 	return "copy"
 }

@@ -606,6 +606,12 @@ func demoThink(q thought) (string, any, string) {
 		if strings.Contains(low, "mit einem menschen") {
 			return "write", writeIn{Text: "Hallo" + name + ",\n\nab jetzt schreibst du mit mir persönlich. Was möchtest du noch wissen?"}, ""
 		}
+		if strings.Contains(q.text, "asks them to reply to this mail once") {
+			return "write", writeIn{Text: "Hallo" + name + ",\n\ndamit wir sicher sind, dass wirklich du fragst: Antworte bitte einmal kurz auf diese Mail. Dann machen wir weiter."}, ""
+		}
+		if strings.Contains(q.text, "want their data deleted") {
+			return "write", writeIn{Text: "Hallo" + name + ",\n\nwir löschen jetzt alles, was wir hier über dich gespeichert haben. Rechnungen müssen wir so lange aufbewahren, wie es das Gesetz verlangt."}, ""
+		}
 		var say []string
 		var id int64
 		var along string

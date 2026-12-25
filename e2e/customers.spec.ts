@@ -119,7 +119,7 @@ test("C5 the connection breaks: the question leaves once it is back, and only on
 });
 
 test("C6 what one types while asking for a person goes along, and a photo that cannot go is said", async ({ page }) => {
-  await ask(page, "Habt ihr am Samstag offen?", "tim@kunde.example");
+  await ask(page, "Wo kann ich bei euch parken?", "tim@kunde.example"); // a day may be a holiday, and then it asks a person
   await page.locator("input[type=file]").first().setInputFiles({ name: "Film.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(11 << 20) });
   await expect(page.getByText(/Zu groß: 11 MB, bis 10 MB gehen/).first()).toBeVisible();
   await page.getByRole("button", { name: "Fragen", exact: true }).click();

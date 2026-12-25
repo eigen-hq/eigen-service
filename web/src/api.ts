@@ -57,7 +57,7 @@ export const many = (n: number, one: string, more: string) => (n === 1 ? one : m
 export const keyOf = (d: Decision) => (d.card.id ? `c${d.card.id}` : `r${d.request?.id}`);
 
 /** What a decision is about, on its row. */
-export const called = (d: Decision) => (d.request ? d.request.gist || d.request.subject || t("Neue Anfrage", "New request") : d.card.kind === "keep" && d.topic ? t(`Zu „${d.topic.title}“ etwas merken?`, `Keep something on “${d.topic.title}”?`) : d.card.title);
+export const called = (d: Decision) => (d.card.kind === "forgetCustomer" ? d.card.title : d.request ? d.request.gist || d.request.subject || t("Neue Anfrage", "New request") : d.card.kind === "keep" && d.topic ? t(`Zu „${d.topic.title}“ etwas merken?`, `Keep something on “${d.topic.title}”?`) : d.card.title);
 
 /** What became of a decision while it lay open here, and somebody else took it. */
 export type Passed = { says: string; /** What a colleague wrote to the customer. */ text?: string };
@@ -80,11 +80,12 @@ export const needs = (d: Decision): string =>
     renew: t("Stimmt das jetzt so?", "Is that right now?"),
     along: t("Soll das immer mit?", "Shall this always go along?"),
     soon: t("Soll ich Bescheid geben?", "Shall I tell them?"),
+    forgetCustomer: t("Darf ich alles löschen?", "Shall I delete it all?"),
     todo: t("Steht noch aus", "Still to be done"),
     report: t("Das habe ich gefunden", "This is what I found"),
   })[d.card.kind] ?? t("Ein Vorschlag", "A suggestion");
 
-export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", along: "clip", soon: "clock", todo: "todo", askOutside: "mail", report: "clock" };
+export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", along: "clip", soon: "clock", forgetCustomer: "x", todo: "todo", askOutside: "mail", report: "clock" };
 
 /** What people found who read over what left alone. */
 export const over = (read: number, wrong: number) =>
