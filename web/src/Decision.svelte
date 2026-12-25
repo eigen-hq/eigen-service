@@ -9,7 +9,7 @@
   import Icon from "@cell/ui/Icon.svelte";
   import type { IconName } from "@cell/ui/icons";
   import { untrack } from "svelte";
-  import { api, backAt, keyOf, spanOf, tongue, type Checked, type Decision, type Message, type Passed } from "./api.ts";
+  import { api, backAt, keyOf, spanOf, tongue, turning, type Checked, type Decision, type Message, type Passed } from "./api.ts";
   import Attached from "./Attached.svelte";
   import { recallable, want } from "./back.ts";
   import Change from "./Change.svelte";
@@ -163,15 +163,16 @@
       });
     }, true);
   /** Runs a step, says what came of it, and makes room for the next card. */
-  const settle = (step: () => Promise<unknown>, did: string, o: { undo?: boolean; answered?: boolean; keep?: boolean } = {}, quiet = false) =>
+  const settle = (step: () => Promise<unknown>, did: string | (() => Promise<string>), o: { undo?: boolean; answered?: boolean; keep?: boolean } = {}, quiet = false) =>
     doing.do(async () => {
       await step();
-      tell(did, o.undo ? { act: lastAct() || undefined } : {});
+      const act = lastAct() || undefined;
+      tell(typeof did === "string" ? did : await did(), o.undo ? { act } : {});
       leave(o.answered, o.keep);
     }, quiet);
   const said = (words: string, did = t(`Gut. Ich schreibe ${first(r!.name)}.`, `Good. I am writing to ${first(r!.name)}.`)) =>
     settle(() => ((kind === "question" || kind === "handover") && !passed ? call("acceptProposal", { id: card.id, changes: { text: words } }) : api.tellAgent({ request: r!.id, text: words })), did, {}, true);
-  const yes = (did: string) => settle(() => call("acceptProposal", { id: card.id }), did, { undo: true }, true);
+  const yes = (did: string | (() => Promise<string>)) => settle(() => call("acceptProposal", { id: card.id }), did, { undo: true }, true);
   /** When we are there on public holidays: as laid ready, as always, or in one's own words. */
   const holidays = (changes: { usual?: boolean; say?: string }) => settle(() => call("acceptProposal", { id: card.id, changes }), changes.usual ? t("Gut, dann wie immer.", "Good, as always then.") : t("Gut. Wer danach fragt, erfährt es ab jetzt.", "Good. Whoever asks hears it from now on."), { undo: true }, true);
   const no = (did: string) => settle(() => call("declineProposal", { id: card.id }), did, { undo: true });
@@ -259,7 +260,7 @@
       case "trustTopic":
         return { label: t("Ja, mach das allein", "Yes, do it by yourself"), icon: "check", press: () => yes(t(`Gut. „${d.topic?.title}“ beantworte ich ab jetzt allein.`, `Good. From now on I answer “${d.topic?.title}” by myself.`)) };
       case "renew":
-        return { label: t("Ja, ändern", "Yes, change it"), icon: "check", press: () => yes(t("Geändert. Gilt ab der nächsten Antwort.", "Changed. It counts from the next answer on.")) };
+        return { label: t("Ja, ändern", "Yes, change it"), icon: "check", press: () => yes(async () => ((x) => (x ? `${t("Geändert.", "Changed.")} ${x}` : t("Geändert. Gilt ab der nächsten Antwort.", "Changed. It counts from the next answer on.")))(d.topic && turning(await api.getTopic({ topic: d.topic.id })))) };
       case "along":
         return { label: t("Ja, schick es mit", "Yes, send it along"), icon: "check", press: () => yes(t("Gut, ich schicke es mit, wo es hilft.", "Good, I send it along where it helps.")) };
       case "holidays":

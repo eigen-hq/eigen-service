@@ -2030,6 +2030,14 @@ export interface operations {
                             size: number;
                             at: string;
                         }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
+                        }[];
                         at: string;
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
@@ -2602,6 +2610,14 @@ export interface operations {
                             mime: string;
                             size: number;
                             at: string;
+                        }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
                         }[];
                         at: string;
                         changedAt: string;
@@ -3409,6 +3425,14 @@ export interface operations {
                             mime: string;
                             size: number;
                             at: string;
+                        }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
                         }[];
                         at: string;
                         changedAt: string;
@@ -4681,6 +4705,14 @@ export interface operations {
                                 size: number;
                                 at: string;
                             }[];
+                            /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                            turns?: {
+                                /** @description the first day of the new price */
+                                from: string;
+                                /** @description the price until then */
+                                old?: string;
+                                new: string;
+                            }[];
                             at: string;
                             changedAt: string;
                             /** @description what a person still has to do about what was just changed */
@@ -5058,6 +5090,14 @@ export interface operations {
                                     mime: string;
                                     size: number;
                                     at: string;
+                                }[];
+                                /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                                turns?: {
+                                    /** @description the first day of the new price */
+                                    from: string;
+                                    /** @description the price until then */
+                                    old?: string;
+                                    new: string;
                                 }[];
                                 at: string;
                                 changedAt: string;
@@ -5446,6 +5486,14 @@ export interface operations {
                             size: number;
                             at: string;
                         }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
+                        }[];
                         at: string;
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
@@ -5630,6 +5678,14 @@ export interface operations {
                             mime: string;
                             size: number;
                             at: string;
+                        }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
                         }[];
                         at: string;
                         changedAt: string;
@@ -6447,6 +6503,14 @@ export interface operations {
                                 size: number;
                                 at: string;
                             }[];
+                            /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                            turns?: {
+                                /** @description the first day of the new price */
+                                from: string;
+                                /** @description the price until then */
+                                old?: string;
+                                new: string;
+                            }[];
                             at: string;
                             changedAt: string;
                             /** @description what a person still has to do about what was just changed */
@@ -6684,6 +6748,14 @@ export interface operations {
                             mime: string;
                             size: number;
                             at: string;
+                        }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
                         }[];
                         at: string;
                         changedAt: string;
@@ -7248,6 +7320,14 @@ export interface operations {
                             size: number;
                             at: string;
                         }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
+                        }[];
                         at: string;
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
@@ -7679,6 +7759,14 @@ export interface operations {
                             size: number;
                             at: string;
                         }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
+                        }[];
                         at: string;
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
@@ -7921,6 +8009,14 @@ export interface operations {
                             mime: string;
                             size: number;
                             at: string;
+                        }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
                         }[];
                         at: string;
                         changedAt: string;
@@ -8198,6 +8294,14 @@ export interface operations {
                             size: number;
                             at: string;
                         }[];
+                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                        turns?: {
+                            /** @description the first day of the new price */
+                            from: string;
+                            /** @description the price until then */
+                            old?: string;
+                            new: string;
+                        }[];
                         at: string;
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
@@ -8292,6 +8396,14 @@ export interface operations {
                                 mime: string;
                                 size: number;
                                 at: string;
+                            }[];
+                            /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+                            turns?: {
+                                /** @description the first day of the new price */
+                                from: string;
+                                /** @description the price until then */
+                                old?: string;
+                                new: string;
                             }[];
                             at: string;
                             changedAt: string;

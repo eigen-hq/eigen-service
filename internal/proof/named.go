@@ -22,6 +22,7 @@ type Span struct {
 	Back       bool   // the day we are there again: "ab 4. Januar sind wir wieder da"
 	Since      bool   // it begins on that day: "ab 1. Januar"
 	Till       bool   // it ends on that day: "bis Freitag"
+	at         span   // where, in bytes
 }
 
 // Has says whether a day lies in it.
@@ -99,7 +100,7 @@ func Spans(text string, near time.Time) []Span {
 			s.Of = reOf.MatchString(low[:a.from])
 		}
 		b := l[i]
-		s.Text = text[a.from:b.to]
+		s.Text, s.at = text[a.from:b.to], span{a.from, b.to}
 		s.End = s.Start + units(s.Text)
 		tail := low[b.to:]
 		if i+1 < len(l) {

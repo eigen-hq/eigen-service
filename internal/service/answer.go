@@ -292,6 +292,15 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		return nil, err
 	}
 	facts, away := s.away(ctx, orElse(a.Ours, a.Text), s.leaves(a), days, facts, a.Ours == "")
+	var from []Topic
+	for _, f := range facts {
+		if kind, id := split(f.Ref); kind == "topic" && f.Kind == "money" && !slices.ContainsFunc(from, func(t Topic) bool { return t.ID == id }) {
+			if t, err := s.topic(ctx, id); err == nil {
+				from = append(from, t)
+			}
+		}
+	}
+	away = append(away, s.priced(ctx, a, from, days, facts)...)
 	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: append(slices.Clip(facts), proof.Check(a.Ours, src)...), Owned: r.Owner != "", Unfounded: a.Doubts, Unasked: a.Unasked, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner, Away: away}
 	var ts []Topic
 	if t, err := s.topic(ctx, r.Topic); err == nil {
@@ -1257,6 +1266,9 @@ func (s *Service) heard(ctx context.Context, r Request, text string, files []int
 	}
 	id, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "via": via, "text": text, "files": orNone(files), "topic": r.Topic, "at": store.Now()})
 	if err != nil {
+		return err
+	}
+	if err := s.unlearn(ctx, r.ID); err != nil {
 		return err
 	}
 	return s.Jobs.Add(ctx, "learn", itoa(id), sendJob{id}, now().Add(10*time.Second))

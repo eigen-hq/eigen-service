@@ -258,3 +258,121 @@ func TestTheDaysOfANotice(t *testing.T) {
 		t.Error("it begins today and never ends")
 	}
 }
+
+// A lesson corrected a moment later is not offered as it was: "12,90 €", and then "Ich hab mich vertan, 9,90 €".
+func TestALessonThatWasCorrected(t *testing.T) {
+	w := start(t)
+	w.idle()
+	top := w.topic("Zubehör", "Ein Flickzeug kostet 6 €.", false)
+	var asked []string
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", Sorted{Request: true, Gist: "Fragt nach dem Preis eines Ständers", Lang: "de", Topic: top.ID}, ""
+		case "learn":
+			asked = append(asked, q.text)
+			price := "12,90 €"
+			if strings.Contains(q.text, "9,90 €") {
+				price = "9,90 €"
+			}
+			return "answer", kept{Keep: true, What: "Ein Ständer kostet " + price + ".", Tell: top.Tell + " Ein Ständer kostet " + price + "."}, ""
+		}
+		return "ask", askIn{Question: "Was kostet der Ständer?", Why: "Dazu steht nichts da."}, ""
+	}
+	id := w.came("lena@kunde.example", "Ständer", "Was kostet ein Ständer?")
+	learn := func() {
+		note, err := store.One[int64](w.ctx, w.s.DB, `SELECT max(id) FROM message WHERE dir='note' AND author='person'`)
+		w.ok(err)
+		w.ok(w.s.learn(who.With(w.ctx, who.App(who.Rule, "de")), sendJob{note}))
+	}
+	do[Request](w, "tellAgent", map[string]any{"request": id, "text": "12,90 €"})
+	learn()
+	if l := w.cards("keep"); len(l) != 1 || !strings.Contains(string(l[0].Input), "12,90") {
+		t.Fatalf("%+v", l)
+	}
+	do[Request](w, "tellAgent", map[string]any{"request": id, "text": "Ich hab mich vertan, 9,90 €"})
+	if l := w.cards("keep"); len(l) != 0 {
+		t.Fatalf("the wrong price is still offered: %+v", l)
+	}
+	learn()
+	l := w.cards("keep")
+	if len(l) != 1 || strings.Contains(string(l[0].Input), "12,90") || !strings.Contains(string(l[0].Input), "9,90") || !strings.Contains(asked[len(asked)-1], "12,90 €\n\nAnd then, which counts") {
+		t.Fatalf("%+v\n%s", l, asked[len(asked)-1])
+	}
+}
+
+// "Durchsicht 69 €, ab 1. Januar 75 €" (S-81): only the price of the day leaves alone, and once the day has come the old
+// one goes out of the text by itself, once.
+func TestAPriceFromADayOn(t *testing.T) {
+	w := start(t)
+	w.idle()
+	w.on(2026, 12, 22)
+	const both = "Wir prüfen jedes Rad. Eine Durchsicht kostet 69 €, ab 1. Januar 75 €."
+	turns, answer := 0, ""
+	w.think = func(q thought) (string, any, string) {
+		if q.what != "turn" {
+			return "", nil, "?"
+		}
+		turns++
+		return "answer", turned{Tell: answer}, ""
+	}
+	top := w.topic("Durchsicht", both, true)
+	w.ok(w.s.DB.Update(w.ctx, "topic", top.ID, store.Set{"changed_at": store.Time(now())}))
+	top = do[TopicWhole](w, "getTopic", map[string]any{"topic": top.ID}).Topic
+	if len(top.Turns) != 1 || top.Turns[0] != (PriceTurn{"2027-01-01", "69 €", "75 €"}) {
+		t.Fatalf("%+v", top.Turns)
+	}
+	url := w.s.AI.URL
+	w.s.AI.URL = ""
+	now1 := w.came("lena@kunde.example", "Durchsicht", "Was kostet eine Durchsicht?")
+	later := w.came("tom@kunde.example", "Durchsicht", "Was kostet eine Durchsicht am 12. Januar?")
+	w.ok(w.s.DB.Update(w.ctx, "request", now1, store.Set{"topic": top.ID}))
+	w.ok(w.s.DB.Update(w.ctx, "request", later, store.Set{"topic": top.ID}))
+	why := func(request int64, text string) string {
+		k := do[Checked](w, "checkAnswer", Answer{Request: request, Text: text, Topics: []int64{top.ID}})
+		return strings.Join(append(reasons(k, "early"), reasons(k, "over")...), " ")
+	}
+	for _, x := range []struct {
+		request    int64
+		text, want string
+	}{
+		{now1, "Hallo Lena, eine Durchsicht kostet 69 €.", ""},
+		{now1, "Hallo Lena, eine Durchsicht kostet 75 €.", "75 € gilt erst ab 1. Januar. Bis dahin sind es 69 €."},
+		{now1, "Hallo Lena, eine Durchsicht kostet 69 €, ab 1. Januar 75 €.", ""},
+		{later, "Hallo Tom, eine Durchsicht kostet 69 €.", "69 € gilt nur bis 31. Dezember. Ab 1. Januar sind es 75 €."},
+	} {
+		if got := why(x.request, x.text); got != x.want {
+			t.Errorf("%s\n got %q\nwant %q", x.text, got, x.want)
+		}
+	}
+	w.on(2027, 1, 1)
+	if got := why(now1, "Hallo Lena, eine Durchsicht kostet 69 €."); got != "69 € galt bis 31. Dezember. Seit 1. Januar sind es 75 €." {
+		t.Error(got)
+	}
+	tell := func() string { return do[TopicWhole](w, "getTopic", map[string]any{"topic": top.ID}).Tell }
+	w.s.AI.URL = url
+	answer = "Eine Durchsicht kostet 75 €." // it lost a sentence: not taken
+	w.on(2026, 12, 31)
+	w.ok(w.s.turnPrices(w.ctx))
+	if turns != 0 {
+		t.Error("a day too early")
+	}
+	w.on(2027, 1, 1)
+	w.ok(w.s.turnPrices(w.ctx))
+	if turns != 2 || tell() != both {
+		t.Fatalf("%d %s", turns, tell())
+	}
+	_, _, err := w.s.DB.Exec(w.ctx, `DELETE FROM x_turn`)
+	w.ok(err)
+	answer = "Wir prüfen jedes Rad. Eine Durchsicht kostet 75 €."
+	w.ok(w.s.turnPrices(w.ctx))
+	x := do[TopicWhole](w, "getTopic", map[string]any{"topic": top.ID})
+	if x.Tell != answer || !x.Alone || !x.Released || len(x.Lessons) != 1 || x.Lessons[0].What != "Seit 1. Januar 75 € statt 69 €. Den alten Preis habe ich aus dem Text genommen." {
+		t.Fatalf("%+v", x)
+	}
+	do[any](w, "undo", map[string]any{"act": x.Lessons[0].Act})
+	w.ok(w.s.turnPrices(w.ctx))
+	if turns != 3 || tell() != both {
+		t.Fatalf("taken back, it stays: %d %s", turns, tell())
+	}
+}

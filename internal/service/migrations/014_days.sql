@@ -6,3 +6,12 @@ CREATE TABLE holiday (
   by_name TEXT NOT NULL DEFAULT '',
   at TEXT NOT NULL
 );
+
+-- A price that has changed on its day (S-81), and the agent has looked at the text once: one takes it back, and it
+-- does not do it again.
+CREATE TABLE x_turn (
+  topic INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (topic, day)
+);

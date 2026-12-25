@@ -1,4 +1,4 @@
-import { lang, onDay, ops, t, time } from "@cell/app";
+import { day, lang, onDay, ops, t, time } from "@cell/app";
 import type { IconName } from "@cell/ui/icons";
 import type { paths } from "./ops.d.ts";
 
@@ -52,6 +52,14 @@ export const backAt = (iso: string) => {
 };
 /** One or many: n(3, "Mensch wartet", "Menschen warten"). */
 export const many = (n: number, one: string, more: string) => (n === 1 ? one : more);
+
+/** Prices that change on a day to come: what I say until then, and from then on. */
+export const turning = (x?: { turns?: { from: string; old?: string; new: string }[] }) => {
+  const l = x?.turns ?? [];
+  if (l.length > 2) return t(`${l.length} Preise ändern sich ${onDay(l[0]!.from)} oder später. Bis dahin sage ich die alten.`, `${l.length} prices change ${onDay(l[0]!.from)} or later. Until then I tell the old ones.`);
+  const last = (from: string) => day(new Date(+new Date(from) - 864e5).toISOString().slice(0, 10));
+  return l.map((c) => (c.old ? t(`Bis ${last(c.from)} sage ich ${c.old}, ab ${day(c.from)} ${c.new}.`, `Until ${last(c.from)} I say ${c.old}, from ${day(c.from)} on ${c.new}.`) : t(`${c.new} sage ich erst ab ${day(c.from)}.`, `I say ${c.new} only from ${day(c.from)} on.`))).join(" ");
+};
 
 /** What names a decision, also in an address: /?card=c12. */
 export const keyOf = (d: Decision) => (d.card.id ? `c${d.card.id}` : `r${d.request?.id}`);
