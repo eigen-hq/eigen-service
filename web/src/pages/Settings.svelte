@@ -13,11 +13,11 @@
   let { me }: { me: Me } = $props();
   const house = data(() => api.getHouse(), ["house"]);
   const h = $derived(house.value);
-  let about = $state(""), voice = $state(""), site = $state(""), hello = $state(""), privacy = $state(""), imprint = $state(""), was = "";
+  let about = $state(""), voice = $state(""), site = $state(""), hello = $state(""), privacy = $state(""), imprint = $state(""), phone = $state(""), was = "";
   $effect(() => {
     const now = h && JSON.stringify(h);
     if (!now || now === was) return;
-    untrack(() => ((was = now), (about = h!.about), (voice = h!.voice), (site = h!.website), (hello = h!.hello ?? ""), (privacy = h!.privacy ?? ""), (imprint = h!.imprint ?? "")));
+    untrack(() => ((was = now), (about = h!.about), (voice = h!.voice), (site = h!.website), (hello = h!.hello ?? ""), (privacy = h!.privacy ?? ""), (imprint = h!.imprint ?? ""), (phone = h!.phone ?? "")));
   });
   const doing = new Doing(), reading = new Doing();
   const save = (x: Parameters<typeof api.changeHouse>[0], did = t("Gemerkt.", "Kept in mind.")) => doing.do(async () => (await api.changeHouse(x), tell(did, { undo: true }), await house.again()), true);
@@ -72,12 +72,12 @@
         {#snippet line(x: string, open = false)}<div class="link"><code class="cut">{x}</code><button class="b" onclick={() => copy(x)}><Icon name={copied === x ? "check" : "copy"} size={14} />{copied === x ? t("Kopiert", "Copied") : t("Kopieren", "Copy")}</button>{#if open}<a class="b" href="/ask" target="_blank" rel="noreferrer"><Icon name="out" size={14} />{t("Ansehen", "Look at it")}</a>{/if}</div>{/snippet}
         {@render line(link, true)}
         <div class="way"><p class="b1">{t("So sieht sie aus", "This is how it looks")}</p><Face house={h} name={me.company} again={house.again} /></div>
-        <label class="field"><span>{t("Begrüßung", "Greeting")}</span><input bind:value={hello} placeholder={t("Wie können wir helfen?", "How can we help?")} onchange={() => save({ hello })} /></label>
+        <div class="two"><label class="field"><span>{t("Begrüßung", "Greeting")}</span><input bind:value={hello} placeholder={t("Wie können wir helfen?", "How can we help?")} onchange={() => save({ hello })} /></label><label class="field"><span>{t("Telefon, für alle, die lieber anrufen", "Phone, for those who would rather call")}</span><input bind:value={phone} type="tel" autocomplete="off" placeholder={t("Leer: steht nicht auf der Seite", "Empty: not on the page")} onchange={() => save({ phone })} /></label></div>
         <div class="two"><label class="field"><span>{t("Eure Datenschutzerklärung", "Your privacy notice")}</span><input bind:value={privacy} inputmode="url" placeholder="example.com/privacy" onchange={() => save({ privacy })} /></label><label class="field"><span>{t("Euer Impressum", "Your imprint")}</span><input bind:value={imprint} inputmode="url" placeholder="example.com/imprint" onchange={() => save({ imprint })} /></label></div>
         <p class="small t2">{t("Beides verlinke ich unten auf der Seite. Wenn ich eure Website lese, finde ich es meist selbst. Was mit den Angaben der Kunden geschieht, steht dort schon in einfachen Worten.", "I link both at the bottom of the page. When I read your website I usually find them myself. What happens with customers' data stands there already, in plain words.")}</p>
         <details class="for">
           <summary><Icon name="caret" size={14} /><span class="b1">{t("Für den Menschen, der eure Website betreut", "For whoever looks after your website")}</span><span class="small t2">{t("Zwei Zeilen zum Weitergeben: ein Knopf auf jeder Seite und die Adresse für KI-Assistenten.", "Two lines to pass on: a button on every page, and the address for AI assistants.")}</span></summary>
-          <div class="way"><p class="b1">{t("Als Knopf auf eurer Website", "As a button on your website")}</p><p class="small t2">{t("Diese Zeile kommt in die Website, am besten kurz vor </body>. Dann steht unten rechts ein Knopf, der diese Seite öffnet. Er setzt keine Cookies und lädt nichts, bevor jemand ihn drückt.", "This line goes into the website, best right before </body>. Then a button at the bottom right opens this page. It sets no cookies and loads nothing before someone presses it.")}</p>{@render line(embed)}</div>
+          <div class="way"><p class="b1">{t("Als Knopf auf eurer Website", "As a button on your website")}</p><p class="small t2">{t("Diese Zeile kommt in die Website, am besten kurz vor </body>. Dann steht unten rechts ein Knopf, der diese Seite öffnet. Er setzt keine Cookies und lädt nichts, bevor jemand ihn drückt. Nur wer dort gefragt hat und noch wartet, sieht am Knopf, dass die Antwort da ist.", "This line goes into the website, best right before </body>. Then a button at the bottom right opens this page. It sets no cookies and loads nothing before someone presses it. Only whoever asked there and still waits sees on the button that the answer is here.")}</p>{@render line(embed)}</div>
           <div class="way"><p class="b1">{t("Für die KI-Assistenten eurer Kunden", "For your customers' AI assistants")}</p><p class="small t2">{t("Über diese Adresse (MCP) finden sie eure Antworten und fragen für ihre Menschen nach. Sie sehen nur, was auch auf der Seite steht.", "Over this address (MCP) they find your answers and ask on behalf of their people. They see only what the page shows too.")}</p>{@render line(link + "/mcp")}</div>
         </details>
       {/if}
