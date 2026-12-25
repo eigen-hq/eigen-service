@@ -100,6 +100,7 @@ test("T40 one's own words: the slips go, the agent changes the rest, and the tex
   await card.getByRole("button", { name: "Sag, was anders soll" }).click();
   await page.keyboard.type("Etwas netter, bitte.");
   await page.keyboard.press("Enter");
+  await expect(said(page)).toContainText("Ich schreibe Emily");
   await expect(row(page, /Lastenrad/)).toContainText("Antwort liegt bereit", { timeout: 20_000 });
   await row(page, /Lastenrad/).click();
   await expect(card).toContainText("das geht vielleicht.");
