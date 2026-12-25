@@ -728,6 +728,10 @@ func TestSentOnceMore(t *testing.T) {
 	x = w.only()
 	w.ok(w.s.deliver(w.ctx, sendJob{x.Messages[len(x.Messages)-1].ID}))
 	var a Asked
+	if w.web(srv, "POST", at, map[string]any{"happy": 1}, &a); a.Happy != 0 || a.State != "answered" {
+		t.Fatalf("what a person wrote is not judged: %+v", a)
+	}
+	w.ok(w.s.DB.Update(w.ctx, "message", x.Messages[len(x.Messages)-1].ID, store.Set{"author": "agent", "by_name": ""}))
 	if w.web(srv, "POST", at, map[string]any{"happy": 1}, &a); a.Happy != 1 {
 		t.Fatalf("%+v", a)
 	}

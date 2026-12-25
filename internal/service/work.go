@@ -316,7 +316,6 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 	}
 	var below []gate.Kind
 	answered := false
-	old := r.Kinds
 	for _, m := range ms {
 		switch {
 		case m.Dir == "in" && m.ID > r.ReadTo:
@@ -324,16 +323,13 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 			below = append(below, gate.SignsBelow(m.Signature)...)
 		case m.Dir == "out" && m.State != "failed":
 			answered = true
-			if m.Author == "person" { // a person has spoken to them
-				old = slices.DeleteFunc(slices.Clone(r.Kinds), func(k gate.Kind) bool { return k == gate.Person || k == gate.Unhappy })
-			}
 		}
 	}
 	found := slices.Concat(gate.Signs(text.String()), gate.Signs(x.Ours), below, x.Kinds)
 	if answered && x.Helped == "no" {
 		found = append(found, gate.Unhappy)
 	}
-	kinds := kindsOf(found, old)
+	kinds := kindsOf(found, r.Kinds)
 	err = s.act(ctx, "sortRequest", words.T{De: "Gelesen und eingeordnet", En: "Read and sorted"}, func(ctx context.Context) error {
 		return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
 			if x, err := s.itself(ctx, r.ID); err != nil || x.Joined != 0 {
@@ -342,7 +338,7 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 			note(ctx, r)
 			set := store.Set{"read_to": last, "kinds": kinds, "urgent": max(0, min(2, x.Urgent)), "urgent_why": x.UrgentWhy}
 			if x.Gist != "" {
-				set["gist"] = first(x.Gist, 200)
+				set["gist"] = first(s.wantsCall(r, x.Gist), 200)
 			}
 			if x.Lang != "" {
 				set["lang"] = x.Lang

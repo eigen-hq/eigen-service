@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -379,6 +380,9 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 			if old.Happy > 0 { // it helped until here; now there is more
 				set["happy"] = 0
 			}
+			if by, err := store.One[string](ctx, s.DB, `SELECT author FROM message WHERE request=? AND dir='out' AND state<>'failed' ORDER BY id DESC LIMIT 1`, old.ID); err == nil && by == "person" {
+				set["kinds"] = spoken(old.Kinds)
+			}
 			if err := s.DB.Update(ctx, "request", old.ID, set); err != nil {
 				return err
 			}
@@ -426,6 +430,11 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 		return nil
 	})
 	return r, err
+}
+
+// spoken: a person has written to them since they asked for one.
+func spoken(kinds []gate.Kind) []gate.Kind {
+	return slices.DeleteFunc(slices.Clone(kinds), func(k gate.Kind) bool { return k == gate.Person || k == gate.Unhappy })
 }
 
 func (s *Service) reindex(ctx context.Context, id int64) error {

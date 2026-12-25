@@ -54,7 +54,7 @@ func (s *Service) forAssistants() http.HandlerFunc {
 			})
 		give[askFor](x, ctx, "askCompany", "Sends the customer's question to "+company+". Its AI answers first where it may, a person takes the rest. The answer goes to the customer's mail address and stands under the link. Ask the customer before you send something in their name.", false,
 			func(ctx context.Context, in askFor) (any, error) {
-				got, err := s.ask(ctx, newQuestion{Text: in.Text, Name: in.Name, Email: in.Email, Sure: in.Sure})
+				got, err := s.ask(ctx, newQuestion{Text: in.Text, Name: in.Name, Email: in.Email, Sure: in.Sure, Person: in.Person})
 				if err != nil {
 					return nil, err
 				}
@@ -93,10 +93,11 @@ func (s *Service) forAssistants() http.HandlerFunc {
 }
 
 type askFor struct {
-	Text  string `json:"text" jsonschema:"the question, in the customer's words and language, with an order number if there is one"`
-	Email string `json:"email" jsonschema:"the customer's mail address; the answer goes there"`
-	Name  string `json:"name,omitempty" jsonschema:"the customer's name"`
-	Sure  bool   `json:"sure,omitempty" jsonschema:"the address is right although it looked wrong"`
+	Text   string `json:"text" jsonschema:"the question, in the customer's words and language, with an order number if there is one"`
+	Email  string `json:"email" jsonschema:"the customer's mail address; the answer goes there. With person their phone number does as well: then they are called"`
+	Name   string `json:"name,omitempty" jsonschema:"the customer's name"`
+	Sure   bool   `json:"sure,omitempty" jsonschema:"the address is right although it looked wrong"`
+	Person bool   `json:"person,omitempty" jsonschema:"the customer wants a person to answer, not the AI"`
 }
 
 type linkIn struct {

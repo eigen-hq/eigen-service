@@ -32,7 +32,8 @@ type Shown struct {
 	Topic   int64        `json:"topic"`
 	Title   string       `json:"title"`
 	Text    string       `json:"text"`
-	Best    string       `json:"best,omitempty"` // the sentence in it that fits what was asked
+	Lang    string       `json:"lang,omitempty" db:"-"` // what it is written in
+	Best    string       `json:"best,omitempty"`        // the sentence in it that fits what was asked
 	FileIDs []int64      `json:"-" db:"files,json"`
 	Files   []SpokenFile `json:"files,omitempty" db:"-"` // what goes with it, to take along
 }
@@ -57,7 +58,16 @@ func (s *Service) often(ctx context.Context, limit int) ([]Shown, error) {
 // those people wrote shows. A word every topic has says little, and one that none has speaks against
 // all of them: better no answer than one beside the point.
 func (s *Service) fitting(ctx context.Context, text string, limit int) ([]Shown, error) {
+	return s.fittingIn(ctx, s.Lang(), text, limit)
+}
+
+// fittingIn finds them for someone who reads and types another language, where they are told in that (S-52).
+func (s *Service) fittingIn(ctx context.Context, lang, text string, limit int) ([]Shown, error) {
 	out := []Shown{}
+	say, err := s.tongue(ctx, lang)
+	if err != nil {
+		return out, err
+	}
 	asked := terms(text)
 	if len(asked) == 0 {
 		return out, nil
@@ -77,6 +87,9 @@ func (s *Service) fitting(ctx context.Context, text string, limit int) ([]Shown,
 	many := make([]float64, len(asked))
 	for i, d := range l {
 		own, others := strings.ToLower(d.Title+" "+d.Covers+" "+d.Text), strings.ToLower(d.Asked)
+		if l[i].Title, l[i].Text, l[i].Lang = say(d.Title, d.Text); l[i].Text != d.Text {
+			own += " " + strings.ToLower(l[i].Title+" "+l[i].Text)
+		}
 		has[i] = make([]float64, len(asked))
 		for k, w := range asked {
 			has[i][k] = max(holds(own, w), 0.8*holds(others, w))
@@ -189,26 +202,6 @@ func (s *Service) served(ctx context.Context, r *http.Request) (any, error) {
 	}
 	_, _, err := s.DB.Exec(ctx, `INSERT INTO x_served (topic,day,n) SELECT t.id, ?, 1 FROM topic t WHERE t.id=? AND `+showable+` ON CONFLICT(topic,day) DO UPDATE SET n=n+1`, s.today0(), in.Topic)
 	return map[string]bool{"ok": err == nil}, err
-}
-
-// usually is how many minutes a person here takes for a first answer, half of them faster; 0 when
-// there is too little to say.
-func (s *Service) usually(ctx context.Context) (int, error) {
-	type span struct {
-		At  string `json:"at"`
-		Out string `json:"out"`
-	}
-	l, err := store.All[span](ctx, s.DB, `SELECT r.at, m.at AS out FROM request r JOIN message m ON m.id=(SELECT min(id) FROM message WHERE request=r.id AND dir='out')
-		WHERE m.author='person' AND m.state='sent' AND r.at>=? ORDER BY r.id DESC LIMIT 60`, store.Time(now().AddDate(0, 0, -28)))
-	if err != nil || len(l) < 5 {
-		return 0, err
-	}
-	var m []int
-	for _, x := range l {
-		m = append(m, max(1, int(store.Parse(x.Out).Sub(store.Parse(x.At))/time.Minute)))
-	}
-	sort.Ints(m)
-	return m[len(m)/2], nil
 }
 
 // answersAsText is what the page shows, for machines that read: a search engine, a person's assistant.

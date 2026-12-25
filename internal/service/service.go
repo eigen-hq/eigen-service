@@ -83,6 +83,7 @@ func (s *Service) setup() error {
 	s.Jobs.Every("due", 5*time.Minute, s.due)
 	s.Jobs.Every("waves", 15*time.Minute, s.waves)
 	s.Jobs.Every("stillOn", 10*time.Minute, s.stillOn)
+	s.Jobs.Every("tongues", 5*time.Minute, s.tongues)
 	s.Jobs.Every("sweep", time.Hour, s.sweep)
 	s.Jobs.Every("forgetOld", 6*time.Hour, s.forgetOld)
 	s.Jobs.Every("knowledge", 15*time.Minute, s.teach)

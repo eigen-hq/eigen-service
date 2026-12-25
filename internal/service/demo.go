@@ -111,7 +111,7 @@ func (s *Service) demo(ctx context.Context) error {
 		if err := s.DB.SetSetting(ctx, "company", "Radwerk Lindner"); err != nil {
 			return err
 		}
-		if err := s.DB.Update(ctx, "house", 1, store.Set{"about": "Radwerk Lindner ist ein Fahrradladen mit Werkstatt und Onlineshop in Leipzig, seit 1998.", "voice": "Wir sagen du, schreiben kurz und freundlich und beginnen mit „Hallo“ und dem Vornamen. Kein Fachwort ohne Erklärung.", "website": "https://radwerk.example", "privacy": "https://radwerk.example/datenschutz", "imprint": "https://radwerk.example/impressum", "page": true}); err != nil {
+		if err := s.DB.Update(ctx, "house", 1, store.Set{"about": "Radwerk Lindner ist ein Fahrradladen mit Werkstatt und Onlineshop in Leipzig, seit 1998.", "voice": "Wir sagen du, schreiben kurz und freundlich und beginnen mit „Hallo“ und dem Vornamen. Kein Fachwort ohne Erklärung.", "website": "https://radwerk.example", "privacy": "https://radwerk.example/datenschutz", "imprint": "https://radwerk.example/impressum", "phone": "030 23125 014", "page": true}); err != nil {
 			return err
 		}
 		if _, err := s.keepLogo(ctx, "site/https://radwerk.example", "image/svg+xml", []byte(demoLogo)); err != nil {
@@ -272,7 +272,7 @@ func (d *demoWorld) request(q demoRequest, state State) (Request, error) {
 // answered adds an answer after some time; by "" it was the agent.
 func (d *demoWorld) answered(r Request, text, draft, by string, after time.Duration) (int64, error) {
 	at := store.Time(store.Parse(r.At).Add(after))
-	set := store.Set{"request": r.ID, "dir": "out", "author": "agent", "via": "mail", "text": text, "draft": draft, "topic": r.Topic, "state": "sent", "at": at, "signature": d.s.ending(d.jana, r, who.Person{Name: by}, by == "")}
+	set := store.Set{"request": r.ID, "dir": "out", "author": "agent", "via": "mail", "text": text, "draft": draft, "topic": r.Topic, "state": "sent", "at": at, "signature": d.s.ending(d.jana, r, who.Person{Name: by}, by == "", text)}
 	if by != "" {
 		set["author"], set["by_name"] = "person", by
 	}
@@ -329,6 +329,12 @@ func (d *demoWorld) past() error {
 			by, after = []string{"Jana Lindner", "Tom Brandt"}[i%2], time.Duration(18+d.r.IntN(260))*time.Minute
 			if x.t.title != "Werkstatt" && i%6 == 0 {
 				draft = strings.Replace(text, x.t.answer, "danke für deine Nachricht. Das kläre ich gern für dich und melde mich, sobald ich mehr weiß.", 1)
+			}
+		}
+		// People answer while the shop is open, and only what is over by now.
+		if at := store.Parse(r.At); by != "" {
+			if on := demoOpen(at.Add(after), d.s.Config.Zone); on.Before(now().Add(-time.Hour)) {
+				after = on.Sub(at)
 			}
 		}
 		if _, err := d.answered(r, text, draft, by, after); err != nil {
@@ -546,6 +552,8 @@ func demoThink(q thought) (string, any, string) {
 	}
 	low := strings.ToLower(newest)
 	switch q.what {
+	case "tongue":
+		return "answer", demoTongue(strings.TrimSpace(q.text)), ""
 	case "sort":
 		out := Sorted{Request: true, Lang: "de", Gist: demoGist(newest)}
 		if strings.Contains(low, " the ") || strings.Contains(low, "do you") {

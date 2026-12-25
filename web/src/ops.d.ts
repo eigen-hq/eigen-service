@@ -175,7 +175,7 @@ export interface paths {
         put?: never;
         /**
          * Changed how we answer
-         * @description Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page with its color and logo. Only the given fields change. Use it when someone says how answers should sound.
+         * @description Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page with its color, logo and phone number. Only the given fields change. Use it when someone says how answers should sound.
          */
         post: operations["changeHouse"];
         delete?: never;
@@ -2107,6 +2107,8 @@ export interface operations {
                     page?: null | boolean;
                     /** @description what that page says at the top */
                     hello?: null | string;
+                    /** @description the phone number that page gives to whoever would rather call; empty: none */
+                    phone?: null | string;
                     /** @description the address of the website's imprint; that page links it */
                     imprint?: null | string;
                     /** @description the address of the website's privacy notice; that page links it */
@@ -2135,6 +2137,8 @@ export interface operations {
                         page: boolean;
                         /** @description what that page says at the top; empty: the usual words */
                         hello?: string;
+                        /** @description the number that page gives to whoever would rather call; empty: none */
+                        phone?: string;
                         /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
                         soon: number;
                         /** @description how many months after it was settled a request is deleted for good; 0: never */
@@ -2262,6 +2266,7 @@ export interface operations {
                         /** @description the customer's name */
                         name: string;
                         email?: string;
+                        phone?: string;
                         /** @enum {string} */
                         channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
@@ -2581,6 +2586,7 @@ export interface operations {
                         /** @description the customer's name */
                         name: string;
                         email?: string;
+                        phone?: string;
                         /** @enum {string} */
                         channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
@@ -2908,6 +2914,7 @@ export interface operations {
                         /** @description the customer's name */
                         name: string;
                         email?: string;
+                        phone?: string;
                         /** @enum {string} */
                         channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
@@ -3388,6 +3395,7 @@ export interface operations {
                             /** @description the customer's name */
                             name: string;
                             email?: string;
+                            phone?: string;
                             /** @enum {string} */
                             channel: "mail" | "page" | "phone" | "assistant" | "us";
                             subject?: string;
@@ -3474,6 +3482,8 @@ export interface operations {
                         page: boolean;
                         /** @description what that page says at the top; empty: the usual words */
                         hello?: string;
+                        /** @description the number that page gives to whoever would rather call; empty: none */
+                        phone?: string;
                         /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
                         soon: number;
                         /** @description how many months after it was settled a request is deleted for good; 0: never */
@@ -3540,6 +3550,7 @@ export interface operations {
                             /** @description the customer's name */
                             name: string;
                             email?: string;
+                            phone?: string;
                             /** @enum {string} */
                             channel: "mail" | "page" | "phone" | "assistant" | "us";
                             subject?: string;
@@ -3729,6 +3740,8 @@ export interface operations {
                         page: boolean;
                         /** @description what that page says at the top; empty: the usual words */
                         hello?: string;
+                        /** @description the number that page gives to whoever would rather call; empty: none */
+                        phone?: string;
                         /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
                         soon: number;
                         /** @description how many months after it was settled a request is deleted for good; 0: never */
@@ -4046,6 +4059,7 @@ export interface operations {
                             /** @description the customer's name */
                             name: string;
                             email?: string;
+                            phone?: string;
                             /** @enum {string} */
                             channel: "mail" | "page" | "phone" | "assistant" | "us";
                             subject?: string;
@@ -4316,6 +4330,7 @@ export interface operations {
                             /** @description the customer's name */
                             name: string;
                             email?: string;
+                            phone?: string;
                             /** @enum {string} */
                             channel: "mail" | "page" | "phone" | "assistant" | "us";
                             subject?: string;
@@ -4509,6 +4524,7 @@ export interface operations {
                                 /** @description the customer's name */
                                 name: string;
                                 email?: string;
+                                phone?: string;
                                 /** @enum {string} */
                                 channel: "mail" | "page" | "phone" | "assistant" | "us";
                                 subject?: string;
@@ -4680,6 +4696,7 @@ export interface operations {
                                 /** @description the customer's name */
                                 name: string;
                                 email?: string;
+                                phone?: string;
                                 /** @enum {string} */
                                 channel: "mail" | "page" | "phone" | "assistant" | "us";
                                 subject?: string;
@@ -4735,6 +4752,7 @@ export interface operations {
                             /** @description the customer's name */
                             name: string;
                             email?: string;
+                            phone?: string;
                             /** @enum {string} */
                             channel: "mail" | "page" | "phone" | "assistant" | "us";
                             subject?: string;
@@ -5251,6 +5269,7 @@ export interface operations {
                         /** @description the customer's name */
                         name: string;
                         email?: string;
+                        phone?: string;
                         /** @enum {string} */
                         channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
@@ -5338,6 +5357,7 @@ export interface operations {
                         /** @description the customer's name */
                         name: string;
                         email?: string;
+                        phone?: string;
                         /** @enum {string} */
                         channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
@@ -6164,6 +6184,7 @@ export interface operations {
                         /** @description the customer's name */
                         name: string;
                         email?: string;
+                        phone?: string;
                         /** @enum {string} */
                         channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
@@ -6451,6 +6472,8 @@ export interface operations {
                         page: boolean;
                         /** @description what that page says at the top; empty: the usual words */
                         hello?: string;
+                        /** @description the number that page gives to whoever would rather call; empty: none */
+                        phone?: string;
                         /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
                         soon: number;
                         /** @description how many months after it was settled a request is deleted for good; 0: never */
@@ -6516,6 +6539,7 @@ export interface operations {
                         /** @description the customer's name */
                         name: string;
                         email?: string;
+                        phone?: string;
                         /** @enum {string} */
                         channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
@@ -6712,6 +6736,7 @@ export interface operations {
                         /** @description the customer's name */
                         name: string;
                         email?: string;
+                        phone?: string;
                         /** @enum {string} */
                         channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
@@ -7148,6 +7173,7 @@ export interface operations {
                         /** @description the customer's name */
                         name: string;
                         email?: string;
+                        phone?: string;
                         /** @enum {string} */
                         channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
@@ -7345,6 +7371,7 @@ export interface operations {
                         /** @description the customer's name */
                         name: string;
                         email?: string;
+                        phone?: string;
                         /** @enum {string} */
                         channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
@@ -7430,6 +7457,8 @@ export interface operations {
                         page: boolean;
                         /** @description what that page says at the top; empty: the usual words */
                         hello?: string;
+                        /** @description the number that page gives to whoever would rather call; empty: none */
+                        phone?: string;
                         /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
                         soon: number;
                         /** @description how many months after it was settled a request is deleted for good; 0: never */
@@ -7868,6 +7897,7 @@ export interface operations {
                         /** @description the customer's name */
                         name: string;
                         email?: string;
+                        phone?: string;
                         /** @enum {string} */
                         channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;

@@ -30,6 +30,8 @@ type world struct {
 	ctx   context.Context
 	think func(q thought) (string, any, string)
 	box   Box
+	// speaks: think is asked for translations of the page, too.
+	speaks bool
 	// patience is how long idle waits at most, where a real model thinks.
 	patience time.Duration
 }
@@ -41,7 +43,12 @@ func start(t *testing.T) *world {
 	a := App(fstest.MapFS{"index.html": {Data: []byte("page")}, "ask.html": {Data: []byte("ask")}}, "test")
 	a.Demo = nil
 	a.DemoModel = func(*app.Kit) http.RoundTripper {
-		return &demoModel{think: func(q thought) (string, any, string) { return w.think(q) }}
+		return &demoModel{think: func(q thought) (string, any, string) {
+			if q.what == "tongue" && !w.speaks {
+				return "answer", Tongue{}, ""
+			}
+			return w.think(q)
+		}}
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	k, err := app.New(ctx, a, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})), true, t.TempDir())
@@ -632,13 +639,21 @@ func TestThePageAsksForTheRightAddress(t *testing.T) {
 	takesMail = func(_ context.Context, domain string) bool { return domain != "kunde.exmaple" }
 	defer func() { takesMail = was }()
 	for in, want := range map[string]Doubt{"lena@kunde.exmaple": {Dead: true}, "lena@gmial.com": {Meant: "lena@gmail.com"}} {
-		if d := w.s.doubt(w.ctx, in); d == nil || *d != want {
+		if d := w.s.doubt(w.ctx, in, false); d == nil || *d != want {
 			t.Errorf("%s: %+v", in, d)
 		}
 	}
-	if d := w.s.doubt(w.ctx, "lena@kunde.example"); d != nil {
+	if d := w.s.doubt(w.ctx, "lena@kunde.example", false); d != nil {
 		t.Errorf("%+v", d)
 	}
+	// Without a real ending it is no address, also in the example and whatever they say.
+	w.s.Demo = true
+	for in, meant := range map[string]string{"lena@gmail": "lena@gmail.com", "heinz@gmx.d": "heinz@gmx.de", "kowalski@web": "kowalski@web.de", "a@kunde.x1": ""} {
+		if d := w.s.doubt(w.ctx, in, true); d == nil || *d != (Doubt{Meant: meant, Dead: true, Never: true}) {
+			t.Errorf("%s: %+v", in, d)
+		}
+	}
+	w.s.Demo = false
 	w.s.Demo = true
 	r, err := w.s.open(w.ctx, came{who: mail.Who{Name: "Lena", Address: "lena@kunde.exmaple"}, channel: ByPage, text: "Ab wann ist der Versand umsonst?", at: time.Now()})
 	w.ok(err)

@@ -12,6 +12,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/letter"
 	"github.com/eigen-hq/eigen-service/internal/tint"
 )
 
@@ -22,6 +23,7 @@ type HouseIn struct {
 	Website *string `json:"website,omitempty"`
 	Page    *bool   `json:"page,omitempty" jsonschema:"switch the public page where customers ask on or off"`
 	Hello   *string `json:"hello,omitempty" jsonschema:"what that page says at the top"`
+	Phone   *string `json:"phone,omitempty" jsonschema:"the phone number that page gives to whoever would rather call; empty: none"`
 	Imprint *string `json:"imprint,omitempty" jsonschema:"the address of the website's imprint; that page links it"`
 	Privacy *string `json:"privacy,omitempty" jsonschema:"the address of the website's privacy notice; that page links it"`
 	Color   *string `json:"color,omitempty" jsonschema:"the color of that page and of the button on the website, as #rrggbb; empty: the one in the logo; none: black and white"`
@@ -33,7 +35,7 @@ func (s *Service) houseOps() {
 		About: "How the company writes to customers, what it does, and whether the public page where customers ask is on."},
 		func(ctx context.Context, _ app.None) (House, error) { return s.houseAsShown(ctx) })
 	op.Add(s.R, op.Op{Name: "changeHouse", Kind: op.Reach, Title: words.T{De: "Geändert, wie wir antworten", En: "Changed how we answer"},
-		About: "Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page with its color and logo. Only the given fields change. Use it when someone says how answers should sound."},
+		About: "Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page with its color, logo and phone number. Only the given fields change. Use it when someone says how answers should sound."},
 		func(ctx context.Context, in HouseIn) (House, error) {
 			set := store.Set{}
 			for k, v := range map[string]*string{"about": in.About, "voice": in.Voice, "website": in.Website, "hello": in.Hello, "imprint": in.Imprint, "privacy": in.Privacy} {
@@ -46,6 +48,11 @@ func (s *Service) houseOps() {
 					if set[k] = webAddress(v); set[k] == "" {
 						return House{}, notASite()
 					}
+				}
+			}
+			if in.Phone != nil {
+				if set["phone"] = letter.Phone(*in.Phone); set["phone"] == "" && strings.TrimSpace(*in.Phone) != "" {
+					return House{}, fault.Bad("Das ist keine Telefonnummer. | | Schreib sie mit Vorwahl, zum Beispiel 0341 123456.", "This is not a phone number. | | Write it with its area code, such as 0341 123456.")
 				}
 			}
 			if in.Page != nil {

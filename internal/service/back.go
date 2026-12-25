@@ -395,6 +395,14 @@ func (s *Service) address(ctx context.Context, c Customer, a string) (Customer, 
 	return s.customer(ctx, c.ID)
 }
 
+// unsent: nothing has left yet for the address somebody typed on the page, so whoever has the link can still
+// put it right: nobody but them has it. Once a mail is out, the link lies in it.
+func unsent(r Request, ms []Message) bool {
+	return r.Channel == ByPage && r.Joined == 0 && r.Email != "" && !slices.ContainsFunc(ms, func(m Message) bool {
+		return m.Dir == "in" && m.Via != string(ByPage) || (m.Dir == "out" || m.Dir == between) && (m.State != "leaving" || m.Tries > 0)
+	})
+}
+
 // elsewhere: on the page where they asked, a customer puts right where the answer goes. Only this
 // request moves: whoever typed an address here before may be someone else.
 func (s *Service) elsewhere(ctx context.Context, r Request, a string) error {
@@ -405,6 +413,9 @@ func (s *Service) elsewhere(ctx context.Context, r Request, a string) error {
 	b := backOf(ms)
 	if a = letter.Address(a).Address; a == "" {
 		return badAddress()
+	}
+	if b == nil && unsent(r, ms) && a != r.Email {
+		return s.correct(ctx, r, a)
 	}
 	if b == nil || r.Channel != ByPage {
 		return nil // it arrived after all
@@ -452,6 +463,39 @@ func (s *Service) elsewhere(ctx context.Context, r Request, a string) error {
 	})
 }
 
+// correct puts the address right that a question came with, as long as nothing went there.
+func (s *Service) correct(ctx context.Context, r Request, a string) error {
+	if err := s.mayAsk(ctx, "email", a); err != nil {
+		return err
+	}
+	return s.act(ctx, "elsewhere", words.T{De: "Mailadresse berichtigt", En: "Put the mail address right"}, func(ctx context.Context) error {
+		return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+			note(ctx, r)
+			// Whom we know only from this question had the wrong address all along; everyone else keeps theirs.
+			n, err := store.One[int](ctx, s.DB, `SELECT (SELECT count(*) FROM request WHERE customer=?)+(SELECT count(*) FROM customer WHERE email=?)`, r.Customer, a)
+			if err != nil {
+				return err
+			}
+			if n == 1 {
+				err = s.DB.Update(ctx, "customer", r.Customer, store.Set{"email": a})
+			} else {
+				var c, p Customer
+				if c, err = s.customer(ctx, r.Customer); err != nil {
+					return err
+				}
+				if p, err = s.person(ctx, came{who: mail.Who{Name: c.Name, Address: a}}); err != nil {
+					return err
+				}
+				err = s.DB.Update(ctx, "request", r.ID, store.Set{"customer": p.ID})
+			}
+			if err != nil {
+				return err
+			}
+			return s.reindex(ctx, r.ID)
+		})
+	})
+}
+
 // takesMail says whether anything can arrive at a domain. Only a clear no counts: a name server that
 // does not answer says nothing.
 var takesMail = func(ctx context.Context, domain string) bool {
@@ -474,19 +518,25 @@ var takesMail = func(ctx context.Context, domain string) bool {
 
 // inHouse are names no mail from outside ever reaches. They are not even looked up: whether one exists
 // here is nobody's business.
-var inHouse = regexp.MustCompile(`(?i)^[^.]*$|\.(local|internal|localhost|lan|home|corp|svc|cluster|intranet)$`)
+var inHouse = regexp.MustCompile(`(?i)\.(local|internal|localhost|lan|home|corp|svc|cluster|intranet)$`)
 
 // Doubt is a question back about an address before a question is sent to it.
 type Doubt struct {
 	Meant string `json:"meant,omitempty"` // the one they probably meant
 	Dead  bool   `json:"dead,omitempty"`  // nothing arrives at the one they typed
+	Never bool   `json:"never,omitempty"` // no address looks like that: saying it is right makes it none
 }
 
-func (s *Service) doubt(ctx context.Context, a string) *Doubt {
+// doubt asks back about an address that looks wrong. sure: they said it is right as it is, and that settles
+// it unless there is no such address at all.
+func (s *Service) doubt(ctx context.Context, a string, sure bool) *Doubt {
 	_, domain, _ := strings.Cut(a, "@")
-	var d Doubt
+	d := Doubt{Never: !letter.Ends(domain)}
+	if sure && !d.Never {
+		return nil
+	}
 	meant, sure := letter.Meant(a)
-	if !s.Demo && domain == strings.Map(ascii, domain) {
+	if d.Dead = d.Never; !d.Never && !s.Demo && domain == strings.Map(ascii, domain) {
 		d.Dead = inHouse.MatchString(domain) || !takesMail(ctx, domain)
 	}
 	if d.Meant = meant; !d.Dead && !sure {

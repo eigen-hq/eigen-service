@@ -137,7 +137,7 @@ func TestNamesInsideTheHouse(t *testing.T) {
 	w := start(t)
 	w.s.Demo = false
 	for a, dead := range map[string]bool{"a@localhost": true, "a@db.cell-system.svc": true, "a@db.cell-system.svc.cluster.local": true, "a@kunde.example": false} {
-		if d := w.s.doubt(w.ctx, a); (d != nil && d.Dead) != dead {
+		if d := w.s.doubt(w.ctx, a, false); (d != nil && d.Dead) != dead {
 			t.Errorf("%s: %+v", a, d)
 		}
 	}
