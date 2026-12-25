@@ -196,7 +196,8 @@ var (
 	// wantsBack: a noted call says that one of us is to call.
 	wantsBack = regexp.MustCompile(`(?i)zurückruf|zurückzuruf|zurückgeruf|rückruf|\bruf(e|en|t|st)?\b.{0,80}zurück|\bcall(s|ed|ing)?\b.{0,40}\bback\b|\b(bitte|soll|sollen|muss|please|should|must)\b.{0,80}(anrufen|angerufen|\bcall\b|\bphone\b)`)
 	partOfDay = regexp.MustCompile(`(?i)\b(?:(?:ab|bis|nach|vor|um|gegen|zwischen|after|before|by|at|until|between)\s+\d{1,2}(?:[:.]\d{2})?(?:\s*(?:und|and|-|bis)\s*\d{1,2}(?:[:.]\d{2})?)?(?:\s*(?:uhr|am|pm|o'clock))?|(?:am\s+|heute\s+|morgen\s+)?(?:vormittags?|mittags?|nachmittags?|abends?)|in the (?:morning|afternoon|evening))`)
-	sentence  = regexp.MustCompile(`[^.!?\n]+(?:\d\.\d+[^.!?\n]*)*[.!?]?`)
+	// The points in a date end no sentence.
+	sentence = regexp.MustCompile(`(?:\d\.\d{1,2}\.(?:\d|\s+\p{Ll})|\d\.(?:\d|\s*(?:Jan|Feb|Mär|Mar|Apr|Mai|May|Jun|Jul|Aug|Sep|Okt|Oct|Nov|Dez|Dec))|[^.!?\n])+[.!?]*`)
 )
 
 // callBack reads in a colleague's note of a call who is to call back, and by when: "Tom soll nachmittags zurückrufen".

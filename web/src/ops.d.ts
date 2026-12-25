@@ -344,6 +344,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/correctText": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Took the mistakes out
+         * @description Puts spelling, grammar and punctuation of a text right that a person wrote, and changes nothing else in it: every number, name and link stays. It stores and sends nothing.
+         */
+        post: operations["correctText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/countOld": {
         parameters: {
             query?: never;
@@ -555,7 +575,7 @@ export interface paths {
         put?: never;
         /**
          * Find requests
-         * @description Finds customers' requests by words, customer, topic or state: what fits best first, without words the newest. Use it to see what a customer has open with us, who else asked about something, or who waits longest (waits: true). It says how many there are in all (total).
+         * @description Finds customers' requests by words, customer, topic or state: what fits best first, without words the newest. Use it to see what a customer has open with us, who else asked about something, who waits longest (waits: true), or what we promised (due: true). It says how many there are in all (total).
          */
         post: operations["findRequests"];
         delete?: never;
@@ -1184,6 +1204,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/noteCall": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Note how a call went
+         * @description Notes that a colleague called a customer: spoken to, with what was agreed, or nobody answered. Spoken to settles the request, or keeps it until the day that was agreed; what lay ready for them goes. Nobody answered brings it back by itself. Nothing is sent. For a call that came in use createRequest.
+         */
+        post: operations["noteCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/partRequests": {
         parameters: {
             query?: never;
@@ -1295,7 +1335,7 @@ export interface paths {
         put?: never;
         /**
          * Recall an answer
-         * @description Takes back an answer that has not left yet. It lies ready again as it was.
+         * @description Takes back an answer, or a word in the meantime, that has not left yet. An answer lies ready again as it was.
          */
         post: operations["recallAnswer"];
         delete?: never;
@@ -2072,6 +2112,18 @@ export interface operations {
                         leavesAt: string;
                         /** @description there is no mail address: it counts as told by phone */
                         told?: boolean;
+                        /** @description what was noted before and still has to be done after this answer, with its day where it has one; settled would have ended it */
+                        stays?: {
+                            /** @description 2026-01-31 */
+                            day: string;
+                            text: string;
+                        }[];
+                        /** @description the text says that we do something by this day, and nothing brings it back then: changeRequest with due and dueWhy does */
+                        promises?: {
+                            /** @description 2026-01-31 */
+                            day: string;
+                            text: string;
+                        };
                     };
                 };
             };
@@ -2469,6 +2521,12 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                        call?: boolean;
+                        /** @description what an answer that has left still has someone do */
+                        todo?: string;
+                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                        said?: string;
                         /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
@@ -2486,6 +2544,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description looked for with alone: how the answer it gave by itself begins */
+                        answer?: string;
                     };
                 };
             };
@@ -2647,6 +2707,8 @@ export interface operations {
                     unasked?: string[];
                     /** @description the agent wrote it knowing how we go about things; leave it as it is */
                     inner?: boolean;
+                    /** @description in a text of one's own: what was promised or was still to be done before is done with it. Left out, that stays */
+                    settled?: boolean;
                 };
             };
         };
@@ -2727,6 +2789,12 @@ export interface operations {
                             name?: string;
                             address: string;
                         }[];
+                        /** @description the text says that we do something by this day, and nothing is noted for it: with promise and promiseDay it comes back then */
+                        promises?: {
+                            /** @description 2026-01-31 */
+                            day: string;
+                            text: string;
+                        };
                     };
                 };
             };
@@ -2801,6 +2869,12 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                        call?: boolean;
+                        /** @description what an answer that has left still has someone do */
+                        todo?: string;
+                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                        said?: string;
                         /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
@@ -2818,6 +2892,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description looked for with alone: how the answer it gave by itself begins */
+                        answer?: string;
                     };
                 };
             };
@@ -2983,6 +3059,47 @@ export interface operations {
             };
         };
     };
+    correctText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                    /** @description the request it answers: the names in it stay as they are (or #12, or the customer when they have one open) */
+                    request?: number | string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        text: string;
+                        /** @description in how many places; 0: there was no mistake */
+                        changed: number;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     countOld: {
         parameters: {
             query?: never;
@@ -3043,6 +3160,12 @@ export interface operations {
                      * @enum {string}
                      */
                     channel?: "mail" | "page" | "phone" | "assistant" | "us";
+                    /** @description 0 not, 1 soon, 2 now */
+                    urgent?: number;
+                    /** @description who takes care of it, such as who calls back: a colleague's name or me. Left out: whom the text names for it */
+                    owner?: string;
+                    /** @description by which day someone calls back or does it. Left out: the day the text names for it */
+                    due?: string;
                     /** @description instead of name and address: the customer's number, see findCustomers (or name or mail address) */
                     customer?: number | string;
                 };
@@ -3089,6 +3212,12 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                        call?: boolean;
+                        /** @description what an answer that has left still has someone do */
+                        todo?: string;
+                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                        said?: string;
                         /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
@@ -3106,6 +3235,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description looked for with alone: how the answer it gave by itself begins */
+                        answer?: string;
                     };
                 };
             };
@@ -3646,6 +3777,10 @@ export interface operations {
                     open?: boolean;
                     /** @description only customers who wait for us now, the longest first */
                     waits?: boolean;
+                    /** @description only what we said we would do and still have to: what comes back on a day (dueAt, dueWhy) or has an open task (todo), the earliest day first. Use it for: what is still open today, what is promised for tomorrow */
+                    due?: boolean;
+                    /** @description only what the agent answered by itself, the newest first, with how that answer begins */
+                    alone?: boolean;
                     /** @description only those that came from this day on */
                     since?: string;
                     /** @description 20 when left out, at most 200 */
@@ -3695,6 +3830,12 @@ export interface operations {
                             /** @description the day we promised something, or the law set */
                             dueAt?: string;
                             dueWhy?: string;
+                            /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                            call?: boolean;
+                            /** @description what an answer that has left still has someone do */
+                            todo?: string;
+                            /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                            said?: string;
                             /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                             asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
@@ -3712,6 +3853,8 @@ export interface operations {
                             doneAt?: string;
                             /** @description looked for by words: the line they stand in */
                             found?: string;
+                            /** @description looked for with alone: how the answer it gave by itself begins */
+                            answer?: string;
                         }[];
                         /** @description how many there are; more than are listed here: narrow it down, or ask for more with limit */
                         total: number;
@@ -4217,7 +4360,7 @@ export interface operations {
                             came: number;
                             /** @description answers it gave by itself */
                             alone: number;
-                            /** @description answers a person released or wrote */
+                            /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
                             /** @description of those, how many a person changed first */
                             changed: number;
@@ -4240,7 +4383,7 @@ export interface operations {
                             came: number;
                             /** @description answers it gave by itself */
                             alone: number;
-                            /** @description answers a person released or wrote */
+                            /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
                             /** @description of those, how many a person changed first */
                             changed: number;
@@ -4422,6 +4565,12 @@ export interface operations {
                             /** @description the day we promised something, or the law set */
                             dueAt?: string;
                             dueWhy?: string;
+                            /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                            call?: boolean;
+                            /** @description what an answer that has left still has someone do */
+                            todo?: string;
+                            /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                            said?: string;
                             /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                             asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
@@ -4439,6 +4588,8 @@ export interface operations {
                             doneAt?: string;
                             /** @description looked for by words: the line they stand in */
                             found?: string;
+                            /** @description looked for with alone: how the answer it gave by itself begins */
+                            answer?: string;
                         };
                         customer: {
                             id: number;
@@ -4454,7 +4605,7 @@ export interface operations {
                         messages: {
                             id: number;
                             request: number;
-                            /** @description in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet; asked: our question to someone outside; told: what they wrote back; handed: what a colleague said to the one they gave it to. The customer never sees these three */
+                            /** @description in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet; asked: our question to someone outside; told: what they wrote back; handed: what a colleague said to the one they gave it to; called: a call one of us made, with what was said. The customer never sees these four */
                             dir: string;
                             /** @description customer, person, agent or rule; outside: someone we asked */
                             author: string;
@@ -4464,7 +4615,9 @@ export interface operations {
                                 address: string;
                             };
                             byName?: string;
-                            /** @description mail, page or phone; form: a website's form, or anyone's server, wrote it for them; doubt: the sender is not proved; of a note: talk when an AI wrote it down in a talk with them */
+                            /** @description of what they said on the phone: the colleague who wrote it down */
+                            notedBy?: string;
+                            /** @description mail, page or phone; form: a website's form, or anyone's server, wrote it for them; doubt: the sender is not proved; of a note: talk when an AI wrote it down in a talk with them; of a call one of us made: reached or missed */
                             via?: string;
                             text: string;
                             /** @description the same in the company's language, where it was written in another one */
@@ -4475,6 +4628,7 @@ export interface operations {
                                 address: string;
                             }[];
                             signature?: string;
+                            /** @description of a call one of us made: what lay ready to be said */
                             quote?: string;
                             subject?: string;
                             files: {
@@ -4487,7 +4641,7 @@ export interface operations {
                             }[];
                             /** @description attachments that came and are not here; they lie in the mailbox */
                             lost?: string[];
-                            /** @description what the agent had written, where a person changed it before sending */
+                            /** @description what the agent had written, where a person changed it before sending; of a note: the text a colleague had begun, for the agent to change */
                             draft?: string;
                             /** @description of an answer: leaving (it can still be recalled), sent or failed */
                             state?: string;
@@ -4624,6 +4778,12 @@ export interface operations {
                                 name?: string;
                                 address: string;
                             }[];
+                            /** @description the text says that we do something by this day, and nothing is noted for it: with promise and promiseDay it comes back then */
+                            promises?: {
+                                /** @description 2026-01-31 */
+                                day: string;
+                                text: string;
+                            };
                         };
                         topic?: {
                             id: number;
@@ -4701,6 +4861,12 @@ export interface operations {
                             /** @description the day we promised something, or the law set */
                             dueAt?: string;
                             dueWhy?: string;
+                            /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                            call?: boolean;
+                            /** @description what an answer that has left still has someone do */
+                            todo?: string;
+                            /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                            said?: string;
                             /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                             asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
@@ -4718,6 +4884,8 @@ export interface operations {
                             doneAt?: string;
                             /** @description looked for by words: the line they stand in */
                             found?: string;
+                            /** @description looked for with alone: how the answer it gave by itself begins */
+                            answer?: string;
                         }[];
                     };
                 };
@@ -4899,6 +5067,12 @@ export interface operations {
                                 /** @description the day we promised something, or the law set */
                                 dueAt?: string;
                                 dueWhy?: string;
+                                /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                                call?: boolean;
+                                /** @description what an answer that has left still has someone do */
+                                todo?: string;
+                                /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                                said?: string;
                                 /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                                 asks?: string;
                                 /** @description since when the customer waits for us; empty: they do not */
@@ -4916,6 +5090,8 @@ export interface operations {
                                 doneAt?: string;
                                 /** @description looked for by words: the line they stand in */
                                 found?: string;
+                                /** @description looked for with alone: how the answer it gave by itself begins */
+                                answer?: string;
                             };
                             /** @description what the customer wrote last */
                             asked?: string;
@@ -5002,6 +5178,12 @@ export interface operations {
                                     name?: string;
                                     address: string;
                                 }[];
+                                /** @description the text says that we do something by this day, and nothing is noted for it: with promise and promiseDay it comes back then */
+                                promises?: {
+                                    /** @description 2026-01-31 */
+                                    day: string;
+                                    text: string;
+                                };
                             };
                             topic?: {
                                 id: number;
@@ -5079,6 +5261,12 @@ export interface operations {
                                 /** @description the day we promised something, or the law set */
                                 dueAt?: string;
                                 dueWhy?: string;
+                                /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                                call?: boolean;
+                                /** @description what an answer that has left still has someone do */
+                                todo?: string;
+                                /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                                said?: string;
                                 /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                                 asks?: string;
                                 /** @description since when the customer waits for us; empty: they do not */
@@ -5096,17 +5284,40 @@ export interface operations {
                                 doneAt?: string;
                                 /** @description looked for by words: the line they stand in */
                                 found?: string;
+                                /** @description looked for with alone: how the answer it gave by itself begins */
+                                answer?: string;
                             }[];
                             /** @description what the colleague said who gave this to someone */
                             handed?: {
                                 by: string;
                                 text: string;
                             };
+                            /** @description they called, and this colleague wrote down what they said */
+                            noted?: string;
+                            /** @description the text of their own a colleague had begun and gave to the agent to change */
+                            began?: string;
+                            /** @description it belongs to a colleague and has been lying there since then, for more than a working day: anyone may take it over */
+                            lies?: string;
                             /** @description where one answer goes to many: how it begins for the first of them, each has their own name in it */
                             hello?: string;
                         }[];
                         /** @description decisions beyond those */
                         more: number;
+                        /** @description how many of all these need a person; for the others the agent is still writing the answer, and a person can do it first */
+                        needs: number;
+                        /** @description how many answers the agent is still writing that need nobody */
+                        writing: number;
+                        /** @description what we said we would do and still have to: overdue, today and tomorrow. All of it: findRequests with due */
+                        due: {
+                            request: number;
+                            name: string;
+                            what: string;
+                            /** @description the colleague who does it */
+                            who?: string;
+                            day: string;
+                            call?: boolean;
+                            phone?: string;
+                        }[];
                         /** @description customers who wait for an answer */
                         waiting: number;
                         /** @description since when the longest of them waits */
@@ -5146,6 +5357,12 @@ export interface operations {
                             /** @description the day we promised something, or the law set */
                             dueAt?: string;
                             dueWhy?: string;
+                            /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                            call?: boolean;
+                            /** @description what an answer that has left still has someone do */
+                            todo?: string;
+                            /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                            said?: string;
                             /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                             asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
@@ -5163,6 +5380,8 @@ export interface operations {
                             doneAt?: string;
                             /** @description looked for by words: the line they stand in */
                             found?: string;
+                            /** @description looked for with alone: how the answer it gave by itself begins */
+                            answer?: string;
                         }[];
                         leaving: {
                             /** @description for recallAnswer */
@@ -5183,7 +5402,7 @@ export interface operations {
                             came: number;
                             /** @description answers it gave by itself */
                             alone: number;
-                            /** @description answers a person released or wrote */
+                            /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
                             /** @description of those, how many a person changed first */
                             changed: number;
@@ -5206,7 +5425,7 @@ export interface operations {
                             came: number;
                             /** @description answers it gave by itself */
                             alone: number;
-                            /** @description answers a person released or wrote */
+                            /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
                             /** @description of those, how many a person changed first */
                             changed: number;
@@ -5229,7 +5448,7 @@ export interface operations {
                             came: number;
                             /** @description answers it gave by itself */
                             alone: number;
-                            /** @description answers a person released or wrote */
+                            /** @description answers a person released, wrote or gave on the phone */
                             byUs: number;
                             /** @description of those, how many a person changed first */
                             changed: number;
@@ -5671,6 +5890,12 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                        call?: boolean;
+                        /** @description what an answer that has left still has someone do */
+                        todo?: string;
+                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                        said?: string;
                         /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
@@ -5688,6 +5913,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description looked for with alone: how the answer it gave by itself begins */
+                        answer?: string;
                     };
                 };
             };
@@ -5763,6 +5990,12 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                        call?: boolean;
+                        /** @description what an answer that has left still has someone do */
+                        todo?: string;
+                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                        said?: string;
                         /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
@@ -5780,6 +6013,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description looked for with alone: how the answer it gave by itself begins */
+                        answer?: string;
                     };
                 };
             };
@@ -6667,6 +6902,112 @@ export interface operations {
             };
         };
     };
+    noteCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description its number, #12, or the customer when they have one open */
+                    request: number | string;
+                    /** @description they were spoken to; false: nobody answered, and it comes back by itself in one or two hours, at the latest the next morning */
+                    reached: boolean;
+                    /** @description what was said or agreed, in a sentence. Only colleagues see it */
+                    text?: string;
+                    /** @description the day something is to happen because of it: it comes back by itself then. Left out: the day the text names */
+                    day?: string;
+                    /** @description they get it in writing, too: the agent writes the mail, and a person sends it */
+                    write?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description its number, which customers see too */
+                        id: number;
+                        customer: number;
+                        /** @description the customer's name */
+                        name: string;
+                        email?: string;
+                        phone?: string;
+                        /** @enum {string} */
+                        channel: "mail" | "page" | "phone" | "assistant" | "us";
+                        subject?: string;
+                        /** @description what they want, in one sentence */
+                        gist: string;
+                        topic?: number;
+                        topicTitle?: string;
+                        /**
+                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
+                         * @enum {string}
+                         */
+                        state: "working" | "you" | "waiting" | "done" | "aside";
+                        /** @description why it is done or set aside */
+                        why?: string;
+                        /** @description why a person always looks at this one */
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                        /** @description 0 not, 1 soon, 2 now */
+                        urgent: number;
+                        urgentWhy?: string;
+                        lang?: string;
+                        /** @description the colleague who took it */
+                        owner?: string;
+                        ownerName?: string;
+                        /** @description the day we promised something, or the law set */
+                        dueAt?: string;
+                        dueWhy?: string;
+                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                        call?: boolean;
+                        /** @description what an answer that has left still has someone do */
+                        todo?: string;
+                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                        said?: string;
+                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                        asks?: string;
+                        /** @description since when the customer waits for us; empty: they do not */
+                        waitsSince?: string;
+                        /** @description when what waits here for a person comes back, because someone put it off until then */
+                        later?: string;
+                        /** @description their other open request this seems to belong to; joinRequests makes them one */
+                        maybe?: number;
+                        maybeGist?: string;
+                        /** @description 1: they said it helped, -1: it did not */
+                        happy: number;
+                        at: string;
+                        lastAt: string;
+                        answeredAt?: string;
+                        doneAt?: string;
+                        /** @description looked for by words: the line they stand in */
+                        found?: string;
+                        /** @description looked for with alone: how the answer it gave by itself begins */
+                        answer?: string;
+                        message: number;
+                        /** @description when it comes back by itself: a day, or a time where nobody answered */
+                        back?: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     partRequests: {
         parameters: {
             query?: never;
@@ -6723,6 +7064,12 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                        call?: boolean;
+                        /** @description what an answer that has left still has someone do */
+                        todo?: string;
+                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                        said?: string;
                         /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
@@ -6740,6 +7087,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description looked for with alone: how the answer it gave by itself begins */
+                        answer?: string;
                     };
                 };
             };
@@ -7083,6 +7432,12 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                        call?: boolean;
+                        /** @description what an answer that has left still has someone do */
+                        todo?: string;
+                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                        said?: string;
                         /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
@@ -7100,6 +7455,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description looked for with alone: how the answer it gave by itself begins */
+                        answer?: string;
                     };
                 };
             };
@@ -7286,6 +7643,12 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                        call?: boolean;
+                        /** @description what an answer that has left still has someone do */
+                        todo?: string;
+                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                        said?: string;
                         /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
@@ -7303,6 +7666,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description looked for with alone: how the answer it gave by itself begins */
+                        answer?: string;
                     };
                 };
             };
@@ -7652,6 +8017,8 @@ export interface operations {
                     unasked?: string[];
                     /** @description the agent wrote it knowing how we go about things; leave it as it is */
                     inner?: boolean;
+                    /** @description in a text of one's own: what was promised or was still to be done before is done with it. Left out, that stays */
+                    settled?: boolean;
                 };
             };
         };
@@ -7668,6 +8035,18 @@ export interface operations {
                         leavesAt: string;
                         /** @description there is no mail address: it counts as told by phone */
                         told?: boolean;
+                        /** @description what was noted before and still has to be done after this answer, with its day where it has one; settled would have ended it */
+                        stays?: {
+                            /** @description 2026-01-31 */
+                            day: string;
+                            text: string;
+                        }[];
+                        /** @description the text says that we do something by this day, and nothing brings it back then: changeRequest with due and dueWhy does */
+                        promises?: {
+                            /** @description 2026-01-31 */
+                            day: string;
+                            text: string;
+                        };
                     };
                 };
             };
@@ -7742,6 +8121,12 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                        call?: boolean;
+                        /** @description what an answer that has left still has someone do */
+                        todo?: string;
+                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                        said?: string;
                         /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
@@ -7759,6 +8144,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description looked for with alone: how the answer it gave by itself begins */
+                        answer?: string;
                     };
                 };
             };
@@ -7899,6 +8286,8 @@ export interface operations {
                     /** @description what to answer, what was done, or the answer to what the agent asked, in plain words */
                     text: string;
                     files?: number[];
+                    /** @description a text of their own the person had begun: it is changed as they say, and kept as they wrote it where they say nothing */
+                    draft?: string;
                     /** @description on a card: what the customer could hear at once, with sendWord. Leave it out when telling the agent something */
                     meanwhile?: string;
                     /** @description the same in the company's language */
@@ -7947,6 +8336,12 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                        call?: boolean;
+                        /** @description what an answer that has left still has someone do */
+                        todo?: string;
+                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                        said?: string;
                         /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
@@ -7964,6 +8359,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description looked for with alone: how the answer it gave by itself begins */
+                        answer?: string;
                     };
                 };
             };
@@ -8284,6 +8681,12 @@ export interface operations {
                                 name?: string;
                                 address: string;
                             }[];
+                            /** @description the text says that we do something by this day, and nothing is noted for it: with promise and promiseDay it comes back then */
+                            promises?: {
+                                /** @description 2026-01-31 */
+                                day: string;
+                                text: string;
+                            };
                         };
                     };
                 };
@@ -8489,6 +8892,12 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+                        call?: boolean;
+                        /** @description what an answer that has left still has someone do */
+                        todo?: string;
+                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+                        said?: string;
                         /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
@@ -8506,6 +8915,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description looked for with alone: how the answer it gave by itself begins */
+                        answer?: string;
                         /** @description where it stands now */
                         says: string;
                     };

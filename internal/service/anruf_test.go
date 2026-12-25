@@ -38,7 +38,7 @@ func (l *lab) today() (t Today) {
 
 func (l *lab) letter(from, subject, text string) {
 	l.Helper()
-	m, err := mail.Parse([]byte("From: "+from+"\nTo: contact@firm.test\nSubject: "+subject+"\nMessage-ID: <"+itoa(time.Now().UnixNano())+"@kunde.example>\nDate: "+time.Now().Format(time.RFC1123Z)+"\nAuthentication-Results: mx.firm.test; spf=pass; dkim=pass header.d=kunde.example; dmarc=pass header.from=kunde.example\n\n"+text+"\n"))
+	m, err := mail.Parse([]byte("From: " + from + "\nTo: contact@firm.test\nSubject: " + subject + "\nMessage-ID: <" + itoa(time.Now().UnixNano()) + "@kunde.example>\nDate: " + time.Now().Format(time.RFC1123Z) + "\nAuthentication-Results: mx.firm.test; spf=pass; dkim=pass header.d=kunde.example; dmarc=pass header.from=kunde.example\n\n" + text + "\n"))
 	l.ok(err)
 	l.ok(l.s.mailCame(l.rule(), l.box, m, false))
 }
@@ -115,7 +115,7 @@ func TestACallIsACall(t *testing.T) {
 	var a, b Request
 	l.ada.Must("createRequest", map[string]any{"text": "Fragt, ob wir samstags offen haben.", "name": "weiß nicht"}, &a)
 	l.ada.Must("createRequest", map[string]any{"text": "Will etwas anderes."}, &b)
-	if a.Name != "Ohne Namen" || a.Customer == b.Customer {
+	if a.Name != "No name" || a.Customer == b.Customer {
 		t.Fatalf("%q, %d and %d", a.Name, a.Customer, b.Customer)
 	}
 }
@@ -140,7 +140,7 @@ func TestWhatWasPromisedStays(t *testing.T) {
 		t.Fatalf("with an answer of one's own: %+v", s)
 	}
 	id, s = card("zwei@kunde.example"), Sent{}
-	l.ada.Must("sendAnswer", map[string]any{"request": id, "text": "Wir melden uns am " + today.AddDate(0, 0, 5).Format("2.1.2006") + ".", "settled": true}, &s)
+	l.ada.Must("sendAnswer", map[string]any{"request": id, "text": "Danke. Am " + today.AddDate(0, 0, 5).Format("2.1.") + " schicken wir es los.", "settled": true}, &s)
 	if len(s.Stays) != 0 || s.Promises == nil || s.Promises.Day != day(today.AddDate(0, 0, 5)) {
 		t.Fatalf("settled, and a new promise nobody noted: %+v", s)
 	}
