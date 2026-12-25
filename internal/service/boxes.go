@@ -329,7 +329,7 @@ func (s *Service) boxFor(ctx context.Context, r Request) (Box, error) {
 		return b, nil
 	}
 	if s.Demo {
-		return Box{Address: "hallo@radwerk.example", Name: s.Company(ctx)}, nil
+		return Box{Address: "hallo@beispiel.example", Name: s.Company(ctx)}, nil
 	}
 	return b, fault.New(409, "no-box",
 		"Es ist noch kein Postfach verbunden. | Ohne eines weiß ich nicht, von welcher Adresse die Antwort kommen soll. | Verbinde das Postfach, an das eure Kunden schreiben.",
