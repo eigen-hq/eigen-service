@@ -60,6 +60,7 @@ test("T2 said what should be different, the answer comes back rewritten", async 
   await page.goto("/");
   await row(page, /Lastenrad/).click();
   await page.getByRole("button", { name: "Sag, was anders soll" }).click();
+  await expect(page.getByRole("textbox", { name: "Was soll anders sein?" })).toBeFocused();
   await page.keyboard.type("Samstag geht nur ");
   // Somebody comes in between, one looks at something else: half a sentence is still there.
   await row(page, /Bremsbeläge/).click();
