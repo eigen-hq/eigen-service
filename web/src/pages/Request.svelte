@@ -93,12 +93,12 @@
       <div class="talk">
         <ol>
           {#each w.messages as m (m.id)}
-            {#if m.dir === "between"}
+            {#if m.dir === "between" && m.author === "rule"}
               <li class="note"><p class="small mute">{day(m.at)}, {time(m.at)}: {t("Bescheid gegeben, dass die Nachricht da ist und ein Mensch sie liest.", "Told them that their message is here and a person is reading it.")}{#if m.state === "failed"}{" "}<b class="bad">{t("Kam nicht an.", "Did not arrive.")}</b>{/if}</p></li>
-            {:else}<li class={m.dir} class:agent={m.author === "agent"}>
+            {:else}<li class={m.dir === "between" ? "out" : m.dir} class:agent={m.author === "agent"}>
               {#if m.dir !== "note"}<span class="face">{#if m.author === "agent"}<Mascot mood="neutral" size={32} />{:else}<Avatar name={m.dir === "in" ? r.name : m.byName || "?"} size={32} />{/if}</span>{/if}
               <div class="msg">
-                <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}{#if m.cc?.length}, {t("Kopie an", "copy to")} {m.cc.map((x) => x.name || x.address).join(", ")}{/if}</span></p>
+                <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}{#if m.dir === "between"}, {t("schon mal Bescheid gegeben", "word in the meantime")}{/if}{#if m.cc?.length}, {t("Kopie an", "copy to")} {m.cc.map((x) => x.name || x.address).join(", ")}{/if}</span></p>
                 <div class="bub">
                   <Quote text={m.text} ours={m.ours} lang={r.lang} />
                   <Attached files={m.files ?? []} />

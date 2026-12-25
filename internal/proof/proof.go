@@ -113,7 +113,85 @@ func Check(answer string, sources []Source) []Fact {
 		}
 		out = append(out, f)
 	}
-	return out
+	return sums(answer, out)
+}
+
+// sums lets an answer add up what it names: two inspections at 69 € are 138 €, and with 14.90 € for the
+// brake pads it is 152.90 €. Every part of it stands in the answer and has an origin of its own.
+func sums(answer string, facts []Fact) []Fact {
+	type part struct {
+		f   Fact
+		v   float64
+		cur string
+	}
+	var parts []part
+	price := func(text string) (part, bool) {
+		for _, c := range claims(text) {
+			if c.kind == "money" && len(c.needs) == 1 {
+				if x := strings.Split(c.needs[0][0], ":"); len(x) == 3 && x[1] != "words" {
+					v, err := strconv.ParseFloat(x[2], 64)
+					return part{v: v, cur: x[1]}, err == nil
+				}
+			}
+		}
+		return part{}, false
+	}
+	open := false
+	for _, f := range facts {
+		if open = open || f.Kind == "money" && f.State == Open; f.Kind == "money" && f.State == Proved {
+			if p, ok := price(f.Text); ok {
+				p.f = f
+				parts = append(parts, p)
+			}
+		}
+	}
+	if !open || len(parts) == 0 {
+		return facts
+	}
+	// "zwei Schläuche", "2 Schläuche"
+	times := map[int]string{}
+	for _, m := range reTimesOf.FindAllString(answer, -1) {
+		if n, ok := value(lower(m)); ok && n >= 2 && n <= 12 && n == float64(int(n)) {
+			times[int(n)] = m
+		}
+	}
+	for i, f := range facts {
+		if f.Kind != "money" || f.State != Open {
+			continue
+		}
+		want, ok := price(f.Text)
+		if !ok {
+			continue
+		}
+		is := func(v float64) bool { return v > want.v-0.005 && v < want.v+0.005 }
+		prove := func(how string, by Fact) {
+			facts[i].State, facts[i].Ref, facts[i].Name, facts[i].Quote = Proved, by.Ref, by.Name, how
+		}
+		for a, x := range parts {
+			if x.cur != want.cur {
+				continue
+			}
+			for n, said := range times {
+				if is(float64(n) * x.v) {
+					prove(said+" × "+x.f.Text, x.f)
+				}
+			}
+			for b, y := range parts[a+1:] {
+				if y.cur != want.cur || y.f.Text == x.f.Text {
+					continue
+				}
+				if is(x.v + y.v) {
+					prove(x.f.Text+" + "+y.f.Text, x.f)
+				}
+				for _, z := range parts[a+b+2:] {
+					if z.cur == want.cur && z.f.Text != x.f.Text && z.f.Text != y.f.Text && is(x.v+y.v+z.v) {
+						prove(x.f.Text+" + "+y.f.Text+" + "+z.f.Text, x.f)
+					}
+				}
+			}
+		}
+	}
+	return facts
 }
 
 // holds: every need is met by one of its forms.
@@ -212,17 +290,6 @@ func passage(text string, s span) string {
 
 func digit(s string, i int) bool { return i >= 0 && i < len(s) && s[i] >= '0' && s[i] <= '9' }
 
-const (
-	num    = `\d+(?:[.,'’]\d+)*`
-	words1 = `zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve`
-	one    = `ein|eine|einen|einem|einer|a|an|one`
-	months = `januar|jänner|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|january|february|march|may|june|july|october|december|jan|feb|mär|mar|apr|jun|jul|aug|sept|sep|okt|oct|nov|dez|dec`
-	dash   = `\s*(?:-|–|—|bis(?: zu)?|to|until|till|und|and)\s*`
-	units1 = `werktage?n?|arbeitstage?n?|(?:working|business) days?|tage?n?|days?|wochen?|weeks?|monate?n?|months?|jahre?n?|years?|stunden?|std\.?|hours?|hrs?|minuten?|min\.?|minutes?|mins?|kilometern?|km|kilogramm|kilo|kg|gramm|g|cm|mm|metern?|m|litern?|liters?|ml|l|gb|mb|tb|stück|pieces?|personen|people|kwh|kw|watt|w`
-	days1  = `montags?|dienstags?|mittwochs?|donnerstags?|freitags?|samstags?|sonnabends?|sonntags?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun`
-	curr   = `€|eur|euros?|cents?|ct|\$|usd|dollars?|£|gbp|pfund|chf|franken`
-)
-
 func rx(s string) *regexp.Regexp {
 	r := regexp.MustCompile(`(?i)` + s)
 	r.Longest() // "Euro", not "Eur"
@@ -235,11 +302,15 @@ var (
 	reISO    = rx(`(\d{4})-(\d{2})-(\d{2})`)
 	reDot    = rx(`(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4}|\d{2}))?`)
 	reSlash  = rx(`(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})`)
-	reDayMon = rx(`(\d{1,2})(?:\.|st|nd|rd|th)?(?: of)?\s+(` + months + `)\.?(?:,?\s+(\d{4}))?`)
+	reDayMon = rx(`(\d{1,2})(?:\.|st|nd|rd|th|er|º|°)?(?: of| de| di)?\s+(` + months + `)\.?(?:(?:,| de| del)?\s+(\d{4}))?`)
 	reMonDay = rx(`(` + months + `)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?`)
 	reTimes  = rx(`(\d{1,2})(?:[:.](\d{2}))?\s*(uhr|a\.?m\.?|p\.?m\.?)?` + dash + `(\d{1,2})(?:[:.](\d{2}))?\s*(uhr|a\.?m\.?|p\.?m\.?)`)
 	reClocks = rx(`(\d{1,2}):(\d{2})` + dash + `(\d{1,2}):(\d{2})`)
 	reTime   = rx(`(\d{1,2})(?:[:.](\d{2}))?\s*(uhr|a\.?m\.?|p\.?m\.?)`)
+	// "10 h", "10h30", "2 heures": an hour of the day, or how long. Which one, the source knows.
+	reHours  = rx(`(\d{1,2})(?:\s?h\s?(\d{2})|[:.](\d{2}))?\s*(?:` + oclock + `)?` + dash + `(\d{1,2})(?:\s?h\s?(\d{2})|[:.](\d{2}))?\s*(?:` + oclock + `)`)
+	reHour   = rx(`(\d{1,2})(?:[:.](\d{2}))?\s*(?:` + oclock + `)`)
+	reHourH  = rx(`(\d{1,2})\s?h\s?(\d{2})`)
 	reClock  = rx(`(\d{1,2}):(\d{2})`)
 	rePhone  = rx(`(?:\+|00|\(?0)[1-9][\d\s/().-]{4,}\d`)
 	reMoneyB = rx(`(` + curr + `)\s?(` + num + `)(?:,-|,–|\.-)?`)
@@ -248,16 +319,17 @@ var (
 	// A price in words. One that is no number we read stands nowhere, so it waits.
 	reMoneyW  = rx(`(\pL+)\s(` + curr + `)`)
 	rePctW    = rx(`(\pL+)\s(?:prozent|percent)`)
-	rePercent = rx(`(` + num + `)\s?(?:%|prozent|percent)`)
-	reSpanR   = rx(`(` + num + `|` + words1 + `|` + one + `)` + dash + `(` + num + `|` + words1 + `)[\s-]?(` + units1 + `)`)
-	reSpan    = rx(`(` + num + `|` + words1 + `|` + one + `)[\s-]?(` + units1 + `)`)
+	rePercent = rx(`(` + num + `)\s?(?:%|prozent|percent|pour cent|por ciento|per cento|procent|por cento)`)
+	reSpanR   = rx(`(` + num + `|` + words1 + `|` + words2 + `|` + one + `)` + dash + `(` + num + `|` + words1 + `|` + words2 + `)[\s-]?(` + units1 + `)`)
+	reSpan    = rx(`(` + num + `|` + words1 + `|` + words2 + `|` + one + `)[\s-]?(` + units1 + `)`)
 	reDays    = rx(`(` + days1 + `)\.?` + dash + `(` + days1 + `)\.?`)
 	reDay     = rx(days1)
-	reDaySets = rx(`werktags|wochentags|(?:am )?wochenende|täglich|jeden tag|weekdays?|weekends?|daily|every day`)
-	reFree    = rx(`kostenlose?[nrsm]?|kostenfreie?[nrsm]?|gratis|umsonst|auf unsere kosten|aufs haus|schenken wir|geschenkt|on the house|(?:versandkosten|porto|gebühren)freie?[nrsm]?|ohne (?:aufpreis|zusatzkosten|mehrkosten)|free of charge|for free|free (?:shipping|delivery|returns?|of cost)|at no (?:extra |additional )?(?:cost|charge)|no extra (?:cost|charge)`)
-	reSoon    = rx(`übermorgen|morgen|day after tomorrow|tomorrow`)
+	reDaySets = rx(`werktags|wochentags|(?:am )?wochenende|täglich|jeden tag|weekdays?|week-?ends?|daily|every day|tous les jours|en semaine|todos los días|entre semana|fin de semana|tutti i giorni|(?:nei )?giorni feriali|fine settimana|dagelijks|doordeweeks|codziennie|todos os dias|(?:em )?dias úteis|fim de semana|her gün|hafta sonu|hafta içi`)
+	reFree    = rx(`kostenlose?[nrsm]?|kostenfreie?[nrsm]?|gratis|umsonst|auf unsere kosten|aufs haus|schenken wir|geschenkt|on the house|(?:versandkosten|porto|gebühren)freie?[nrsm]?|ohne (?:aufpreis|zusatzkosten|mehrkosten)|free of charge|for free|free (?:shipping|delivery|returns?|of cost)|at no (?:extra |additional )?(?:cost|charge)|no extra (?:cost|charge)|gratuite?s?|offerte?s?|sans frais|gratuit[oaie]s?|sin (?:coste|costo|cargo)|senza costi|kosteloos|kosteloze|bezpłatn\pL*|darmow\pL*|za darmo|grátis|sem custos?|ücretsiz|bedava`)
+	reSoon    = rx(`übermorgen|morgen|day after tomorrow|tomorrow|après-demain|demain|pasado mañana|mañana|dopodomani|domani|overmorgen|pojutrze|jutro|depois de amanhã|amanhã|yarın`)
 	reCode    = rx(`#?\b[a-z]{1,6}[-_ ]?\d[\d-]{2,}[a-z0-9]*\b|\b\d{5,}\b|#\d+`)
 	reNum     = rx(num)
+	reTimesOf = regexp.MustCompile(`(?i)\b(?:\d{1,2}|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|two|three|four|five|six|seven|eight|nine|ten)\b`)
 	reListNo  = regexp.MustCompile(`(?m)^\s*\d{1,2}[.)]\s`)
 	reNumWord = rx(words1)
 	reStop    = regexp.MustCompile(`\pL\.$`)
@@ -268,14 +340,14 @@ var (
 var amount = regexp.MustCompile(`(zehn|zwanzig|ßig|zig|hundert|tausend|teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)$`)
 
 var free = map[string][]string{
-	"ship":   {"versand", "liefer", "porto", "zustell", "shipping", "delivery", "postage"},
-	"back":   {"rückgabe", "rücksend", "retour", "umtausch", "return", "exchange"},
-	"cancel": {"storn", "absag", "cancel"},
+	"ship":   {"versand", "liefer", "porto", "zustell", "shipping", "delivery", "postage", "livraison", "envoi", "expédition", "envío", "entrega", "spedizion", "consegna", "verzend", "bezorg", "levering", "wysyłk", "dostaw", "envio", "frete", "kargo", "teslimat"},
+	"back":   {"rückgabe", "rücksend", "retour", "umtausch", "return", "exchange", "renvoi", "devoluci", "devoluç", "reso", "restituzion", "zwrot", "iade"},
+	"cancel": {"storn", "absag", "cancel", "annul", "anulow", "opzeg", "iptal"},
 }
 
 // claims finds what a text says that can be right or wrong. Longer things first, each character once.
 func claims(text string) []claim {
-	left := []byte(text)
+	left, low := []byte(text), lower(text)
 	var out []claim
 	var here span // the match f looks at
 	take := func(re *regexp.Regexp, whole bool, f func(m []string) *claim) {
@@ -361,6 +433,24 @@ func claims(text string) []claim {
 	}
 	take(reTime, true, func(m []string) *claim { return at([3]string{m[1], m[2], m[3]}) })
 	take(reClock, true, func(m []string) *claim { return at([3]string{m[1], m[2], ""}) })
+	either := func(h ...[2]string) *claim {
+		if i := here.from; i > 1 && digit(text, i-2) && (text[i-1] == ',' || text[i-1] == '.') {
+			return nil // the end of "2,5 heures"
+		}
+		c := &claim{kind: "time"}
+		for _, x := range h {
+			at := hour([3]string{x[0], x[1], ""})
+			if at == "" {
+				return nil
+			}
+			c.need(at, fmt.Sprintf("span:%gh", float64(atoi(x[0]))+float64(atoi(x[1]))/60))
+			c.bare(at)
+		}
+		return c
+	}
+	take(reHours, true, func(m []string) *claim { return either([2]string{m[1], m[2] + m[3]}, [2]string{m[4], m[5] + m[6]}) })
+	take(reHour, true, func(m []string) *claim { return either([2]string{m[1], m[2]}) })
+	take(reHourH, true, func(m []string) *claim { return either([2]string{m[1], m[2]}) })
 	take(rePhone, true, func(m []string) *claim {
 		d := phone(m[0])
 		if len(d) < 6 {
@@ -442,8 +532,9 @@ func claims(text string) []claim {
 		}
 		c := &claim{kind: "span"}
 		if isOne(m[1]) {
-			c.kind = "" // "in one week" proves something, "a week" in an answer is mostly just talk
-			if _, small := time1(m[2]); small {
+			// "in one week" says something, "a week" and "pick a day" are mostly just talk.
+			c.kind = ""
+			if per, small := time1(m[2]); small && (per < 24 || lasts.MatchString(low[max(0, here.from-16):here.from])) {
 				c.kind = "span"
 			}
 		}
@@ -467,10 +558,9 @@ func claims(text string) []claim {
 		c := &claim{kind: "weekday"}
 		from, to := 1, 7
 		switch {
-		case strings.Contains(m[0], "wochenende") || strings.HasPrefix(m[0], "weekend"):
+		case weekend.MatchString(m[0]):
 			from = 6
-		case !strings.Contains(m[0], "täglich") && !strings.Contains(m[0], "tag") && m[0] != "daily" && m[0] != "every day",
-			m[0] == "werktags", m[0] == "wochentags":
+		case workdays.MatchString(m[0]):
 			to = 5
 		}
 		for d := from; d <= to; d++ {
@@ -487,7 +577,6 @@ func claims(text string) []claim {
 		c.need(wd(d))
 		return c
 	})
-	low := lower(text)
 	take(reFree, true, func(m []string) *claim {
 		// Free delivery is not a free return: what is free stands in the same sentence, or ("it is
 		// free") was named last before it.
@@ -519,7 +608,7 @@ func claims(text string) []claim {
 			return nil
 		}
 		c := &claim{kind: "date"}
-		if strings.HasPrefix(m[0], "ü") || strings.HasPrefix(m[0], "day") {
+		if after2.MatchString(m[0]) {
 			c.need("rel:2")
 		} else {
 			c.need("rel:1")
@@ -606,17 +695,6 @@ func value(s string) (float64, bool) {
 	return v, err == nil
 }
 
-var numbers = map[string]int{"zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8, "neun": 9, "zehn": 10, "elf": 11, "zwölf": 12,
-	"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}
-
-func isOne(s string) bool {
-	switch s {
-	case "ein", "eine", "einen", "einem", "einer", "a", "an", "one":
-		return true
-	}
-	return false
-}
-
 func currency(s string) string {
 	switch {
 	case strings.HasPrefix(s, "cent"), s == "ct":
@@ -656,17 +734,6 @@ func code(s string) string {
 	return strings.ToLower(strings.NewReplacer("#", "", "-", "", "_", "", " ", "", ".", "", ",", "").Replace(s))
 }
 
-func month(s string) string {
-	for i, p := range []string{"jan|jän", "feb", "mar|mär", "apr", "mai|may", "jun", "jul", "aug", "sep", "okt|oct", "nov", "dez|dec"} {
-		for _, x := range strings.Split(p, "|") {
-			if strings.HasPrefix(s, x) {
-				return strconv.Itoa(i + 1)
-			}
-		}
-	}
-	return "0"
-}
-
 func date(y, m, d string) *claim {
 	mm, dd := atoi(m), atoi(d)
 	if mm < 1 || mm > 12 || dd < 1 || dd > 31 {
@@ -704,69 +771,6 @@ func hour(h [3]string) string {
 		return ""
 	}
 	return fmt.Sprintf("time:%02d:%02d", n, min)
-}
-
-// time1 answers how many of the small unit a word is, and whether it measures time.
-func time1(u string) (per float64, isTime bool) {
-	u = strings.TrimSuffix(u, ".")
-	switch {
-	case strings.HasPrefix(u, "min"):
-		return 1.0 / 60, true
-	case strings.HasPrefix(u, "st") && !strings.HasPrefix(u, "stück"), strings.HasPrefix(u, "h"):
-		return 1, true
-	case strings.HasPrefix(u, "tag"), strings.HasPrefix(u, "day"):
-		return 24, true
-	case strings.HasPrefix(u, "woche"), strings.HasPrefix(u, "week"):
-		return 7 * 24, true
-	}
-	return 0, false
-}
-
-// measure is a quantity in a form that is the same however it was written: 14 days are two weeks.
-func measure(n, u string) string {
-	v, ok := value(n)
-	if !ok {
-		return ""
-	}
-	if per, ok := time1(u); ok {
-		return fmt.Sprintf("span:%gh", v*per)
-	}
-	switch {
-	case strings.HasPrefix(u, "werktag"), strings.HasPrefix(u, "arbeitstag"), strings.HasPrefix(u, "working"), strings.HasPrefix(u, "business"):
-		return fmt.Sprintf("span:%gwd", v)
-	case strings.HasPrefix(u, "monat"), strings.HasPrefix(u, "month"):
-		return fmt.Sprintf("span:%gmo", v)
-	case strings.HasPrefix(u, "jahr"), strings.HasPrefix(u, "year"):
-		return fmt.Sprintf("span:%gmo", v*12)
-	case strings.HasPrefix(u, "kilom"), u == "km":
-		u = "km"
-	case strings.HasPrefix(u, "kilo"), u == "kg":
-		u = "kg"
-	case strings.HasPrefix(u, "gramm"), u == "g":
-		u = "g"
-	case strings.HasPrefix(u, "meter"), u == "m":
-		u = "m"
-	case strings.HasPrefix(u, "liter"), u == "l":
-		u = "l"
-	case strings.HasPrefix(u, "st"), strings.HasPrefix(u, "piece"):
-		u = "x"
-	case strings.HasPrefix(u, "pe"):
-		u = "people"
-	case strings.HasPrefix(u, "w"):
-		u = "w"
-	}
-	return fmt.Sprintf("size:%g%s", v, u)
-}
-
-func weekday(s string) int {
-	for i, p := range []string{"mo", "di|tu", "mi|we", "do|th", "fr", "sa|sonnab", "so|su"} {
-		for _, x := range strings.Split(p, "|") {
-			if strings.HasPrefix(s, x) && !(i == 6 && strings.HasPrefix(s, "sonnab")) {
-				return i + 1
-			}
-		}
-	}
-	return 0
 }
 
 // sameForm: "Mo-Fr" and "Montag bis Freitag" are days, "so bis Freitag" is a word and a day.

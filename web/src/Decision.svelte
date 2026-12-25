@@ -10,7 +10,7 @@
   import { api, since, tongue, type Checked, type Decision, type Message } from "./api.ts";
   import Attached from "./Attached.svelte";
   import { looks } from "./cards.ts";
-import Goes from "./Goes.svelte";
+  import Goes from "./Goes.svelte";
   import Letter from "./Letter.svelte";
   import Quote from "./Quote.svelte";
 
@@ -23,12 +23,16 @@ import Goes from "./Goes.svelte";
   let unsure = $state(false);
   let own = $state(false); // answering by hand where the agent had only a question
   const letter = $derived(kind === "sendAnswer" || kind === "bare" || own);
+  // What one says to a question stands in the card itself: there the bar would only cover it.
+  const bar = $derived(!unsure && (letter || (kind !== "question" && kind !== "handover")));
   const holds = $derived(d.check?.holds ?? []);
   // The last answer came back: this one needs an address that works.
   const back = $derived(kind === "sendAnswer" && d.check?.back?.why !== "here" ? d.check?.back : undefined);
   let to = $state(untrack(() => d.check?.back?.meant || (d.check?.back?.why === "gone" ? "" : (d.request?.email ?? ""))));
   const nowhere = $derived(!!back && (!/^\S+@\S+\.\S+$/.test(to.trim()) || (back.why === "gone" && to.trim().toLowerCase() === back.to)));
-  const grave = $derived(["danger", "law", "privacy", "staff", "press", "cancel"].includes(holds[0]?.code ?? ""));
+  // What has to be done beside the answer stands there itself.
+  const why = $derived(holds.find((h) => h.code !== "besides"));
+  const grave = $derived(["danger", "law", "privacy", "staff", "press", "cancel"].includes(why?.code ?? ""));
   // What goes along: files, and copies to whom the customer copied in.
   let along = $state<{ id: number; name: string }[]>(untrack(() => [...(d.check?.files ?? [])]));
   let picker = $state<HTMLInputElement>(), over = $state(false), only = $state(untrack(() => !!(d.card.input as Record<string, any>).private));
@@ -74,6 +78,10 @@ import Goes from "./Goes.svelte";
     settle(() => (kind === "question" || kind === "handover" ? call("acceptProposal", { id: card.id, changes: { text: words } }) : api.tellAgent({ request: r!.id, text: words })), t(`Gut. Ich schreibe ${first(r!.name)}.`, `Good. I am writing to ${first(r!.name)}.`), {}, true);
   const yes = (did: string) => settle(() => call("acceptProposal", { id: card.id, changes: kind === "sudden" && text !== input.text ? { text } : undefined }), did, { undo: kind !== "sudden" }, true);
   const no = (did: string) => settle(() => call("declineProposal", { id: card.id }), did, { undo: true });
+  /** Tells the customer at once what the card offers; the question or the task stays. */
+  let word = $state(untrack(() => String((d.card.input as Record<string, any>).meanwhile ?? ""))), told = $state(false);
+  const wording = new Doing();
+  const tellNow = () => wording.do(async () => (await api.sendWord({ request: r!.id, text: word, ours: word === input.meanwhile ? input.meanwhileOurs : undefined }), (told = true), tell(t(`${first(r!.name)} weiß Bescheid.`, `${first(r!.name)} knows.`))), true);
   const later = (days: number) => {
     const x = new Date();
     x.setDate(x.getDate() + days);
@@ -110,15 +118,25 @@ import Goes from "./Goes.svelte";
     <blockquote><Quote text={d.asked ?? ""} ours={d.ours} lang={r.lang} cut={300} /><Attached files={d.files ?? []} small /></blockquote>
   {/if}
 
+  {#snippet meanwhile()}{#if word && r?.email && !told}
+    <div class="mean">
+      <p class="small t2">{t(`Das könnte ${first(r.name)} jetzt schon hören:`, `${first(r.name)} could hear this right now:`)}</p>
+      <textarea bind:value={word} rows="1" aria-label={t("Schon mal Bescheid geben", "Send word in the meantime")}></textarea>
+      {#if input.meanwhileOurs}<p class="small t2">{input.meanwhileOurs}</p>{/if}
+      <div><button class="b sm" disabled={wording.now || !word.trim()} onclick={tellNow}><Icon name="up" size={14} />{t("Schon mal senden", "Send this now")}</button><span class="small t2">{t("Die Antwort kommt danach.", "The answer comes after it.")}</span></div>
+      {#if wording.fault}<Fault fault={asFault(wording.fault)} small />{/if}
+    </div>
+  {/if}{/snippet}
   {#snippet ours()}<div class="ours" class:old={text !== input.text}><p class="small">{text === input.text ? t("Das steht darin", "This is what it says") : t("Das stand darin, bevor du es geändert hast", "What it said before you changed it")}</p><p>{input.ours}</p></div>{/snippet}
   {#if letter && r}
     {#if back && bare}
       <!-- It stands below the message that came back. -->
-    {:else if holds.length && kind === "sendAnswer"}
-      <p class="why" class:grave><Icon name={grave ? "warn" : "info"} size={16} /><span>{holds[0]!.says}{#if grave}{" "}{t("Lies sie bitte genau.", "Please read it closely.")}{/if}</span></p>
+    {:else if why && kind === "sendAnswer"}
+      <p class="why" class:grave><Icon name={grave ? "warn" : "info"} size={16} /><span>{why.says}{#if grave}{" "}{t("Lies sie bitte genau.", "Please read it closely.")}{/if}</span></p>
     {:else if kind === "bare"}
       <p class="why"><Icon name="info" size={16} /><span>{t("Dazu habe ich noch keine Antwort geschrieben.", "I have not written an answer to this yet.")}</span></p>
     {/if}
+    {#if input.besides}<p class="why besides"><Icon name="todo" size={16} /><span><b>{t("Außerdem zu tun:", "Also to do:")}</b> {input.besides}</span></p>{/if}
     {#if back}
       <label class="field to"><span>{back.why === "gone" ? t("Richtige Adresse", "The right address") : t("Noch einmal an", "Once more to")}</span><input type="email" autocomplete="off" bind:value={to} placeholder={t("name@beispiel.de", "name@example.com")} /></label>
     {/if}
@@ -138,6 +156,7 @@ import Goes from "./Goes.svelte";
         <input class="in" bind:value={say} placeholder={t("Ein Satz genügt mir", "One sentence is enough")} aria-label={card.title} />
         <button class="b p l" disabled={!say.trim() || doing.now}>{t("Sagen", "Tell")}</button>
       </form>
+      {@render meanwhile()}
     </div>
   {:else if kind === "handover"}
     <div class="ask">
@@ -148,6 +167,7 @@ import Goes from "./Goes.svelte";
         <input class="in" bind:value={say} placeholder={t("Ein Satz dazu (freiwillig)", "A word about it (optional)")} aria-label={t("Was soll ich dazu schreiben?", "What should I write about it?")} />
         <button class="b p l" disabled={doing.now}>{t("Ist erledigt", "It is done")}</button>
       </form>
+      {@render meanwhile()}
     </div>
   {:else if kind === "sudden" || kind === "growing"}
     <div class="ask">
@@ -192,8 +212,8 @@ import Goes from "./Goes.svelte";
       <button type="button" class="b q l" onclick={() => (telling = false)}>{t("Doch nicht", "Never mind")}</button>
     </form>
   {:else}
-    {#if !unsure}<div class="veil" aria-hidden="true"><i></i></div>{/if}
-    <div class={["acts", !unsure && "bar"]}>
+    {#if bar}<div class="veil" aria-hidden="true"><i></i></div>{/if}
+    <div class={["acts", bar && "bar"]}>
       {#if letter}
         <button class="b p l" disabled={doing.now || !text.trim() || nowhere} onclick={send} title={hint} aria-keyshortcuts="Control+Enter Meta+Enter"><Icon name={r?.email ? "up" : "check"} size={14} />{r?.email ? t("Senden", "Send") : t("Ist gesagt", "I told them")}</button>
         <button class="b l" disabled={doing.now} onclick={tellMe}><Icon name="ai" size={14} />{t("Sag, was anders soll", "Say what to change")}</button>
@@ -338,7 +358,8 @@ import Goes from "./Goes.svelte";
   .why :global(svg) {
     margin-top: 2px;
   }
-  .grave {
+  .grave,
+  .besides {
     color: var(--ink);
     font-weight: 500;
   }
@@ -372,6 +393,29 @@ import Goes from "./Goes.svelte";
   .ask form .b,
   .tell .b {
     height: 44px;
+  }
+  .mean {
+    display: grid;
+    gap: 8px;
+    margin-top: 6px;
+    padding: 14px 18px;
+    border-radius: var(--r-md);
+    background: var(--field);
+  }
+  .mean textarea {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    line-height: 1.55;
+    resize: none;
+    field-sizing: content;
+  }
+  .mean div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
   }
   .end {
     display: flex;

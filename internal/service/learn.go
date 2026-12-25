@@ -63,7 +63,7 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 		said = "The agent had written:\n" + m.Draft + "\n\nThe colleague changed it and sent:\n" + m.Text
 	}
 	k, err := ai.Ask[kept](ctx, s.AI, ai.Req{What: "learn", Max: 4000, Msgs: []ai.Msg{
-		{Role: "system", Text: "An agent answers customers of a company from topics. A colleague just knew something better. You decide whether that holds for all further customers, and if so work it into the topic. Change nothing else in its text. Never put a customer's name, number or matter into a topic. Write in the company's language, short sentences, one fact each.\n\n" + known},
+		{Role: "system", Text: "An agent answers customers of a company from topics. A colleague just knew something better. You decide whether that holds for all further customers, and if so work it into the topic. A sentence of its text that is only half true now is rewritten, so that no two sentences disagree; all others stay word for word. Never put a customer's name, number or matter into a topic. Write in the company's language, short sentences, one fact each.\n\n" + known},
 		{Role: "user", Text: fmt.Sprintf("The request (%s): %s\n\n%s%s", orElse(t.Title, "no topic"), r.Gist, sheet(t), said)}}})
 	if err != nil {
 		return err

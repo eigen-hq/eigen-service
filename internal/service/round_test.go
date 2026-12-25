@@ -20,6 +20,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-service/internal/gate"
 	"github.com/eigen-hq/eigen-service/internal/proof"
 )
 
@@ -237,7 +238,7 @@ func TestWhatFits(t *testing.T) {
 		do[Topic](w, "showTopic", map[string]any{"topic": w.topic(x.title, x.tell, false).ID})
 	}
 	for q, want := range map[string][2]string{
-		"Was kostet der Versand nach Österreich?":   {"Versand", "Wir liefern nach Deutschland und Österreich, nach Österreich kostet der Versand 9,90 €."},
+		"Was kostet der Versand nach Österreich?":   {"Versand", "Wir liefern nach Deutschland und Österreich, nach Österreich kostet der Versand immer 9,90 €."},
 		"Was kostet eine Durchsicht beim E-Bike?":   {"Werkstatt", "Eine Durchsicht kostet 69 €, beim E-Bike 89 €."},
 		"wo kann ich parken":                        {"Öffnungszeiten", "Parken kann man im Hof hinter dem Haus."},
 		"mein Rad quietscht":                        {},
@@ -484,5 +485,111 @@ func TestLegalLinks(t *testing.T) {
 	w.ok(w.s.linkLegal(w.ctx, []string{"https://radwerk.example/imprint"}))
 	if h, _ = w.s.house(w.ctx); h.Imprint != "https://radwerk.example/impressum" {
 		t.Fatal("what stands there stays", h.Imprint)
+	}
+}
+
+// While a colleague still has to do something, the customer hears that someone is on it, if a person says so.
+func TestAWordInTheMeantime(t *testing.T) {
+	w := start(t)
+	w.think = func(q thought) (string, any, string) {
+		if q.what == "sort" {
+			return "answer", Sorted{Request: true, Gist: "Will eine Bestellung stornieren", Lang: "de", Kinds: []gate.Kind{gate.Cancel}}, ""
+		}
+		return "handOver", map[string]any{"what": "Bestellung 48111 anhalten", "found": "Heute Morgen bestellt.", "meanwhile": "Hallo Lena,\n\nwir versuchen gerade, deine Bestellung 48111 noch anzuhalten."}, ""
+	}
+	w.mail("lena@kunde.example", "Storno", "Bitte storniert meine Bestellung 48111 von heute Morgen.")
+	x := w.only()
+	var in TellIn
+	if len(x.Cards) != 1 || json.Unmarshal(x.Cards[0].Input, &in) != nil || !strings.Contains(in.Meanwhile, "48111") {
+		t.Fatalf("%+v", x.Cards)
+	}
+	do[Request](w, "sendWord", map[string]any{"request": x.Request.ID, "text": in.Meanwhile})
+	x = w.only()
+	m := x.Messages[len(x.Messages)-1]
+	if x.Request.State != You || x.Request.WaitsSince == "" || len(x.Cards) != 1 || strings.Contains(string(x.Cards[0].Input), "48111") || m.Dir != between || m.Author != "person" || !strings.Contains(m.Text, "48111") {
+		t.Fatalf("they still wait, and the task is still there: %+v %s %+v", x.Request, x.Cards[0].Input, m)
+	}
+	if s := w.s.talkOf(x.Request, x.Messages); !strings.Contains(s, "in the meantime") {
+		t.Fatal("the answer does not know what was said", s)
+	}
+	w.ok(w.s.DB.Update(w.ctx, "customer", x.Customer.ID, store.Set{"email": ""}))
+	if _, err := op.Call[Request](w.ctx, w.s.R, "sendWord", map[string]any{"request": x.Request.ID, "text": "Hallo"}); err == nil {
+		t.Fatal("to nobody")
+	}
+}
+
+// An answer of its own that has not left yet does not know what a colleague says now: it is taken back.
+func TestAColleagueKnowsBetter(t *testing.T) {
+	w := start(t)
+	ship := w.topic("Versand", shipping, true)
+	w.think = func(q thought) (string, any, string) {
+		switch {
+		case q.what == "sort":
+			return "answer", sorts(ship.ID), ""
+		case strings.Contains(q.text, "89 Euro"):
+			return "write", writeIn{Text: "Hallo Lena, in die Schweiz kostet es 89 €.", Topics: []int64{ship.ID}}, ""
+		case q.what == "write":
+			return "write", writeIn{Text: "Hallo Lena, ab 80 € ist der Versand kostenlos.", Topics: []int64{ship.ID}}, ""
+		}
+		return "answer", Doubts{}, ""
+	}
+	w.mail("lena@kunde.example", "Versand", "Was kostet der Versand in die Schweiz?")
+	x := w.only()
+	if m := x.Messages[len(x.Messages)-1]; m.Dir != "out" || m.State != "leaving" || m.Author != "agent" {
+		t.Fatalf("%+v", m)
+	}
+	do[Request](w, "tellAgent", map[string]any{"request": x.Request.ID, "text": "In die Schweiz sind es 89 Euro."})
+	w.idle()
+	x = w.only()
+	if len(x.Cards) != 1 || !strings.Contains(string(x.Cards[0].Input), "89 €") || x.Request.WaitsSince == "" {
+		t.Fatalf("%+v %+v", x.Request, x.Cards)
+	}
+	for _, m := range x.Messages {
+		if m.Dir == "out" {
+			t.Fatalf("the old one is still on its way: %+v", m)
+		}
+	}
+}
+
+// Repeating what only the customer said keeps an answer here: the agent hears that and leaves it out.
+func TestOnlyTheirs(t *testing.T) {
+	w := start(t)
+	ship := w.topic("Versand", shipping, true)
+	tries := 0
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", sorts(ship.ID), ""
+		case "write":
+			if tries++; tries == 1 {
+				return "write", writeIn{Text: "Hallo Lena, bei 75 € kommen 4,90 € Versand dazu.", Topics: []int64{ship.ID}}, ""
+			}
+			return "write", writeIn{Text: "Hallo Lena, dazu kommen 4,90 € Versand.", Topics: []int64{ship.ID}}, ""
+		}
+		return "answer", Doubts{}, ""
+	}
+	w.mail("lena@kunde.example", "Versand", "Was kommt bei 75 € noch dazu?")
+	if x := w.only(); tries != 2 || x.Request.State != Waiting {
+		t.Fatalf("%d %+v", tries, x.Request)
+	}
+}
+
+// Where a colleague has to do something beside the answer, someone reads it, however well it is proved.
+func TestSomethingBesides(t *testing.T) {
+	w := start(t)
+	ship := w.topic("Versand", shipping, true)
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", sorts(ship.ID), ""
+		case "write":
+			return "write", writeIn{Text: "Hallo Lena, der Versand kostet 4,90 €.", Topics: []int64{ship.ID}, Besides: "Das Etikett schicken."}, ""
+		}
+		return "answer", Doubts{}, ""
+	}
+	w.mail("lena@kunde.example", "Versand", "Was kostet der Versand?")
+	x := w.only()
+	if x.Request.State != You || len(x.Cards) != 1 || laid(x).Besides != "Das Etikett schicken." || !strings.Contains(x.Cards[0].Why, "tun muss") {
+		t.Fatalf("%+v %+v", x.Request, x.Cards)
 	}
 }

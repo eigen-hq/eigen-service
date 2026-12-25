@@ -155,7 +155,7 @@ export interface paths {
         put?: never;
         /**
          * A notice for customers
-         * @description Tells customers what holds for a while: closed for holidays, a delay, something broken. It goes before what topics say, stands on the page where customers ask, and ends by itself after its last day. Use it whenever someone names something with an end. With a notice's number it changes that one.
+         * @description Tells customers what holds for a while: closed for holidays, a delay, something broken. Customers hear of it from now on wherever it matters to them, with the days it holds, and the page where they ask shows it from a week before. It goes before what topics say, and ends by itself after its last day. Use it whenever someone names something with an end. Is there one on it already (listNotices)? Then change that one by its number.
          */
         post: operations["changeNotice"];
         delete?: never;
@@ -958,6 +958,26 @@ export interface paths {
          * @description Sends an answer to the customer, from the address they wrote to.
          */
         post: operations["sendAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sendWord": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sent word in the meantime
+         * @description Writes to a customer at once while a colleague still has to do or find out something: that it is here, who looks at it, what to do until then. It is no answer, the request stays open. A card with a question or a task may hold a text for it (meanwhile).
+         */
+        post: operations["sendWord"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1778,6 +1798,8 @@ export interface operations {
                     ours?: string;
                     /** @description only to the customer, not to those they copied in */
                     private?: boolean;
+                    /** @description what a colleague should do beside this answer; the customer never sees it */
+                    besides?: string;
                     /** @description what the second look found nowhere; leave it as it is */
                     doubts?: string[];
                 };
@@ -2189,7 +2211,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description what they want, as told */
+                    /** @description what they want, as told; a day such as Friday with its date */
                     text: string;
                     name?: string;
                     email?: string;
@@ -2999,7 +3021,7 @@ export interface operations {
                         messages: {
                             id: number;
                             request: number;
-                            /** @description in: from the customer; out: our answer; note: from a colleague, never sent; between: the word a rule sent that someone is on it */
+                            /** @description in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet */
                             dir: string;
                             /** @description customer, person, agent or rule */
                             author: string;
@@ -4468,6 +4490,8 @@ export interface operations {
                     promise?: string;
                     /** @description by which day (2026-01-31) */
                     promiseDay?: string;
+                    /** @description what a colleague should do beside this answer, in one short sentence; with it someone reads the answer first */
+                    besides?: string;
                 };
             };
         };
@@ -4880,6 +4904,8 @@ export interface operations {
                     ours?: string;
                     /** @description only to the customer, not to those they copied in */
                     private?: boolean;
+                    /** @description what a colleague should do beside this answer; the customer never sees it */
+                    besides?: string;
                     /** @description what the second look found nowhere; leave it as it is */
                     doubts?: string[];
                 };
@@ -4898,6 +4924,86 @@ export interface operations {
                         leavesAt: string;
                         /** @description there is no mail address: it counts as told by phone */
                         told?: boolean;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    sendWord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    request: number;
+                    /** @description one to three sentences in their language, from the greeting on, without closing words and name: that it is here, who looks at it, what they should do or leave until then */
+                    text: string;
+                    /** @description where that is another language than the company's: the same in the company's */
+                    ours?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description its number, which customers see too */
+                        id: number;
+                        customer: number;
+                        /** @description the customer's name */
+                        name: string;
+                        email?: string;
+                        /** @enum {string} */
+                        channel: "mail" | "page" | "phone" | "assistant";
+                        subject?: string;
+                        /** @description what they want, in one sentence */
+                        gist: string;
+                        topic?: number;
+                        topicTitle?: string;
+                        /**
+                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
+                         * @enum {string}
+                         */
+                        state: "working" | "you" | "waiting" | "done" | "aside";
+                        /** @description why it is done or set aside */
+                        why?: string;
+                        /** @description why a person always looks at this one */
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        /** @description 0 not, 1 soon, 2 now */
+                        urgent: number;
+                        urgentWhy?: string;
+                        lang?: string;
+                        /** @description the colleague who took it */
+                        owner?: string;
+                        ownerName?: string;
+                        /** @description the day we promised something, or the law set */
+                        dueAt?: string;
+                        dueWhy?: string;
+                        /** @description since when the customer waits for us; empty: they do not */
+                        waitsSince?: string;
+                        /** @description 1: they said it helped, -1: it did not */
+                        happy: number;
+                        at: string;
+                        lastAt: string;
+                        answeredAt?: string;
+                        doneAt?: string;
                     };
                 };
             };
@@ -5020,6 +5126,10 @@ export interface operations {
                     /** @description what to answer, what was done, or the answer to what the agent asked, in plain words */
                     text: string;
                     files?: number[];
+                    /** @description on a card: what the customer could hear at once, with sendWord. Leave it out when telling the agent something */
+                    meanwhile?: string;
+                    /** @description the same in the company's language */
+                    meanwhileOurs?: string;
                 };
             };
         };
@@ -5230,6 +5340,12 @@ export interface operations {
                         why?: string;
                         /** @description the answer in the company's language, where it is in another one */
                         ours?: string;
+                        /** @description on a card: what the customer could hear at once, with sendWord. Leave it out when telling the agent something */
+                        meanwhile?: string;
+                        /** @description the same in the company's language */
+                        meanwhileOurs?: string;
+                        /** @description what a colleague would have to do beside the answer */
+                        besides?: string;
                         /** @description the topic it takes it for; none: it would found a new one */
                         topic?: {
                             id: number;

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -42,6 +43,7 @@ type Answer struct {
 	Draft      string `json:"draft,omitempty" jsonschema:"what the agent had written; leave it as it is"`
 	Ours       string `json:"ours,omitempty" jsonschema:"what the agent's text says in the company's language, where it is in another one; leave it as it is"`
 	Private    bool   `json:"private,omitempty" jsonschema:"only to the customer, not to those they copied in"`
+	Besides    string `json:"besides,omitempty" jsonschema:"what a colleague should do beside this answer; the customer never sees it"`
 	// Doubts are what the second look did not find anywhere.
 	Doubts []string `json:"doubts,omitempty" jsonschema:"what the second look found nowhere; leave it as it is"`
 }
@@ -107,6 +109,16 @@ func (s *Service) answerOps() {
 			}
 			return *c, nil
 		})
+	op.Add(s.R, op.Op{Name: "sendWord", Kind: op.Reach, Lasting: "The customer has the mail.", Title: words.T{De: "Schon mal Bescheid gegeben", En: "Sent word in the meantime"},
+		About: "Writes to a customer at once while a colleague still has to do or find out something: that it is here, who looks at it, what to do until then. It is no answer, the request stays open. A card with a question or a task may hold a text for it (meanwhile)."},
+		s.sendWord,
+		op.Card(func(ctx context.Context, in wordIn) (string, string) {
+			r, err := s.request(ctx, in.Request)
+			if err != nil {
+				return "", ""
+			}
+			return words.T{De: r.Name + " schon mal Bescheid geben, an " + r.Email, En: "Send " + r.Name + " word in the meantime, to " + r.Email}.In(who.From(ctx).Lang), ref(r.ID)
+		}))
 	op.Add(s.R, op.Op{Name: "tellAgent", Kind: op.Write, Title: words.T{De: "Gesagt, was zu tun ist", En: "Said what to do"},
 		About: "Tells the agent of this app something about a request, in plain words: what to answer, what was done, what it asked for. It writes the answer anew with it, and asks whether the same holds for requests like it."},
 		s.tellAgent)
@@ -144,7 +156,10 @@ func (s *Service) sources(ctx context.Context, r Request, ms []Message, topics [
 		a, _ := store.One[string](ctx, s.DB, `SELECT address FROM box WHERE id=?`, r.Box)
 		house += "\n" + a
 	}
-	out = append(out, proof.Source{Ref: "house", Name: words.T{De: "Über uns", En: "About us"}.In(who.From(ctx).Lang), Text: house + "\n#" + itoa(r.ID)})
+	if r.ID != 0 { // its number, as our mails name it
+		house += "\n#" + itoa(r.ID)
+	}
+	out = append(out, proof.Source{Ref: "house", Name: words.T{De: "Über uns", En: "About us"}.In(who.From(ctx).Lang), Text: house})
 	ns, err := s.notices(ctx)
 	if err != nil {
 		return nil, err
@@ -199,7 +214,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		return nil, err
 	}
 	facts := proof.Check(a.Text, src)
-	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: facts, Owned: r.Owner != "", Unfounded: a.Doubts}
+	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: facts, Owned: r.Owner != "", Unfounded: a.Doubts, Besides: a.Besides != ""}
 	if t, err := s.topic(ctx, r.Topic); err == nil {
 		in.Topic, in.Released, in.Alone = true, t.Released, t.Alone
 	}
@@ -338,12 +353,45 @@ type Written struct {
 	Ours       string  `json:"ours,omitempty" jsonschema:"where the customer writes in another language than the company's: the same answer in the company's, for whoever releases it"`
 	Promise    string  `json:"promise,omitempty" jsonschema:"what it promises we do later, in a few words; left out when it promises nothing"`
 	PromiseDay string  `json:"promiseDay,omitempty" jsonschema:"by which day (2026-01-31)"`
+	Besides    string  `json:"besides,omitempty" jsonschema:"what a colleague should do beside this answer, in one short sentence; with it someone reads the answer first"`
 }
 
 type strictKey struct{}
 
 // strict makes prepareAnswer refuse facts that stand nowhere, so the agent puts them right first.
 func strict(ctx context.Context) context.Context { return context.WithValue(ctx, strictKey{}, true) }
+
+// first is what the agent hears about its first try and can put right by itself.
+func (s *Service) first(ctx context.Context, r Request, a Answer, c *Checked) error {
+	if once, _ := ctx.Value(strictKey{}).(bool); !once {
+		return nil
+	}
+	var open, said []string
+	for _, f := range c.Facts {
+		switch {
+		case f.State == proof.Open:
+			open = append(open, f.Text)
+		case !f.Holds():
+			said = append(said, f.Text)
+		}
+	}
+	switch {
+	case len(open) > 0:
+		return nowhere(open)
+	case a.Ours == "" && s.foreign(r):
+		return needsOurs()
+	case len(said) > 0 && len(c.Holds) == 1 && c.Holds[0].Code == "open-facts": // all that keeps it here
+		return onlyTheirs(said)
+	}
+	return nil
+}
+
+func onlyTheirs(facts []string) *fault.Fault {
+	q := strings.Join(facts, ", ")
+	return fault.New(409, "only-theirs",
+		"Das hat nur der Kunde gesagt: "+q+". | Darum müsste jemand die Antwort erst lesen. | Lass es weg, wenn die Antwort es nicht braucht, oder schreib „an dem Samstag“, „für deine Bestellung“; sonst schick sie noch einmal so.",
+		"Only the customer said this: "+q+". | Because of it someone would have to read the answer first. | Leave it out where the answer does without it, or say \"on that Saturday\", \"for your order\"; else hand it in as it is.")
+}
 
 // nowhere: the agent hears it once and may take it out or ask; what stays goes to a person, marked.
 func nowhere(facts []string) *fault.Fault {
@@ -360,7 +408,7 @@ func needsOurs() *fault.Fault {
 }
 
 func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error) {
-	a := Answer{Request: w.Request, Text: w.Text, Topics: w.Topics, Files: w.Files, Ours: strings.TrimSpace(w.Ours), Promise: w.Promise, PromiseDay: w.PromiseDay}
+	a := Answer{Request: w.Request, Text: w.Text, Topics: w.Topics, Files: w.Files, Ours: strings.TrimSpace(w.Ours), Promise: w.Promise, PromiseDay: w.PromiseDay, Besides: strings.TrimSpace(w.Besides)}
 	var out Prepared
 	r, err := s.request(ctx, a.Request)
 	if err != nil {
@@ -383,12 +431,8 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 			out.Nowhere = append(out.Nowhere, f.Text)
 		}
 	}
-	once, _ := ctx.Value(strictKey{}).(bool)
-	if once && len(out.Nowhere) > 0 {
-		return out, nowhere(out.Nowhere)
-	}
-	if once && a.Ours == "" && s.foreign(r) {
-		return out, needsOurs()
+	if err := s.first(ctx, r, a, c); err != nil {
+		return out, err
 	}
 	out.Holds = c.Holds
 	me := who.From(ctx)
@@ -602,15 +646,10 @@ func (s *Service) recall(ctx context.Context, in struct {
 		return r, err
 	}
 	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
-		if err := s.DB.Delete(ctx, "message", m.ID); err != nil {
+		set, err := s.takeBack(ctx, r, m)
+		if err != nil {
 			return err
 		}
-		for _, k := range []string{"send", "learn"} {
-			if _, err := s.Jobs.Drop(ctx, k, itoa(m.ID)); err != nil {
-				return err
-			}
-		}
-		since, _ := store.One[string](ctx, s.DB, `SELECT at FROM message WHERE request=? AND dir='in' AND id>coalesce((SELECT max(id) FROM message WHERE request=? AND dir='out'),0) ORDER BY id LIMIT 1`, r.ID, r.ID)
 		raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft, Ours: m.Ours, Private: len(m.Cc) == 0, Promise: r.DueWhy, PromiseDay: r.DueAt})
 		if err != nil {
 			return err
@@ -620,16 +659,34 @@ func (s *Service) recall(ctx context.Context, in struct {
 			Title: words.T{De: "Antwort an " + r.Name, En: "Answer to " + r.Name}.In(s.Lang()), Why: words.T{De: "Du hast sie zurückgeholt.", En: "You recalled it."}.In(s.Lang())}); err != nil {
 			return err
 		}
-		set := store.Set{"state": You, "waits_since": since, "due_at": "", "due_why": ""}
-		if n, _ := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request=? AND dir='out'`, r.ID); n == 0 {
-			set["answered_at"] = ""
-		}
+		set["state"] = You
 		return s.DB.Update(ctx, "request", r.ID, set)
 	})
 	if err != nil {
 		return r, err
 	}
 	return s.request(ctx, r.ID)
+}
+
+// takeBack removes an answer that has not left. It returns what is true of its request without it.
+func (s *Service) takeBack(ctx context.Context, r Request, m Message) (store.Set, error) {
+	if err := s.DB.Delete(ctx, "message", m.ID); err != nil {
+		return nil, err
+	}
+	for _, k := range []string{"send", "learn"} {
+		if _, err := s.Jobs.Drop(ctx, k, itoa(m.ID)); err != nil {
+			return nil, err
+		}
+	}
+	since, _ := store.One[string](ctx, s.DB, `SELECT at FROM message WHERE request=? AND dir='in' AND id>coalesce((SELECT max(id) FROM message WHERE request=? AND dir='out'),0) ORDER BY id LIMIT 1`, r.ID, r.ID)
+	set := store.Set{"waits_since": since}
+	if !slices.Contains(r.Kinds, gate.Privacy) { // the law's day stays
+		set["due_at"], set["due_why"] = "", ""
+	}
+	if n, _ := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request=? AND dir='out'`, r.ID); n == 0 {
+		set["answered_at"] = ""
+	}
+	return set, nil
 }
 
 // deliver hands an answer to the mail server once its time is there.
@@ -738,6 +795,13 @@ type TellIn struct {
 	Request int64   `json:"request"`
 	Text    string  `json:"text" jsonschema:"what to answer, what was done, or the answer to what the agent asked, in plain words"`
 	Files   []int64 `json:"files,omitempty"`
+	Word
+}
+
+// Word is what a card with a question or a task offers to tell the customer at once.
+type Word struct {
+	Meanwhile     string `json:"meanwhile,omitempty" jsonschema:"on a card: what the customer could hear at once, with sendWord. Leave it out when telling the agent something"`
+	MeanwhileOurs string `json:"meanwhileOurs,omitempty" jsonschema:"the same in the company's language"`
 }
 
 // relayed marks a colleague's word that an AI wrote down in a talk with them. It may have read a stranger's
@@ -772,7 +836,16 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 	if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
 		return r, err
 	}
-	if err := s.DB.Update(ctx, "request", r.ID, store.Set{"state": Working, "why": "", "done_at": "", "last_at": store.Now()}); err != nil {
+	set := store.Set{"state": Working, "why": "", "done_at": "", "last_at": store.Now()}
+	// What it answered by itself and is not out yet was written without knowing this.
+	if m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='out' AND author='agent' AND state='leaving'`, r.ID); err == nil {
+		back, err := s.takeBack(ctx, r, m)
+		if err != nil {
+			return r, err
+		}
+		maps.Copy(set, back)
+	}
+	if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
 		return r, err
 	}
 	if err := s.look(ctx, r.ID); err != nil {

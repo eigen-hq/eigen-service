@@ -43,10 +43,10 @@ type demoTopic struct {
 
 var demoTopics = []demoTopic{
 	{"Versand", "Was der Versand kostet, wie lange er dauert, wohin wir liefern, wo ein Paket ist",
-		"Der Versand kostet 4,90 €. Ab 80 € Bestellwert ist er kostenlos. Pakete kommen in 2 bis 4 Werktagen, Fahrräder in 5 bis 8 Werktagen mit der Spedition. Wir liefern nach Deutschland und Österreich, nach Österreich kostet der Versand 9,90 €. Wo ein Paket gerade ist, zeigt der Link in der Versandmail.",
+		"Der Versand kostet 4,90 €, ab 80 € Bestellwert ist er innerhalb Deutschlands kostenlos. Pakete kommen in 2 bis 4 Werktagen, Fahrräder in 5 bis 8 Werktagen mit der Spedition. Wir liefern nach Deutschland und Österreich, nach Österreich kostet der Versand immer 9,90 €. Wo ein Paket gerade ist, zeigt der Link in der Versandmail.",
 		"Ist ein Paket nach 6 Werktagen nicht da, stellt Tom eine Nachforschung bei der Post.", true, true, 14, "versand|liefer|paket|sendung|päckchen|österreich|schweiz",
 		[]string{"Ab welchem Betrag ist der Versand kostenlos?", "Liefert ihr auch nach Österreich, und was kostet das?", "Wie lange dauert es, bis ein Paket da ist?", "Wie lange braucht ein Fahrrad, wenn ich es liefern lasse?", "Wo sehe ich, wo mein Paket gerade ist?"},
-		"ab 80 € Bestellwert ist der Versand kostenlos, darunter kostet er 4,90 €. Ein Paket ist in 2 bis 4 Werktagen da, ein Fahrrad in 5 bis 8. Wo es gerade ist, siehst du über den Link in der Versandmail."},
+		"ab 80 € Bestellwert ist der Versand innerhalb Deutschlands kostenlos, darunter kostet er 4,90 €. Ein Paket ist in 2 bis 4 Werktagen da, ein Fahrrad in 5 bis 8. Wo es gerade ist, siehst du über den Link in der Versandmail."},
 	{"Öffnungszeiten", "Wann der Laden und die Werkstatt offen haben, wo wir sind, wo man parkt",
 		"Der Laden in der Kanalstraße 12 in Leipzig hat Dienstag bis Freitag von 10 bis 18:30 Uhr offen, Samstag von 10 bis 15 Uhr. Sonntag und Montag ist zu. Parken kann man im Hof hinter dem Haus.",
 		"", true, true, 11, "geöffnet|offen|öffnungszeit|samstag|sonntag|montag|adresse|parken|wo seid",
@@ -197,6 +197,7 @@ type demoRequest struct {
 	kinds                            []gate.Kind
 	ours, answerOurs                 string // the same in German, of a request in another language
 	cc                               []mail.Who
+	besides                          string
 	photo                            bool
 }
 
@@ -336,7 +337,7 @@ func (d *demoWorld) now() error {
 		if err != nil {
 			return err
 		}
-		w := Written{Request: r.ID, Text: text, Ours: q.answerOurs}
+		w := Written{Request: r.ID, Text: text, Ours: q.answerOurs, Besides: q.besides}
 		for _, t := range append([]string{q.topic}, topics...) {
 			w.Topics = append(w.Topics, d.topics[t])
 		}
@@ -352,7 +353,8 @@ func (d *demoWorld) now() error {
 		return err
 	}
 	if err := ready(demoRequest{name: "Paul Hartmann", topic: "Rückgabe", subject: "Kinderrad zurückgeben", ago: 74 * time.Minute, gist: "Möchte ein ungefahrenes Kinderrad zurückgeben und sein Geld zurück",
-		text: "Hallo,\n\nwir haben vor zwei Wochen das Kinderrad in 16 Zoll bestellt (Bestellung 48213). Leider ist es zu groß, gefahren wurde es nicht. Kann ich es zurückschicken und bekomme ich mein Geld zurück?\n\nViele Grüße\nPaul Hartmann"},
+		besides: "Paul das Etikett für die Rücksendung von Bestellung 48213 schicken.",
+		text:    "Hallo,\n\nwir haben vor zwei Wochen das Kinderrad in 16 Zoll bestellt (Bestellung 48213). Leider ist es zu groß, gefahren wurde es nicht. Kann ich es zurückschicken und bekomme ich mein Geld zurück?\n\nViele Grüße\nPaul Hartmann"},
 		"Hallo Paul,\n\nklar, das Kinderrad aus Bestellung 48213 kannst du zurückschicken. Was nicht gefahren wurde, nehmen wir 30 Tage lang zurück, und die Rücksendung ist kostenlos. Das Etikett bekommst du von uns per Mail.\n\nDein Geld ist spätestens 14 Tage nach dem Eingang wieder da. Wenn du magst, tauschen wir es auch gegen die kleinere Größe."); err != nil {
 		return err
 	}
@@ -369,21 +371,22 @@ func (d *demoWorld) now() error {
 		"Hi Emily,\n\na test ride is free and takes up to 45 minutes. Saturday works well: we are open from 10 to 15. Tell me what time suits you, and the cargo bike will be charged and ready.\n\nPlease bring an ID.", "Öffnungszeiten"); err != nil {
 		return err
 	}
-	lay := func(q demoRequest, kind, title, why string) error {
+	lay := func(q demoRequest, kind, title, why, meanwhile string) error {
 		r, err := d.request(q, Working)
 		if err != nil {
 			return err
 		}
-		return s.lay(d.agent, r, kind, title, why)
+		return s.lay(d.agent, r, kind, title, why, Word{Meanwhile: meanwhile})
 	}
 	if err := lay(demoRequest{name: "Greta Sommer", topic: "Versand", subject: "Lieferung in die Schweiz", ago: 48 * time.Minute, gist: "Fragt, ob wir ein Stadtrad nach Basel liefern",
 		text: "Hallo,\n\nliefert ihr auch in die Schweiz? Ich hätte gern das Stadtrad in Grün, nach Basel.\n\nLiebe Grüße\nGreta"},
-		"question", "Liefern wir Fahrräder in die Schweiz, und was kostet das?", "Greta möchte ein Stadtrad nach Basel. Zum Versand steht nur etwas über Deutschland und Österreich."); err != nil {
+		"question", "Liefern wir Fahrräder in die Schweiz, und was kostet das?", "Greta möchte ein Stadtrad nach Basel. Zum Versand steht nur etwas über Deutschland und Österreich.", ""); err != nil {
 		return err
 	}
 	if err := lay(demoRequest{name: "Rolf Pabst", topic: "Versand", subject: "Paket fehlt", ago: 5*time.Hour + 20*time.Minute, urgent: 1, why: "Es ist ein Geburtstagsgeschenk", gist: "Sein Paket mit einem Helm ist seit acht Tagen unterwegs",
 		text: "Guten Tag,\n\nmein Paket (Bestellung 48077) ist seit acht Tagen unterwegs, in der Sendungsverfolgung tut sich nichts mehr. Der Helm ist ein Geschenk für Samstag.\n\nMit freundlichen Grüßen\nRolf Pabst"},
-		"handover", "Bei der Post eine Nachforschung zu Bestellung 48077 stellen", "Das Paket hängt seit acht Tagen fest, und der Helm ist ein Geschenk für Samstag. Vielleicht legst du gleich einen zweiten zurück."); err != nil {
+		"handover", "Bei der Post eine Nachforschung zu Bestellung 48077 stellen", "Das Paket hängt seit acht Tagen fest, und der Helm ist ein Geschenk für Samstag. Vielleicht legst du gleich einen zweiten zurück.",
+		"Hallo Rolf,\n\nacht Tage sind zu lang, gerade bei einem Geschenk. Wir fragen heute bei der Post nach, wo dein Paket steckt, und melden uns, sobald wir es wissen."); err != nil {
 		return err
 	}
 

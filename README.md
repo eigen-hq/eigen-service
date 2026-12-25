@@ -74,6 +74,7 @@ operation (`internal/service`, `op.Add`), so an assistant can do it over MCP (`/
 
 ```sh
 go vet ./... && go test ./...   # LIVE_MAIL runs one more against a real mail server
+MODEL_URL=… MODEL_KEY=… go test ./internal/service -run TestModel -v   # forty requests against a real model
 npm run gen                     # the page's types, after an operation changed
 npm run check
 ```

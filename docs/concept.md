@@ -172,6 +172,22 @@ collected file about a person (S-19) that nobody sends is gone after a day.
 AI does, how long it is kept, where the company's own privacy text and imprint are. The links are found on the
 company's website and can be set by hand.
 
+**S-26 Silence is an answer too.** Where a customer would worry or do the wrong thing until a colleague is
+done, the agent writes a word for the meantime beside its question or task: we are on it, do this until then.
+One press sends it (`sendWord`); it names no result, the request stays open, the answer follows.
+
+**S-27 What a colleague says wins, also over an answer on its way.** A note takes back the agent's own answer
+that has not left yet, and the agent writes a new one with it. What a colleague released stays.
+
+**S-28 An answer can carry a task.** What someone has to do beside it (a label, a letter for the lawyer)
+stands on the card, and such an answer never leaves unread: nobody else would hear of the task.
+
+**S-29 Looked up in the customer's language.** Numbers, days, hours and money are recognised in nine languages,
+words for them included, and sums of proved amounts are worked out. What is not recognised waits for a person.
+
+**S-30 Prompts are tested like code.** `TestModel` plays forty requests, from a typo to a lawyer, against
+whatever model `MODEL_URL` names, and writes down what it would have said. Change a prompt: run it.
+
 ## What people see
 
 | Page | Answers | Picture |

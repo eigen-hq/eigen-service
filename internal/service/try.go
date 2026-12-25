@@ -13,7 +13,6 @@ import (
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
-	"github.com/eigen-hq/eigen-service/internal/proof"
 )
 
 // Before anyone lets it answer alone, they want to see what it says. A try goes the whole way a real
@@ -22,15 +21,17 @@ import (
 
 // Tried is what would happen with a question.
 type Tried struct {
-	Does  string      `json:"does" jsonschema:"answers: it writes this; asks: it would ask a colleague; hands: a person has to do something first; aside: it takes this for no request"`
-	Text  string      `json:"text" jsonschema:"the answer, the question or the step"`
-	Why   string      `json:"why,omitempty"`
-	Ours  string      `json:"ours,omitempty" jsonschema:"the answer in the company's language, where it is in another one"`
-	Topic *Topic      `json:"topic,omitempty" jsonschema:"the topic it takes it for; none: it would found a new one"`
-	Named string      `json:"named,omitempty" jsonschema:"what a new topic would be called"`
-	Kinds []gate.Kind `json:"kinds" jsonschema:"why a person would always look at it"`
-	Alone bool        `json:"alone" jsonschema:"it would leave without anyone reading it"`
-	Check *Checked    `json:"check,omitempty" jsonschema:"where each fact comes from, and why it would wait"`
+	Does string `json:"does" jsonschema:"answers: it writes this; asks: it would ask a colleague; hands: a person has to do something first; aside: it takes this for no request"`
+	Text string `json:"text" jsonschema:"the answer, the question or the step"`
+	Why  string `json:"why,omitempty"`
+	Ours string `json:"ours,omitempty" jsonschema:"the answer in the company's language, where it is in another one"`
+	Word
+	Besides string      `json:"besides,omitempty" jsonschema:"what a colleague would have to do beside the answer"`
+	Topic   *Topic      `json:"topic,omitempty" jsonschema:"the topic it takes it for; none: it would found a new one"`
+	Named   string      `json:"named,omitempty" jsonschema:"what a new topic would be called"`
+	Kinds   []gate.Kind `json:"kinds" jsonschema:"why a person would always look at it"`
+	Alone   bool        `json:"alone" jsonschema:"it would leave without anyone reading it"`
+	Check   *Checked    `json:"check,omitempty" jsonschema:"where each fact comes from, and why it would wait"`
 }
 
 func (s *Service) tryOps() {
@@ -79,24 +80,13 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 			if err := json.Unmarshal(c.Args, &w); err != nil || strings.TrimSpace(w.Text) == "" {
 				return "", false, bad(err)
 			}
-			a := Answer{Text: strings.TrimSpace(w.Text), Ours: strings.TrimSpace(w.Ours), Topics: w.Topics}
+			a := Answer{Text: strings.TrimSpace(w.Text), Ours: strings.TrimSpace(w.Ours), Topics: w.Topics, Besides: strings.TrimSpace(w.Besides)}
 			k, err := s.checkIn(ctx, r, ms, a)
 			if err != nil {
 				return "", false, err
 			}
-			if once, _ := at.Value(strictKey{}).(bool); once {
-				var open []string
-				for _, f := range k.Facts {
-					if f.State == proof.Open {
-						open = append(open, f.Text)
-					}
-				}
-				if len(open) > 0 {
-					return "", false, nowhere(open)
-				}
-				if a.Ours == "" && s.foreign(r) {
-					return "", false, needsOurs()
-				}
+			if err := s.first(at, r, a, k); err != nil {
+				return "", false, err
 			}
 			if len(k.Holds) == 0 { // the last look before one leaves alone
 				if a.Doubts, err = s.secondLook(ctx, r, ms, a); err != nil {
@@ -106,7 +96,7 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 					return "", false, err
 				}
 			}
-			out.Does, out.Text, out.Ours, out.Check, out.Alone = "answers", a.Text, a.Ours, k, len(k.Holds) == 0
+			out.Does, out.Text, out.Ours, out.Besides, out.Check, out.Alone = "answers", a.Text, a.Ours, a.Besides, k, len(k.Holds) == 0
 			k.Ending = s.ending(ctx, r, who.From(ctx), out.Alone)
 			return "ok", true, nil
 		case "ask":
@@ -114,14 +104,14 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 			if err := json.Unmarshal(c.Args, &q); err != nil {
 				return "", false, bad(err)
 			}
-			out.Does, out.Text, out.Why = "asks", q.Question, q.Why
+			out.Does, out.Text, out.Why, out.Word = "asks", q.Question, q.Why, Word(q.hold)
 			return "ok", true, nil
 		case "handOver":
 			var h handIn
 			if err := json.Unmarshal(c.Args, &h); err != nil {
 				return "", false, bad(err)
 			}
-			out.Does, out.Text, out.Why = "hands", h.What, h.Found
+			out.Does, out.Text, out.Why, out.Word = "hands", h.What, h.Found, Word(h.hold)
 			return "ok", true, nil
 		case "readTopic":
 			var t readIn

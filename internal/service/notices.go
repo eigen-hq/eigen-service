@@ -53,7 +53,7 @@ func (s *Service) noticeOps() {
 		})
 	// Reach: from its first day on every customer can read it on the page.
 	op.Add(s.R, op.Op{Name: "changeNotice", Kind: op.Reach, Counter: "endNotice", Title: words.T{De: "Hinweis für Kunden", En: "A notice for customers"},
-		About: "Tells customers what holds for a while: closed for holidays, a delay, something broken. It goes before what topics say, stands on the page where customers ask, and ends by itself after its last day. Use it whenever someone names something with an end. With a notice's number it changes that one."},
+		About: "Tells customers what holds for a while: closed for holidays, a delay, something broken. Customers hear of it from now on wherever it matters to them, with the days it holds, and the page where they ask shows it from a week before. It goes before what topics say, and ends by itself after its last day. Use it whenever someone names something with an end. Is there one on it already (listNotices)? Then change that one by its number."},
 		s.changeNotice,
 		op.Card(func(ctx context.Context, in noticeIn) (string, string) {
 			return words.T{De: "Kunden sagen: " + first(in.Text, 160), En: "Tell customers: " + first(in.Text, 160)}.In(who.From(ctx).Lang), ""

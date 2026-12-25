@@ -232,7 +232,7 @@ func (s *Service) whole(ctx context.Context, id int64) (Whole, error) {
 
 // NewRequest is a request someone puts in.
 type NewRequest struct {
-	Text    string  `json:"text" jsonschema:"what they want, as told"`
+	Text    string  `json:"text" jsonschema:"what they want, as told; a day such as Friday with its date"`
 	Name    string  `json:"name,omitempty"`
 	Email   string  `json:"email,omitempty"`
 	Phone   string  `json:"phone,omitempty"`
@@ -386,7 +386,7 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 		note(ctx, r)
 		if c.shut {
 			return s.lay(ctx, r, "handover", words.T{De: "Lies diese Mail bitte im Postfach", En: "Please read this mail in the mailbox"}.In(s.Lang()),
-				words.T{De: "Ich kann sie nicht öffnen: Sie ist zu groß oder kaputt. Sag mir in einem Satz, was darin steht, dann schreibe ich die Antwort.", En: "I cannot open it: it is too big or broken. Tell me in a sentence what it says, and I write the answer."}.In(s.Lang()))
+				words.T{De: "Ich kann sie nicht öffnen: Sie ist zu groß oder kaputt. Sag mir in einem Satz, was darin steht, dann schreibe ich die Antwort.", En: "I cannot open it: it is too big or broken. Tell me in a sentence what it says, and I write the answer."}.In(s.Lang()), Word{})
 		}
 		if r.State == Working {
 			return s.look(ctx, r.ID)

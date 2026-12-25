@@ -147,6 +147,7 @@ type In struct {
 	Relayed   bool     // an AI put a colleague's words in while they talked: what it wrote down, nobody has read
 	Noted     bool     // a colleague told the agent something since our last answer: that is for it, not for the customer
 	Doubtful  bool     // a machine wrote it, or someone under another's name
+	Besides   bool     // a colleague has something to do beside the answer: who would tell them otherwise
 	Often     bool     // this address got enough answers today that nobody read
 	Lang      string   // the language they write in; empty while nobody knows
 	Unfounded []string // what the second look did not find in the released text; nil before it looked
@@ -203,6 +204,9 @@ func Holds(in In, lang string) []Reason {
 	}
 	if in.Unread > 0 {
 		add("unread", "Einen Anhang konnte ich nicht lesen.", "There is an attachment I could not read.")
+	}
+	if in.Besides {
+		add("besides", "Dazu gehört etwas, das jemand von euch tun muss.", "Something comes with it that one of you has to do.")
 	}
 	if in.InARow >= MostInARow {
 		add("again", "Ich habe schon mehrmals geantwortet, und die Frage ist noch offen.", "I have answered more than once, and the question is still open.")

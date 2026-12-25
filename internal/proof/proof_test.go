@@ -91,3 +91,70 @@ func TestFreeKnowsWhatItMeans(t *testing.T) {
 		}
 	}
 }
+
+// An answer in another language is looked up in what stands here in German, and the other way round.
+func TestOtherLanguages(t *testing.T) {
+	topic := Source{Ref: "topic/1", Text: "Der Versand kostet 4,90 €, ab 80 € ist er kostenlos. Pakete kommen in 2 bis 4 Werktagen, Fahrräder in zwei Wochen. Offen: Di-Fr 10-18:30 Uhr, Samstag 10 bis 15 Uhr. Am 24. Dezember geschlossen. Die Probefahrt dauert 45 Minuten. Zwei Jahre Garantie."}
+	for in, want := range map[string]State{
+		"La livraison prend 2 à 4 jours ouvrés, les vélos deux semaines.":                Proved,
+		"Livraison offerte à partir de 80 €. Samedi de 10 h à 15 h, le 24 décembre non.": Proved,
+		"Nous sommes ouverts le vendredi jusqu'à 18h30.":                                 Proved,
+		"Nous sommes ouverts le dimanche.":                                               Open,
+		"El envío tarda de 2 a 4 días laborables; los martes de 10 a 18:30 h.":           Proved,
+		"Los domingos abrimos.":                                 Open,
+		"La spedizione è gratuita da 80 €.":                     Proved,
+		"La prova è gratuita.":                                  Open,
+		"Fietsen komen in twee weken.":                          Proved,
+		"Zaterdag van 10 tot 15 uur.":                           Proved,
+		"Dostawa trwa 2 do 4 dni roboczych.":                    Proved,
+		"W niedzielę otwarte.":                                  Open,
+		"A garantia é de dois anos.":                            Proved,
+		"Cumartesi 10-15 arası açığız, deneme 45 dakika sürer.": Proved,
+		"Pazar açığız.":                                         Open,
+		"Le 25 décembre, nous sommes là.":                       Open,
+		"Le retour est possible 30 jours.":                      Open,
+		"La livraison prend 3 heures.":                          Open,
+		"Such dir einen Tag aus, ein Tag reicht.":               "",
+		"Das dauert einen Tag.":                                 Open,
+	} {
+		fs := Check(in, []Source{topic})
+		if want == "" != (len(fs) == 0) {
+			t.Errorf("%s: %+v", in, fs)
+		}
+		open := false
+		for _, f := range fs {
+			open = open || f.State == Open
+			if want == Proved && f.State != Proved {
+				t.Errorf("%s: %q is %s", in, f.Text, f.State)
+			}
+		}
+		if want == Open && !open {
+			t.Errorf("%s: %+v", in, fs)
+		}
+	}
+	french := Source{Ref: "topic/1", Text: "Livraison en 2 à 4 jours ouvrés. Ouvert du mardi au vendredi de 10h à 18h30, fermé le lundi."}
+	for _, in := range []string{"Der Versand dauert 2 bis 4 Werktage.", "Mittwochs haben wir von 10 bis 18:30 Uhr offen."} {
+		for _, f := range Check(in, []Source{french}) {
+			if f.State != Proved {
+				t.Errorf("%s: %+v", in, f)
+			}
+		}
+	}
+}
+
+func TestSums(t *testing.T) {
+	src := []Source{{Ref: "topic/1", Text: "Eine Durchsicht kostet 69 €, Bremsbeläge 14,90 €, ein Schlauch 7,90 €."}, {Ref: "message/1", Said: true, Text: "Ich habe 100 € bezahlt."}}
+	for in, want := range map[string]State{
+		"Die Durchsicht kostet 69 €, die Beläge 14,90 €, zusammen also 83,90 €.":              Proved,
+		"Durchsicht 69 €, Beläge 14,90 €, Schlauch 7,90 €: zusammen 91,80 €.":                 Proved,
+		"Ein Schlauch kostet 7,90 €, zwei Schläuche also 15,80 €.":                            Proved,
+		"Die Durchsicht kostet 69 €, die Beläge 14,90 €, zusammen 80 €.":                      Open,
+		"Zusammen kostet es 83,90 €.":                                                         Open,
+		"Von deinen 100 € ziehen wir 69 € ab und geben dir für den Schlauch 7,90 €, 176,90 €": Open,
+	} {
+		fs := Check(in, src)
+		if f := fs[len(fs)-1]; f.State != want {
+			t.Errorf("%s: %+v", in, f)
+		}
+	}
+}

@@ -172,6 +172,8 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 			out.Turns = append(out.Turns, Spoken{By: strings.Split(m.ByName, " ")[0], AI: m.Author == "agent", Text: m.Text, At: m.At, Files: spokenFiles(m)})
 		case m.Dir == "out" && m.State == "leaving":
 			out.State = "working" // it is nearly there
+		case m.Dir == between && m.Author == "person" && here && r.Channel == ByPage:
+			out.Turns = append(out.Turns, Spoken{By: strings.Split(m.ByName, " ")[0], Text: m.Text, At: m.At})
 		}
 	}
 	if n := len(out.Turns); b != nil && b.Why != "here" && n > 0 && !out.Turns[n-1].Mine {

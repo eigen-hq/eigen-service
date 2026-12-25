@@ -123,7 +123,7 @@ func (s *Service) customer(ctx context.Context, id int64) (Customer, error) {
 type Message struct {
 	ID        int64        `json:"id"`
 	Request   int64        `json:"request"`
-	Dir       string       `json:"dir" jsonschema:"in: from the customer; out: our answer; note: from a colleague, never sent; between: the word a rule sent that someone is on it"`
+	Dir       string       `json:"dir" jsonschema:"in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet"`
 	Author    string       `json:"author" jsonschema:"customer, person, agent or rule"`
 	BySub     string       `json:"-" db:"by_sub"`
 	ByName    string       `json:"byName,omitempty" db:"by_name"`
@@ -179,7 +179,7 @@ type House struct {
 	Privacy string `json:"privacy,omitempty" jsonschema:"the address of the website's privacy notice; the public page links it"`
 }
 
-// between is the word a rule sends while someone waits: we are on it. It answers nothing.
+// between is a word while someone waits: we are on it. A rule sends it, or a person. It answers nothing.
 const between = "between"
 
 func (s *Service) house(ctx context.Context) (House, error) {

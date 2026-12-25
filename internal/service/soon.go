@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/eigen-hq/eigen-kit/desk"
@@ -105,8 +107,7 @@ func (s *Service) offerSoon(ctx context.Context, n int) error {
 }
 
 func (s *Service) sayOnIt(ctx context.Context, r Request) error {
-	box, err := s.boxFor(ctx, r)
-	if err != nil {
+	if _, err := s.boxFor(ctx, r); err != nil {
 		return nil // no way to write to anyone yet; that is said elsewhere
 	}
 	lang := r.Lang
@@ -115,28 +116,66 @@ func (s *Service) sayOnIt(ctx context.Context, r Request) error {
 			lang = s.Lang()
 		}
 	}
+	return s.act(ctx, "sayOnIt", words.T{De: "Bescheid gegeben, dass jemand dran ist", En: "Said that someone is on it"}, func(ctx context.Context) error {
+		return s.word(ctx, r, store.Set{"author": "rule", "text": fmt.Sprintf(onIt[lang], r.ID), "signature": s.Company(ctx)})
+	})
+}
+
+// word sends something that is no answer yet: whoever has to do something still has to.
+func (s *Service) word(ctx context.Context, r Request, set store.Set) error {
+	box, err := s.boxFor(ctx, r)
+	if err != nil {
+		return err
+	}
 	ms, err := s.messages(ctx, r.ID)
 	if err != nil {
 		return err
 	}
-	set := store.Set{"request": r.ID, "dir": between, "author": "rule", "via": "mail", "mail_id": mail.NewID(box.Address), "text": fmt.Sprintf(onIt[lang], r.ID), "signature": s.Company(ctx), "topic": 0,
-		"state": "leaving", "send_at": store.Now(), "at": store.Now(), "subject": letter.WithNumber(r.Subject, r.ID)}
+	maps.Copy(set, store.Set{"request": r.ID, "dir": between, "via": "mail", "mail_id": mail.NewID(box.Address), "topic": 0,
+		"state": "leaving", "send_at": store.Now(), "at": store.Now(), "subject": letter.WithNumber(r.Subject, r.ID)})
 	for _, m := range ms {
 		if m.Dir == "in" && m.MailID != "" {
 			set["refs"], set["subject"] = append(append([]string{}, m.Refs...), m.MailID), letter.WithNumber(orElse(m.Subject, r.Subject), r.ID)
 		}
 	}
-	return s.act(ctx, "sayOnIt", words.T{De: "Bescheid gegeben, dass jemand dran ist", En: "Said that someone is on it"}, func(ctx context.Context) error {
-		return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
-			note(ctx, r)
-			id, err := s.DB.Insert(ctx, "message", set)
-			if err != nil {
-				return err
-			}
-			if err := s.DB.Update(ctx, "request", r.ID, store.Set{"heard_at": store.Now()}); err != nil {
-				return err
-			}
-			return s.Jobs.Add(ctx, "send", itoa(id), sendJob{id}, now())
-		})
+	return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+		note(ctx, r)
+		id, err := s.DB.Insert(ctx, "message", set)
+		if err != nil {
+			return err
+		}
+		if err := s.DB.Update(ctx, "request", r.ID, store.Set{"heard_at": store.Now()}); err != nil {
+			return err
+		}
+		return s.Jobs.Add(ctx, "send", itoa(id), sendJob{id}, now())
 	})
+}
+
+type wordIn struct {
+	Request int64  `json:"request"`
+	Text    string `json:"text" jsonschema:"one to three sentences in their language, from the greeting on, without closing words and name: that it is here, who looks at it, what they should do or leave until then"`
+	Ours    string `json:"ours,omitempty" jsonschema:"where that is another language than the company's: the same in the company's"`
+}
+
+// sendWord tells a customer something at once while a colleague is still at it.
+func (s *Service) sendWord(ctx context.Context, in wordIn) (Request, error) {
+	r, err := s.request(ctx, in.Request)
+	if err != nil {
+		return r, err
+	}
+	if in.Text = strings.TrimSpace(in.Text); in.Text == "" {
+		return r, fault.Bad("Was soll darin stehen? | | Ein Satz genügt.", "What should it say? | | One sentence is enough.")
+	}
+	if r.Email == "" {
+		return r, fault.New(409, "no-address", r.Name+" hat keine Mailadresse. | | Ruf kurz an, oder trag eine Adresse ein.", r.Name+" has no mail address. | | Give them a call, or put in an address.").Then("changeAddress")
+	}
+	me := who.From(ctx)
+	if err := s.word(ctx, r, store.Set{"author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": in.Text, "ours": in.Ours, "signature": s.ending(ctx, r, me, false)}); err != nil {
+		return r, err
+	}
+	// What the card offered is said.
+	if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET input=json_remove(input,'$.meanwhile','$.meanwhileOurs') WHERE ref=? AND op='tellAgent' AND state IN ('open','later')`, ref(r.ID)); err != nil {
+		return r, err
+	}
+	return s.request(ctx, r.ID)
 }
