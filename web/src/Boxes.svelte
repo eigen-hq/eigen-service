@@ -30,7 +30,7 @@
       try {
         await api.connectBox({ address, password, name: name || undefined, login: login || undefined, imap: server(imap), smtp: server(smtp) });
       } catch (e) {
-        if (asFault(e).code === "no-servers") servers = true;
+        if (asFault(e).code === "mailbox-unknown") servers = true;
         throw e;
       }
       way = "";

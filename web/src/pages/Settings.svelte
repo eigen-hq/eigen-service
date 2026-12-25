@@ -8,6 +8,7 @@
   import { untrack } from "svelte";
   import { api } from "../api.ts";
   import Boxes from "../Boxes.svelte";
+  import Face from "../Face.svelte";
   let { me }: { me: Me } = $props();
   const house = data(() => api.getHouse(), ["house"]);
   const h = $derived(house.value);
@@ -69,11 +70,15 @@
       {#if h.page}
         {#snippet line(x: string, open = false)}<div class="link"><code class="cut">{x}</code><button class="b" onclick={() => copy(x)}><Icon name={copied === x ? "check" : "copy"} size={14} />{copied === x ? t("Kopiert", "Copied") : t("Kopieren", "Copy")}</button>{#if open}<a class="b" href="/ask" target="_blank" rel="noreferrer"><Icon name="out" size={14} />{t("Ansehen", "Look at it")}</a>{/if}</div>{/snippet}
         {@render line(link, true)}
-        <div class="way"><p class="b1">{t("Als Knopf auf eurer Website", "As a button on your website")}</p><p class="small t2">{t("Diese Zeile kommt in die Website, am besten kurz vor </body>. Dann steht unten rechts ein Knopf, der diese Seite öffnet. Er setzt keine Cookies und lädt nichts, bevor jemand ihn drückt.", "This line goes into the website, best right before </body>. Then a button at the bottom right opens this page. It sets no cookies and loads nothing before someone presses it.")}</p>{@render line(embed)}</div>
-        <div class="way"><p class="b1">{t("Für die KI-Assistenten eurer Kunden", "For your customers' AI assistants")}</p><p class="small t2">{t("Über diese Adresse (MCP) finden sie eure Antworten und fragen für ihre Menschen nach. Sie sehen nur, was auch auf der Seite steht.", "Over this address (MCP) they find your answers and ask on behalf of their people. They see only what the page shows too.")}</p>{@render line(link + "/mcp")}</div>
+        <div class="way"><p class="b1">{t("So sieht sie aus", "This is how it looks")}</p><Face house={h} name={me.company} again={house.again} /></div>
         <label class="field"><span>{t("Begrüßung", "Greeting")}</span><input bind:value={hello} placeholder={t("Wie können wir helfen?", "How can we help?")} onchange={() => save({ hello })} /></label>
         <div class="two"><label class="field"><span>{t("Eure Datenschutzerklärung", "Your privacy notice")}</span><input bind:value={privacy} inputmode="url" placeholder="example.com/privacy" onchange={() => save({ privacy })} /></label><label class="field"><span>{t("Euer Impressum", "Your imprint")}</span><input bind:value={imprint} inputmode="url" placeholder="example.com/imprint" onchange={() => save({ imprint })} /></label></div>
         <p class="small t2">{t("Beides verlinke ich unten auf der Seite. Wenn ich eure Website lese, finde ich es meist selbst. Was mit den Angaben der Kunden geschieht, steht dort schon in einfachen Worten.", "I link both at the bottom of the page. When I read your website I usually find them myself. What happens with customers' data stands there already, in plain words.")}</p>
+        <details class="for">
+          <summary><Icon name="caret" size={14} /><span class="b1">{t("Für den Menschen, der eure Website betreut", "For whoever looks after your website")}</span><span class="small t2">{t("Zwei Zeilen zum Weitergeben: ein Knopf auf jeder Seite und die Adresse für KI-Assistenten.", "Two lines to pass on: a button on every page, and the address for AI assistants.")}</span></summary>
+          <div class="way"><p class="b1">{t("Als Knopf auf eurer Website", "As a button on your website")}</p><p class="small t2">{t("Diese Zeile kommt in die Website, am besten kurz vor </body>. Dann steht unten rechts ein Knopf, der diese Seite öffnet. Er setzt keine Cookies und lädt nichts, bevor jemand ihn drückt.", "This line goes into the website, best right before </body>. Then a button at the bottom right opens this page. It sets no cookies and loads nothing before someone presses it.")}</p>{@render line(embed)}</div>
+          <div class="way"><p class="b1">{t("Für die KI-Assistenten eurer Kunden", "For your customers' AI assistants")}</p><p class="small t2">{t("Über diese Adresse (MCP) finden sie eure Antworten und fragen für ihre Menschen nach. Sie sehen nur, was auch auf der Seite steht.", "Over this address (MCP) they find your answers and ask on behalf of their people. They see only what the page shows too.")}</p>{@render line(link + "/mcp")}</div>
+        </details>
       {/if}
     </section>
     <section class="card form">
@@ -149,9 +154,13 @@
     gap: 10px 24px;
     line-height: 1.45;
   }
-  .opt + .opt {
-    padding-top: 14px;
-    border-top: 1px solid var(--hl);
+  /* A line of its own, so nobody takes it for the edge of the field below it. */
+  .opt + .opt::before {
+    content: "";
+    flex: 1 0 100%;
+    height: 1px;
+    margin-bottom: 4px;
+    background: var(--hl);
   }
   .opt > div:first-child {
     flex: 1 1 320px;
@@ -183,5 +192,33 @@
     .link code {
       flex-basis: 100%;
     }
+  }
+  .for {
+    padding-top: 14px;
+    border-top: 1px solid var(--hl);
+  }
+  .for .way {
+    margin-top: 14px;
+  }
+  .for summary {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 8px;
+    align-items: center;
+    cursor: pointer;
+    list-style: none;
+  }
+  .for summary::-webkit-details-marker {
+    display: none;
+  }
+  .for summary .small {
+    grid-column: 2;
+  }
+  .for summary :global(svg) {
+    transform: rotate(-90deg);
+    transition: transform var(--d2) var(--ease);
+  }
+  .for[open] summary :global(svg) {
+    transform: none;
   }
 </style>

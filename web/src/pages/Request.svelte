@@ -28,12 +28,17 @@
     return m?.author === "agent" && m.state === "sent" && !m.seen && !w?.cards.length && !(r && r.happy > 0) ? m.id : 0;
   });
   let own = $state(false);
+  // We wrote first, and they have not answered: until then nobody waits for us.
+  const begun = $derived(r?.channel === "us" && !newest);
+  const tells = $derived(begun && !w?.messages.some((m) => m.dir === "out") ? w?.messages.find((m) => m.dir === "note" && m.author === "person")?.text : undefined);
   const cards = $derived.by<Decision[]>(() => {
     if (!w || !r) return [];
-    const l = w.cards.map((card): Decision => ({ card, request: r, asked: newest?.text, ours: newest?.ours, check: card.kind === "sendAnswer" ? w.check : undefined, topic: w.topic }));
-    if (!l.length && (r.state === "you" || own)) l.push({ card: { id: 0, kind: "bare", title: r.gist, input: {}, ref: `request/${r.id}`, rank: 0, state: "open", at: r.lastAt }, request: r, asked: newest?.text, ours: newest?.ours } as Decision);
+    const l = w.cards.filter((c) => c.kind !== "todo").map((card): Decision => ({ card, request: r, asked: newest?.text, tells, ours: newest?.ours, check: card.kind === "sendAnswer" ? w.check : undefined, topic: w.topic }));
+    if (!l.length && (r.state === "you" || own)) l.push({ card: { id: 0, kind: "bare", title: r.gist, input: {}, ref: `request/${r.id}`, rank: 0, state: "open", at: r.lastAt }, request: r, asked: newest?.text, tells, ours: newest?.ours } as Decision);
     return l;
   });
+  // What an answer that is out still has someone do.
+  const todos = $derived(w && r ? w.cards.filter((c) => c.kind === "todo").map((card): Decision => ({ card, request: r })) : []);
   $effect(() => {
     if (r) talk.ref = `request/${r.id}`;
     return () => (talk.ref = "");
@@ -71,7 +76,7 @@
   const items = $derived<Item[]>(
     r
       ? [
-          ...(r.state === "done" || r.state === "aside" ? [{ label: t("Wieder öffnen", "Open again"), press: open }] : [{ label: t("Abschließen", "Close"), press: () => close(false) }, { label: t("Ist keine Anfrage", "Is no request"), press: () => close(true) }]),
+          ...(r.state === "done" || r.state === "aside" ? [{ label: t("Wieder öffnen", "Open again"), press: open }] : [{ label: t("Abschließen", "Close"), press: () => close(false) }, ...(begun ? [] : [{ label: t("Ist keine Anfrage", "Is no request"), press: () => close(true) }])]),
           "-",
           { label: t("Auskunft: alles, was wir gespeichert haben", "All we hold about them, as a file"), press: collect },
           { label: t(`Alles über ${first(r.name)} löschen`, `Delete everything about ${first(r.name)}`), bad: true, press: () => (sure = true) },
@@ -80,10 +85,10 @@
   );
   const by = (m: Message) => (m.dir === "in" ? (r?.name ?? "") : m.author === "agent" ? t("Von mir, allein beantwortet", "From me, answered alone") : (m.byName || t("Jemand von euch", "One of you")) + (m.via === "talk" ? t(", im Gespräch mit mir", ", in a talk with me") : ""));
   const status = $derived(
-    !r ? "" : r.state === "working" ? t("Ich schreibe gerade die Antwort.", "I am writing the answer.") : r.state === "you" ? t(`Wartet seit ${since(r.waitsSince || r.lastAt)} auf uns.`, `Waiting for us for ${since(r.waitsSince || r.lastAt)}.`) : r.state === "waiting" ? (r.dueAt ? t(`Beantwortet. Ich melde mich ${day(r.dueAt)} wieder: ${r.dueWhy || "Zusage"}.`, `Answered. I come back ${day(r.dueAt)}: ${r.dueWhy || "a promise"}.`) : t(`Beantwortet. ${first(r.name)} ist am Zug.`, `Answered. It is ${first(r.name)}'s turn.`)) : r.state === "done" ? (r.happy > 0 ? t(`Erledigt. ${first(r.name)} sagt, es hat geholfen.`, `Done. ${first(r.name)} says it helped.`) : t("Erledigt.", "Done.")) : t(`Beiseitegelegt${r.why ? `: ${r.why}` : "."}`, `Set aside${r.why ? `: ${r.why}` : "."}`),
+    !r ? "" : r.state === "working" ? begun ? t("Ich schreibe gerade die Nachricht.", "I am writing the message.") : t("Ich schreibe gerade die Antwort.", "I am writing the answer.") : r.state === "you" && begun ? (w?.cards.some((c) => c.kind === "sendAnswer") ? t("Liegt bereit und geht mit deinem Ja raus.", "Lies ready and leaves with your yes.") : t("Noch nicht verschickt.", "Not sent yet.")) : r.state === "you" ? t(`Wartet seit ${since(r.waitsSince || r.lastAt)} auf uns.`, `Waiting for us for ${since(r.waitsSince || r.lastAt)}.`) : r.state === "waiting" ? (r.dueAt ? t(`Beantwortet. Ich melde mich ${day(r.dueAt)} wieder: ${r.dueWhy || "Zusage"}.`, `Answered. I come back ${day(r.dueAt)}: ${r.dueWhy || "a promise"}.`) : begun ? t(`Verschickt. Schreibt ${first(r.name)} zurück, steht es hier.`, `Sent. When ${first(r.name)} writes back, it stands here.`) : t(`Beantwortet. ${first(r.name)} ist am Zug.`, `Answered. It is ${first(r.name)}'s turn.`)) : r.state === "done" ? (r.happy > 0 ? t(`Erledigt. ${first(r.name)} sagt, es hat geholfen.`, `Done. ${first(r.name)} says it helped.`) : t("Erledigt.", "Done.")) : t(`Beiseitegelegt${r.why ? `: ${r.why}` : "."}`, `Set aside${r.why ? `: ${r.why}` : "."}`),
   );
   const pending = $derived(w?.messages.findLast((m) => m.dir === "out")?.back);
-  const how = $derived(!r ? "" : { mail: t("per Mail", "by mail"), page: t("über eure Seite", "through your page"), phone: t("am Telefon", "on the phone"), assistant: t("über einen Assistenten", "through an assistant") }[r.channel] ?? "");
+  const how = $derived(!r ? "" : { mail: t("per Mail", "by mail"), page: t("über eure Seite", "through your page"), phone: t("am Telefon", "on the phone"), assistant: t("über einen Assistenten", "through an assistant"), us: t("von euch begonnen", "begun by you") }[r.channel] ?? "");
 </script>
 
 <div class="page">
@@ -101,7 +106,7 @@
           {#each w.messages as m (m.id)}
             {#if m.dir === "between" && m.author === "rule"}
               <li class="note"><p class="small mute">{day(m.at)}, {time(m.at)}: {t("Bescheid gegeben, dass die Nachricht da ist und ein Mensch sie liest.", "Told them that their message is here and a person is reading it.")}{#if m.state === "failed"}{" "}<b class="bad">{t("Kam nicht an.", "Did not arrive.")}</b>{/if}</p></li>
-            {:else}<li class={m.dir === "between" ? "out" : m.dir} class:agent={m.author === "agent"}>
+            {:else}<li class={{ in: "theirs", note: "note" }[m.dir] ?? "ours"} class:agent={m.author === "agent"}>
               {#if m.dir !== "note"}<span class="face">{#if m.author === "agent"}<Mascot mood="neutral" size={32} />{:else}<Avatar name={m.dir === "in" ? r.name : m.byName || "?"} size={32} />{/if}</span>{/if}
               <div class="msg">
                 <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}{#if m.dir === "between"}, {t("schon mal Bescheid gegeben", "word in the meantime")}{/if}{#if m.cc?.length}, {t("Kopie an", "copy to")} {m.cc.map((x) => x.name || x.address).join(", ")}{/if}</span></p>
@@ -112,7 +117,7 @@
                   {#if quoted.includes(m.id)}<p class="quote">{[m.signature, m.quote, m.draft && t("Vorher stand da: ", "Before, it said: ") + m.draft, m.back?.raw && t("Der Mailserver sagt: ", "The mail server says: ") + m.back.raw].filter(Boolean).join("\n\n")}</p>{/if}
                 </div>
                 <p class="under small mute">
-                  {#if m.state === "leaving"}<span>{t("Geht gleich raus.", "Leaves in a moment.")}</span><button class="lk" onclick={() => recall(m)}>{t("Zurückholen", "Recall")}</button>
+                  {#if m.state === "leaving"}<span>{m.sendAt && Date.now() - Date.parse(m.sendAt) > 120_000 ? t("Unser Mailserver nimmt sie gerade nicht an. Ich versuche es alle paar Minuten wieder.", "Our mail server does not take it right now. I try again every few minutes.") : t("Geht gleich raus.", "Leaves in a moment.")}</span><button class="lk" onclick={() => recall(m)}>{t("Zurückholen", "Recall")}</button>
                   {:else if m.state === "failed"}<span class="lost"><b class="bad">{t("Kam nicht an.", "Did not arrive.")}</b> {m.back?.says}{#if m.back?.again}{" "}{t(`Ich versuche es ${day(m.back.again)} noch einmal.`, `I try again ${day(m.back.again)}.`)}{/if}</span>{/if}
                   {#if m.signature || m.quote || m.draft || m.back?.raw}<button class="lk" onclick={() => (quoted = quoted.includes(m.id) ? quoted.filter((x) => x !== m.id) : [...quoted, m.id])}>{quoted.includes(m.id) ? t("Weniger", "Less") : m.draft ? t("Was geändert wurde", "What was changed") : t("Ganze Mail", "Whole mail")}</button>{/if}
                 </p>
@@ -122,8 +127,9 @@
             </li>{/if}
           {/each}
         </ol>
+        {#each todos as d (d.card.id)}<section class="card ready"><Card {d} bare gone={() => void whole.again()} /></section>{/each}
         {#each cards as d (d.card.id)}
-          <section class="card ready">{#if d.card.kind === "sendAnswer"}<p class="ct"><Mascot mood="neutral" size={24} />{w.check?.back ? t(`Das kam bei ${first(r.name)} noch nicht an`, `${first(r.name)} has not received this yet`) : t("Das würde ich antworten", "This is what I would answer")}</p>{/if}<Card {d} people={people.value?.people} bare gone={() => ((own = false), void whole.again())} /></section>
+          <section class={["card", d.card.state !== "timed" && "ready"]}>{#if d.card.kind === "sendAnswer"}<p class="ct"><Mascot mood="neutral" size={24} />{d.card.state === "timed" ? t(`Geht ${day(d.card.until ?? "")} um ${time(d.card.until ?? "")} raus`, `Leaves ${day(d.card.until ?? "")} at ${time(d.card.until ?? "")}`) : w.check?.back ? t(`Das kam bei ${first(r.name)} noch nicht an`, `${first(r.name)} has not received this yet`) : tells ? t("Das würde ich schreiben", "This is what I would write") : t("Das würde ich antworten", "This is what I would answer")}</p>{/if}<Card {d} people={people.value?.people} bare gone={() => ((own = false), void whole.again())} /></section>
         {:else}
           {#if r.state === "working"}<section class="card row2"><Mascot mood="think" size={44} /><p class="t2">{t("Ich lese nach und schreibe. Das dauert meist unter einer Minute.", "I am looking things up and writing. It usually takes less than a minute.")}</p></section>
           {:else}
@@ -194,14 +200,14 @@
     display: grid;
     gap: var(--s5);
   }
-  li:is(.in, .out) {
+  li:is(.theirs, .ours) {
     display: flex;
     gap: 12px;
     min-height: 0;
     padding: 0;
     background: none;
   }
-  li.out {
+  li.ours {
     flex-direction: row-reverse;
   }
   .face {
@@ -216,7 +222,7 @@
     margin-bottom: 6px;
     padding: 0 4px;
   }
-  .out .by {
+  .ours .by {
     text-align: right;
   }
   .by b {
@@ -228,12 +234,12 @@
     background: var(--field);
     line-height: 1.55;
   }
-  .out .bub {
+  .ours .bub {
     border-radius: 20px 6px 20px 20px;
     background: var(--ink);
     color: var(--bg-page);
   }
-  .out.agent .bub {
+  .ours.agent .bub {
     background: var(--shade);
     color: var(--ink);
     box-shadow: inset 0 0 0 1px var(--hl3);
@@ -274,7 +280,7 @@
     gap: 12px;
     padding: 6px 4px 0;
   }
-  .out .under {
+  .ours .under {
     justify-content: flex-end;
   }
   .over {
@@ -351,6 +357,7 @@
     width: 100%;
     padding: 2px 0;
     border: 0;
+    border-bottom: 1px solid var(--edge);
     background: none;
   }
   .set {
@@ -363,27 +370,25 @@
     gap: 16px;
     min-height: 44px;
   }
-  .set > * + label {
-    border-top: 1px solid var(--hl);
-  }
   .set span {
     flex: none;
     color: var(--t2);
   }
+  .set .lk {
+    text-align: right;
+  }
   .set :is(select, input) {
     min-width: 0;
-    max-width: 65%;
-    height: 32px;
-    margin-right: -8px;
-    padding: 0 8px;
+    flex: 0 1 168px;
+    min-height: 32px;
+    padding: 4px 10px;
     border: 0;
     border-radius: 10px;
     background: none;
+    box-shadow: inset 0 0 0 1px var(--edge);
     color: var(--ink);
     font: inherit;
     font-weight: 500;
-    text-align: right;
-    text-align-last: right;
     cursor: pointer;
   }
   .set select {

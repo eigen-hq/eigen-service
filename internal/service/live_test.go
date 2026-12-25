@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/store"
 )
@@ -146,4 +147,38 @@ func TestLiveMail(t *testing.T) {
 	if b, _ := w.s.box(ctx, id); b.Fault != nil || b.ReadAt == "" {
 		t.Errorf("the mailbox: %+v", b)
 	}
+
+	// The server knows at once that there is no such address in its own domain.
+	lost = do[Request](w, "createRequest", map[string]any{"text": "Ab wann ist der Versand umsonst?", "name": "Lena", "email": "lena" + run + "@svc.test"})
+	do[Sent](w, "sendAnswer", Answer{Request: lost.ID, Text: "Ab 80 €."})
+	w.ok(w.s.deliver(ctx, sendJob{w.out().ID}))
+	if o := w.out(); o.Back == nil || o.Back.Why != "gone" {
+		t.Fatalf("%+v %+v", o, o.Back)
+	} else {
+		t.Logf("refused at once: %+v", *o.Back)
+	}
+
+	// Our mailbox is gone: it says so in plain words, and what waits for it leaves once it is back.
+	w.ok(w.s.DB.Update(ctx, "box", id, store.Set{"address": "weg@svc.test"}))
+	mias := do[Request](w, "createRequest", map[string]any{"text": "Habt ihr am Montag offen?", "name": "Mia", "email": "mia@svc.test"})
+	do[Sent](w, "sendAnswer", Answer{Request: mias.ID, Text: "Ja, von 10 bis 18 Uhr."})
+	if err := w.s.deliver(ctx, sendJob{w.out().ID}); fault.Of(err).Wait == 0 {
+		t.Errorf("a new mailbox gets a moment: %v", err)
+	}
+	w.ok(w.s.DB.Update(ctx, "box", id, store.Set{"at": store.Time(time.Now().Add(-time.Hour))}))
+	w.ok(w.s.deliver(ctx, sendJob{w.out().ID}))
+	if o := w.out(); o.Back == nil || o.Back.Why != "box" {
+		t.Fatalf("%+v %+v", o, o.Back)
+	} else {
+		t.Logf("not allowed: %+v", *o.Back)
+	}
+	w.ok(w.s.readBox(ctx, boxJob{id}))
+	b, err := w.s.box(ctx, id)
+	w.ok(err)
+	if b.Fault == nil || b.Fault.Code != "no-inbox" {
+		t.Errorf("the mailbox: %+v", b.Fault)
+	}
+	w.ok(w.s.DB.Update(ctx, "box", id, store.Set{"address": "kontakt@svc.test"}))
+	w.ok(w.s.readBox(ctx, boxJob{id}))
+	until("sent once the mailbox is back", 20*time.Second, func() bool { return w.out().State == "sent" })
 }

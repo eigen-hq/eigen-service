@@ -108,6 +108,9 @@ func (s *Service) demo(ctx context.Context) error {
 		if err := s.DB.Update(ctx, "house", 1, store.Set{"about": "Radwerk Lindner ist ein Fahrradladen mit Werkstatt und Onlineshop in Leipzig, seit 1998.", "voice": "Wir sagen du, schreiben kurz und freundlich und beginnen mit „Hallo“ und dem Vornamen. Kein Fachwort ohne Erklärung.", "website": "https://radwerk.example", "privacy": "https://radwerk.example/datenschutz", "imprint": "https://radwerk.example/impressum", "page": true}); err != nil {
 			return err
 		}
+		if _, err := s.keepLogo(ctx, "site/https://radwerk.example", "image/svg+xml", []byte(demoLogo)); err != nil {
+			return err
+		}
 		if _, err := s.DB.Insert(ctx, "box", store.Set{"address": "hallo@radwerk.example", "name": "Radwerk Lindner", "place": "cell", "at": store.Now()}); err != nil {
 			return err
 		}
@@ -347,7 +350,7 @@ func (d *demoWorld) now() error {
 		_, err = s.prepareAnswer(d.agent, w)
 		return err
 	}
-	if err := ready(demoRequest{name: "Sabine Krüger", topic: "Werkstatt", subject: "Bremse", ago: 26 * time.Minute, urgent: 2, photo: true, why: "Sie fährt heute noch damit", gist: "Die Vorderbremse greift nach unserer Durchsicht nicht mehr, sie wäre fast gestürzt",
+	if err := ready(demoRequest{name: "Sabine Krüger", topic: "Werkstatt", subject: "Bremse", ago: 26 * time.Minute, urgent: 2, photo: true, why: "Sie fährt heute noch damit", gist: "Die Vorderbremse griff nach unserer Durchsicht nicht mehr, sie ist gestürzt und leicht verletzt",
 		text: "Guten Tag,\n\nmein Rad war letzte Woche bei euch zur Durchsicht. Heute früh hat die Vorderbremse plötzlich nicht mehr gegriffen, und ich bin an der Ampel gestürzt. Zum Glück habe ich mich nur leicht verletzt. Ein Foto hängt dran. Ich brauche das Rad heute Nachmittag wieder. Was soll ich jetzt tun?\n\nSabine Krüger"},
 		"Hallo Sabine,\n\ndas tut mir leid, und gut, dass dir nicht mehr passiert ist. Bitte fahr mit dem Rad nicht mehr.\n\nBring es heute vorbei oder ruf uns an unter 030 23125 014, dann holen wir es ab. Tom sieht sich die Bremse sofort an, und du bekommst so lange ein Leihrad."); err != nil {
 		return err
@@ -460,7 +463,7 @@ func (d *demoWorld) now() error {
 		return err
 	}
 	many, _ := json.Marshal(ManyIn{Topic: pay, Since: ago(3 * time.Hour), Text: "danke für deine Nachricht. Die Zahlung mit Karte klemmt gerade, wir sind dran.\n\nBis es wieder geht, kannst du im Shop per Lastschrift oder auf Rechnung bezahlen."})
-	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Op: "answerMany", Input: many, Kind: "sudden", Ref: topicRef(pay), Rank: 60, Title: "7 Menschen können seit heute Vormittag nicht mit Karte bezahlen", Why: why, Without: end}); err != nil {
+	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Op: "answerMany", Input: many, Kind: "sudden", Ref: topicRef(pay), Rank: 60, Title: "7 Menschen können seit heute Vormittag nicht mit Karte bezahlen", Why: why + "\n\n" + end}); err != nil {
 		return err
 	}
 	parts := d.topics["Ersatzteile"]
@@ -468,7 +471,7 @@ func (d *demoWorld) now() error {
 	if err = s.DB.Update(d.jana, "topic", parts, store.Set{"cause": why + " " + end}); err != nil {
 		return err
 	}
-	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Kind: "growing", Ref: topicRef(parts), Rank: 20, Title: "Immer mehr fragen nach „Ersatzteile“: 11 in dieser Woche statt 2", Why: why, Without: end}); err != nil {
+	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Kind: "growing", Ref: topicRef(parts), Rank: 20, Title: "Immer mehr fragen nach „Ersatzteile“: 11 in dieser Woche statt 2", Why: why + "\n\n" + end}); err != nil {
 		return err
 	}
 	raw, _ := json.Marshal(map[string]any{"topic": d.topics["Werkstatt"]})
@@ -479,9 +482,10 @@ func (d *demoWorld) now() error {
 
 var (
 	topicLine  = regexp.MustCompile(`(?m)^(\d+)\. ([^:\n]+): `)
-	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\nWhat we tell customers:\n(.*?)\n(?:How we go about it:|</topic>)`)
+	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\n(?:\([^\n]*\)\n)?What we tell customers:\n(.*?)\n(?:How we go about it:|</topic>)`)
 	demoTurn   = regexp.MustCompile(`(?s)<(The customer|We answered|A colleague[^|>]*)[^>]*>\n(.*?)(?:\n<|\z)`)
-	demoFrom   = regexp.MustCompile(`number \d+, by \w+, from ([^,.\n]+)`)
+	demoClause = regexp.MustCompile(`^[^,.!?:]+`)
+	demoFrom   = regexp.MustCompile(`number \d+, (?:by \w+, from|with) ([^,.\n]+)`)
 	demoEnds   = regexp.MustCompile(`[^.!?]+(?:\d\.\d+[^.!?]*)*[.!?]+`)
 	demoGreets = regexp.MustCompile(`(?i)^(hallo|guten tag|hi|moin|liebes|danke|viele grüße|liebe grüße|lg)\b(?: [^\s,.!?]+)?(?:[,.!\n]|\z)`)
 )
@@ -526,10 +530,15 @@ func demoThink(q thought) (string, any, string) {
 	case "write":
 		name := "du"
 		if m := demoFrom.FindStringSubmatch(q.text); m != nil {
-			name = call(m[1])
+			if name = call(m[1]); strings.Contains(m[1], "@") {
+				name = "du"
+			}
 		}
 		if right, ok := strings.CutPrefix(told, "Deine Antwort stimmte nicht. "); ok {
 			return "write", writeIn{Text: "Hallo " + name + ",\n\nin meiner letzten Antwort stimmte etwas nicht, entschuldige. Richtig ist: " + right}, ""
+		}
+		if told != "" && strings.Contains(q.text, "nobody has asked us anything") {
+			return "write", beginIn{Subject: strings.TrimRight(first(demoClause.FindString(told), 60), ",.!?: "), writeIn: writeIn{Text: "Hallo " + name + ",\n\n" + told}}, ""
 		}
 		if told != "" {
 			return "write", writeIn{Text: "Hallo " + name + ",\n\n" + strings.ToLower(told[:1]) + told[1:]}, ""
@@ -568,7 +577,7 @@ func demoThink(q thought) (string, any, string) {
 		what := strings.TrimSpace(q.text[i+len("about this request:\n"):])
 		return "answer", kept{Keep: true, What: first(what, 160), Tell: strings.TrimSpace(m[3] + " " + what)}, ""
 	case "gather":
-		return "answer", found{Topics: []foundTopic{}}, ""
+		return "answer", demoFound(q.text), ""
 	case "cause":
 		return "answer", Cause{Cause: "Viele fragen dasselbe, der Grund steht in keiner der Anfragen.", End: "Die Antwort sichtbar auf die Website schreiben."}, ""
 	}
@@ -591,6 +600,45 @@ func demoThink(q thought) (string, any, string) {
 	return "", nil, b.String()
 }
 
+var demoDocument = regexp.MustCompile(`(?s)<document "([^"]+)">\n(.*)\n</document>`)
+
+var demoSentence = regexp.MustCompile(`(?s).+?(?:[.!?](?:\s+|$)|$)`)
+
+func first3(s string) []string {
+	w := strings.Fields(s)
+	return w[:min(3, len(w))]
+}
+
+// demoFound makes one topic of a text, named like its file: the example has no model that could do more.
+func demoFound(text string) found {
+	m := demoDocument.FindStringSubmatch(text)
+	if m == nil {
+		return found{Topics: []foundTopic{}}
+	}
+	name, _, _ := strings.Cut(m[1], ".")
+	f := foundTopic{Title: name, Covers: "Was in " + m[1] + " steht", Tell: first(strings.TrimSpace(m[2]), 1200)}
+	for _, t := range demoSheet.FindAllStringSubmatch(text, -1) {
+		if !strings.EqualFold(t[2], name) {
+			continue
+		}
+		// A sentence that begins like one there is replaces it.
+		says := demoSentence.FindAllString(strings.TrimSpace(t[3]), -1)
+		for _, s := range demoSentence.FindAllString(f.Tell, -1) {
+			begin := strings.Join(first3(s), " ")
+			if i := slices.IndexFunc(says, func(x string) bool { return strings.Join(first3(x), " ") == begin }); i >= 0 {
+				says[i] = s
+			} else {
+				says = append(says, s)
+			}
+		}
+		for i := range says {
+			says[i] = strings.TrimSpace(says[i])
+		}
+		f.New, f.Tell = f.Tell, strings.Join(says, " ")
+	}
+	return found{Topics: []foundTopic{f}}
+}
+
 func demoGist(s string) string {
 	if a, rest, ok := strings.Cut(s, "\n"); ok && strings.HasPrefix(a, "Subject: ") {
 		s = rest
@@ -603,3 +651,6 @@ func demoGist(s string) string {
 	}
 	return first(s, 120)
 }
+
+// demoLogo is a wheel, as the example's website shows it.
+const demoLogo = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180"><rect width="180" height="180" fill="#0f6b4f"/><g fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"><circle cx="90" cy="90" r="54"/><path stroke-width="6" d="M90 90V44M90 90l40 23M90 90l-40 23M90 90l40-23M90 90l-40-23M90 90v46"/></g><circle cx="90" cy="90" r="10" fill="#fff"/></svg>`

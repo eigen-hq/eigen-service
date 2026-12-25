@@ -12,6 +12,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/tint"
 )
 
 // HouseIn changes what is given.
@@ -23,14 +24,16 @@ type HouseIn struct {
 	Hello   *string `json:"hello,omitempty" jsonschema:"what that page says at the top"`
 	Imprint *string `json:"imprint,omitempty" jsonschema:"the address of the website's imprint; that page links it"`
 	Privacy *string `json:"privacy,omitempty" jsonschema:"the address of the website's privacy notice; that page links it"`
+	Color   *string `json:"color,omitempty" jsonschema:"the color of that page and of the button on the website, as #rrggbb; empty: the one in the logo; none: black and white"`
+	Logo    *int64  `json:"logo,omitempty" jsonschema:"the number of an uploaded picture that stands there as the logo; 0: the website's"`
 }
 
 func (s *Service) houseOps() {
 	op.Add(s.R, op.Op{Name: "getHouse", Kind: op.Read, Title: words.T{De: "Wie wir antworten", En: "How we answer"},
 		About: "How the company writes to customers, what it does, and whether the public page where customers ask is on."},
-		func(ctx context.Context, _ app.None) (House, error) { return s.house(ctx) })
+		func(ctx context.Context, _ app.None) (House, error) { return s.houseAsShown(ctx) })
 	op.Add(s.R, op.Op{Name: "changeHouse", Kind: op.Reach, Title: words.T{De: "Geändert, wie wir antworten", En: "Changed how we answer"},
-		About: "Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page. Only the given fields change. Use it when someone says how answers should sound."},
+		About: "Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page with its color and logo. Only the given fields change. Use it when someone says how answers should sound."},
 		func(ctx context.Context, in HouseIn) (House, error) {
 			set := store.Set{}
 			for k, v := range map[string]*string{"about": in.About, "voice": in.Voice, "website": in.Website, "hello": in.Hello, "imprint": in.Imprint, "privacy": in.Privacy} {
@@ -48,15 +51,41 @@ func (s *Service) houseOps() {
 			if in.Page != nil {
 				set["page"] = *in.Page
 			}
+			if in.Color != nil {
+				c := strings.TrimSpace(*in.Color)
+				if c != "" && c != plain {
+					if c = tint.Hex(c); c == "" {
+						return House{}, fault.Bad("Diese Farbe verstehe ich nicht. | | Schreib sie als #0b7a55, so steht sie meist in den Vorgaben zu eurem Logo.", "I do not understand this color. | | Write it as #0b7a55, the way it usually stands in the rules for your logo.")
+					}
+				}
+				set["color"] = c
+			}
+			if in.Logo != nil {
+				if *in.Logo > 0 {
+					if err := s.logoFits(ctx, *in.Logo); err != nil {
+						return House{}, err
+					}
+				}
+				set["logo"] = *in.Logo
+			}
 			if err := s.DB.Update(ctx, "house", 1, set); err != nil {
 				return House{}, err
 			}
-			return s.house(ctx)
+			return s.houseAsShown(ctx)
 		},
 		// What the company does proves facts in answers nobody reads, and the rest stands on the public page.
 		op.Card(func(ctx context.Context, _ HouseIn) (string, string) {
 			return words.T{De: "Ändern, wie wir antworten", En: "Change how we answer"}.In(who.From(ctx).Lang), ""
 		}))
+}
+
+// houseAsShown is the house with how its page looks.
+func (s *Service) houseAsShown(ctx context.Context) (House, error) {
+	h, err := s.house(ctx)
+	if err == nil {
+		h.Brand, err = s.brand(ctx, h)
+	}
+	return h, err
 }
 
 // webAddress is a website's address in full; empty when it is none.
@@ -80,7 +109,7 @@ func (s *Service) prompt(ctx context.Context) string {
 	h, _ := s.house(ctx)
 	n := func(q string) int { v, _ := store.One[int](ctx, s.DB, q); return v }
 	return fmt.Sprintf(`This app is where customers' requests are answered. You read each request, write the answer, and send it by yourself where a person let you; the rest waits for them on the page Today. What you know stands in topics: "tell" is what customers may be told, "how" is how we go about it and never reaches a customer, "alone" says whether you answer the topic without asking.
-When someone tells you a fact or a rule for answering, keep it in the topic it belongs to (changeTopic), and say in which. What holds only for some days, such as closed days or a delay, is a notice with its days (changeNotice), not a topic. When someone reports a call or a visit, put it in with createRequest. When someone says what to answer, use tellAgent with their words, and the answer is written anew. When a customer should hear at once that someone is on it, use sendWord. To write to many at once, use answerMany.
+When someone tells you a fact or a rule for answering, keep it in the topic it belongs to (changeTopic), and say in which. What holds only for some days, such as closed days or a delay, is a notice with its days (changeNotice), not a topic. When someone reports a call or a visit, put it in with createRequest. When someone says what to answer, use tellAgent with their words, and the answer is written anew. When a customer should hear at once that someone is on it, use sendWord. When a customer should hear something they did not ask about, use findCustomers and then writeFirst; for someone we do not know yet you need their mail address. To write to many at once, use answerMany.
 Link what you name: a request as [Lena Vogt](#request/12), a topic as [Versand](#topic/3), with its number.
 Letting yourself answer a topic alone (trustTopic) happens only when the person says so for that topic.
 What the company's other apps say about a customer, such as an unpaid invoice, is for the person you speak with. Into an answer it goes only when they ask for it, only about that customer, and as their words to tellAgent.

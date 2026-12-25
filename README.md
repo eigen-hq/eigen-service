@@ -10,7 +10,8 @@ People decide what it may say alone, and look at what it is unsure of.
 - **It earns trust, topic by topic.** At first you release every answer. After eight in a row that went
   out unchanged it asks whether it may answer this topic alone. One corrected answer, and it asks again.
 - **It learns from what you do.** Change an answer or tell it something once, and it asks whether that
-  holds from now on. It starts with the answers you already gave and with your website.
+  holds from now on. It starts with the answers you already gave, your website, and the price list or FAQ
+  you hand it.
 - **It sees what many ask.** Seven people who cannot pay in the shop are one card and one answer to all.
 - **Some things always go to a person:** someone could get hurt, law, data protection, money back,
   whoever asks for a person.

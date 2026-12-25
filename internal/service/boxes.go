@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/emersion/go-imap/v2"
+
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/auth"
 	"github.com/eigen-hq/eigen-kit/cell"
@@ -244,9 +246,17 @@ func (s *Service) keepBox(ctx context.Context, set store.Set) (Box, error) {
 	if err == nil {
 		err = s.DB.Update(ctx, "box", id, set)
 	} else {
+		// A number of its own, also when another mailbox was disconnected: what was read there is not this one's.
+		if set["id"], err = store.One[int64](ctx, s.DB, `SELECT 1+max((SELECT coalesce(max(id),0) FROM box),(SELECT coalesce(max(box),0) FROM x_box))`); err != nil {
+			return Box{}, err
+		}
 		id, err = s.DB.Insert(ctx, "box", set)
 	}
 	if err != nil {
+		return Box{}, err
+	}
+	// Whatever was wrong with it before is over; the first look says how it is now.
+	if _, _, err := s.DB.Exec(ctx, `INSERT INTO x_box (box) VALUES (?) ON CONFLICT(box) DO UPDATE SET fault='', read_at=''`, id); err != nil {
 		return Box{}, err
 	}
 	// Read it right away, and learn from what is in it.
@@ -261,6 +271,11 @@ func (s *Service) keepBox(ctx context.Context, set store.Set) (Box, error) {
 
 type boxJob struct {
 	Box int64 `json:"box"`
+}
+
+// young: the cell made it, or let us in, only a moment ago, and its mail server may not know of that yet.
+func (s *Service) young(b Box) bool {
+	return b.Place == "cell" && now().Sub(store.Parse(b.At)) < 3*time.Minute
 }
 
 // mailbox opens the way into a box.
@@ -352,6 +367,13 @@ func (s *Service) watch(ctx context.Context, b Box, stay bool) {
 		}
 	}
 	keep := context.WithoutCancel(ctx)
+	if err != nil && s.young(b) {
+		s.Log.Info("a new mailbox is not there yet", "address", b.Address, "error", err)
+		if err := s.Jobs.Add(keep, "readBox", itoa(b.ID), boxJob{b.ID}, now().Add(5*time.Second)); err != nil {
+			s.Log.Error("mailbox", "error", err)
+		}
+		return
+	}
 	was, said := "", ""
 	if b.Fault != nil {
 		was = b.Fault.Code
@@ -373,6 +395,11 @@ func (s *Service) watch(ctx context.Context, b Box, stay bool) {
 	if code != was {
 		s.DB.Tell("box")
 	}
+	if code == "" && (was != "" || b.ReadAt == "") {
+		if err := s.freed(keep, b); err != nil {
+			s.Log.Error("answers that waited for a mailbox", "address", b.Address, "error", err)
+		}
+	}
 }
 
 // round is how far reading a mailbox came.
@@ -382,6 +409,12 @@ type round struct {
 }
 
 func (s *Service) read(ctx context.Context, b Box, stay bool) (got round, err error) {
+	defer func() {
+		var no *imap.Error
+		if errors.As(err, &no) && (no.Code == imap.ResponseCodeNonExistent || no.Code == imap.ResponseCodeNoPerm || strings.Contains(no.Text, "does not exist")) {
+			err = unseen(b).With(err)
+		}
+	}()
 	x, err := s.mailbox(b)
 	if err != nil {
 		return got, err
@@ -397,9 +430,7 @@ func (s *Service) read(ctx context.Context, b Box, stay bool) (got round, err er
 	}
 	inbox, sent := mail.Role(fs, "inbox"), mail.Role(fs, "sent")
 	if inbox == "" {
-		return got, fault.New(404, "no-inbox",
-			"Ich sehe das Postfach "+b.Address+" nicht mehr. | Die App darf es in der Zelle nicht mehr lesen, oder es wurde entfernt. | Verbinde es neu.",
-			"I no longer see the mailbox "+b.Address+". | The app may no longer read it in the cell, or it was removed. | Connect it again.").Then("connectCellBox")
+		return got, unseen(b)
 	}
 	for {
 		got.all = false
@@ -419,6 +450,12 @@ func (s *Service) read(ctx context.Context, b Box, stay bool) (got round, err er
 			return got, err
 		}
 	}
+}
+
+func unseen(b Box) *fault.Fault {
+	return fault.New(404, "no-inbox",
+		"Ich sehe das Postfach "+b.Address+" nicht mehr. | Die App darf es in der Zelle nicht mehr lesen, oder es wurde entfernt. | Verbinde es neu.",
+		"I no longer see the mailbox "+b.Address+". | The app may no longer read it in the cell, or it was removed. | Connect it again.").Then("connectCellBox")
 }
 
 // place is how far a folder is read, and the mail being read right now.

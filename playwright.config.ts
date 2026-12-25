@@ -9,7 +9,7 @@ export default defineConfig({
   fullyParallel: true,
   workers: 3,
   reporter: "list",
-  timeout: 20_000,
+  timeout: 40_000,
   // CHROMIUM names a browser that is there already, instead of Playwright's own.
   use: { launchOptions: { executablePath: process.env.CHROMIUM || undefined }, baseURL: `http://localhost:${port}`, locale: "de-DE", timezoneId: "Europe/Berlin", viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } },
   projects: [

@@ -4,13 +4,14 @@
   // sets it as cards scroll in is not on this page.
   import { asFault, type Fault as Wrong } from "@cell/app/api";
   import Aurora from "@cell/app/Aurora.svelte";
-  import Avatar from "@cell/app/Avatar.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import { lang, t } from "@cell/app/words";
   import Icon from "@cell/ui/Icon.svelte";
+  import { tick } from "svelte";
   import Asked from "./Asked.svelte";
   import Legal from "./Legal.svelte";
   import { get, inside, kept, parts, shut, type House } from "./net.ts";
+  import Logo from "../Logo.svelte";
   import New from "./New.svelte";
 
   let token = $state(location.pathname.split("/")[2] || kept());
@@ -21,29 +22,44 @@
     document.title = company || t("Frage stellen", "Ask");
   });
   void get<House>("house").then((h) => (house = h), (e) => (fault = asFault(e)));
-  const show = (x: string) => {
+  // Where one was before: a new question does not throw the last one away.
+  let before = $state(kept(undefined, "ask-before")), led = $state(false);
+  const turn = (x: string) => {
     token = x;
-    if (inside) kept(x);
-    else history.replaceState(null, "", x ? "/ask/" + x : "/ask");
+    led = true;
     scrollTo(0, 0);
+    void tick().then(() => document.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true })); // what stands there now is said
+  };
+  const show = (x: string) => {
+    if (inside) (kept(x), (before = x ? "" : token), kept(before, "ask-before"));
+    else if (x) history.replaceState(null, "", "/ask/" + x);
+    else ((before = token), history.pushState(null, "", "/ask"));
+    turn(x);
+  };
+  const went = () => {
+    if (inside) return;
+    const x = location.pathname.split("/")[2] ?? "";
+    before = x ? "" : token || before;
+    turn(x);
   };
 </script>
 
-<svelte:window onkeydown={(e) => inside && e.key === "Escape" && shut()} />
+<svelte:head>{#if house?.logo}<link rel="icon" href={house.logo} />{/if}</svelte:head>
+<svelte:window onpopstate={went} onkeydown={(e) => inside && e.key === "Escape" && shut()} />
 <div class="light" aria-hidden="true"><Aurora mood="ok" /></div>
 <main class:inside>
   <header>
-    <Avatar name={company || "?"} company size={36} /><b>{company}</b>
+    <Logo name={company} src={house?.logo} pale={house?.pale} />
     {#if inside}<button class="b q round" aria-label={t("Schließen", "Close")} onclick={shut}><Icon name="x" size={16} /></button>
     {:else if house?.website}<a class="lk small" href={/^https?:/.test(house.website) ? house.website : "https://" + house.website}>{t("Zur Website", "To the website")}</a>{/if}
   </header>
-  {#each (inside && token ? [] : house?.notices) ?? [] as n (n.id)}<p class="note"><Icon name="info" size={16} /><span>{#each parts(n.text) as p, k (k)}{#if k % 2}<a href={p} rel="noreferrer" target="_blank">{p}</a>{:else}{p}{/if}{/each}</span></p>{/each}
+  {#each (inside && token ? [] : house?.notices) ?? [] as n (n.id)}<p class="note"><Icon name="info" size={16} /><span lang={house?.lang}>{#each parts(n.text) as p, k (k)}{#if k % 2}<a href={p} rel="noreferrer" target="_blank">{p}</a>{:else}{p}{/if}{/each}</span></p>{/each}
 
-  {#if token}{#key token}<Asked {token} bind:company={named} anew={() => show("")} />{/key}
+  {#if token}{#key token}<Asked {token} {led} bind:company={named} anew={() => show("")} />{/key}
   {:else if house && !house.open}
     <h1>{t("Hier kann man gerade nicht fragen.", "Nobody can ask here right now.")}</h1>
     <p class="lead">{t("Per Mail sind wir erreichbar", "You can reach us by mail")}{#if house.mail}: <a href="mailto:{house.mail}">{house.mail}</a>{:else}.{/if}</p>
-  {:else if house}<New {house} asked={show} />
+  {:else if house}<New {house} asked={show} before={!!before} back={() => (inside ? show(before) : history.back())} />
   {:else if fault}<section class="card" data-seen><Fault {fault} again={() => location.reload()} /></section>{/if}
   {#if house}<Legal {house} />{/if}
 </main>
@@ -77,7 +93,8 @@
     gap: 12px;
     margin-bottom: clamp(16px, 7vh, 72px);
   }
-  header > :last-child:not(b) {
+  header > :is(a, button) {
+    flex: none;
     margin-left: auto;
   }
   header .round {

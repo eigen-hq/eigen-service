@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,12 +11,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/emersion/go-smtp"
+
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/letter"
+	"github.com/eigen-hq/eigen-service/internal/proof"
 )
 
 // An answer that comes back was read by nobody. A full mailbox is only a matter of time, so it goes
@@ -24,7 +28,7 @@ import (
 
 // Back is why an answer did not arrive.
 type Back struct {
-	Why   string `json:"why" jsonschema:"gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; here: it never left us"`
+	Why   string `json:"why" jsonschema:"gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason"`
 	To    string `json:"to,omitempty" jsonschema:"the address it was for"`
 	Says  string `json:"says" jsonschema:"the reason and what helps, for a person"`
 	Meant string `json:"meant,omitempty" jsonschema:"the address they probably meant"`
@@ -155,16 +159,92 @@ func (s *Service) meant(ctx context.Context, r Request, to string) (string, erro
 	return a, nil
 }
 
-// stuck: an answer did not even leave.
-func (s *Service) stuck(ctx context.Context, r Request, m Message, cause error) error {
-	said := fault.Of(cause).Say(s.Lang())
+// stuck: an answer did not even leave. The mail server says no to the customer's address right away, then
+// it came back like any other; or it says no to us, then the answer waits for our mailbox.
+func (s *Service) stuck(ctx context.Context, r Request, m Message, box string, cause error) error {
 	s.Log.Warn("an answer did not go out", "request", r.ID, "error", cause)
-	return s.lost(ctx, r, m, Back{Why: "here", To: r.Email, Says: strings.TrimSpace(said.Error + " " + said.Next), Raw: said.Raw})
+	b := refusal(cause, r.Email)
+	if m.Dir == between { // only a word in the meantime: the answer itself is still to come
+		b.Says = fault.Of(cause).Say(s.Lang()).Error
+		return s.DB.Update(ctx, "message", m.ID, store.Set{"state": "failed", "back": b})
+	}
+	switch {
+	case onUs(b.Why) && b.Why != "box":
+		said := fault.Of(cause).Say(s.Lang())
+		b.Says = strings.TrimSpace(said.Error + " " + said.Next)
+	case b.Why != "box":
+		return s.cameBack(ctx, m, b)
+	case box == "":
+		b.Says = words.T{De: "Es ist kein Postfach mehr verbunden. Sobald eines verbunden ist, geht die Antwort von selbst hinaus.", En: "No mailbox is connected any more. Once one is, the answer leaves by itself."}.In(s.Lang())
+	default:
+		b.Says = words.T{De: "Es liegt an uns: Von " + box + " kann ich gerade nichts senden. Verbinde das Postfach neu, dann geht die Antwort von selbst hinaus.", En: "It is on our side: I cannot send from " + box + " right now. Connect the mailbox again, and the answer leaves by itself."}.In(s.Lang())
+	}
+	return s.lost(ctx, r, m, b)
+}
+
+// onUs: the customer's address has nothing to do with it.
+func onUs(why string) bool { return why == "here" || why == "box" }
+
+var (
+	notFrom = regexp.MustCompile(`(?i)\b(not|n't) (allowed|authori[sz]ed|permitted|own)\b[^.;]{0,40}\b(send|sender|from|relay)|sender\b[^.;]{0,60}\b(reject|denied|not owned|not allowed|refused)|sendasdenied|relay(ing)?( access)? denied|authentication (is )?required`)
+	notTo   = regexp.MustCompile(`(?i)(user|recipient|mailbox|address|account|domain)\b[^.;]{0,40}(unknown|not found|does(n't| not) exist|no longer|disabled|invalid)|(no such|unknown|invalid) (user|recipient|mailbox|address|domain)|\bno mx\b|nxdomain`)
+)
+
+// refusal reads what our own mail server said when it did not take an answer to this address.
+func refusal(cause error, to string) Back {
+	f := fault.Of(cause)
+	b := Back{Why: "here", To: to, Raw: f.Say("en").Raw}
+	var e *smtp.SMTPError
+	if !errors.As(cause, &e) {
+		if f.Code == "no-box" || f.Code == "no-cell-mail" || f.Code == "mailbox-refused" || f.Code == "mailbox-away" {
+			b.Why = "box"
+		}
+		return b
+	}
+	if b.Raw = strings.TrimSpace(e.Message); !strings.HasPrefix(b.Raw, itoa(int64(e.Code))) {
+		b.Raw = itoa(int64(e.Code)) + " " + b.Raw
+	}
+	class, detail := e.EnhancedCode[1], e.EnhancedCode[2]
+	switch {
+	case class == 1 && (detail == 7 || detail == 8), class == 7 && detail == 60, e.Code == 530, e.Code == 535, notFrom.MatchString(e.Message):
+		b.Why = "box"
+	case class == 2 && detail == 2:
+		b.Why = "full"
+	case class == 1, class == 4 && detail == 4, notTo.MatchString(e.Message):
+		b.Why = "gone"
+	case class == 2, class == 4 && detail == 1, strings.Contains(strings.ToLower(e.Message), "recipient"), to != "" && strings.Contains(strings.ToLower(e.Message), strings.ToLower(to)):
+		b.Why = "refused"
+	}
+	return b
+}
+
+// How long an answer waits for a mail server that does not answer, or says "later", and how often it asks.
+const (
+	askAgainIn = 5 * time.Minute
+	longEnough = 24 * time.Hour
+)
+
+// notTaken: a mail server did not take an answer. What passes by itself is waited for; a person hears of the rest.
+func (s *Service) notTaken(ctx context.Context, r Request, m Message, b Box, cause error) error {
+	var e *smtp.SMTPError
+	code := fault.Of(cause).Code
+	passes := code != "mail-refused" && code != "mailbox-refused" // away
+	if code == "mail-refused" && (!errors.As(cause, &e) || e.Temporary()) {
+		passes = true // it hung up, or it says "later"
+	}
+	due := cmp.Or(m.SendAt, m.At)
+	switch {
+	case s.young(b) && onUs(refusal(cause, r.Email).Why):
+		return fault.Of(cause).After(15 * time.Second)
+	case passes && now().Sub(store.Parse(due)) < longEnough:
+		return fault.Of(cause).After(askAgainIn)
+	}
+	return s.stuck(ctx, r, m, b.Address, cause)
 }
 
 // lost brings an answer nobody got back to a person, with the reason.
 func (s *Service) lost(ctx context.Context, r Request, m Message, b Back) error {
-	raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft})
+	raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Subject: r.Subject, Written: day(store.Parse(m.At).In(s.Config.Zone)), Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft})
 	if err != nil {
 		return err
 	}
@@ -192,6 +272,38 @@ func (s *Service) lost(ctx context.Context, r Request, m Message, b Back) error 
 	})
 }
 
+// freed has the answers leave that waited only for this mailbox: they have their yes.
+func (s *Service) freed(ctx context.Context, b Box) error {
+	l, err := store.All[Message](ctx, s.DB, `SELECT * FROM message WHERE dir='out' AND state='failed' AND json_extract(back,'$.why')='box'`)
+	if err != nil {
+		return err
+	}
+	for _, m := range l {
+		r, err := s.request(ctx, m.Request)
+		if err != nil {
+			return err
+		}
+		if x, err := s.boxFor(ctx, r); err != nil || x.ID != b.ID {
+			continue
+		}
+		if err := s.Jobs.Add(ctx, "again", itoa(m.ID), sendJob{m.ID}, time.Time{}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// untouched says whether an answer that waits for our mailbox still lies there as it was released. One
+// somebody changed, or that speaks of a "today" gone by, needs a person's eyes again.
+func (s *Service) untouched(ctx context.Context, r Request, m Message) bool {
+	p, err := store.One[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE ref=? AND op='sendAnswer' AND state IN ('open','later')`, ref(r.ID))
+	var a Answer
+	if err != nil || r.State != You || json.Unmarshal(p.Input, &a) != nil || a.Text != m.Text {
+		return false
+	}
+	return len(daysOff(s.calendar(a, proof.Check(a.Text, nil)), "en")) == 0
+}
+
 // again sends an answer that came back once more.
 func (s *Service) again(ctx context.Context, in sendJob) error {
 	m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE id=?`, in.Message)
@@ -205,18 +317,29 @@ func (s *Service) again(ctx context.Context, in sendJob) error {
 	if err != nil {
 		return err
 	}
+	waited := m.Back != nil && m.Back.Why == "box"
+	if waited && !s.untouched(ctx, r, m) {
+		return nil
+	}
 	box, err := s.boxFor(ctx, r)
 	if err != nil {
-		return s.stuck(ctx, r, m, err)
+		return s.stuck(ctx, r, m, "", err)
 	}
-	return s.act(ctx, "sendAgain", words.T{De: "Noch einmal gesendet", En: "Sent once more"}, func(ctx context.Context) error {
-		note(ctx, r)
-		return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
-			if err := s.DB.Update(ctx, "message", m.ID, store.Set{"state": "leaving", "send_at": store.Now(), "back": "", "tries": m.Tries + 1, "mail_id": mail.NewID(box.Address)}); err != nil {
+	ctx = store.Begin(ctx, &store.Act{Op: "sendAgain", Title: words.T{De: "Noch einmal gesendet", En: "Sent once more"}, Counter: "recallAnswer"})
+	note(ctx, r)
+	return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+		if err := s.DB.Update(ctx, "message", m.ID, store.Set{"state": "leaving", "send_at": store.Now(), "back": "", "tries": m.Tries + 1, "mail_id": mail.NewID(box.Address)}); err != nil {
+			return err
+		}
+		if waited {
+			if err := s.DB.Update(ctx, "request", r.ID, store.Set{"state": Waiting, "waits_since": ""}); err != nil {
 				return err
 			}
-			return s.Jobs.Add(ctx, "send", itoa(m.ID), sendJob{m.ID}, time.Time{})
-		})
+			if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
+				return err
+			}
+		}
+		return s.Jobs.Add(ctx, "send", itoa(m.ID), sendJob{m.ID}, time.Time{})
 	})
 }
 

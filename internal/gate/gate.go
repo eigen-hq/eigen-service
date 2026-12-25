@@ -147,7 +147,9 @@ type In struct {
 	Relayed   bool     // an AI put a colleague's words in while they talked: what it wrote down, nobody has read
 	Noted     bool     // a colleague told the agent something since our last answer: that is for it, not for the customer
 	Doubtful  bool     // a machine wrote it, or someone under another's name
+	Before    bool     // a colleague should look at something before it leaves
 	Besides   bool     // a colleague has something to do beside the answer: who would tell them otherwise
+	Strange   string   // a sentence in another language than the rest
 	Often     bool     // this address got enough answers today that nobody read
 	Lang      string   // the language they write in; empty while nobody knows
 	Unfounded []string // what the second look did not find in the released text; nil before it looked
@@ -187,13 +189,18 @@ func Holds(in In, lang string) []Reason {
 			out = append(out, Reason{Code: string(k), Says: Why[k].In(lang)})
 		}
 	}
-	open := 0
+	open, theirs := 0, 0
 	for _, f := range in.Facts {
-		if !f.Holds() {
+		switch {
+		case f.State == proof.Said && !f.Holds():
+			theirs++
+		case !f.Holds():
 			open++
 		}
 	}
 	switch {
+	case open == 0 && theirs > 0:
+		add("open-facts", "Eine Angabe darin hat bisher nur der Kunde genannt.", "One thing in it only the customer has said so far.")
 	case open == 1:
 		add("open-facts", "Eine Angabe darin steht nirgends, wo ich nachsehen kann.", "One thing in it stands nowhere I can look it up.")
 	case open > 1:
@@ -204,6 +211,12 @@ func Holds(in In, lang string) []Reason {
 	}
 	if in.Unread > 0 {
 		add("unread", "Einen Anhang konnte ich nicht lesen.", "There is an attachment I could not read.")
+	}
+	if in.Strange != "" {
+		add("strange", "„"+in.Strange+"“ ist in einer anderen Sprache als der Rest.", "“"+in.Strange+"” is in another language than the rest.")
+	}
+	if in.Before {
+		add("before", "Bevor sie rausgeht, sollte jemand von euch etwas ansehen.", "One of you should look at something before it leaves.")
 	}
 	if in.Besides {
 		add("besides", "Dazu gehört etwas, das jemand von euch tun muss.", "Something comes with it that one of you has to do.")

@@ -1,7 +1,7 @@
 <script lang="ts">
   // One topic: may it answer alone, what it tells, what it learned, and
   // what would make the question go away.
-  import { ago, data, day, Doing, first, go, num, t, talk, tell, undo } from "@cell/app";
+  import { ago, data, day, Doing, first, go, num, t, talk, tell, undo, view } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import Menu from "@cell/app/Menu.svelte";
@@ -10,6 +10,7 @@
   import Mascot from "@cell/ui/Mascot.svelte";
   import { untrack } from "svelte";
   import { api, live, over } from "../api.ts";
+  import { unsent } from "../kept.ts";
   import Try from "../Try.svelte";
 
   let { id }: { id: number } = $props();
@@ -26,9 +27,15 @@
   $effect(() => {
     const now = x && JSON.stringify([x.tell, x.how, x.title]);
     if (!now || now === was) return;
-    untrack(() => ((was = now), (says = x!.tell), (how = x!.how ?? ""), (title = x!.title)));
+    // Half a sentence from before is there again, unless the topic has changed since.
+    const half = unsent.get<{ was: string; says: string; how: string }>(`topic/${id}`), same = half?.was === now;
+    untrack(() => ((was = now), (says = same ? half!.says : x!.tell), (how = same ? half!.how : (x!.how ?? "")), (title = x!.title)));
   });
   const dirty = $derived(!!x && (says !== x.tell || how !== (x.how ?? "")));
+  $effect(() => {
+    if (dirty) unsent.put(`topic/${id}`, { was, says, how });
+    else if (x) unsent.drop(`topic/${id}`);
+  });
   const doing = new Doing();
   const save = () =>
     doing.do(async () => {
@@ -50,7 +57,7 @@
   const merge = () => doing.do(async () => (await api.mergeTopics({ from: id, into }), tell(t("Zusammengelegt.", "Merged."), { undo: true }), go(`/topics/${into}`, true)), true);
   const remove = () => doing.do(async () => (await api.removeTopic({ topic: id }), tell(t("Thema entfernt.", "Topic removed."), { undo: true }), go("/topics", true)));
   const top = $derived(Math.max(1, ...(x?.weeks ?? [])));
-  const from = $derived(!x ? "" : ({ mail: t("Aus euren alten Antworten gelesen", "Read in your old answers"), website: t("Von eurer Website gelesen", "Read on your website"), answer: t("Aus einer Antwort gelernt", "Learned from an answer"), person: t("Von euch geschrieben", "Written by you") } as Record<string, string>)[x.origin ?? ""] ?? "");
+  const from = $derived(!x ? "" : ({ mail: t("Aus euren alten Antworten gelesen", "Read in your old answers"), website: t("Von eurer Website gelesen", "Read on your website"), document: t("Aus einem Dokument gelesen", "Read in a document"), answer: t("Aus einer Antwort gelernt", "Learned from an answer"), person: t("Von euch geschrieben", "Written by you") } as Record<string, string>)[x.origin ?? ""] ?? "");
 </script>
 
 <div class="page">
@@ -58,6 +65,7 @@
   {:else if !x}<div class="wait" style:height="420px"></div>
   {:else}
     <header class="head">
+      <h1 class="vh">{x.title}</h1>
       <div class="line"><input class="headline name" bind:value={title} aria-label={t("Name des Themas", "The topic's name")} onblur={rename} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} /><Menu label={t("Mehr", "More")} items={[{ label: t("Mit einem anderen zusammenlegen", "Merge with another"), press: () => (merging = true) }, "-", { label: t("Thema entfernen", "Remove the topic"), bad: true, press: remove }]}><Icon name="dots" size={16} /></Menu></div>
       <p class="lead">{x.covers}</p>
     </header>
@@ -89,7 +97,7 @@
         {#if x.lessons.length}
           <section class="card">
             <h2 class="ct"><Icon name="book" />{t("Dazugelernt", "Learned")}</h2>
-            <ul class="learn">{#each x.lessons as l (l.id)}<li><div><p>{l.what}</p><small class="mute">{l.byName ? t(`Von ${first(l.byName)}, `, `From ${first(l.byName)}, `) : ""}{ago(l.at)}{#if l.request}, <a class="lk" href="/requests/{l.request}">{t("bei dieser Anfrage", "in this request")}</a>{/if}</small></div>{#if l.act}<button class="b sm" onclick={() => undo(l.act!).then(topic.again)}>{t("Vergessen", "Forget")}</button>{/if}</li>{/each}</ul>
+            <ul class="learn">{#each x.lessons as l (l.id)}<li><div><p>{l.what}</p><small class="mute">{l.byName ? t(`Von ${first(l.byName)}, `, `From ${first(l.byName)}, `) : ""}{ago(l.at)}{#if l.request}, <a class="lk" href="/requests/{l.request}">{t("bei dieser Anfrage", "in this request")}</a>{/if}{#if l.file}, <button class="lk" onclick={() => view({ id: l.file!, name: t("Dokument", "Document"), mime: l.mime })}>{t("Dokument ansehen", "see the document")}</button>{/if}</small></div>{#if l.act}<button class="b sm" onclick={() => undo(l.act!).then(topic.again)}>{t("Vergessen", "Forget")}</button>{/if}</li>{/each}</ul>
           </section>
         {/if}
       </div>
@@ -129,15 +137,16 @@
     gap: 12px;
   }
   .name {
-    flex: 1;
-    width: 0;
-    min-width: 0;
-    max-width: none;
-    margin: 0 -8px;
-    padding: 2px 8px;
+    flex: 0 1 auto;
+    min-width: 4ch;
+    max-width: 100%;
+    margin: 0 auto 0 0;
+    field-sizing: content;
+    padding: 2px 0;
     border: 0;
-    border-radius: 12px;
+    border-radius: 0;
     background: none;
+    box-shadow: 0 1px 0 var(--edge);
     color: inherit;
     text-overflow: ellipsis;
   }
@@ -169,13 +178,21 @@
   }
   .page-too {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: 16px;
     margin-top: 16px;
-    padding-top: 16px;
-    border-top: 1px solid var(--hl);
     line-height: 1.45;
+  }
+  /* A line of its own, so nobody takes it for the edge of the switch below it. */
+  .page-too::before {
+    content: "";
+    flex: 1 0 100%;
+    height: 1px;
+    background: var(--hl);
+  }
+  .page-too > div {
+    flex: 1 1 50%;
   }
   .page-too .sw {
     flex: none;

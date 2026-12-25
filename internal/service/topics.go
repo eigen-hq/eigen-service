@@ -28,7 +28,7 @@ type Topic struct {
 	AloneAt    string `json:"aloneAt,omitempty" db:"alone_at"`
 	Shown      bool   `json:"shown" jsonschema:"customers find what it tells on the page where they ask, before they write"`
 	AskedAt    string `json:"-" db:"asked_at"`
-	Origin     string `json:"origin,omitempty" jsonschema:"where it comes from: mail, website, answer or person"`
+	Origin     string `json:"origin,omitempty" jsonschema:"where it comes from: mail, website, document, answer or person"`
 	Cause      string `json:"cause,omitempty" jsonschema:"what makes people ask this, and what would end it"`
 	Gone       bool   `json:"-" db:"gone"`
 	At         string `json:"at"`
@@ -72,6 +72,15 @@ type TopicChange struct {
 	How      *string `json:"how,omitempty" jsonschema:"all of how we go about it here; never reaches a customer"`
 	Cause    *string `json:"cause,omitempty" jsonschema:"what makes people ask this, and what would end it"`
 	Released *bool   `json:"released,omitempty" jsonschema:"a person here confirms what it tells customers"`
+	Learned  []News  `json:"learned,omitempty" jsonschema:"what is new in it and where that is from, when it was learned; usually left out"`
+}
+
+// News is one thing a topic learned.
+type News struct {
+	What    string `json:"what" jsonschema:"what is new, in one sentence"`
+	Request int64  `json:"request,omitempty" jsonschema:"the request it came up in"`
+	File    int64  `json:"file,omitempty" jsonschema:"the document it stands in"`
+	By      string `json:"by,omitempty" jsonschema:"who said it"`
 }
 
 const newTopic = `SELECT * FROM topic `
@@ -99,7 +108,7 @@ func (s *Service) topicOps() {
 				return TopicWhole{}, fault.Missing("Dieses Thema", "This topic").With(err)
 			}
 			out := TopicWhole{TopicLife: l[0]}
-			out.Lessons, err = store.All[Lesson](ctx, s.DB, `SELECT * FROM lesson WHERE topic=? ORDER BY id DESC LIMIT 20`, in.Topic)
+			out.Lessons, err = store.All[Lesson](ctx, s.DB, `SELECT *, coalesce((SELECT f.mime FROM kit_file f WHERE f.id=lesson.file),'') AS mime FROM lesson WHERE topic=? ORDER BY id DESC LIMIT 20`, in.Topic)
 			return out, err
 		})
 	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
@@ -286,6 +295,11 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 	}
 	if err = s.index(ctx, "topic", t.ID, t.Title, t.Covers, t.Tell); err != nil {
 		return t, err
+	}
+	for _, n := range in.Learned {
+		if _, _, err := s.DB.Exec(ctx, `INSERT INTO lesson (topic,request,file,what,by_name,at,act) VALUES (?,(SELECT coalesce(max(id),0) FROM request WHERE id=?),?,?,?,?,(SELECT act FROM kit_now))`, t.ID, n.Request, n.File, first(n.What, 300), orElse(n.By, me.Name), store.Now()); err != nil {
+			return t, err
+		}
 	}
 	return s.topic(ctx, t.ID)
 }

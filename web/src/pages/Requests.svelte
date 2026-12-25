@@ -1,12 +1,13 @@
 <script lang="ts">
   // Everyone who asked. Who waits stands on one line of time, so one sees at
   // a glance whether anyone waits too long.
-  import { at, data, Doing, go, num, shortDay, t, tell } from "@cell/app";
+  import { at, data, go, num, shortDay, t } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Empty from "@cell/app/Empty.svelte";
   import Fault from "@cell/app/Fault.svelte";
-  import Sheet from "@cell/app/Sheet.svelte";
   import Icon from "@cell/ui/Icon.svelte";
+  import Begin from "../Begin.svelte";
+  import Call from "../Call.svelte";
   import { api, keyOf, live, needs, since, type Decision, type Request } from "../api.ts";
 
   let { decisions }: { decisions: Decision[] } = $props();
@@ -75,29 +76,19 @@
     if (show === "us") return !all.length ? t("Niemand wartet auf uns.", "Nobody waits for us.") : all.length === 1 ? t("Ein Mensch wartet auf uns.", "One person waits for us.") : t(`${num(all.length)} Menschen warten auf uns.`, `${num(all.length)} people wait for us.`);
     return show === "them" ? t("Hier sind die Kunden am Zug.", "Here it is the customers' turn.") : show === "done" ? t("Das ist erledigt.", "This is done.") : t("Das waren keine Anfragen.", "These were no requests.");
   });
-  const who = (r: Request) => (r.state === "working" ? t("Ich schreibe gerade", "I am writing") : r.state === "you" ? (r.ownerName ? t(`Liegt bei ${r.ownerName}`, `${r.ownerName} has it`) : asks.has(r.id) ? needs(asks.get(r.id)!) : t("Braucht dich", "Needs you")) : r.state === "waiting" ? (r.dueAt ? t(`Kommt ${shortDay(r.dueAt)} wieder`, `Comes back ${shortDay(r.dueAt)}`) : t("Beantwortet", "Answered")) : r.state === "done" ? (r.happy > 0 ? t("Hat geholfen", "Helped") : t("Erledigt", "Done")) : r.why || t("Beiseite", "Set aside"));
+  const who = (r: Request) => (r.state === "working" ? t("Ich schreibe gerade", "I am writing") : r.state === "you" ? (r.ownerName ? t(`Liegt bei ${r.ownerName}`, `${r.ownerName} has it`) : asks.has(r.id) ? needs(asks.get(r.id)!) : t("Braucht dich", "Needs you")) : r.state === "waiting" ? (r.dueAt ? t(`Kommt ${shortDay(r.dueAt)} wieder`, `Comes back ${shortDay(r.dueAt)}`) : r.channel === "us" ? t("Verschickt", "Sent") : t("Beantwortet", "Answered")) : r.state === "done" ? (r.happy > 0 ? t("Hat geholfen", "Helped") : t("Erledigt", "Done")) : r.why || t("Beiseite", "Set aside"));
 
-  let calling = $state(false);
-  let call = $state({ text: "", name: "", email: "", phone: "" });
-  const doing = new Doing();
-  const note = () =>
-    doing.do(async () => {
-      const r = await api.createRequest({ ...call, channel: "phone" });
-      calling = false;
-      call = { text: "", name: "", email: "", phone: "" };
-      tell(t("Notiert. Ich schreibe eine Antwort.", "Noted. I am writing an answer."));
-      go(`/requests/${r.id}`);
-    }, true);
+  let calling = $state(false), beginning = $state(false);
 </script>
 
 <div class="page">
-  <header class="head">
+  <header class="head side">
     <h1 class="headline">{list.value || list.fault ? headline : t("Anfragen", "Requests")}</h1>
+    <div class="both"><button class="b l" onclick={() => (calling = true)}><Icon name="phone" size={14} />{t("Anruf notieren", "Note a call")}</button><button class="b l" onclick={() => (beginning = true)}><Icon name="write" size={14} />{t("Nachricht schreiben", "Write a message")}</button></div>
   </header>
   <div class="bar">
     <div class="seg" role="radiogroup" aria-label={t("Was gezeigt wird", "What is shown")}>{#each names as [k, l] (k)}<button role="radio" aria-checked={show === k && text.trim().length < 2} onclick={() => ((text = ""), (limit = 50), go(k === "us" ? "/requests" : `/requests?show=${k}`))}><span class="far">{l}</span><span class="near">{short[k]}</span></button>{/each}</div>
     <label class="search"><Icon name="search" size={16} /><input class="in" type="search" bind:value={text} placeholder={t("Name, Adresse oder Worte", "Name, address or words")} aria-label={t("Anfragen suchen", "Search requests")} /></label>
-    <button class="b l" onclick={() => (calling = true)}><Icon name="phone" size={14} />{t("Anruf notieren", "Note a call")}</button>
   </div>
 
   {#if waits.length > 1}
@@ -152,22 +143,25 @@
   {/if}
 </div>
 
-{#if calling}
-  <Sheet title={t("Wer hat angerufen?", "Who called?")} onclose={() => (calling = false)}>
-    <form id="call" class="form" onsubmit={(e) => (e.preventDefault(), void note())}>
-      <label class="field"><span>{t("Worum geht es?", "What is it about?")}</span><!-- svelte-ignore a11y_autofocus --><textarea autofocus bind:value={call.text} placeholder={t("Braucht ihr Rad bis Freitag zurück und fragt, was die Reparatur kostet", "Needs her bike back by Friday and asks what the repair costs")}></textarea></label>
-      <label class="field"><span>{t("Name", "Name")}</span><input bind:value={call.name} autocomplete="off" /></label>
-      <div class="two">
-        <label class="field"><span>{t("E-Mail, dann schreibe ich die Antwort", "Email, then I write the answer")}</span><input type="email" bind:value={call.email} autocomplete="off" /></label>
-        <label class="field"><span>{t("Telefon", "Phone")}</span><input type="tel" bind:value={call.phone} autocomplete="off" /></label>
-      </div>
-      {#if doing.fault}<Fault fault={doing.fault} small />{/if}
-    </form>
-    {#snippet foot()}<button class="b p l" form="call" disabled={!call.text.trim() || doing.now}>{t("Notieren", "Note it")}</button><button class="b l" onclick={() => (calling = false)}>{t("Abbrechen", "Cancel")}</button>{/snippet}
-  </Sheet>
-{/if}
+{#if beginning}<Begin onclose={() => (beginning = false)} />{/if}
+{#if calling}<Call onclose={() => (calling = false)} />{/if}
 
 <style>
+  .side {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 16px 24px;
+  }
+  .side .headline {
+    flex: 1 1 24rem;
+  }
+  .both {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
   .bar {
     display: flex;
     flex-wrap: wrap;
@@ -276,8 +270,11 @@
     font-size: var(--t-cap);
   }
   .hot2 {
-    max-width: 220px;
-    overflow: hidden;
+    height: auto;
+    min-height: 24px;
+    max-width: 13.75rem;
+    border-radius: 12px;
+    text-wrap: balance;
     background: color-mix(in oklch, var(--warn) 16%, transparent);
     color: var(--warn-ink);
   }
@@ -292,16 +289,6 @@
   }
   .more {
     margin-top: 12px;
-  }
-  .form {
-    display: grid;
-    gap: 16px;
-  }
-  .two {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
-    gap: 16px;
-    align-items: end;
   }
   @media (max-width: 720px) {
     .search {

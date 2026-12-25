@@ -259,10 +259,17 @@ func TestItAsksAndLearns(t *testing.T) {
 	if len(x.Check.Facts) == 0 || !x.Check.Facts[0].Holds() {
 		t.Fatalf("a colleague's word proves it: %+v", x.Check.Facts)
 	}
+	// A person confirmed the topic: it stays as it is until one says yes to the new sentence.
 	w.ok(w.s.learn(who.With(w.ctx, who.App(who.Rule, "de")), sendJob{x.Messages[1].ID}))
 	got := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID})
+	card, err := store.One[int64](w.ctx, w.s.DB, `SELECT id FROM proposal WHERE state='open' AND kind='keep' AND ref=?`, topicRef(ship.ID))
+	if err != nil || got.Tell != shipping || !got.Released {
+		t.Fatalf("%v %+v", err, got)
+	}
+	do[any](w, "acceptProposal", map[string]any{"id": card})
+	got = do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID})
 	d := do[Today](w, "getToday", app.None{})
-	if !strings.Contains(got.Tell, "12 €") || got.Released || len(d.Lessons) != 1 || d.Lessons[0].Act == 0 {
+	if !strings.Contains(got.Tell, "12 €") || !got.Released || len(d.Lessons) != 1 || d.Lessons[0].Act == 0 || d.Lessons[0].Request != x.Request.ID {
 		t.Fatalf("%+v %+v", got, d.Lessons)
 	}
 	// One click takes it back.

@@ -8,15 +8,21 @@ in place of a model. How good the words of a real model are, `TestModel` shows (
 | | As someone who looks after customers, I want to | |
 |---|---|---|
 | T1 | send a prepared answer with one press, and get it back while it has not left | `team.spec.ts` |
-| T2 | say what should be different, and get the answer rewritten | |
+| T2 | say what should be different, and get the answer rewritten; be interrupted, and find my half sentence again | |
 | T3 | answer the agent's question in one sentence instead of writing the mail | |
 | T4 | let a customer know at once that someone is on it | |
-| T5 | reach everyone who writes because of the same with one answer | |
+| T5 | reach everyone who writes because of the same with one answer, and take it back in time | |
 | T6 | read over what the agent sent by itself, and have it put right | |
 | T7 | hand a topic over, and take it back | |
 | T8 | correct an address when an answer came back | |
 | T9 | undo what I did | |
-| T10 | note a call, and have the answer prepared like any other | |
+| T10 | note a call, and have the answer prepared like any other; of someone we know, not twice | |
+| T11 | say yes in the evening to an answer that leaves in the morning | |
+| T12 | get from the list of all that waits for me to the conversation it is about | |
+| T13 | hand over a price list instead of typing it in, and see what it would change before it does | |
+| T14 | tell a customer who did not ask something in one sentence, and read the mail before it leaves | |
+| T15 | have the page for customers look like us without a designer, and choose another logo or color | |
+| T16 | find what an answer promised on my list until it is done | |
 
 ## Their customers
 
@@ -26,6 +32,9 @@ in place of a model. How good the words of a real model are, `TestModel` shows (
 | C2 | get an answer while I wait, and know that an AI wrote it | |
 | C3 | reach a person when I ask for one | |
 | C4 | hear at once when my address cannot be right | |
+| C5 | lose the connection, and still have asked once, not never and not twice | |
+| C6 | keep what I typed when I press something else, know when a photo did not make it, and find my way back | |
+| C7 | close the corner of the shop's website with my phone's back button | |
 
 ## The first day
 

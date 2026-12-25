@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eigen-hq/eigen-kit/app"
+	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-service/internal/gate"
@@ -34,6 +35,8 @@ func App(ui fs.FS, version string) app.App {
 			return s.setup()
 		},
 		Prompt:     func(ctx context.Context, _ *app.Kit) string { return s.prompt(ctx) },
+		Short:      func(ctx context.Context, p desk.Proposal) app.Short { return s.short(ctx, p) },
+		Waiting:    func(ctx context.Context, _ *app.Kit) ([]app.Waiting, error) { return s.waiting(ctx) },
 		Features:   func(ctx context.Context, _ *app.Kit) map[string]any { return s.features(ctx) },
 		Public:     func(_ *app.Kit, mux *http.ServeMux) { s.public(mux) },
 		Demo:       func(ctx context.Context, _ *app.Kit) error { return s.demo(ctx) },
@@ -45,16 +48,18 @@ func App(ui fs.FS, version string) app.App {
 func (s *Service) setup() error {
 	op.Enum(s.R, gate.Kinds...)
 	op.Enum(s.R, Working, You, Waiting, Done, Aside)
-	op.Enum(s.R, ByMail, ByPage, ByPhone, ByAssistant)
+	op.Enum(s.R, ByMail, ByPage, ByPhone, ByAssistant, ByUs)
 	s.houseOps()
 	s.boxOps()
 	s.siteOps()
+	s.sourceOps()
 	s.topicOps()
 	s.noticeOps()
 	s.soonOps()
 	s.privacyOps()
 	s.tryOps()
 	s.requestOps()
+	s.beginOps()
 	s.answerOps()
 	s.todayOps()
 	s.judgeOps()
@@ -67,6 +72,7 @@ func (s *Service) setup() error {
 	s.Jobs.Every("forgetOld", 6*time.Hour, s.forgetOld)
 	s.Jobs.Every("knowledge", 15*time.Minute, s.teach)
 	s.Desk.Decided = s.decided
+	s.Desk.Share(nil) // everyone here sees every customer, so also what is prepared for them
 	return nil
 }
 

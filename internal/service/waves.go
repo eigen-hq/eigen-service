@@ -96,7 +96,7 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 		if err != nil {
 			return err
 		}
-		p.Why, p.Without = c.Cause, c.End
+		p.Why = strings.TrimSpace(c.Cause + "\n\n" + c.End) // why they write, and what would end it
 		if sudden && c.Say != "" {
 			p.Op = "answerMany"
 			p.Input, _ = json.Marshal(ManyIn{Topic: t.ID, Since: store.Time(w.Since), Text: c.Say})
@@ -105,7 +105,7 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 	return s.act(ctx, "noticeWave", words.T{De: "Häufung bemerkt", En: "Noticed many asking the same"}, func(ctx context.Context) error {
 		store.Note(ctx, topicRef(t.ID), t.Title)
 		if p.Why != "" {
-			if err := s.DB.Update(ctx, "topic", t.ID, store.Set{"cause": strings.TrimSpace(p.Why + " " + p.Without)}); err != nil {
+			if err := s.DB.Update(ctx, "topic", t.ID, store.Set{"cause": strings.ReplaceAll(p.Why, "\n\n", " ")}); err != nil {
 				return err
 			}
 		}

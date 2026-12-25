@@ -28,8 +28,17 @@ test("T2 said what should be different, the answer comes back rewritten", async 
   await page.goto("/");
   await row(page, /Lastenrad/).click();
   await page.getByRole("button", { name: "Sag, was anders soll" }).click();
-  await page.keyboard.type("Samstag geht nur um 11 Uhr.");
-  await page.keyboard.press("Enter");
+  await page.keyboard.type("Samstag geht nur ");
+  // Somebody comes in between, one looks at something else: half a sentence is still there.
+  await row(page, /Bremsbeläge/).click();
+  await expect(page.getByRole("article", { name: "Antwort an Mehmet Aydın" })).toBeVisible();
+  await page.getByRole("link", { name: "Themen", exact: true }).click();
+  await page.getByRole("link", { name: "Heute" }).click();
+  await row(page, /Lastenrad/).click();
+  const half = page.getByRole("textbox", { name: "Was soll anders sein?" });
+  await expect(half).toHaveValue("Samstag geht nur ");
+  await half.fill("Samstag geht nur um 11 Uhr.");
+  await half.press("Enter");
   await expect(said(page)).toContainText("Ich schreibe Emily");
   await expect(row(page, /Lastenrad/)).toContainText("Antwort liegt bereit", { timeout: 15_000 });
   await row(page, /Lastenrad/).click();
@@ -60,7 +69,14 @@ test("T4 who waits for a colleague can hear at once that someone is on it", asyn
 test("T5 one answer reaches everyone who writes because of the same", async ({ page }) => {
   await page.goto("/");
   await row(page, /nicht mit Karte bezahlen/).click();
-  await page.getByRole("button", { name: /^An alle \d+ senden/ }).click();
+  const all = page.getByRole("button", { name: /^An alle \d+ senden/ });
+  await all.click();
+  await expect(row(page, /nicht mit Karte bezahlen/)).toBeHidden();
+  // Too soon: one press brings all of them back, as one thing to decide.
+  await said(page).getByRole("button", { name: "Zurückholen" }).click();
+  await expect(said(page)).toContainText("Alle zurückgeholt");
+  await row(page, /nicht mit Karte bezahlen/).click();
+  await all.click();
   await expect(row(page, /nicht mit Karte bezahlen/)).toBeHidden();
   await open(page, "Moritz Lang");
   await expect(page.getByText(/per Lastschrift oder auf Rechnung/).first()).toBeVisible();
@@ -71,10 +87,10 @@ test("T6 an answer nobody read is read over: not right puts it right", async ({ 
   const card = page.locator("section").filter({ hasText: "Liest du eine für mich gegen?" }).last();
   await card.getByRole("button", { name: "Passt nicht" }).click();
   await card.getByRole("textbox", { name: "Was stimmt stattdessen?" }).fill("Nach Österreich kostet er 9,90 Euro.");
-  const name = (await card.getByRole("link").first().textContent())!;
+  const at = (await card.getByRole("link").first().getAttribute("href"))!; // some of them have asked more than once
   await card.getByRole("button", { name: /schreiben, was stimmt/ }).click();
   await expect(said(page)).toContainText("was stimmt, und zeige es dir vorher");
-  await open(page, name);
+  await page.goto(at);
   await expect(page.getByText(/Richtig ist: Nach Österreich kostet er 9,90 Euro/)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/hat gegengelesen: passt nicht/)).toBeVisible();
 });
@@ -112,11 +128,125 @@ test("T10 a call is noted, and the answer is prepared like any other", async ({ 
   await page.goto("/requests");
   await page.getByRole("button", { name: "Anruf notieren" }).click();
   const sheet = page.getByRole("dialog");
-  await sheet.getByRole("textbox").first().fill("Was kostet eine Durchsicht für mein Rennrad?");
+  await sheet.getByRole("textbox", { name: "Worum geht es?" }).fill("Was kostet eine Durchsicht für mein Rennrad?");
   await sheet.getByRole("textbox", { name: "Name" }).fill("Uwe Falk");
   await sheet.getByRole("textbox", { name: "Telefon" }).fill("0341 555 201");
   await sheet.getByRole("button", { name: /Notieren|Merken|Schreib/ }).click();
   await expect(page).toHaveURL(/requests\/\d+/);
   await expect(page.getByRole("article", { name: "Antwort an Uwe Falk" })).toContainText("69 €", { timeout: 15_000 });
   await expect(page.getByRole("link", { name: "0341 555 201" })).toBeVisible();
+  // Someone we know stands there once, with what is still open.
+  await page.goto("/requests");
+  await page.getByRole("button", { name: "Anruf notieren" }).click();
+  await sheet.getByRole("textbox", { name: "Name" }).fill("Krüg");
+  await sheet.getByRole("button", { name: /Sabine Krüger/ }).click();
+  await expect(sheet.getByText(/Mit Sabine ist noch etwas offen/)).toBeVisible();
+  await sheet.getByRole("link", { name: "Dann sag es mir dort" }).click();
+  await expect(page.getByRole("heading", { name: "Sabine Krüger" })).toBeVisible();
+});
+
+test("T11 and T16 an answer is agreed for the morning and taken back after all; what it promises stays on the list until it is done", async ({ page }) => {
+  await open(page, "Paul Hartmann");
+  await expect(page.getByRole("article")).toContainText("Außerdem zu tun: Paul das Etikett");
+  await page.getByRole("article").getByRole("button", { name: "Mehr" }).click();
+  await page.getByRole("menuitem", { name: "Morgen um 8 senden" }).click();
+  await expect(page.getByText("Geht morgen um 08:00 raus")).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("listitem").filter({ hasText: "An Paul Hartmann" })).toContainText("morgen, 08:00");
+  await open(page, "Paul Hartmann");
+  await page.getByRole("button", { name: "Doch noch nicht" }).click();
+  await expect(page.getByRole("button", { name: "Senden" })).toBeVisible();
+
+  // What says "today" is not agreed for tomorrow by accident.
+  await page.getByRole("button", { name: "Selbst ändern" }).click();
+  await page.getByRole("textbox", { name: "Antwort an den Kunden" }).fill("Hallo Paul,\n\ndas Geld geht heute raus.");
+  await page.getByRole("article").getByRole("button", { name: "Mehr" }).click();
+  await page.getByRole("menuitem", { name: "Morgen um 8 senden" }).click();
+  await expect(page.getByText(/Darin steht „heute“\. Morgen ist das ein anderer Tag/)).toBeVisible();
+  await page.getByRole("button", { name: "Trotzdem morgen um 8" }).click();
+  await expect(page.getByText("Geht morgen um 08:00 raus")).toBeVisible();
+
+  // Sent after all. It promised a label: that waits for someone until it is done.
+  await page.getByRole("button", { name: "Doch gleich senden" }).click();
+  await page.goto("/");
+  await expect(row(page, /Paul das Etikett|Kinderrad/)).toContainText("Steht noch aus");
+  await row(page, /Paul das Etikett|Kinderrad/).click();
+  await page.getByRole("article", { name: /Paul das Etikett/ }).getByRole("button", { name: "Ist erledigt" }).click();
+  await expect(row(page, /Paul das Etikett|Kinderrad/)).toBeHidden();
+});
+
+test("T13 a price list handed over becomes topics, and what was confirmed changes only with a yes", async ({ page }) => {
+  await page.goto("/topics");
+  const give = async (name: string, text: string) => {
+    await page.getByRole("button", { name: "Aus einer Datei" }).click();
+    await page.getByRole("dialog").locator("input[type=file]").setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
+    await expect(page.getByRole("dialog")).toBeHidden();
+  };
+  await give("Winterlager.txt", "Von November bis März lagern wir Räder ein. Das kostet 15 € im Monat.");
+  await page.getByRole("link", { name: "Neues ansehen" }).click(); // one thing only: it leads right there
+  await expect(page.getByRole("textbox", { name: "Das sage ich Kunden" })).toHaveValue(/15 € im Monat/);
+  await page.getByRole("button", { name: "Ja, stimmt" }).click();
+  await expect(page.getByText("Hier frage ich dich vorher.")).toBeVisible();
+
+  await page.goto("/topics");
+  await give("Rückgabe.txt", "Das Etikett für die Rücksendung kostet 4,90 €.");
+  await page.getByRole("link", { name: "Änderung ansehen" }).click();
+  const card = page.getByRole("article", { name: "Soll ich „Rückgabe“ ändern?" });
+  await expect(card.locator("mark")).toHaveText("Das Etikett für die Rücksendung kostet 4,90 €.");
+  await expect(card.locator("s")).toHaveText("Das Etikett für die Rücksendung schicken wir per Mail, sie ist kostenlos.");
+  await card.getByRole("button", { name: "Ja, ändern" }).click();
+  await expect(said(page)).toContainText("Geändert.");
+});
+
+test("T14 a customer who did not ask hears something: one sentence is enough", async ({ page }) => {
+  await page.goto("/requests");
+  await page.getByRole("button", { name: "Nachricht schreiben" }).click();
+  const sheet = page.getByRole("dialog");
+  // Someone we know, with something still open: it says so.
+  await sheet.getByRole("textbox", { name: "Name oder Mailadresse" }).fill("Hartmann");
+  await sheet.getByRole("button", { name: /Paul Hartmann/ }).click();
+  await expect(sheet.getByText(/Mit Paul ist noch etwas offen/)).toBeVisible();
+  await sheet.getByRole("button", { name: "Jemand anderes" }).click();
+  await sheet.getByRole("textbox", { name: "Name oder Mailadresse" }).fill("mara.klein@mail.example");
+  await sheet.getByRole("textbox", { name: "Wie heißt der Mensch dort?" }).fill("Mara Klein");
+  await sheet.getByRole("textbox", { name: "Was soll darin stehen?" }).fill("Dein Rad ist fertig, abholen geht heute bis 18 Uhr.");
+  await sheet.getByRole("button", { name: "Schreib die Nachricht" }).click();
+  await expect(page).toHaveURL(/requests\/\d+/);
+  const card = page.getByRole("article", { name: /Nachricht an Mara Klein/ });
+  await expect(card).toContainText("Hallo Mara", { timeout: 15_000 });
+  await card.getByRole("textbox", { name: "Betreff" }).fill("Dein Rad steht bereit");
+  await card.getByRole("button", { name: "Senden" }).click();
+  await expect(said(page)).toContainText("Geht an Mara raus.");
+  await expect(page.getByRole("heading", { name: "Dein Rad steht bereit" })).toBeVisible();
+  await expect(page.getByText("Verschickt. Schreibt Mara zurück, steht es hier.")).toBeVisible();
+});
+
+test("T12 what waits elsewhere leads to the conversation", async ({ page }) => {
+  await page.goto("/to/proposal/1");
+  await expect(page).toHaveURL(/requests\/\d+/);
+  await expect(page.getByRole("heading", { name: "Sabine Krüger" })).toBeVisible();
+});
+
+test("T15 the customers' page wears the company's logo and color, and any other one likes", async ({ page, context }) => {
+  await page.goto("/settings");
+  const face = page.locator(".face");
+  await expect(face.getByText("Logo und Farbe habe ich von eurer Website.")).toBeVisible();
+  const ask = await context.newPage();
+  await ask.goto("/ask");
+  await expect(ask.locator("html")).toHaveAttribute("data-color", "#0f6b4f");
+  // Yellow: what stands on the button turns dark by itself, and the button on their website wears it too.
+  await face.getByLabel("Farbe", { exact: true }).fill("#ffd400");
+  await expect(said(page)).toContainText("So sehen es Kunden jetzt.");
+  await ask.reload();
+  await expect(ask.getByRole("button", { name: "Weiter" })).toHaveCSS("background-color", "rgb(255, 212, 0)");
+  await expect(ask.getByRole("button", { name: "Weiter" })).toHaveCSS("color", "rgb(16, 16, 18)");
+  expect(await (await page.request.get("/ask.js")).text()).toContain('"#ffd400"');
+  await face.locator("input[type=file]").setInputFiles({ name: "logo.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#7a1fa2"/></svg>') });
+  await expect(face.getByText("Das Logo habt ihr hier eingesetzt.")).toBeVisible();
+  await face.getByRole("button", { name: "Farbe wie im Logo" }).click();
+  await expect(face.getByRole("button", { name: "Farbe wie im Logo" })).toBeHidden();
+  await ask.reload();
+  await expect(ask.locator("html")).toHaveAttribute("data-color", "#7a1fa2");
+  await face.getByRole("button", { name: "Logo der Website" }).click();
+  await expect(face.getByText("Logo und Farbe habe ich von eurer Website.")).toBeVisible();
 });

@@ -33,6 +33,7 @@ func TestHolds(t *testing.T) {
 		"law":          func(i *In) { i.Kinds = []Kind{Law} },
 		"noted":        func(i *In) { i.Noted = true },
 		"often":        func(i *In) { i.Often = true },
+		"strange":      func(i *In) { i.Strange = "Let me check that" },
 		"language":     func(i *In) { i.Lang = "ja" },
 	} {
 		in := good

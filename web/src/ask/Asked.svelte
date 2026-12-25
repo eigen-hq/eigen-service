@@ -3,18 +3,19 @@
   // on. It looks again by itself: often while the answer is written, seldom later.
   import { asFault, type Fault as Wrong } from "@cell/app/api";
   import Fault from "@cell/app/Fault.svelte";
-  import { day, t, time } from "@cell/app/words";
+  import { day, num, t, time } from "@cell/app/words";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick } from "svelte";
   import Clip from "./Clip.svelte";
   import { Files } from "./files.svelte.ts";
-  import { about, get, parts, type Asked } from "./net.ts";
+  import { about, get, once, parts, patient, type Asked } from "./net.ts";
+  import Without from "./Without.svelte";
 
-  let { token, anew, company = $bindable("") }: { token: string; anew: () => void; company?: string } = $props();
+  let { token, anew, led = false, company = $bindable("") }: { token: string; anew: () => void; /** One came here from another view of this page. */ led?: boolean; company?: string } = $props();
   let asked = $state.raw<Asked>(), fault = $state.raw<Wrong>(), busy = $state(false);
   let more = $state(""), other = $state(""), moved = $state(false), end = $state<HTMLElement>();
-  const files = new Files();
+  const files = new Files(), MOST = 20000; // as the server takes it
   const down = () => void tick().then(() => end?.scrollIntoView({ block: "end", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
   let looks = 0;
   $effect(() => {
@@ -24,10 +25,17 @@
       try {
         const a = await get<Asked>("at/" + token);
         if (!on) return;
-        const fresh = (asked?.turns.length ?? 0) < a.turns.length;
+        const fresh = (asked?.turns.length ?? 0) < a.turns.length, began = !asked;
         asked = a;
         company = a.company;
-        fault = undefined;
+        // Our word got lost, theirs did not: it stands there already.
+        if (fault?.code === "away") {
+          const x = sent;
+          fault = undefined;
+          if (x?.text && a.turns.findLast((x) => x.mine)?.text === x.text.trim()) settle();
+          else if (x && more.startsWith(x.text ?? "")) void tell(x, true); // the way is there again
+        }
+        if (began && led) void tick().then(() => head1?.focus({ preventScroll: true }));
         if (fresh && looks) down();
       } catch (e) {
         if (!on) return;
@@ -44,15 +52,28 @@
     return () => ((on = false), clearTimeout(wait), document.removeEventListener("visibilitychange", back));
   });
 
-  async function tell(body: object) {
+  // What goes along is what stands there now. What one types while it is on its way stays.
+  type Said = { text?: string; files?: string[]; email?: string; happy?: number; person?: boolean };
+  let without = $state.raw<Said>(), head1 = $state<HTMLElement>();
+  async function tell(body: Said, bare = false) {
+    if (busy || files.busy) return;
+    without = undefined;
+    if (bare && !body.text?.trim() && !body.files?.length && !body.person && !body.happy) return;
     busy = true;
     fault = undefined;
     try {
-      asked = await get<Asked>("at/" + token, body);
+      if (body.files && files.bad.length && !bare) {
+        await files.again();
+        body = { ...body, files: files.keys };
+        if (files.bad.length) return void (without = body);
+      }
+      sent = body;
+      asked = await get<Asked>("at/" + token, once(body)).catch(patient);
+      settle();
       moved = "email" in body;
-      more = other = "";
-      files.clear();
+      if (moved) other = "";
       looks = 0;
+      if (body.person || body.happy || moved) void tick().then(() => head1?.focus({ preventScroll: true })); // the button is gone, and the headline says what now
       down();
     } catch (x) {
       fault = asFault(x);
@@ -60,18 +81,27 @@
       busy = false;
     }
   }
+  let sent: Said | undefined;
+  /** What went is no longer waiting to be sent. */
+  function settle() {
+    if (sent?.text && more.startsWith(sent.text)) more = more.slice(sent.text.length).trimStart();
+    if (sent?.files) files.clear(sent.files);
+    sent = undefined;
+  }
+  const along = () => (more.trim() || files.list.length ? { text: more, files: files.keys } : {});
+  const add = () => (more.trim() || files.list.length) && more.length <= MOST && void tell({ text: more, files: files.keys });
   const last = $derived(asked?.turns.at(-1));
   // Whoever wrote a mail comes here from its last line: did it help, or rather a person?
   const judge = $derived(!!asked && asked.state === "answered" && !asked.happy && (asked.byMail ? !last?.mine : !!last && !last.mine));
   const head = $derived(
-    !asked ? "" : asked.happy > 0 ? t("Schön, dass es geholfen hat.", "Good to hear it helped.") : asked.state === "working" ? t("Moment, ich lese nach.", "One moment, I am looking it up.") : asked.state === "people" ? t("Das liest jetzt ein Mensch.", "A person is reading this now.") : asked.byMail && judge ? t("Hat unsere Antwort geholfen?", "Did our answer help?") : asked.turns.some((x) => !x.mine) ? t("Hier ist die Antwort.", "Here is the answer.") : t("Danke, das ist angekommen.", "Thank you, it arrived."),
+    !asked ? "" : asked.happy > 0 && asked.state !== "working" && asked.state !== "people" ? t("Schön, dass es geholfen hat.", "Good to hear it helped.") : asked.state === "working" ? t("Moment, ich lese nach.", "One moment, I am looking it up.") : asked.state === "people" ? t("Das liest jetzt ein Mensch.", "A person is reading this now.") : asked.byMail && judge ? t("Hat unsere Antwort geholfen?", "Did our answer help?") : asked.turns.some((x) => !x.mine) ? t("Hier ist die Antwort.", "Here is the answer.") : t("Danke, das ist angekommen.", "Thank you, it arrived."),
   );
   const wait = $derived(asked?.usually ? t(` Meist dauert das ${about(asked.usually)}.`, ` It usually takes ${about(asked.usually)}.`) : "");
 </script>
 
 {#if fault && !asked}<section class="card" data-seen><Fault {fault}><button class="b p" onclick={anew}>{t("Neue Frage stellen", "Ask a new question")}</button></Fault></section>
 {:else if asked}
-  <h1>{head}</h1>
+  <h1 tabindex="-1" bind:this={head1}>{head}</h1>
   {#if asked.byMail && !asked.turns.length && judge}<p class="t2 lead">{t("Sie steht in unserer Mail. Hier zeigen wir sie nicht, damit sie niemand sonst liest.", "It is in our mail. We do not show it here, so nobody else reads it.")}</p>{/if}
   <ol aria-live="polite">
     {#each asked.turns as x, i (i)}
@@ -84,7 +114,7 @@
     {:else if asked.state === "people"}<li class="think"><Mascot mood="listen" size={44} /><p class="t2">{asked.byMail ? t(`Die Antwort kommt per Mail an ${asked.mail}.`, `The answer comes by mail to ${asked.mail}.`) : asked.mail ? t(`Die Antwort erscheint hier und geht an ${asked.mail}.`, `The answer appears here and goes to ${asked.mail}.`) : t("Die Antwort erscheint hier.", "The answer appears here.")}{wait}</p></li>{/if}
   </ol>
   {#if judge}
-    <div class="acts"><button class={["b l", !asked.lost && "p"]} disabled={busy} onclick={() => tell({ happy: 1 })}><Icon name="check" size={14} />{t("Das hat geholfen", "That helped")}</button>{#if last?.ai || asked.byMail}<button class="b l" disabled={busy} onclick={() => tell({ person: true })}>{t("Lieber mit einem Menschen", "Rather a person")}</button>{:else}<button class="b l" disabled={busy} onclick={() => tell({ happy: -1 })}>{t("Das hat nicht geholfen", "That did not help")}</button>{/if}</div>
+    <div class="acts"><button class={["b l", !asked.lost && "p"]} disabled={busy} onclick={() => tell({ happy: 1 })}><Icon name="check" size={14} />{t("Das hat geholfen", "That helped")}</button>{#if last?.ai || asked.byMail}<button class="b l" disabled={busy} onclick={() => tell({ person: true, ...along() })}>{t("Lieber mit einem Menschen", "Rather a person")}</button>{:else}<button class="b l" disabled={busy} onclick={() => tell({ happy: -1, ...along() })}>{t("Das hat nicht geholfen", "That did not help")}</button>{/if}</div>
   {/if}
   {#if asked.lost}
     <form class="lost" onsubmit={(e) => (e.preventDefault(), other.trim() && void tell({ email: other.trim() }))}>
@@ -99,14 +129,22 @@
     <p class="moved" role="status"><Icon name="check" size={16} />{t(`Danke. Die Antwort geht jetzt an ${asked.mail}.`, `Thank you. The answer now goes to ${asked.mail}.`)}</p>
   {/if}
   {#if fault}<Fault {fault} small />{/if}
-  <form class="on" onsubmit={(e) => (e.preventDefault(), (more.trim() || files.keys.length) && void tell({ text: more, files: files.keys }))}>
+  <form class="on" onsubmit={(e) => (e.preventDefault(), add())}>
     <Clip {files} list />
-    <div class="more"><textarea class="in" rows="1" bind:value={more} onpaste={files.paste} onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(hover: hover)").matches && (e.preventDefault(), e.currentTarget.form?.requestSubmit())} placeholder={t("Noch etwas dazu", "Something more")} aria-label={t("Noch etwas dazu schreiben", "Write something more")}></textarea><Clip {files} /><button class="b l" disabled={(!more.trim() && !files.keys.length) || files.busy || busy}>{t("Senden", "Send")}</button></div>
+    {#if without && files.bad.length}<Without {files} {busy} go={() => tell(without!, true)} />{/if}
+    {#if more.length > MOST}<p class="small long" role="status">{t(`Das sind ${num(more.length)} Zeichen, ${num(MOST)} gehen auf einmal. Lass etwas weg, oder häng es als Datei an.`, `That is ${num(more.length)} characters, ${num(MOST)} work at once. Leave something out, or attach it as a file.`)}</p>{/if}
+    <div class="more"><textarea class="in" rows="1" bind:value={more} onpaste={files.paste} onkeydown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && (e.preventDefault(), add())} placeholder={t("Noch etwas dazu", "Something more")} aria-label={t("Noch etwas dazu schreiben", "Write something more")}></textarea><Clip {files} /><button class="b l" disabled={(!more.trim() && !files.list.length) || more.length > MOST || files.busy || busy}>{t("Senden", "Send")}</button></div>
   </form>
   <p class="small mute foot" bind:this={end}><span>{t(`Anfrage ${asked.number}. Diese Seite sieht nur, wer den Link hat.`, `Request ${asked.number}. Only people with the link see this page.`)}</span><button class="lk" onclick={anew}>{t("Etwas anderes fragen", "Ask something else")}</button></p>
 {:else}<div class="wait" style:height="220px"></div>{/if}
 
 <style>
+  h1:focus {
+    outline: none;
+  }
+  .long {
+    line-height: 1.45;
+  }
   .lead {
     max-width: 48ch;
     line-height: 1.5;
@@ -217,6 +255,13 @@
     gap: 4px 16px;
   }
   @media (max-width: 560px) {
+    .on .more {
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
+    .on .more .in {
+      flex-basis: 100%;
+    }
     .lost .more {
       flex-wrap: wrap;
     }

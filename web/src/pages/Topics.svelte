@@ -8,12 +8,14 @@
   import Icon from "@cell/ui/Icon.svelte";
   import { api, live, type Topic } from "../api.ts";
   import Notices from "../Notices.svelte";
+  import Papers from "../Papers.svelte";
+  import Reading from "../Reading.svelte";
   import Try from "../Try.svelte";
 
   const topics = data(() => api.listTopics(), live);
   const all = $derived(topics.value?.topics ?? []);
   const only = $derived(at.query.get("show") === "drafts");
-  const shown = $derived(only ? all.filter((x) => !x.released) : all);
+  const shown = $derived(only ? all.filter((x) => !x.released).sort((a, b) => b.changedAt.localeCompare(a.changedAt)) : all); // what is new stands first
   const top = $derived(Math.max(1, ...all.map((x) => x.asked)));
   const alone = $derived(all.filter((x) => x.alone).length);
   const drafts = $derived(all.filter((x) => !x.released).length);
@@ -22,7 +24,7 @@
     return me + us ? Math.round((100 * me) / (me + us)) : 0;
   });
   const share = (x: Topic) => (x.byAgent + x.byUs ? (100 * x.byAgent) / (x.byAgent + x.byUs) : 0);
-  let adding = $state(false), title = $state(""), tell = $state("");
+  let giving = $state(false), adding = $state(false), title = $state(""), tell = $state("");
   const doing = new Doing();
   const add = () =>
     doing.do(async () => {
@@ -40,12 +42,13 @@
   </header>
   <div class="acts tools">
     {#if drafts}<div class="seg" role="radiogroup" aria-label={t("Was gezeigt wird", "What is shown")}><button role="radio" aria-checked={!only} onclick={() => go("/topics")}>{t("Alle", "All")}</button><button role="radio" aria-checked={only} onclick={() => go("/topics?show=drafts")}>{t(`Zu bestätigen (${drafts})`, `To confirm (${drafts})`)}</button></div>{/if}
-    <button class="b l add" onclick={() => (adding = true)}><Icon name="plus" size={14} />{t("Neues Thema", "New topic")}</button>
+    <button class="b l add" onclick={() => (giving = true)}><Icon name="clip" size={14} />{t("Aus einer Datei", "From a file")}</button><button class="b l" onclick={() => (adding = true)}><Icon name="plus" size={14} />{t("Neues Thema", "New topic")}</button>
   </div>
+  <Reading />
   {#if topics.fault && !topics.value}<section class="card"><Fault fault={topics.fault} again={topics.again} /></section>
   {:else if !topics.value}<div class="wait" style:height="420px"></div>
   {:else if !shown.length}
-    <section class="card">{#if only}<Empty mood="happy" title={t("Alles ist bestätigt.", "Everything is confirmed.")} />{:else}<Empty mood="listen" title={t("Themen entstehen von selbst.", "Topics come up by themselves.")} text={t("Ich lerne sie aus euren alten Antworten, eurer Website und dem, was ihr mir sagt.", "I learn them from your old answers, your website and what you tell me.")}><a class="b p l" href="/settings">{t("Website lesen lassen", "Have me read the website")}</a></Empty>{/if}</section>
+    <section class="card">{#if only}<Empty mood="happy" title={t("Alles ist bestätigt.", "Everything is confirmed.")} />{:else}<Empty mood="listen" title={t("Themen entstehen von selbst.", "Topics come up by themselves.")} text={t("Ich lerne sie aus euren alten Antworten, eurer Website, aus Dateien und dem, was ihr mir sagt.", "I learn them from your old answers, your website, files and what you tell me.")}><button class="b p l" onclick={() => (giving = true)}>{t("Aus einer Datei lernen", "Learn from a file")}</button><a class="b l" href="/settings">{t("Website lesen lassen", "Have me read the website")}</a></Empty>{/if}</section>
   {:else}
     {#if !only}<div class="grid2"><Try /><Notices /></div>{/if}
     <section class="card">
@@ -70,6 +73,9 @@
   {/if}
 </div>
 
+{#if giving}
+  <Sheet title={t("Woraus soll ich lernen?", "What shall I learn from?")} onclose={() => (giving = false)}><Papers list done={() => (giving = false)} /></Sheet>
+{/if}
 {#if adding}
   <Sheet title={t("Was soll ich wissen?", "What should I know?")} onclose={() => (adding = false)}>
     <form id="topic" class="form" onsubmit={(e) => (e.preventDefault(), void add())}>
@@ -85,6 +91,18 @@
 <style>
   .tools .add {
     margin-left: auto;
+  }
+  @media (max-width: 720px) {
+    .tools .seg {
+      flex-basis: 100%;
+    }
+    .tools .seg button,
+    .tools .b {
+      flex: 1;
+    }
+    .tools .add {
+      margin-left: 0;
+    }
   }
   .row {
     min-height: 64px;

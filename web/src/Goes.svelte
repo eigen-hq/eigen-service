@@ -44,6 +44,12 @@
   li:has(> button) {
     padding-right: 6px;
   }
+  .lk {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--mute);
+    text-underline-offset: 3px;
+  }
   li:has(> .lk) {
     padding-right: 14px;
   }

@@ -26,6 +26,7 @@ type Tried struct {
 	Why  string `json:"why,omitempty"`
 	Ours string `json:"ours,omitempty" jsonschema:"the answer in the company's language, where it is in another one"`
 	Word
+	Before  string      `json:"before,omitempty" jsonschema:"what a colleague should know or look at before it leaves"`
 	Besides string      `json:"besides,omitempty" jsonschema:"what a colleague would have to do beside the answer"`
 	Topic   *Topic      `json:"topic,omitempty" jsonschema:"the topic it takes it for; none: it would found a new one"`
 	Named   string      `json:"named,omitempty" jsonschema:"what a new topic would be called"`
@@ -56,7 +57,7 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 	}
 	lang := who.From(ctx).Lang
 	r := Request{Name: orElse(in.Name, words.T{De: "Alex Beispiel", En: "Alex Example"}.In(s.Lang())), Email: "alex@example.com", Channel: ByPage, State: Working, Kinds: []gate.Kind{}, At: store.Now(), LastAt: store.Now()}
-	ms := []Message{{Dir: "in", Author: "customer", ByName: r.Name, Via: string(ByPage), Text: first2(in.Text, 8000), At: store.Now()}}
+	ms := []Message{{Dir: "in", Author: "customer", ByName: r.Name, Via: string(ByPage), Text: first2(in.Text, textMost), At: store.Now()}}
 	x, ts, err := s.reading(ctx, r, ms, nil, nil)
 	if err != nil {
 		return out, err
@@ -80,7 +81,7 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 			if err := json.Unmarshal(c.Args, &w); err != nil || strings.TrimSpace(w.Text) == "" {
 				return "", false, bad(err)
 			}
-			a := Answer{Text: strings.TrimSpace(w.Text), Ours: strings.TrimSpace(w.Ours), Topics: w.Topics, Besides: strings.TrimSpace(w.Besides)}
+			a := Answer{Text: strings.TrimSpace(w.Text), Ours: strings.TrimSpace(w.Ours), Topics: w.Topics, Before: strings.TrimSpace(w.Before), Besides: strings.TrimSpace(w.Besides)}
 			k, err := s.checkIn(ctx, r, ms, a)
 			if err != nil {
 				return "", false, err
@@ -96,7 +97,7 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 					return "", false, err
 				}
 			}
-			out.Does, out.Text, out.Ours, out.Besides, out.Check, out.Alone = "answers", a.Text, a.Ours, a.Besides, k, len(k.Holds) == 0
+			out.Does, out.Text, out.Ours, out.Before, out.Besides, out.Check, out.Alone = "answers", a.Text, a.Ours, a.Before, a.Besides, k, len(k.Holds) == 0
 			k.Ending = s.ending(ctx, r, who.From(ctx), out.Alone)
 			return "ok", true, nil
 		case "ask":

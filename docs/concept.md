@@ -104,7 +104,11 @@ Whoever asked on the page sees there that the mail did not arrive and puts the a
 answer follows without anyone here. Everyone else comes to a person as a card with the reason, the
 address they probably meant (one they named themselves, or a provider missed by a letter) and their phone
 number. The agent never sends to a guessed address: it may be a stranger's. Better still, it does not
-happen: before a question is sent, the page asks about an address nothing arrives at.
+happen: before a question is sent, the page asks about an address nothing arrives at. Our own mail
+server may say no at once: about the customer's address, then all of this holds just the same; "later", then
+the answer is offered again for a day; or about our own mailbox, then the customer's address is never blamed,
+and the answer, which has its yes, leaves by itself as soon as the mailbox works. On the page the answer
+stands in every one of these cases.
 
 **S-12 The other apps are for the person who asks.** In the talk the agent looks into the CRM and the ERP
 as that person and may do there what it may do here: what leaves the house waits there for a yes. When it
@@ -180,7 +184,9 @@ One press sends it (`sendWord`); it names no result, the request stays open, the
 that has not left yet, and the agent writes a new one with it. What a colleague released stays.
 
 **S-28 An answer can carry a task.** What someone has to do beside it (a label, a letter for the lawyer)
-stands on the card, and such an answer never leaves unread: nobody else would hear of the task.
+stands on the card, and such an answer never leaves unread: nobody else would hear of the task. Once the answer is
+out the task stays on the list by itself until someone says it is done, or takes the answer back. What has to be
+looked at *before* it leaves is said apart from that, on the card and to the agent's own gate.
 
 **S-29 Looked up in the customer's language.** Numbers, days, hours and money are recognised in nine languages,
 words for them included, and sums of proved amounts are worked out. What is not recognised waits for a person.
@@ -192,6 +198,51 @@ whatever model `MODEL_URL` names, and writes down what it would have said. Chang
 then: three when it begins with a topic or the topic changed, then one every two weeks, never more than three a
 day. "Not right" takes the topic back into asking first, teaches the agent, and writes the customer what is right.
 A customer who says it helped has read it over for us.
+
+**S-32 What waits for people is told in one place.** `listWaiting` names every decision, every request nobody
+could prepare an answer for, and a mailbox that no longer opens (after a quarter of an hour: a mail server that
+starts anew is nobody's work). A letter is read before it goes, so its yes is given here; short questions are
+answered where they are listed. Danger and many asking the same are urgent, the rest can wait for the morning.
+
+**S-33 A yes can be for the morning.** Someone who reads at eleven at night agrees now, and the answer leaves at
+eight. Until then it stands under "leaves later", can be sent at once or taken back, and a customer who writes
+again in between takes the yes with them.
+
+**S-34 Nobody's holiday stops a customer.** Everyone who may open the app sees every request and may decide it,
+also one that belongs to a colleague. The card says whose it is.
+
+**S-35 Looking into the other apps is one press.** Where an answer hangs on an order or an invoice, a button has the
+agent look into the CRM and the ERP as the person who pressed it, in the talk beside the request (S-12 holds).
+
+**S-36 What a company has written down already, nobody types in again.** A price list, terms or a page of questions
+and answers, handed over as a file, by an assistant as text, or read on the website, becomes topics to confirm.
+What someone confirmed before changes only with their yes, and the card shows which sentence is new and which one
+goes, also when a colleague said it in passing or it came out of an old answer. Prices from a later day on stand beside today's until then. What is for colleagues only never reaches `tell`.
+
+**S-37 We may write first, one person to one person.** A bike is ready, an appointment has to move: a colleague
+says so in a sentence, the agent writes the mail with its subject, and it always waits for a yes, whatever a topic
+is trusted with. Nobody waits for such a mail, so it counts neither as a request nor in how fast we answer, and
+nothing is learned from it. When the customer writes back it goes on like any request. It is no mailing: one
+customer at a time, and nothing is advertised.
+
+**S-38 "Today" ends at midnight.** An answer may lie there over night, or leave tomorrow at eight. The code looks at
+its days by the calendar: a weekday that is not the date beside it is said before anyone sends it, and so is a
+"today" or "tomorrow" written on another day. In the morning the agent writes such answers anew by itself.
+
+**S-39 The page for customers looks like the company.** Whoever follows a link from a website should see that they are
+still in the same house. The agent takes the logo from the website it reads anyway, and the color out of the logo; the
+button on the website wears it too. Words stay readable in any color, by day and by night: the code reckons what
+stands on a button, nobody has to. Another logo, another color or none at all is one press in the settings or one
+sentence. It keeps nothing of the website but that one picture, and customers get it from here, so the page still
+asks no other address for anything.
+
+**S-40 What someone typed is theirs until it is sent.** Half an answer is still there after one looked at something
+else, or somebody came in; it lives in the open page only. A customer whose connection breaks is told that the
+message leaves by itself when it is back, and it does, once: the page gives each message a key, and what comes twice
+is taken in once. A photo that did not make it is said before the words go without it. Nothing is cut silently.
+
+**S-41 One yes to many can be taken back like any other.** Until the mails leave, one press brings all of them back as
+one thing to decide. What had left already is said.
 
 ## What people see
 

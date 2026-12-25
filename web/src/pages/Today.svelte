@@ -1,15 +1,16 @@
 <script lang="ts">
   // What needs a person, one thing at a time, and what was done without them.
-  import { ago, at, call, data, Doing, first, more, moves, num, t, tell, undo, type Data, type Me } from "@cell/app";
+  import { ago, at, call, data, Doing, first, more, moves, num, t, tell, undo, when, type Data, type Me } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Empty from "@cell/app/Empty.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { api, keyOf as key, many, minutes, needs, over, signs, since, type Decision, type Today } from "../api.ts";
   import Bars from "../Bars.svelte";
   import Card from "../Decision.svelte";
+  import Drafts from "../Drafts.svelte";
   import First from "../First.svelte";
   import Judge from "../Judge.svelte";
   import Quote from "../Quote.svelte";
@@ -22,21 +23,36 @@
   const now = $derived(all.find((d) => key(d) === picked) ?? all[0]);
   const nowKey = $derived(now && key(now));
   const left = $derived(all.length + (v?.more ?? 0));
+  // Led here to one of them (/?card=c12), the list shows where it stands.
+  function reach(list: HTMLElement) {
+    const on = list.querySelector<HTMLElement>('[aria-current="true"]');
+    if (on) list.scrollTop += Math.max(0, on.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom + 24);
+  }
+  /** The page scrolls so that this card begins right below the bar. */
+  const bring = () => {
+    const bar = document.querySelector(".who")?.getBoundingClientRect().bottom ?? 0, top = deck?.getBoundingClientRect().top ?? 0;
+    if (top < bar) scrollBy({ top: top - bar - 16, behavior: moves() ? "smooth" : "auto" });
+  };
+  const pick = (k: string) => ((picked = k), void tick().then(bring));
   function settle(k: string) {
     // The next one comes at once; the server's word follows.
     const i = all.findIndex((d) => key(d) === k), next = all[i + 1] ?? all[i - 1];
     gone = [...gone, k];
     picked = next && next !== all[0] ? key(next) : "";
-    const held = deck?.contains(document.activeElement);
+    const held = !document.activeElement || document.activeElement === document.body || deck?.contains(document.activeElement);
     void tick().then(() => {
       // Who works with the keyboard goes on with the next one.
       if (held) deck?.querySelector("article")?.focus({ preventScroll: true });
-      // A shorter card would leave one looking below it.
-      const top = deck?.getBoundingClientRect().top ?? 0;
-      if (top < 0) scrollBy({ top: top - 24, behavior: moves() ? "smooth" : "auto" });
+      bring(); // a shorter card would leave one looking below it
     });
-    void today.again().then(() => (gone = gone.filter((x) => (today.value?.decisions ?? []).some((d) => key(d) === x) && x === k ? false : x !== k)));
+    void today.again();
+    setTimeout(() => (gone = gone.filter((x) => x !== k)), 5000); // it is still open after all
   }
+  // What is settled stays away until the list knows it too. From then on it may come back, recalled or undone.
+  $effect(() => {
+    const open = new Set(v?.decisions.map(key));
+    untrack(() => gone.some((x) => !open.has(x)) && (gone = gone.filter((x) => open.has(x))));
+  });
 
   let clock = $state(Date.now());
   $effect(() => {
@@ -46,12 +62,13 @@
   const leaving = $derived((v?.leaving ?? []).filter((l) => +new Date(l.at) > clock - 5000));
   const until = (iso: string) => {
     const s = Math.max(0, Math.round((+new Date(iso) - clock) / 1000));
-    return s >= 90 ? t(`in ${Math.round(s / 60)} Min.`, `in ${Math.round(s / 60)} min`) : s > 0 ? t(`in ${s} s`, `in ${s} s`) : t("jetzt", "now");
+    return s >= 5400 ? when(iso) : s >= 90 ? t(`in ${Math.round(s / 60)} Min.`, `in ${Math.round(s / 60)} min`) : s > 0 ? t(`in ${s} s`, `in ${s} s`) : t("jetzt", "now");
   };
   const doing = new Doing();
   const recall = (l: Today["leaving"][number]) =>
     doing.do(async () => {
-      await api.recallAnswer({ message: l.message });
+      if (l.card) await call("postponeProposal", { id: l.card, until: new Date().toISOString() });
+      else await api.recallAnswer({ message: l.message });
       tell(t(`Zurückgeholt. ${first(l.name)} hat nichts bekommen.`, `Recalled. ${first(l.name)} got nothing.`));
       await today.again();
     });
@@ -79,7 +96,7 @@
   const fresh = $derived(!!v && !v.boxes.length && !v.waiting && !v.decisions.length && !v.lately.length && !v.week.came);
 </script>
 
-{#if fresh}<First {me} again={today.again} />
+{#if fresh}<First {me} drafts={v!.drafts} again={today.again} />
 {:else}
   <div class="page">
     <header class="head">
@@ -107,10 +124,10 @@
         {#if all.length > 1}
           <aside aria-label={t("Der Reihe nach", "In order")}>
             <h2 class="ct">{t("Der Reihe nach", "In order")}<span class="end">{num(left)}</span></h2>
-            <ul class="queue" use:more={"y"}>
+            <ul class="queue" use:more={"y"} use:reach>
               {#each all as d (key(d))}
                 <li>
-                  <button class="row" class:on={d === now} aria-current={d === now} onclick={() => (picked = key(d))}>
+                  <button class="row" class:on={d === now} aria-current={d === now} onclick={() => pick(key(d))}>
                     {#if d.request}<Avatar name={d.request.name} size={32} />{:else}<span class="ic"><Icon name={signs[d.card.kind] ?? "ai"} size={16} /></span>{/if}
                     <span class="mid"><span class="cut b1">{d.request ? d.request.gist || d.request.subject : d.card.title}</span><small class="cut">{needs(d)}{#if d.request?.waitsSince}, {since(d.request.waitsSince, clock)}{/if}</small></span>
                     {#if d.request?.urgent}<span class="hot" title={d.request.urgentWhy || t("Eilt", "Urgent")}></span>{/if}
@@ -128,9 +145,9 @@
 
     {#if leaving.length}
       <section class="card">
-        <h2 class="ct"><Icon name="up" />{t("Geht gleich raus", "On its way out")}<span class="end small wide">{t("Noch kannst du es zurückholen", "You can still recall it")}</span></h2>
+        <h2 class="ct"><Icon name="up" />{leaving.every((l) => l.card) ? t("Geht später raus", "Leaves later") : t("Geht gleich raus", "On its way out")}<span class="end small wide">{t("Noch kannst du es zurückholen", "You can still recall it")}</span></h2>
         <ul class="rows">
-          {#each leaving as l (l.message)}
+          {#each leaving as l (`${l.message}/${l.card ?? 0}`)}
             <li class="row">
               {#if l.byAgent}<Mascot mood="neutral" size={32} />{:else}<Avatar name={l.name} size={32} />{/if}
               <a class="mid" href="/requests/{l.request}"><span class="cut b1">{t(`An ${l.name}`, `To ${l.name}`)}</span><small class="cut">{l.gist}</small></a>
@@ -189,7 +206,7 @@
             </section>
           {/if}
           {#if v.drafts}
-            <a class="card row2 go" href="/topics?show=drafts"><Mascot mood="think" size={44} /><div class="grow"><p class="t-title">{v.drafts === 1 ? t("Ein Thema wartet auf dein Ja.", "One topic waits for your yes.") : t(`${v.drafts} Themen warten auf dein Ja.`, `${v.drafts} topics wait for your yes.`)}</p><p class="t2">{t("Das habe ich aus euren alten Antworten gelesen. Stimmt es noch?", "I read this in your old answers. Does it still hold?")}</p></div><Icon name="arrow" size={18} /></a>
+            <Drafts many={v.drafts} />
           {/if}
         </div>
       </div>
@@ -320,12 +337,6 @@
   .grow {
     flex: 1;
     min-width: 0;
-  }
-  .go :global(svg:last-child) {
-    transition: transform var(--d2) var(--ease);
-  }
-  .go:hover :global(svg:last-child) {
-    transform: translateX(4px);
   }
   .bar {
     height: 6px;

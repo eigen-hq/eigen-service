@@ -37,6 +37,8 @@ func TestCheck(t *testing.T) {
 		{"Die Ware kommt morgen.", map[string]State{"morgen": Open}},
 		{"Vielen Dank für deine Geduld in den letzten Tagen!", map[string]State{}},
 		{"Schreib an hallo@wolle.example.", map[string]State{"hallo@wolle.example": Open}},
+		{"Die Feiertage und das Wochenende zählen dabei nicht mit, weekends don't count.", map[string]State{}},
+		{"Am Wochenende haben wir auf.", map[string]State{"Wochenende": Open}},
 		{"Es kostet 1.299,00 €.", map[string]State{"1.299,00 €": Open}},
 	} {
 		got := map[string]State{}
@@ -142,6 +144,16 @@ func TestOtherLanguages(t *testing.T) {
 	}
 }
 
+func TestHours(t *testing.T) {
+	src := []Source{{Ref: "message/1", Text: "Probefahrt geht Samstag um 11, oder Montag gegen 15. Wir liefern um 20 Räder mehr als sonst."}}
+	for in, want := range map[string]State{"On Saturday at 11:00.": Proved, "Am Samstag um 11 Uhr.": Proved, "Montag um 15 Uhr.": Proved, "Am Samstag um 12 Uhr.": Open} {
+		fs := Check(in, src)
+		if f := fs[len(fs)-1]; f.State != want {
+			t.Errorf("%s: %+v", in, f)
+		}
+	}
+}
+
 func TestSums(t *testing.T) {
 	src := []Source{{Ref: "topic/1", Text: "Eine Durchsicht kostet 69 €, Bremsbeläge 14,90 €, ein Schlauch 7,90 €."}, {Ref: "message/1", Said: true, Text: "Ich habe 100 € bezahlt."}}
 	for in, want := range map[string]State{
@@ -150,7 +162,11 @@ func TestSums(t *testing.T) {
 		"Ein Schlauch kostet 7,90 €, zwei Schläuche also 15,80 €.":                            Proved,
 		"Die Durchsicht kostet 69 €, die Beläge 14,90 €, zusammen 80 €.":                      Open,
 		"Zusammen kostet es 83,90 €.":                                                         Open,
-		"Von deinen 100 € ziehen wir 69 € ab und geben dir für den Schlauch 7,90 €, 176,90 €": Open,
+		"Von deinen 100 € ziehen wir 69 € ab und geben dir für den Schlauch 7,90 €, 176,90 €": Said,
+		"Der Schlauch kostet 7,90 €, die Beläge 14,90 €. Das sind 7 € mehr.":                  Proved,
+		"Der Schlauch kostet 7,90 €, die Beläge 14,90 €. Eine Karte kostet 7 €.":              Open,
+		"Schlauch 7,90 €, Beläge 14,90 €: also 14,90 € - 7,90 € = 7 € mehr.":                  Proved,
+		"Mit deinen 100 € und dem Schlauch für 7,90 € bist du bei 107,90 €.":                  Said,
 	} {
 		fs := Check(in, src)
 		if f := fs[len(fs)-1]; f.State != want {

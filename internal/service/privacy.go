@@ -157,7 +157,7 @@ func (s *Service) forget(ctx context.Context, rs []Request, customers ...int64) 
 					}
 				}
 			}
-			ps, err := store.All[int64](ctx, s.DB, `SELECT id FROM proposal WHERE ref=?`, ref(r.ID))
+			ps, err := store.All[int64](ctx, s.DB, `SELECT id FROM proposal WHERE ref=? OR ref IN (SELECT 'todo/'||id FROM message WHERE request=?)`, ref(r.ID), r.ID)
 			if err != nil {
 				return err
 			}

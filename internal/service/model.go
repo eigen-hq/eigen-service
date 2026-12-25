@@ -11,6 +11,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/files"
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
 )
 
@@ -33,6 +34,7 @@ const (
 	ByPage      Channel = "page"
 	ByPhone     Channel = "phone"
 	ByAssistant Channel = "assistant"
+	ByUs        Channel = "us" // we wrote first
 )
 
 // Customer is someone who asked.
@@ -180,13 +182,16 @@ type House struct {
 	Keep    int    `json:"keep" jsonschema:"how many months after it was settled a request is deleted for good; 0: never"`
 	Imprint string `json:"imprint,omitempty" jsonschema:"the address of the website's imprint; the public page links it"`
 	Privacy string `json:"privacy,omitempty" jsonschema:"the address of the website's privacy notice; the public page links it"`
+	Color   string `json:"color,omitempty" jsonschema:"the public page's color: #rrggbb; none: black and white; empty: the one in the logo"`
+	Logo    int64  `json:"logo,omitempty" jsonschema:"a picture put in as the logo; 0: the website's"`
+	Brand   Brand  `json:"brand" db:"-" jsonschema:"how the public page looks right now"`
 }
 
 // between is a word while someone waits: we are on it. A rule sends it, or a person. It answers nothing.
 const between = "between"
 
 func (s *Service) house(ctx context.Context) (House, error) {
-	return store.One[House](ctx, s.DB, `SELECT about, voice, website, page, hello, soon, keep, imprint, privacy FROM house`)
+	return store.One[House](ctx, s.DB, `SELECT about, voice, website, page, hello, soon, keep, imprint, privacy, color, logo FROM house`)
 }
 
 func ref(id int64) string { return fmt.Sprintf("request/%d", id) }
@@ -194,9 +199,18 @@ func ref(id int64) string { return fmt.Sprintf("request/%d", id) }
 // note names a request in the log.
 func note(ctx context.Context, r Request) { store.Note(ctx, ref(r.ID), r.Name) }
 
-// cards are the open steps, about one thing or (ref empty) all of them, the weightiest first.
+// titled is what a prepared answer is called, also where only its title shows.
+func titled(r Request) words.T {
+	if r.Channel == ByUs && r.AnsweredAt == "" {
+		return words.T{De: "Nachricht an " + r.Name + ": " + r.Gist, En: "Message to " + r.Name + ": " + r.Gist}
+	}
+	return words.T{De: "Antwort an " + r.Name + ": " + r.Gist, En: "Answer to " + r.Name + ": " + r.Gist}
+}
+
+// cards are the open steps, about one thing (then also what has its yes for later) or (ref empty) all
+// of them, the weightiest first. One that was to happen later and did not work is open again.
 func (s *Service) cards(ctx context.Context, ref string) ([]desk.Proposal, error) {
-	return store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE state='open' AND (?='' OR ref=?) ORDER BY rank DESC, id`, ref, ref)
+	return store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE (state IN ('open','failed') OR state='timed' AND ?<>'') AND (?='' OR ref=?) ORDER BY rank DESC, id`, ref, ref, ref)
 }
 
 func first(s string, n int) string {

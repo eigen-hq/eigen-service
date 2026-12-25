@@ -82,7 +82,7 @@ CREATE TABLE request (
   id INTEGER PRIMARY KEY AUTOINCREMENT, -- the number customers see, never given twice
   customer INTEGER NOT NULL REFERENCES customer(id),
   box INTEGER REFERENCES box(id) ON DELETE SET NULL,
-  channel TEXT NOT NULL,              -- mail, page, phone, assistant
+  channel TEXT NOT NULL,              -- mail, page, phone, assistant, us
   subject TEXT NOT NULL DEFAULT '',
   gist TEXT NOT NULL DEFAULT '',      -- what they want, in one sentence
   topic INTEGER REFERENCES topic(id),

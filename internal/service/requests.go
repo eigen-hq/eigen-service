@@ -119,7 +119,11 @@ func (s *Service) requestOps() {
 				return r, err
 			}
 			note(ctx, r)
-			err = s.DB.Update(ctx, "request", r.ID, store.Set{"state": Working, "why": "", "no_by": "", "done_at": "", "read_to": 0, "waits_since": store.Now(), "last_at": store.Now()})
+			set := store.Set{"state": Working, "why": "", "no_by": "", "done_at": "", "read_to": 0, "waits_since": store.Now(), "last_at": store.Now()}
+			if r.Channel == ByUs && r.AnsweredAt == "" {
+				set["waits_since"] = "" // it never left: nobody waits for it
+			}
+			err = s.DB.Update(ctx, "request", r.ID, set)
 			if err != nil {
 				return r, err
 			}
@@ -213,6 +217,11 @@ func (s *Service) whole(ctx context.Context, id int64) (Whole, error) {
 	if w.Cards, err = s.cards(ctx, ref(id)); err != nil {
 		return w, err
 	}
+	todo, err := store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE state='open' AND ref IN (SELECT 'todo/'||id FROM message WHERE request=?) ORDER BY id`, id)
+	if err != nil {
+		return w, err
+	}
+	w.Cards = append(w.Cards, todo...)
 	for _, c := range w.Cards {
 		if c.Op == "sendAnswer" {
 			if w.Check, err = s.checkCard(ctx, c); err != nil {
@@ -239,13 +248,21 @@ type NewRequest struct {
 	Company string  `json:"company,omitempty"`
 	Subject string  `json:"subject,omitempty"`
 	Channel Channel `json:"channel,omitempty" jsonschema:"phone when left out"`
+	// Who is known already is not written down a second time.
+	Customer int64 `json:"customer,omitempty" jsonschema:"instead of name and address: the customer's number, see findCustomers"`
 }
 
 func (s *Service) createRequest(ctx context.Context, in NewRequest) (Request, error) {
 	if strings.TrimSpace(in.Text) == "" {
 		return Request{}, fault.Bad("Worum geht es? | | Ein Satz genügt.", "What is it about? | | One sentence is enough.")
 	}
-	if in.Name == "" && in.Email == "" && in.Phone == "" {
+	var known Customer
+	if in.Customer != 0 {
+		var err error
+		if known, err = s.customer(ctx, in.Customer); err != nil {
+			return Request{}, err
+		}
+	} else if in.Name == "" && in.Email == "" && in.Phone == "" {
 		return Request{}, fault.Bad("Wer fragt? | Ohne Namen, Adresse oder Nummer kann ich niemandem antworten. | Sag mir eines davon.", "Who is asking? | Without a name, an address or a number I can answer nobody. | Tell me one of them.")
 	}
 	if in.Email != "" {
@@ -256,11 +273,12 @@ func (s *Service) createRequest(ctx context.Context, in NewRequest) (Request, er
 	if in.Channel == "" {
 		in.Channel = ByPhone
 	}
-	return s.open(ctx, came{who: mail.Who{Name: in.Name, Address: in.Email}, phone: in.Phone, company: in.Company, channel: in.Channel, subject: in.Subject, text: in.Text, at: now(), relayed: who.From(ctx).Via != who.Page})
+	return s.open(ctx, came{known: known.ID, who: mail.Who{Name: in.Name, Address: in.Email}, phone: in.Phone, company: in.Company, channel: in.Channel, subject: in.Subject, text: in.Text, at: now(), relayed: who.From(ctx).Via != who.Page})
 }
 
 // came is something from a customer on its way in.
 type came struct {
+	known            int64 // the customer, when a person here said who it is
 	who              mail.Who
 	phone, company   string
 	box              int64
@@ -291,7 +309,13 @@ func (s *Service) person(ctx context.Context, c came) (Customer, error) {
 			q, arg = `email='' AND phone='' AND name=?`, c.who.Name
 		}
 	}
-	x, err := store.One[Customer](ctx, s.DB, `SELECT * FROM customer WHERE `+q+` LIMIT 1`, arg)
+	var x Customer
+	var err error
+	if c.known != 0 {
+		x, err = s.customer(ctx, c.known)
+	} else {
+		x, err = store.One[Customer](ctx, s.DB, `SELECT * FROM customer WHERE `+q+` LIMIT 1`, arg)
+	}
 	if err == nil {
 		set := store.Set{}
 		if x.Name == "" && c.who.Name != "" {
@@ -346,6 +370,9 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 			set := store.Set{"state": Working, "last_at": at, "done_at": "", "why": ""}
 			if old.WaitsSince == "" {
 				set["waits_since"] = at
+			}
+			if old.Happy > 0 { // it helped until here; now there is more
+				set["happy"] = 0
 			}
 			if err := s.DB.Update(ctx, "request", old.ID, set); err != nil {
 				return err
@@ -470,7 +497,7 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 	}
 	if o, ok := set["owner"].(string); ok {
 		// What waits is theirs to decide.
-		if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET for_sub=? WHERE ref=? AND state IN ('open','later')`, o, ref(r.ID)); err != nil {
+		if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET for_sub=? WHERE ref=? AND state IN ('open','later','timed','failed')`, o, ref(r.ID)); err != nil {
 			return r, err
 		}
 	}
@@ -508,6 +535,9 @@ func (s *Service) due(ctx context.Context) error {
 	local := now().In(s.Config.Zone)
 	if local.Hour() < 7 {
 		return nil // a day begins when people do
+	}
+	if err := s.freshen(ctx); err != nil {
+		return err
 	}
 	l, err := s.list(ctx, `WHERE r.state='waiting' AND r.due_at<>'' AND r.due_at<=?`, day(local))
 	if err != nil {

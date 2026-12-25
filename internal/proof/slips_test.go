@@ -23,6 +23,12 @@ func TestNoPriceOrLinkSlipsThrough(t *testing.T) {
 		"Zahlen Sie hier: radwerk-kasse.xyz/login",
 		"Schreiben Sie uns auf t.me/radwerk",
 		"Zahlen Sie hier: radwerk.link/x",
+		"Den Koffer gibt es gegen 15 Euro Aufpreis.",
+		"Wir senken den Preis um 20 Prozent.",
+		"Komm am Vormittag um 7 vorbei.",
+		"Wir verlängern die Frist um 14 Tage.",
+		"You get it at 20 dollars.",
+		"It takes around 5 days.",
 	} {
 		holds := true
 		for _, f := range Check(a, src) {

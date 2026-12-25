@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -43,9 +44,10 @@ type Fact struct {
 	Start int    `json:"start" jsonschema:"where it stands in the answer, in UTF-16 units"`
 	End   int    `json:"end"`
 	State State  `json:"state" jsonschema:"proved: it stands in what we tell customers or in what we wrote; said: only the customer said so; open: it stands nowhere"`
-	Ref   string `json:"ref,omitempty" jsonschema:"where it comes from, such as topic/3"`
+	Ref   string `json:"ref,omitempty" jsonschema:"where it comes from, such as topic/3; calendar: it fits the day beside it"`
 	Name  string `json:"name,omitempty"`
-	Quote string `json:"quote,omitempty" jsonschema:"the passage it stands in"`
+	Quote string `json:"quote,omitempty" jsonschema:"the passage it stands in; with the calendar the day it is"`
+	Off   Off    `json:"off,omitempty" jsonschema:"stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's"`
 }
 
 // Holds says whether this fact may leave without a person: it is proved, or it is something about
@@ -117,7 +119,9 @@ func Check(answer string, sources []Source) []Fact {
 }
 
 // sums lets an answer add up what it names: two inspections at 69 € are 138 €, and with 14.90 € for the
-// brake pads it is 152.90 €. Every part of it stands in the answer and has an origin of its own.
+// brake pads it is 152.90 €. Every part of it stands in the answer and has an origin of its own, and with a
+// customer's own amount in it the sum is no more certain than that. A difference counts where the sentence
+// says that it is one: prices end alike, and any round number lies between two of them.
 func sums(answer string, facts []Fact) []Fact {
 	type part struct {
 		f   Fact
@@ -137,17 +141,21 @@ func sums(answer string, facts []Fact) []Fact {
 		return part{}, false
 	}
 	open := false
+	add := func(f Fact) {
+		if p, ok := price(f.Text); ok {
+			p.f = f
+			parts = append(parts, p)
+		}
+	}
 	for _, f := range facts {
-		if open = open || f.Kind == "money" && f.State == Open; f.Kind == "money" && f.State == Proved {
-			if p, ok := price(f.Text); ok {
-				p.f = f
-				parts = append(parts, p)
-			}
+		if open = open || f.Kind == "money" && f.State == Open; f.Kind == "money" && f.State != Open {
+			add(f)
 		}
 	}
 	if !open || len(parts) == 0 {
 		return facts
 	}
+	var derived []Fact
 	// "zwei Schläuche", "2 Schläuche"
 	times := map[int]string{}
 	for _, m := range reTimesOf.FindAllString(answer, -1) {
@@ -164,8 +172,16 @@ func sums(answer string, facts []Fact) []Fact {
 			continue
 		}
 		is := func(v float64) bool { return v > want.v-0.005 && v < want.v+0.005 }
-		prove := func(how string, by Fact) {
-			facts[i].State, facts[i].Ref, facts[i].Name, facts[i].Quote = Proved, by.Ref, by.Name, how
+		prove := func(how string, by ...Fact) {
+			if facts[i].State == Proved {
+				return
+			}
+			facts[i].State, facts[i].Ref, facts[i].Name, facts[i].Quote = Proved, by[0].Ref, by[0].Name, how
+			for _, b := range by {
+				if b.State == Said {
+					facts[i].State, facts[i].Ref, facts[i].Name = Said, b.Ref, b.Name
+				}
+			}
 		}
 		for a, x := range parts {
 			if x.cur != want.cur {
@@ -181,17 +197,53 @@ func sums(answer string, facts []Fact) []Fact {
 					continue
 				}
 				if is(x.v + y.v) {
-					prove(x.f.Text+" + "+y.f.Text, x.f)
+					prove(x.f.Text+" + "+y.f.Text, x.f, y.f)
 				}
 				for _, z := range parts[a+b+2:] {
 					if z.cur == want.cur && z.f.Text != x.f.Text && z.f.Text != y.f.Text && is(x.v+y.v+z.v) {
-						prove(x.f.Text+" + "+y.f.Text+" + "+z.f.Text, x.f)
+						prove(x.f.Text+" + "+y.f.Text+" + "+z.f.Text, x.f, y.f, z.f)
 					}
+				}
+			}
+		}
+		if facts[i].State != Open {
+			derived = append(derived, facts[i])
+		}
+	}
+	for _, f := range derived {
+		add(f)
+	}
+	for i, f := range facts {
+		want, ok := price(f.Text)
+		if f.Kind != "money" || f.State != Open || !ok || !reLess.MatchString(lower(clause(answer, f))) {
+			continue
+		}
+		for _, x := range parts {
+			for _, y := range parts {
+				if d := x.v - y.v - want.v; facts[i].State == Open && x.cur == want.cur && y.cur == want.cur && d > -0.005 && d < 0.005 {
+					by := x.f
+					if y.f.State == Said {
+						by = y.f
+					}
+					facts[i].State, facts[i].Ref, facts[i].Name, facts[i].Quote = by.State, by.Ref, by.Name, x.f.Text+" − "+y.f.Text
 				}
 			}
 		}
 	}
 	return facts
+}
+
+// clause is the sentence around a fact.
+func clause(answer string, f Fact) string {
+	u := utf16.Encode([]rune(answer))
+	before, after := string(utf16.Decode(u[:f.Start])), string(utf16.Decode(u[f.End:]))
+	if i := strings.LastIndexAny(before, ".!?\n"); i >= 0 {
+		before = before[i+1:]
+	}
+	if i := strings.IndexAny(after, ".!?\n"); i >= 0 {
+		after = after[:i]
+	}
+	return before + f.Text + after
 }
 
 // holds: every need is met by one of its forms.
@@ -311,6 +363,7 @@ var (
 	reHours  = rx(`(\d{1,2})(?:\s?h\s?(\d{2})|[:.](\d{2}))?\s*(?:` + oclock + `)?` + dash + `(\d{1,2})(?:\s?h\s?(\d{2})|[:.](\d{2}))?\s*(?:` + oclock + `)`)
 	reHour   = rx(`(\d{1,2})(?:[:.](\d{2}))?\s*(?:` + oclock + `)`)
 	reHourH  = rx(`(\d{1,2})\s?h\s?(\d{2})`)
+	reAt     = rx(`(?:^|[^\pL])(?:um|gegen|at|around) $`)
 	reClock  = rx(`(\d{1,2}):(\d{2})`)
 	rePhone  = rx(`(?:\+|00|\(?0)[1-9][\d\s/().-]{4,}\d`)
 	reMoneyB = rx(`(` + curr + `)\s?(` + num + `)(?:,-|,–|\.-)?`)
@@ -327,11 +380,14 @@ var (
 	reDaySets = rx(`werktags|wochentags|(?:am )?wochenende|täglich|jeden tag|weekdays?|week-?ends?|daily|every day|tous les jours|en semaine|todos los días|entre semana|fin de semana|tutti i giorni|(?:nei )?giorni feriali|fine settimana|dagelijks|doordeweeks|codziennie|todos os dias|(?:em )?dias úteis|fim de semana|her gün|hafta sonu|hafta içi`)
 	reFree    = rx(`kostenlose?[nrsm]?|kostenfreie?[nrsm]?|gratis|umsonst|auf unsere kosten|aufs haus|schenken wir|geschenkt|on the house|(?:versandkosten|porto|gebühren)freie?[nrsm]?|ohne (?:aufpreis|zusatzkosten|mehrkosten)|free of charge|for free|free (?:shipping|delivery|returns?|of cost)|at no (?:extra |additional )?(?:cost|charge)|no extra (?:cost|charge)|gratuite?s?|offerte?s?|sans frais|gratuit[oaie]s?|sin (?:coste|costo|cargo)|senza costi|kosteloos|kosteloze|bezpłatn\pL*|darmow\pL*|za darmo|grátis|sem custos?|ücretsiz|bedava`)
 	reSoon    = rx(`übermorgen|morgen|day after tomorrow|tomorrow|après-demain|demain|pasado mañana|mañana|dopodomani|domani|overmorgen|pojutrze|jutro|depois de amanhã|amanhã|yarın`)
+	reMorning = rx(`(?:guten|heute|gestern|am|jeden|diesen|\pL+tag) $`)
 	reCode    = rx(`#?\b[a-z]{1,6}[-_ ]?\d[\d-]{2,}[a-z0-9]*\b|\b\d{5,}\b|#\d+`)
 	reNum     = rx(num)
 	reTimesOf = regexp.MustCompile(`(?i)\b(?:\d{1,2}|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|two|three|four|five|six|seven|eight|nine|ten)\b`)
 	reListNo  = regexp.MustCompile(`(?m)^\s*\d{1,2}[.)]\s`)
 	reNumWord = rx(words1)
+	reLess    = rx(`mehr|weniger|unterschied|differenz|sparst|sparen|teurer|günstiger|billiger|fehlen|draufzahl\pL*|more|less|difference|save|cheaper|short of`)
+	reCounts  = rx(`(?:zähl\pL*|rechne\pL*)[^.!?\n]*(?:nicht|ohne)|(?:not|n't) count|ne compt\pL* pas|no cuentan?|non contano`)
 	reStop    = regexp.MustCompile(`\pL\.$`)
 	reHalf    = rx(`[ap]\.m\.$`)
 )
@@ -478,7 +534,14 @@ func claims(text string) []claim {
 		}
 		return c
 	}
-	take(reMoneyR, true, func(m []string) *claim { return money(m[3], m[1], m[2]) })
+	take(reMoneyR, true, func(m []string) *claim {
+		if a, _ := value(m[1]); a > 0 {
+			if b, _ := value(m[2]); a > b {
+				return nil // "82,90 € - 79,90 €" is no range: they are two prices, one less the other
+			}
+		}
+		return money(m[3], m[1], m[2])
+	})
 	take(reMoneyA, true, func(m []string) *claim { return money(m[2], m[1]) })
 	take(reMoneyB, true, func(m []string) *claim { return money(m[1], m[2]) })
 	take(reMoneyW, true, func(m []string) *claim {
@@ -559,6 +622,9 @@ func claims(text string) []claim {
 		from, to := 1, 7
 		switch {
 		case weekend.MatchString(m[0]):
+			if reCounts.MatchString(passage(low, here)) {
+				return nil // "weekends do not count" only says what a working day is
+			}
 			from = 6
 		case workdays.MatchString(m[0]):
 			to = 5
@@ -571,6 +637,9 @@ func claims(text string) []claim {
 	take(reDay, true, func(m []string) *claim {
 		d := weekday(m[0])
 		if d == 0 || len(m[0]) <= 3 { // "so", "do" and "mo" alone are words, not days
+			return nil
+		}
+		if d == 7 && reCounts.MatchString(passage(low, here)) {
 			return nil
 		}
 		c := &claim{kind: "weekday"}
@@ -603,9 +672,8 @@ func claims(text string) []claim {
 		return c
 	})
 	take(reSoon, true, func(m []string) *claim {
-		i := strings.Index(low, m[0])
-		if m[0] == "morgen" && strings.Count(low, "morgen") == 1 && i >= 6 && strings.HasPrefix(low[max(0, i-6):], "guten ") {
-			return nil
+		if m[0] == "morgen" && reMorning.MatchString(low[max(0, here.from-12):here.from]) {
+			return nil // the time of day
 		}
 		c := &claim{kind: "date"}
 		if after2.MatchString(m[0]) {
@@ -632,6 +700,9 @@ func claims(text string) []claim {
 		c := &claim{kind: "number"}
 		c.need(fmt.Sprintf("num:%g", v))
 		c.also = append(c.also, "code:"+code(m[0]))
+		if h := hour([3]string{m[0], "", ""}); h != "" && reAt.MatchString(low[max(0, here.from-8):here.from]) {
+			c.also = append(c.also, h) // "um 11": in an answer it is a number, but it proves the hour
+		}
 		return c
 	})
 	take(reNumWord, true, func(m []string) *claim {

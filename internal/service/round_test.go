@@ -592,6 +592,59 @@ func TestSomethingBesides(t *testing.T) {
 	if x.Request.State != You || len(x.Cards) != 1 || laid(x).Besides != "Das Etikett schicken." || !strings.Contains(x.Cards[0].Why, "tun muss") {
 		t.Fatalf("%+v %+v", x.Request, x.Cards)
 	}
+
+	// Sent, it stays on the list until it is done; recalled, it is part of the answer again.
+	do[any](w, "acceptProposal", map[string]any{"id": x.Cards[0].ID})
+	x = w.only()
+	d := do[Today](w, "getToday", nil).Decisions
+	if x.Request.State != Waiting || len(x.Cards) != 1 || x.Cards[0].Kind != "todo" || len(d) != 1 || d[0].Request == nil || d[0].Card.Title != "Das Etikett schicken." {
+		t.Fatalf("%+v %+v", x.Cards, d)
+	}
+	do[Request](w, "recallAnswer", map[string]any{"message": w.out().ID})
+	if x = w.only(); len(x.Cards) != 1 || laid(x).Besides != "Das Etikett schicken." {
+		t.Fatalf("%+v", x.Cards)
+	}
+	do[any](w, "acceptProposal", map[string]any{"id": x.Cards[0].ID})
+	do[any](w, "acceptProposal", map[string]any{"id": w.only().Cards[0].ID})
+	if x = w.only(); len(x.Cards) != 0 || x.Request.State != Waiting {
+		t.Fatalf("%+v %+v", x.Request, x.Cards)
+	}
+}
+
+// What goes to many comes back with one press, as one thing to decide, and a call from someone we know is theirs.
+func TestAllOfThemBack(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	ship := w.topic("Versand", shipping, false)
+	var ids []int64
+	for _, n := range []string{"lena", "tom", "mia"} {
+		w.mail(n+"@kunde.example", "Lastschrift", "Die Lastschrift geht nicht.")
+	}
+	for _, r := range do[Requests](w, "findRequests", map[string]any{"waits": true}).Requests {
+		ids = append(ids, r.ID)
+		do[Request](w, "changeRequest", map[string]any{"request": r.ID, "topic": ship.ID})
+	}
+	raw, _ := json.Marshal(ManyIn{Topic: ship.ID, Since: store.Time(now().Add(-time.Hour)), Text: "Es geht wieder."})
+	p, err := w.s.Desk.Propose(w.ctx, desk.Proposal{Op: "answerMany", Input: raw, Kind: "sudden", Ref: topicRef(ship.ID), Title: "Lastschrift geht nicht"})
+	w.ok(err)
+	do[any](w, "acceptProposal", map[string]any{"id": p.ID, "changes": map[string]any{"text": "Es geht wieder, seit eben."}})
+	if d := do[Today](w, "getToday", nil); len(ids) != 3 || len(d.Leaving) != 3 || len(d.Decisions) != 0 {
+		t.Fatalf("%v %+v", ids, d)
+	}
+	got := do[Recalled](w, "recallMany", map[string]any{"card": p.ID})
+	d := do[Today](w, "getToday", nil)
+	if got.Recalled != 3 || len(d.Leaving) != 0 || d.Waiting != 3 || len(d.Decisions) != 1 || len(d.Decisions[0].Same) != 3 || !strings.Contains(string(d.Decisions[0].Card.Input), "seit eben") {
+		t.Fatalf("%+v %+v", got, d)
+	}
+	if _, err := op.Call[any](w.ctx, w.s.R, "recallMany", map[string]any{"card": p.ID}); err == nil {
+		t.Error("recalled twice")
+	}
+
+	lena := do[Whole](w, "getRequest", map[string]any{"request": ids[0]}).Customer
+	r := do[Request](w, "createRequest", map[string]any{"customer": lena.ID, "text": "Fragt, wann das Paket kommt"})
+	if r.Customer != lena.ID || r.Email != lena.Email || r.ID == ids[0] {
+		t.Errorf("%+v", r)
+	}
 }
 
 // What left alone is read over now and then; "not right" puts it right for the customer and for all to come.
@@ -651,5 +704,55 @@ func TestReadOver(t *testing.T) {
 	z = do[Whole](w, "getRequest", map[string]any{"request": r.ID})
 	if _, err := op.Call[Request](w.ctx, w.s.R, "judgeAnswer", judgeIn{Message: z.Messages[len(z.Messages)-1].ID, Right: true}); err == nil {
 		t.Fatal("a person had read that one")
+	}
+}
+
+// The connection breaks right after someone pressed "Ask": what they send once more is still one question,
+// and nothing of it is lost.
+func TestSentOnceMore(t *testing.T) {
+	w := start(t)
+	do[House](w, "changeHouse", map[string]any{"page": true})
+	srv := httptest.NewServer(w.s.Handler())
+	defer srv.Close()
+	up, _ := w.upload(srv, "bremse.png", png)
+	ask := map[string]any{"text": "Was ist das?", "email": "lena@kunde.example", "files": []any{up["key"]}, "key": "a-key-of-the-page-1"}
+	var one, two map[string]string
+	if a, b := w.web(srv, "POST", "/ask/api/new", ask, &one), w.web(srv, "POST", "/ask/api/new", ask, &two); a != 200 || b != 200 || one["token"] != two["token"] {
+		t.Fatal(a, b, one, two)
+	}
+	w.idle()
+	at := "/ask/api/at/" + one["token"]
+	x := w.only()
+	do[Sent](w, "sendAnswer", map[string]any{"request": x.Request.ID, "text": "Eine Bremse."})
+	w.idle()
+	x = w.only()
+	w.ok(w.s.deliver(w.ctx, sendJob{x.Messages[len(x.Messages)-1].ID}))
+	var a Asked
+	if w.web(srv, "POST", at, map[string]any{"happy": 1}, &a); a.Happy != 1 {
+		t.Fatalf("%+v", a)
+	}
+	// They have one more thing: what they said about the answer was about the answer before.
+	more := map[string]any{"text": "Und was kostet sie?", "key": "a-key-of-the-page-2"}
+	w.web(srv, "POST", at, more, nil)
+	a = Asked{}
+	if w.web(srv, "POST", at, more, &a); len(a.Turns) != 3 || a.Happy != 0 {
+		t.Fatalf("%+v", a)
+	}
+	w.idle()
+	w.web(srv, "POST", at, map[string]any{"happy": -1, "text": "Das meinte ich nicht."}, nil)
+	a = Asked{}
+	if w.web(srv, "GET", at, nil, &a); a.Happy != -1 || a.Turns[len(a.Turns)-1].Text != "Das meinte ich nicht." {
+		t.Fatalf("%+v", a)
+	}
+	w.idle()
+	do[Sent](w, "sendAnswer", map[string]any{"request": x.Request.ID, "text": "Ein Paar kostet 12 €."})
+	w.idle()
+	a = Asked{}
+	if w.web(srv, "GET", at, nil, &a); a.Happy != 0 {
+		t.Fatalf("the new answer may be the right one: %+v", a)
+	}
+	// Too long is said, not cut.
+	if st := w.web(srv, "POST", at, map[string]any{"text": strings.Repeat("a ", textMost)}, nil); st != 400 {
+		t.Fatal(st)
 	}
 }

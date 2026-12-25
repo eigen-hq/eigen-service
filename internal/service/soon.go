@@ -174,7 +174,7 @@ func (s *Service) sendWord(ctx context.Context, in wordIn) (Request, error) {
 		return r, err
 	}
 	// What the card offered is said.
-	if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET input=json_remove(input,'$.meanwhile','$.meanwhileOurs') WHERE ref=? AND op='tellAgent' AND state IN ('open','later')`, ref(r.ID)); err != nil {
+	if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET input=json_remove(input,'$.meanwhile','$.meanwhileOurs') WHERE ref=? AND op='tellAgent' AND state IN ('open','later','timed','failed')`, ref(r.ID)); err != nil {
 		return r, err
 	}
 	return s.request(ctx, r.ID)

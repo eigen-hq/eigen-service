@@ -1,6 +1,6 @@
 <script lang="ts">
   // What came along with a message: pictures to see, papers to open.
-  import { fileURL } from "@cell/app";
+  import { fileURL, view } from "@cell/app";
   import Icon from "@cell/ui/Icon.svelte";
   let { files, small = false }: { files: { id: number; name: string; mime: string }[]; small?: boolean } = $props();
 </script>
@@ -8,7 +8,7 @@
 {#if files.length}
   <ul class:small>
     {#each files as f (f.id)}
-      <li><a class={f.mime.startsWith("image/") ? "pic" : "file"} href={fileURL(f.id)} target="_blank" rel="noreferrer">{#if f.mime.startsWith("image/")}<img src={fileURL(f.id)} alt={f.name} loading="lazy" />{:else}<Icon name="clip" size={14} /><span class="cut">{f.name}</span>{/if}</a></li>
+      <li><a class={f.mime.startsWith("image/") ? "pic" : "file"} href={fileURL(f.id)} onclick={(e) => !e.metaKey && !e.ctrlKey && (e.preventDefault(), view(f, files))}>{#if f.mime.startsWith("image/")}<img src={fileURL(f.id)} alt={f.name} loading="lazy" />{:else}<Icon name="clip" size={14} /><span class="cut">{f.name}</span>{/if}</a></li>
     {/each}
   </ul>
 {/if}

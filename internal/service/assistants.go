@@ -87,7 +87,7 @@ func (s *Service) forAssistants() http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 		h.ServeHTTP(w, r.WithContext(context.WithValue(ctx, key{}, ctx)))
 	}
 }

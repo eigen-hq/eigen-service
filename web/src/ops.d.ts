@@ -135,7 +135,7 @@ export interface paths {
         put?: never;
         /**
          * Changed how we answer
-         * @description Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page. Only the given fields change. Use it when someone says how answers should sound.
+         * @description Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page with its color and logo. Only the given fields change. Use it when someone says how answers should sound.
          */
         post: operations["changeHouse"];
         delete?: never;
@@ -404,6 +404,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/findCustomers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look for customers
+         * @description Finds customers by name, mail address, phone number or company, with their number, their address and what is still open with them. Use it before writeFirst.
+         */
+        post: operations["findCustomers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/findRequests": {
         parameters: {
             query?: never;
@@ -458,6 +478,26 @@ export interface paths {
          * @description Deletes a customer with everything they wrote and every answer, for good, also from the log. For someone who asks for it by law. The mail in the mailbox itself stays.
          */
         post: operations["forgetCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/forgetSource": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deleted a document
+         * @description Deletes a document that was read, for good. The topics written from it stay.
+         */
+        post: operations["forgetSource"];
         delete?: never;
         options?: never;
         head?: never;
@@ -624,6 +664,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/handProposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Handed on
+         * @description Hands a prepared step to a colleague, takes one over (to: me), or leaves it to whoever comes first.
+         */
+        post: operations["handProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/hideTopic": {
         parameters: {
             query?: never;
@@ -764,6 +824,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/listSources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See what was read
+         * @description The documents and websites topics were learned from, the newest first: how far reading is, and what came of each.
+         */
+        post: operations["listSources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listTalks": {
         parameters: {
             query?: never;
@@ -804,6 +884,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/listWaiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What waits for me
+         * @description Everything in this app that waits for this person to decide or do, most important first. Use it for: what is waiting for me, what do I have to do here.
+         */
+        post: operations["listWaiting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mergeTopics": {
         parameters: {
             query?: never;
@@ -835,7 +935,7 @@ export interface paths {
         put?: never;
         /**
          * Put off
-         * @description Puts a prepared step off until a day or time; it comes back by itself.
+         * @description Puts a prepared step off until a day or time; it comes back by itself. With a time that has passed it is back at once, also one agreed for later.
          */
         post: operations["postponeProposal"];
         delete?: never;
@@ -858,6 +958,26 @@ export interface paths {
          * @description Lays an answer to a customer ready. Every price, date, number and link in it is looked up in the topics named and in the conversation; it says what stands nowhere. A person decides on it, or it leaves by itself where the topic allows that.
          */
         post: operations["prepareAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/readDocument": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read a document
+         * @description Reads a document the company has, such as a price list, its terms or a page of questions and answers, and writes topics from it. Takes a minute or two. A person confirms each new topic, and what they confirmed before changes only with their yes. Use it when someone hands over a document to learn from.
+         */
+        post: operations["readDocument"];
         delete?: never;
         options?: never;
         head?: never;
@@ -898,6 +1018,26 @@ export interface paths {
          * @description Takes back an answer that has not left yet. It lies ready again as it was.
          */
         post: operations["recallAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recallMany": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recalled them all
+         * @description Takes back what answerMany just sent to many, as far as it has not left. It lies ready again as one message to all of them.
+         */
+        post: operations["recallMany"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1144,6 +1284,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/writeFirst": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Began a message
+         * @description Writes to a customer who did not ask: their repair is ready, an appointment has to move. Say what they should hear; the agent writes the mail in the company's voice, and a person reads it before it leaves. For a customer with an open request about the same matter use tellAgent with that request. Not for advertising.
+         */
+        post: operations["writeFirst"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1177,6 +1337,8 @@ export interface operations {
                 "application/json": {
                     /** @description the proposal's number */
                     id: number;
+                    /** @description when to do it, if not now: a time in UTC (RFC 3339) */
+                    at?: string;
                     /** @description fields of its input the person changed on the page, by name */
                     changes?: {
                         [key: string]: unknown;
@@ -1215,11 +1377,11 @@ export interface operations {
                             /** @description higher comes first */
                             rank: number;
                             /**
-                             * @description open, later, done, no, gone (no longer needed) or failed
+                             * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
                              * @enum {string}
                              */
-                            state: "open" | "later" | "done" | "no" | "gone" | "failed";
-                            /** @description when it comes back, for later */
+                            state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
+                            /** @description when it comes back, for later; when it is done, for timed */
                             until?: string;
                             /** @description what the person said to it */
                             answer?: string;
@@ -1279,6 +1441,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         sent: number;
+                        /** @description their numbers; until they leave recallMany takes them all back */
+                        messages: number[];
                         /** @description who got none, and why */
                         left: string[];
                     };
@@ -1334,7 +1498,7 @@ export interface operations {
                         aloneAt?: string;
                         /** @description customers find what it tells on the page where they ask, before they write */
                         shown: boolean;
-                        /** @description where it comes from: mail, website, answer or person */
+                        /** @description where it comes from: mail, website, document, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
@@ -1538,6 +1702,10 @@ export interface operations {
                     imprint?: null | string;
                     /** @description the address of the website's privacy notice; that page links it */
                     privacy?: null | string;
+                    /** @description the color of that page and of the button on the website, as #rrggbb; empty: the one in the logo; none: black and white */
+                    color?: null | string;
+                    /** @description the number of an uploaded picture that stands there as the logo; 0: the website's */
+                    logo?: null | number;
                 };
             };
         };
@@ -1566,6 +1734,21 @@ export interface operations {
                         imprint?: string;
                         /** @description the address of the website's privacy notice; the public page links it */
                         privacy?: string;
+                        /** @description the public page's color: #rrggbb; none: black and white; empty: the one in the logo */
+                        color?: string;
+                        /** @description a picture put in as the logo; 0: the website's */
+                        logo?: number;
+                        /** @description how the public page looks right now */
+                        brand: {
+                            /** @description the color of its buttons, as #rrggbb; empty: black and white */
+                            color?: string;
+                            /** @description where the logo is; empty: the first letter of the name */
+                            logo?: string;
+                            /** @description the logo is drawn in light ink and needs a dark ground */
+                            pale?: boolean;
+                            /** @description where the logo is from. site: the company's website; own: put in here */
+                            from?: string;
+                        };
                     };
                 };
             };
@@ -1671,7 +1854,7 @@ export interface operations {
                         name: string;
                         email?: string;
                         /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant";
+                        channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
                         /** @description what they want, in one sentence */
                         gist: string;
@@ -1742,6 +1925,17 @@ export interface operations {
                     cause?: null | string;
                     /** @description a person here confirms what it tells customers */
                     released?: null | boolean;
+                    /** @description what is new in it and where that is from, when it was learned; usually left out */
+                    learned?: {
+                        /** @description what is new, in one sentence */
+                        what: string;
+                        /** @description the request it came up in */
+                        request?: number;
+                        /** @description the document it stands in */
+                        file?: number;
+                        /** @description who said it */
+                        by?: string;
+                    }[];
                 };
             };
         };
@@ -1769,7 +1963,7 @@ export interface operations {
                         aloneAt?: string;
                         /** @description customers find what it tells on the page where they ask, before they write */
                         shown: boolean;
-                        /** @description where it comes from: mail, website, answer or person */
+                        /** @description where it comes from: mail, website, document, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
@@ -1804,10 +1998,16 @@ export interface operations {
                     text: string;
                     /** @description another mail address of theirs, where the one we have leads nowhere; it is kept */
                     to?: string;
+                    /** @description only where we write first (channel us): the mail's subject */
+                    subject?: string;
                     /** @description the topics its facts come from */
                     topics?: number[];
                     /** @description files to send along, by number */
                     files?: number[];
+                    /** @description the day the text was written, set by itself (2026-01-31) */
+                    written?: string;
+                    /** @description for checkAnswer: when it is to leave, if not now (RFC 3339) */
+                    leaves?: string;
                     /** @description what the answer promises to do later, in a few words; empty when it promises nothing */
                     promise?: string;
                     /** @description by which day (2026-01-31) */
@@ -1818,7 +2018,9 @@ export interface operations {
                     ours?: string;
                     /** @description only to the customer, not to those they copied in */
                     private?: boolean;
-                    /** @description what a colleague should do beside this answer; the customer never sees it */
+                    /** @description what a colleague should know or look at before this answer leaves; the customer never sees it */
+                    before?: string;
+                    /** @description what a colleague has to do beside this answer; the customer never sees it, and it stays on the list until it is done */
                     besides?: string;
                     /** @description what the second look found nowhere; leave it as it is */
                     doubts?: string[];
@@ -1842,11 +2044,13 @@ export interface operations {
                             end: number;
                             /** @description proved: it stands in what we tell customers or in what we wrote; said: only the customer said so; open: it stands nowhere */
                             state: string;
-                            /** @description where it comes from, such as topic/3 */
+                            /** @description where it comes from, such as topic/3; calendar: it fits the day beside it */
                             ref?: string;
                             name?: string;
-                            /** @description the passage it stands in */
+                            /** @description the passage it stands in; with the calendar the day it is */
                             quote?: string;
+                            /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's */
+                            off?: string;
                         }[];
                         /** @description why it does not leave by itself; empty: it could */
                         holds: {
@@ -1859,7 +2063,7 @@ export interface operations {
                         doubts: string[];
                         /** @description the last answer did not arrive: nobody has read it */
                         back?: {
-                            /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; here: it never left us */
+                            /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
                             why: string;
                             /** @description the address it was for */
                             to?: string;
@@ -1872,6 +2076,8 @@ export interface operations {
                             /** @description what the mail server said */
                             raw?: string;
                         };
+                        /** @description we write first here: the mail needs a subject */
+                        first?: boolean;
                         /** @description what is added below the text when it leaves */
                         ending: string;
                         /** @description the address it goes to */
@@ -1941,7 +2147,7 @@ export interface operations {
                         name: string;
                         email?: string;
                         /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant";
+                        channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
                         /** @description what they want, in one sentence */
                         gist: string;
@@ -2242,7 +2448,9 @@ export interface operations {
                      * @description phone when left out
                      * @enum {string}
                      */
-                    channel?: "mail" | "page" | "phone" | "assistant";
+                    channel?: "mail" | "page" | "phone" | "assistant" | "us";
+                    /** @description instead of name and address: the customer's number, see findCustomers */
+                    customer?: number;
                 };
             };
         };
@@ -2261,7 +2469,7 @@ export interface operations {
                         name: string;
                         email?: string;
                         /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant";
+                        channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
                         /** @description what they want, in one sentence */
                         gist: string;
@@ -2355,11 +2563,11 @@ export interface operations {
                         /** @description higher comes first */
                         rank: number;
                         /**
-                         * @description open, later, done, no, gone (no longer needed) or failed
+                         * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
                          * @enum {string}
                          */
-                        state: "open" | "later" | "done" | "no" | "gone" | "failed";
-                        /** @description when it comes back, for later */
+                        state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
+                        /** @description when it comes back, for later; when it is done, for timed */
                         until?: string;
                         /** @description what the person said to it */
                         answer?: string;
@@ -2494,6 +2702,58 @@ export interface operations {
             };
         };
     };
+    findCustomers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description part of a name, a mail address, a phone number or a company */
+                    text: string;
+                    limit?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        customers: {
+                            id: number;
+                            name: string;
+                            email?: string;
+                            phone?: string;
+                            company?: string;
+                            lang?: string;
+                            /** @description what is good to know about them; never told to them */
+                            note?: string;
+                            at: string;
+                            /** @description their newest request that is not closed; what belongs to it is said there, with tellAgent */
+                            open?: number;
+                            openGist?: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     findRequests: {
         parameters: {
             query?: never;
@@ -2538,7 +2798,7 @@ export interface operations {
                             name: string;
                             email?: string;
                             /** @enum {string} */
-                            channel: "mail" | "page" | "phone" | "assistant";
+                            channel: "mail" | "page" | "phone" | "assistant" | "us";
                             subject?: string;
                             /** @description what they want, in one sentence */
                             gist: string;
@@ -2626,6 +2886,21 @@ export interface operations {
                         imprint?: string;
                         /** @description the address of the website's privacy notice; the public page links it */
                         privacy?: string;
+                        /** @description the public page's color: #rrggbb; none: black and white; empty: the one in the logo */
+                        color?: string;
+                        /** @description a picture put in as the logo; 0: the website's */
+                        logo?: number;
+                        /** @description how the public page looks right now */
+                        brand: {
+                            /** @description the color of its buttons, as #rrggbb; empty: black and white */
+                            color?: string;
+                            /** @description where the logo is; empty: the first letter of the name */
+                            logo?: string;
+                            /** @description the logo is drawn in light ink and needs a dark ground */
+                            pale?: boolean;
+                            /** @description where the logo is from. site: the company's website; own: put in here */
+                            from?: string;
+                        };
                     };
                 };
             };
@@ -2670,7 +2945,7 @@ export interface operations {
                             name: string;
                             email?: string;
                             /** @enum {string} */
-                            channel: "mail" | "page" | "phone" | "assistant";
+                            channel: "mail" | "page" | "phone" | "assistant" | "us";
                             subject?: string;
                             /** @description what they want, in one sentence */
                             gist: string;
@@ -2704,6 +2979,63 @@ export interface operations {
                             answeredAt?: string;
                             doneAt?: string;
                         }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    forgetSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description its number */
+                    source: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        /** @description the document's name, or the website's address */
+                        name: string;
+                        /** @description the document itself */
+                        file?: number;
+                        mime?: string;
+                        url?: string;
+                        /** @description reading, done, or failed when it could not be read to the end */
+                        state: string;
+                        /** @description topics written from it, by number */
+                        fresh: number[];
+                        /** @description topics a person had confirmed and it would change, each only with their yes */
+                        asks: number[];
+                        /** @description how many of the topics written from it nobody has confirmed yet */
+                        unread: number;
+                        /** @description the first of its changes that still waits for a yes */
+                        card?: number;
+                        /** @description who gave it */
+                        byName?: string;
+                        at: string;
                     };
                 };
             };
@@ -2804,6 +3136,21 @@ export interface operations {
                         imprint?: string;
                         /** @description the address of the website's privacy notice; the public page links it */
                         privacy?: string;
+                        /** @description the public page's color: #rrggbb; none: black and white; empty: the one in the logo */
+                        color?: string;
+                        /** @description a picture put in as the logo; 0: the website's */
+                        logo?: number;
+                        /** @description how the public page looks right now */
+                        brand: {
+                            /** @description the color of its buttons, as #rrggbb; empty: black and white */
+                            color?: string;
+                            /** @description where the logo is; empty: the first letter of the name */
+                            logo?: string;
+                            /** @description the logo is drawn in light ink and needs a dark ground */
+                            pale?: boolean;
+                            /** @description where the logo is from. site: the company's website; own: put in here */
+                            from?: string;
+                        };
                     };
                 };
             };
@@ -2873,6 +3220,8 @@ export interface operations {
                         speech: boolean;
                         /** @description other apps of the cell can be used from here */
                         tools: boolean;
+                        /** @description people see each other's prepared steps here and can hand them on */
+                        team: boolean;
                         more: {
                             [key: string]: unknown;
                         };
@@ -2935,11 +3284,11 @@ export interface operations {
                         /** @description higher comes first */
                         rank: number;
                         /**
-                         * @description open, later, done, no, gone (no longer needed) or failed
+                         * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
                          * @enum {string}
                          */
-                        state: "open" | "later" | "done" | "no" | "gone" | "failed";
-                        /** @description when it comes back, for later */
+                        state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
+                        /** @description when it comes back, for later; when it is done, for timed */
                         until?: string;
                         /** @description what the person said to it */
                         answer?: string;
@@ -2993,7 +3342,7 @@ export interface operations {
                             name: string;
                             email?: string;
                             /** @enum {string} */
-                            channel: "mail" | "page" | "phone" | "assistant";
+                            channel: "mail" | "page" | "phone" | "assistant" | "us";
                             subject?: string;
                             /** @description what they want, in one sentence */
                             gist: string;
@@ -3075,7 +3424,7 @@ export interface operations {
                             state?: string;
                             /** @description why it did not arrive */
                             back?: {
-                                /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; here: it never left us */
+                                /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
                                 why: string;
                                 /** @description the address it was for */
                                 to?: string;
@@ -3119,11 +3468,11 @@ export interface operations {
                             /** @description higher comes first */
                             rank: number;
                             /**
-                             * @description open, later, done, no, gone (no longer needed) or failed
+                             * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
                              * @enum {string}
                              */
-                            state: "open" | "later" | "done" | "no" | "gone" | "failed";
-                            /** @description when it comes back, for later */
+                            state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
+                            /** @description when it comes back, for later; when it is done, for timed */
                             until?: string;
                             /** @description what the person said to it */
                             answer?: string;
@@ -3144,11 +3493,13 @@ export interface operations {
                                 end: number;
                                 /** @description proved: it stands in what we tell customers or in what we wrote; said: only the customer said so; open: it stands nowhere */
                                 state: string;
-                                /** @description where it comes from, such as topic/3 */
+                                /** @description where it comes from, such as topic/3; calendar: it fits the day beside it */
                                 ref?: string;
                                 name?: string;
-                                /** @description the passage it stands in */
+                                /** @description the passage it stands in; with the calendar the day it is */
                                 quote?: string;
+                                /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's */
+                                off?: string;
                             }[];
                             /** @description why it does not leave by itself; empty: it could */
                             holds: {
@@ -3161,7 +3512,7 @@ export interface operations {
                             doubts: string[];
                             /** @description the last answer did not arrive: nobody has read it */
                             back?: {
-                                /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; here: it never left us */
+                                /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
                                 why: string;
                                 /** @description the address it was for */
                                 to?: string;
@@ -3174,6 +3525,8 @@ export interface operations {
                                 /** @description what the mail server said */
                                 raw?: string;
                             };
+                            /** @description we write first here: the mail needs a subject */
+                            first?: boolean;
                             /** @description what is added below the text when it leaves */
                             ending: string;
                             /** @description the address it goes to */
@@ -3214,7 +3567,7 @@ export interface operations {
                             aloneAt?: string;
                             /** @description customers find what it tells on the page where they ask, before they write */
                             shown: boolean;
-                            /** @description where it comes from: mail, website, answer or person */
+                            /** @description where it comes from: mail, website, document, answer or person */
                             origin?: string;
                             /** @description what makes people ask this, and what would end it */
                             cause?: string;
@@ -3230,7 +3583,7 @@ export interface operations {
                             name: string;
                             email?: string;
                             /** @enum {string} */
-                            channel: "mail" | "page" | "phone" | "assistant";
+                            channel: "mail" | "page" | "phone" | "assistant" | "us";
                             subject?: string;
                             /** @description what they want, in one sentence */
                             gist: string;
@@ -3396,11 +3749,11 @@ export interface operations {
                                 /** @description higher comes first */
                                 rank: number;
                                 /**
-                                 * @description open, later, done, no, gone (no longer needed) or failed
+                                 * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
                                  * @enum {string}
                                  */
-                                state: "open" | "later" | "done" | "no" | "gone" | "failed";
-                                /** @description when it comes back, for later */
+                                state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
+                                /** @description when it comes back, for later; when it is done, for timed */
                                 until?: string;
                                 /** @description what the person said to it */
                                 answer?: string;
@@ -3418,7 +3771,7 @@ export interface operations {
                                 name: string;
                                 email?: string;
                                 /** @enum {string} */
-                                channel: "mail" | "page" | "phone" | "assistant";
+                                channel: "mail" | "page" | "phone" | "assistant" | "us";
                                 subject?: string;
                                 /** @description what they want, in one sentence */
                                 gist: string;
@@ -3454,6 +3807,8 @@ export interface operations {
                             };
                             /** @description what the customer wrote last */
                             asked?: string;
+                            /** @description where we write first: what a colleague wants them to hear */
+                            tells?: string;
                             /** @description the same in the company's language, where it is in another one */
                             ours?: string;
                             /** @description what came along */
@@ -3475,11 +3830,13 @@ export interface operations {
                                     end: number;
                                     /** @description proved: it stands in what we tell customers or in what we wrote; said: only the customer said so; open: it stands nowhere */
                                     state: string;
-                                    /** @description where it comes from, such as topic/3 */
+                                    /** @description where it comes from, such as topic/3; calendar: it fits the day beside it */
                                     ref?: string;
                                     name?: string;
-                                    /** @description the passage it stands in */
+                                    /** @description the passage it stands in; with the calendar the day it is */
                                     quote?: string;
+                                    /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's */
+                                    off?: string;
                                 }[];
                                 /** @description why it does not leave by itself; empty: it could */
                                 holds: {
@@ -3492,7 +3849,7 @@ export interface operations {
                                 doubts: string[];
                                 /** @description the last answer did not arrive: nobody has read it */
                                 back?: {
-                                    /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; here: it never left us */
+                                    /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
                                     why: string;
                                     /** @description the address it was for */
                                     to?: string;
@@ -3505,6 +3862,8 @@ export interface operations {
                                     /** @description what the mail server said */
                                     raw?: string;
                                 };
+                                /** @description we write first here: the mail needs a subject */
+                                first?: boolean;
                                 /** @description what is added below the text when it leaves */
                                 ending: string;
                                 /** @description the address it goes to */
@@ -3545,7 +3904,7 @@ export interface operations {
                                 aloneAt?: string;
                                 /** @description customers find what it tells on the page where they ask, before they write */
                                 shown: boolean;
-                                /** @description where it comes from: mail, website, answer or person */
+                                /** @description where it comes from: mail, website, document, answer or person */
                                 origin?: string;
                                 /** @description what makes people ask this, and what would end it */
                                 cause?: string;
@@ -3561,7 +3920,7 @@ export interface operations {
                                 name: string;
                                 email?: string;
                                 /** @enum {string} */
-                                channel: "mail" | "page" | "phone" | "assistant";
+                                channel: "mail" | "page" | "phone" | "assistant" | "us";
                                 subject?: string;
                                 /** @description what they want, in one sentence */
                                 gist: string;
@@ -3611,7 +3970,7 @@ export interface operations {
                             name: string;
                             email?: string;
                             /** @enum {string} */
-                            channel: "mail" | "page" | "phone" | "assistant";
+                            channel: "mail" | "page" | "phone" | "assistant" | "us";
                             subject?: string;
                             /** @description what they want, in one sentence */
                             gist: string;
@@ -3646,7 +4005,10 @@ export interface operations {
                             doneAt?: string;
                         }[];
                         leaving: {
+                            /** @description for recallAnswer */
                             message: number;
+                            /** @description instead of a message: the proposal that was agreed for later; postponeProposal until now brings it back */
+                            card?: number;
                             request: number;
                             name: string;
                             gist: string;
@@ -3772,6 +4134,10 @@ export interface operations {
                             byName?: string;
                             /** @description undo with this number takes it back */
                             act?: number;
+                            /** @description the document it read it in */
+                            file?: number;
+                            /** @description what kind of file that is */
+                            mime?: string;
                             at: string;
                         }[];
                         boxes: {
@@ -3865,7 +4231,7 @@ export interface operations {
                         aloneAt?: string;
                         /** @description customers find what it tells on the page where they ask, before they write */
                         shown: boolean;
-                        /** @description where it comes from: mail, website, answer or person */
+                        /** @description where it comes from: mail, website, document, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
@@ -3900,8 +4266,86 @@ export interface operations {
                             byName?: string;
                             /** @description undo with this number takes it back */
                             act?: number;
+                            /** @description the document it read it in */
+                            file?: number;
+                            /** @description what kind of file that is */
+                            mime?: string;
                             at: string;
                         }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    handProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the proposal's number */
+                    id: number;
+                    /** @description the colleague's sub from listPeople, or me; left out: whoever comes first */
+                    to?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
+                        op?: string;
+                        /** @description what it runs with */
+                        input: {
+                            [key: string]: unknown;
+                        };
+                        /** @description what sort of step it is, for its card */
+                        kind: string;
+                        title: string;
+                        /** @description why this, why now */
+                        why?: string;
+                        /** @description what happens without it */
+                        without?: string;
+                        /** @description the thing it is about, such as company/12 */
+                        ref?: string;
+                        /** @description whose decision it is; empty: anyone's */
+                        for?: string;
+                        talk?: number;
+                        /** @description higher comes first */
+                        rank: number;
+                        /**
+                         * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
+                         * @enum {string}
+                         */
+                        state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
+                        /** @description when it comes back, for later; when it is done, for timed */
+                        until?: string;
+                        /** @description what the person said to it */
+                        answer?: string;
+                        result?: string;
+                        by?: string;
+                        at: string;
+                        decidedBy?: string;
+                        decidedAt?: string;
                     };
                 };
             };
@@ -3955,7 +4399,7 @@ export interface operations {
                         aloneAt?: string;
                         /** @description customers find what it tells on the page where they ask, before they write */
                         shown: boolean;
-                        /** @description where it comes from: mail, website, answer or person */
+                        /** @description where it comes from: mail, website, document, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
@@ -4010,7 +4454,7 @@ export interface operations {
                         name: string;
                         email?: string;
                         /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant";
+                        channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
                         /** @description what they want, in one sentence */
                         gist: string;
@@ -4296,8 +4740,10 @@ export interface operations {
                 "application/json": {
                     /** @description only those about this thing, such as company/12 */
                     ref?: string;
-                    /** @description open (when left out), later, done, no, gone, failed or all */
+                    /** @description open (when left out), later, timed, done, no, gone, failed or all */
                     state?: string;
+                    /** @description also those that wait for a colleague (for says whom), where the app lets the person see them */
+                    team?: boolean;
                 };
             };
         };
@@ -4332,11 +4778,11 @@ export interface operations {
                             /** @description higher comes first */
                             rank: number;
                             /**
-                             * @description open, later, done, no, gone (no longer needed) or failed
+                             * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
                              * @enum {string}
                              */
-                            state: "open" | "later" | "done" | "no" | "gone" | "failed";
-                            /** @description when it comes back, for later */
+                            state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
+                            /** @description when it comes back, for later; when it is done, for timed */
                             until?: string;
                             /** @description what the person said to it */
                             answer?: string;
@@ -4345,6 +4791,63 @@ export interface operations {
                             at: string;
                             decidedBy?: string;
                             decidedAt?: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    listSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description the newest first */
+                        sources: {
+                            id: number;
+                            /** @description the document's name, or the website's address */
+                            name: string;
+                            /** @description the document itself */
+                            file?: number;
+                            mime?: string;
+                            url?: string;
+                            /** @description reading, done, or failed when it could not be read to the end */
+                            state: string;
+                            /** @description topics written from it, by number */
+                            fresh: number[];
+                            /** @description topics a person had confirmed and it would change, each only with their yes */
+                            asks: number[];
+                            /** @description how many of the topics written from it nobody has confirmed yet */
+                            unread: number;
+                            /** @description the first of its changes that still waits for a yes */
+                            card?: number;
+                            /** @description who gave it */
+                            byName?: string;
+                            at: string;
                         }[];
                     };
                 };
@@ -4439,7 +4942,7 @@ export interface operations {
                             aloneAt?: string;
                             /** @description customers find what it tells on the page where they ask, before they write */
                             shown: boolean;
-                            /** @description where it comes from: mail, website, answer or person */
+                            /** @description where it comes from: mail, website, document, answer or person */
                             origin?: string;
                             /** @description what makes people ask this, and what would end it */
                             cause?: string;
@@ -4463,6 +4966,68 @@ export interface operations {
                             needed: number;
                             /** @description requests per week, the last 12, the oldest first */
                             weeks: number[];
+                        }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    listWaiting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tasks: {
+                            "@type": string;
+                            /** @description the same as long as it is the same matter */
+                            uid: string;
+                            title: string;
+                            /** @description why, and what happens without it */
+                            description?: string;
+                            progress: string;
+                            /** @description 1 is urgent, 9 can wait longest */
+                            priority: number;
+                            due?: string;
+                            timeZone?: string;
+                            updated: string;
+                            links: {
+                                [key: string]: {
+                                    "@type": string;
+                                    href: string;
+                                };
+                            };
+                            /** @description buttons: a tool of this app and what to call it with once the person pressed it; the first is what we recommend */
+                            "cell.internal:actions"?: {
+                                title: string;
+                                tool: string;
+                                arguments: {
+                                    [key: string]: unknown;
+                                };
+                            }[];
                         }[];
                     };
                 };
@@ -4519,7 +5084,7 @@ export interface operations {
                         aloneAt?: string;
                         /** @description customers find what it tells on the page where they ask, before they write */
                         shown: boolean;
-                        /** @description where it comes from: mail, website, answer or person */
+                        /** @description where it comes from: mail, website, document, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
@@ -4586,11 +5151,11 @@ export interface operations {
                         /** @description higher comes first */
                         rank: number;
                         /**
-                         * @description open, later, done, no, gone (no longer needed) or failed
+                         * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
                          * @enum {string}
                          */
-                        state: "open" | "later" | "done" | "no" | "gone" | "failed";
-                        /** @description when it comes back, for later */
+                        state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
+                        /** @description when it comes back, for later; when it is done, for timed */
                         until?: string;
                         /** @description what the person said to it */
                         answer?: string;
@@ -4626,6 +5191,8 @@ export interface operations {
                     request: number;
                     /** @description the whole answer as the customer reads it, from the greeting on, in their language, without closing words and name: those are added */
                     text: string;
+                    /** @description only where we write first (channel us): the mail's subject */
+                    subject?: string;
                     /** @description every topic a fact in it comes from, by number */
                     topics?: number[];
                     /** @description files to send along, by number */
@@ -4636,7 +5203,9 @@ export interface operations {
                     promise?: string;
                     /** @description by which day (2026-01-31) */
                     promiseDay?: string;
-                    /** @description what a colleague should do beside this answer, in one short sentence; with it someone reads the answer first */
+                    /** @description what a colleague should know or look at before this answer leaves, in one short sentence; with it someone reads the answer first */
+                    before?: string;
+                    /** @description what a colleague has to do beside this answer, in one short sentence with a verb; with it someone reads the answer first, and it stays on the list until it is done */
                     besides?: string;
                 };
             };
@@ -4662,6 +5231,67 @@ export interface operations {
                         }[];
                         /** @description facts in it that stand nowhere we can look up */
                         nowhere: string[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    readDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the number of the uploaded file; without file and text it is the one this person gave last */
+                    file?: number;
+                    /** @description what the document is called, when it comes as text */
+                    name?: string;
+                    /** @description the document's words, when there is no file */
+                    text?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        /** @description the document's name, or the website's address */
+                        name: string;
+                        /** @description the document itself */
+                        file?: number;
+                        mime?: string;
+                        url?: string;
+                        /** @description reading, done, or failed when it could not be read to the end */
+                        state: string;
+                        /** @description topics written from it, by number */
+                        fresh: number[];
+                        /** @description topics a person had confirmed and it would change, each only with their yes */
+                        asks: number[];
+                        /** @description how many of the topics written from it nobody has confirmed yet */
+                        unread: number;
+                        /** @description the first of its changes that still waits for a yes */
+                        card?: number;
+                        /** @description who gave it */
+                        byName?: string;
+                        at: string;
                     };
                 };
             };
@@ -4716,6 +5346,21 @@ export interface operations {
                         imprint?: string;
                         /** @description the address of the website's privacy notice; the public page links it */
                         privacy?: string;
+                        /** @description the public page's color: #rrggbb; none: black and white; empty: the one in the logo */
+                        color?: string;
+                        /** @description a picture put in as the logo; 0: the website's */
+                        logo?: number;
+                        /** @description how the public page looks right now */
+                        brand: {
+                            /** @description the color of its buttons, as #rrggbb; empty: black and white */
+                            color?: string;
+                            /** @description where the logo is; empty: the first letter of the name */
+                            logo?: string;
+                            /** @description the logo is drawn in light ink and needs a dark ground */
+                            pale?: boolean;
+                            /** @description where the logo is from. site: the company's website; own: put in here */
+                            from?: string;
+                        };
                     };
                 };
             };
@@ -4759,7 +5404,7 @@ export interface operations {
                         name: string;
                         email?: string;
                         /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant";
+                        channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
                         /** @description what they want, in one sentence */
                         gist: string;
@@ -4792,6 +5437,46 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    recallMany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the step they were sent with */
+                    card: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        recalled: number;
+                        /** @description how many had left already */
+                        gone: number;
                     };
                 };
             };
@@ -4845,7 +5530,7 @@ export interface operations {
                         aloneAt?: string;
                         /** @description customers find what it tells on the page where they ask, before they write */
                         shown: boolean;
-                        /** @description where it comes from: mail, website, answer or person */
+                        /** @description where it comes from: mail, website, document, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
@@ -4895,7 +5580,7 @@ export interface operations {
                         name: string;
                         email?: string;
                         /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant";
+                        channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
                         /** @description what they want, in one sentence */
                         gist: string;
@@ -5036,10 +5721,16 @@ export interface operations {
                     text: string;
                     /** @description another mail address of theirs, where the one we have leads nowhere; it is kept */
                     to?: string;
+                    /** @description only where we write first (channel us): the mail's subject */
+                    subject?: string;
                     /** @description the topics its facts come from */
                     topics?: number[];
                     /** @description files to send along, by number */
                     files?: number[];
+                    /** @description the day the text was written, set by itself (2026-01-31) */
+                    written?: string;
+                    /** @description for checkAnswer: when it is to leave, if not now (RFC 3339) */
+                    leaves?: string;
                     /** @description what the answer promises to do later, in a few words; empty when it promises nothing */
                     promise?: string;
                     /** @description by which day (2026-01-31) */
@@ -5050,7 +5741,9 @@ export interface operations {
                     ours?: string;
                     /** @description only to the customer, not to those they copied in */
                     private?: boolean;
-                    /** @description what a colleague should do beside this answer; the customer never sees it */
+                    /** @description what a colleague should know or look at before this answer leaves; the customer never sees it */
+                    before?: string;
+                    /** @description what a colleague has to do beside this answer; the customer never sees it, and it stays on the list until it is done */
                     besides?: string;
                     /** @description what the second look found nowhere; leave it as it is */
                     doubts?: string[];
@@ -5117,7 +5810,7 @@ export interface operations {
                         name: string;
                         email?: string;
                         /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant";
+                        channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
                         /** @description what they want, in one sentence */
                         gist: string;
@@ -5203,7 +5896,7 @@ export interface operations {
                         aloneAt?: string;
                         /** @description customers find what it tells on the page where they ask, before they write */
                         shown: boolean;
-                        /** @description where it comes from: mail, website, answer or person */
+                        /** @description where it comes from: mail, website, document, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
@@ -5294,7 +5987,7 @@ export interface operations {
                         name: string;
                         email?: string;
                         /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant";
+                        channel: "mail" | "page" | "phone" | "assistant" | "us";
                         subject?: string;
                         /** @description what they want, in one sentence */
                         gist: string;
@@ -5381,6 +6074,21 @@ export interface operations {
                         imprint?: string;
                         /** @description the address of the website's privacy notice; the public page links it */
                         privacy?: string;
+                        /** @description the public page's color: #rrggbb; none: black and white; empty: the one in the logo */
+                        color?: string;
+                        /** @description a picture put in as the logo; 0: the website's */
+                        logo?: number;
+                        /** @description how the public page looks right now */
+                        brand: {
+                            /** @description the color of its buttons, as #rrggbb; empty: black and white */
+                            color?: string;
+                            /** @description where the logo is; empty: the first letter of the name */
+                            logo?: string;
+                            /** @description the logo is drawn in light ink and needs a dark ground */
+                            pale?: boolean;
+                            /** @description where the logo is from. site: the company's website; own: put in here */
+                            from?: string;
+                        };
                     };
                 };
             };
@@ -5434,7 +6142,7 @@ export interface operations {
                         aloneAt?: string;
                         /** @description customers find what it tells on the page where they ask, before they write */
                         shown: boolean;
-                        /** @description where it comes from: mail, website, answer or person */
+                        /** @description where it comes from: mail, website, document, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
@@ -5490,6 +6198,8 @@ export interface operations {
                         meanwhile?: string;
                         /** @description the same in the company's language */
                         meanwhileOurs?: string;
+                        /** @description what a colleague should know or look at before it leaves */
+                        before?: string;
                         /** @description what a colleague would have to do beside the answer */
                         besides?: string;
                         /** @description the topic it takes it for; none: it would found a new one */
@@ -5510,7 +6220,7 @@ export interface operations {
                             aloneAt?: string;
                             /** @description customers find what it tells on the page where they ask, before they write */
                             shown: boolean;
-                            /** @description where it comes from: mail, website, answer or person */
+                            /** @description where it comes from: mail, website, document, answer or person */
                             origin?: string;
                             /** @description what makes people ask this, and what would end it */
                             cause?: string;
@@ -5534,11 +6244,13 @@ export interface operations {
                                 end: number;
                                 /** @description proved: it stands in what we tell customers or in what we wrote; said: only the customer said so; open: it stands nowhere */
                                 state: string;
-                                /** @description where it comes from, such as topic/3 */
+                                /** @description where it comes from, such as topic/3; calendar: it fits the day beside it */
                                 ref?: string;
                                 name?: string;
-                                /** @description the passage it stands in */
+                                /** @description the passage it stands in; with the calendar the day it is */
                                 quote?: string;
+                                /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's */
+                                off?: string;
                             }[];
                             /** @description why it does not leave by itself; empty: it could */
                             holds: {
@@ -5551,7 +6263,7 @@ export interface operations {
                             doubts: string[];
                             /** @description the last answer did not arrive: nobody has read it */
                             back?: {
-                                /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; here: it never left us */
+                                /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
                                 why: string;
                                 /** @description the address it was for */
                                 to?: string;
@@ -5564,6 +6276,8 @@ export interface operations {
                                 /** @description what the mail server said */
                                 raw?: string;
                             };
+                            /** @description we write first here: the mail needs a subject */
+                            first?: boolean;
                             /** @description what is added below the text when it leaves */
                             ending: string;
                             /** @description the address it goes to */
@@ -5630,6 +6344,88 @@ export interface operations {
                         back: number;
                         /** @description rows someone changed again since, left as they are */
                         kept: number;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    writeFirst: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the customer's number, when we know them */
+                    customer?: number;
+                    name?: string;
+                    /** @description needed for someone we do not know yet */
+                    email?: string;
+                    /** @description what they should hear, in plain words, with every fact that belongs in it */
+                    say: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description its number, which customers see too */
+                        id: number;
+                        customer: number;
+                        /** @description the customer's name */
+                        name: string;
+                        email?: string;
+                        /** @enum {string} */
+                        channel: "mail" | "page" | "phone" | "assistant" | "us";
+                        subject?: string;
+                        /** @description what they want, in one sentence */
+                        gist: string;
+                        topic?: number;
+                        topicTitle?: string;
+                        /**
+                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
+                         * @enum {string}
+                         */
+                        state: "working" | "you" | "waiting" | "done" | "aside";
+                        /** @description why it is done or set aside */
+                        why?: string;
+                        /** @description why a person always looks at this one */
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        /** @description 0 not, 1 soon, 2 now */
+                        urgent: number;
+                        urgentWhy?: string;
+                        lang?: string;
+                        /** @description the colleague who took it */
+                        owner?: string;
+                        ownerName?: string;
+                        /** @description the day we promised something, or the law set */
+                        dueAt?: string;
+                        dueWhy?: string;
+                        /** @description since when the customer waits for us; empty: they do not */
+                        waitsSince?: string;
+                        /** @description 1: they said it helped, -1: it did not */
+                        happy: number;
+                        at: string;
+                        lastAt: string;
+                        answeredAt?: string;
+                        doneAt?: string;
                     };
                 };
             };

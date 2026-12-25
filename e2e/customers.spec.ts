@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 // What customers do on the page where they ask, on a phone (docs/stories.md).
 test("C1 the answer stands there before one has asked", async ({ page }) => {
@@ -35,4 +35,71 @@ test("C4 a wrong address is said at once", async ({ page }) => {
   await page.locator("input[type=email]").fill("jo.kunde.example");
   await page.getByRole("button", { name: "Fragen", exact: true }).click();
   await expect(page).toHaveURL(/\/ask$/);
+});
+
+const ask = async (page: Page, text: string, email: string) => {
+  await page.goto("/ask");
+  await page.getByRole("textbox").first().fill(text);
+  await page.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
+  await page.locator("input[type=email]").fill(email);
+};
+
+test("C5 the connection breaks: the question leaves once it is back, and only once", async ({ page, context }) => {
+  await ask(page, "Verleiht ihr Anhänger für Hunde?", "ole@kunde.example");
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Fragen", exact: true }).click();
+  await expect(page.getByText("geht die Nachricht von selbst raus")).toBeVisible();
+  await context.setOffline(false);
+  await expect(page).toHaveURL(/\/ask\/.{20,}/);
+  await expect(page.locator("li.mine")).toHaveCount(1);
+  // The answer to what they add gets lost on its way: it came in all the same, and stands there once.
+  let cut = true;
+  await page.route("**/ask/api/at/*", async (route) => {
+    if (cut && route.request().method() === "POST") {
+      cut = false;
+      await route.fetch();
+      return route.abort();
+    }
+    return route.continue();
+  });
+  const field = page.getByRole("textbox", { name: "Noch etwas dazu schreiben" });
+  await field.fill("Er wiegt 30 Kilo.");
+  await page.getByRole("button", { name: "Senden" }).click();
+  await expect(field).toHaveValue("");
+  await expect(page.getByText("Er wiegt 30 Kilo.")).toHaveCount(1);
+});
+
+test("C6 what one types while asking for a person goes along, and a photo that cannot go is said", async ({ page }) => {
+  await ask(page, "Habt ihr am Samstag offen?", "tim@kunde.example");
+  await page.locator("input[type=file]").first().setInputFiles({ name: "Film.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(11 << 20) });
+  await expect(page.getByText(/Zu groß: 11 MB, bis 10 MB gehen/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Fragen", exact: true }).click();
+  await expect(page.getByText("Film.mp4 ist noch nicht dabei.")).toBeVisible();
+  await page.getByRole("button", { name: "Erst einmal ohne senden" }).click();
+  const person = page.getByRole("button", { name: "Lieber mit einem Menschen" });
+  await expect(person).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("textbox", { name: "Noch etwas dazu schreiben" }).fill("Die Schaltung rattert auch.");
+  await person.click();
+  await expect(page.getByRole("heading", { name: "Das liest jetzt ein Mensch." })).toBeFocused();
+  await expect(page.locator("li.mine").last()).toContainText("Die Schaltung rattert auch.");
+
+  // Something else to ask: the way back leads to the question before, not out of the page.
+  await page.getByRole("button", { name: "Etwas anderes fragen" }).click();
+  await expect(page.getByRole("heading", { name: /helfen/ })).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("li.mine").last()).toContainText("Die Schaltung rattert auch.");
+});
+
+test("C7 in the corner of the website, the phone's back button closes it and stays on the website", async ({ page, baseURL }) => {
+  await page.route("**/laden/*", (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: `<html lang="de"><meta name="viewport" content="width=device-width"><title>Laden</title><body><h1>Räder</h1><script src="${baseURL}/ask.js"></script></body></html>` }));
+  await page.goto("/laden/raeder");
+  const button = page.getByRole("button", { name: "Fragen?" });
+  for (const close of [() => page.goBack(), () => page.frameLocator("iframe").getByRole("button", { name: "Schließen" }).click()]) {
+    await button.click();
+    await expect(page.frameLocator("iframe").getByRole("heading").first()).toBeVisible();
+    await expect(button).toBeHidden();
+    await close();
+    await expect(button).toBeVisible();
+    await expect(page).toHaveURL(/\/laden\/raeder$/);
+  }
 });

@@ -49,10 +49,13 @@ func (s *Service) siteOps() {
 			if err := s.DB.Update(ctx, "house", 1, store.Set{"website": p.String()}); err != nil {
 				return House{}, err
 			}
-			if err := s.Jobs.Add(ctx, "learnSite", "", siteIn{p.String()}, time.Time{}); err != nil {
+			if err := s.Jobs.Add(ctx, "logoOf", p.String(), brandJob{p.String()}, time.Time{}); err != nil {
 				return House{}, err
 			}
-			return s.house(ctx)
+			if _, err := s.reads(ctx, Source{Name: strings.TrimPrefix(p.Host, "www."), URL: p.String(), ByName: who.From(ctx).Name}, "learnSite"); err != nil {
+				return House{}, err
+			}
+			return s.houseAsShown(ctx)
 		},
 		// Opening an address tells its owner what stands in it.
 		op.Card(func(ctx context.Context, in siteIn) (string, string) {
@@ -61,13 +64,16 @@ func (s *Service) siteOps() {
 }
 
 // learnSite reads the front page and those that sound like answers.
-func (s *Service) learnSite(ctx context.Context, in siteIn) error {
+func (s *Service) learnSite(ctx context.Context, of sourceIn) error {
+	in, err := s.source(ctx, of.Source)
+	if err != nil {
+		return nil // no longer wanted
+	}
 	if !s.AI.Ready() {
 		return ai.None()
 	}
 	if s.Demo {
-		_, err := s.gather(ctx, "website", "The company's website "+in.URL)
-		return err
+		return s.took(ctx, in, "website", []string{"The company's website " + in.URL}, nil)
 	}
 	web := s.website(in.URL)
 	front, err := web.Read(ctx, in.URL)
@@ -94,8 +100,7 @@ func (s *Service) learnSite(ctx context.Context, in siteIn) error {
 		n++
 		fmt.Fprintf(&b, "<%s>\n%s\n\n", l, first2(p.Text, 12000))
 	}
-	_, err = s.gather(ctx, "website", b.String())
-	return err
+	return s.took(ctx, in, "website", []string{b.String()}, nil)
 }
 
 var (

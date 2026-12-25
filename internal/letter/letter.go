@@ -153,6 +153,11 @@ func WithNumber(subject string, n int64) string {
 	return mark
 }
 
+// Begins is the subject of a mail nobody asked for.
+func Begins(subject string, n int64) string {
+	return strings.TrimPrefix(WithNumber(subject, n), "Re: ")
+}
+
 // Subject is a subject without what mail programs and we put around it.
 func Subject(s string) string {
 	s = number.ReplaceAllString(s, "")

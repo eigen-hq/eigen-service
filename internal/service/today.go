@@ -20,6 +20,7 @@ type Decision struct {
 	Card    desk.Proposal `json:"card"`
 	Request *Request      `json:"request,omitempty"`
 	Asked   string        `json:"asked,omitempty" jsonschema:"what the customer wrote last"`
+	Tells   string        `json:"tells,omitempty" jsonschema:"where we write first: what a colleague wants them to hear"`
 	Ours    string        `json:"ours,omitempty" jsonschema:"the same in the company's language, where it is in another one"`
 	Files   []files.File  `json:"files,omitempty" jsonschema:"what came along"`
 	Check   *Checked      `json:"check,omitempty"`
@@ -36,7 +37,8 @@ type Day struct {
 
 // Leaving is an answer on its way out, which can still be stopped.
 type Leaving struct {
-	Message int64  `json:"message"`
+	Message int64  `json:"message" jsonschema:"for recallAnswer"`
+	Card    int64  `json:"card,omitempty" jsonschema:"instead of a message: the proposal that was agreed for later; postponeProposal until now brings it back"`
 	Request int64  `json:"request"`
 	Name    string `json:"name"`
 	Gist    string `json:"gist"`
@@ -118,7 +120,12 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		if _, id := split(c.Ref); in.Topic == 0 {
 			in.Topic, in.Since = id, store.Time(store.Parse(c.At).Add(-3*time.Hour))
 		}
-		if same[c.ID], err = s.list(ctx, `WHERE r.topic=? AND r.waits_since<>'' AND r.at>=? AND r.kinds='[]' ORDER BY r.id`, in.Topic, in.Since); err != nil {
+		if len(in.Requests) > 0 { // recalled: it is still for those
+			l, _ := json.Marshal(in.Requests)
+			if same[c.ID], err = s.list(ctx, `WHERE r.id IN (SELECT value FROM json_each(?)) AND r.waits_since<>'' ORDER BY r.id`, string(l)); err != nil {
+				return out, err
+			}
+		} else if same[c.ID], err = s.list(ctx, `WHERE r.topic=? AND r.waits_since<>'' AND r.at>=? AND r.kinds='[]' ORDER BY r.id`, in.Topic, in.Since); err != nil {
 			return out, err
 		}
 		for _, r := range same[c.ID] {
@@ -138,9 +145,14 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		}
 		d := Decision{Card: c, Same: same[c.ID]}
 		var id int64
-		if k, n := split(c.Ref); k == "request" {
+		switch k, n := split(c.Ref); k {
+		case "request":
 			id = n
-		} else if k == "topic" {
+		case "todo":
+			if id, err = store.One[int64](ctx, s.DB, `SELECT request FROM message WHERE id=?`, n); err != nil {
+				continue
+			}
+		case "topic":
 			if t, err := s.topic(ctx, n); err == nil {
 				d.Topic = &t
 			}
@@ -164,7 +176,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		out.Decisions = append(out.Decisions, d)
 	}
 	// Requests that wait for a person without a card (no model answered) are decisions too.
-	bare, err := s.list(ctx, `WHERE r.state='you' AND (r.owner='' OR r.owner=? OR ?='') AND NOT EXISTS (SELECT 1 FROM proposal p WHERE p.ref='request/'||r.id AND p.state IN ('open','later')) ORDER BY r.urgent DESC, r.waits_since LIMIT 40`, me.Sub, me.Sub)
+	bare, err := s.bare(ctx, me.Sub)
 	if err != nil {
 		return out, err
 	}
@@ -189,8 +201,10 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 	if out.Working, err = s.list(ctx, `WHERE r.state='working' ORDER BY r.last_at LIMIT 20`); err != nil {
 		return out, err
 	}
-	if out.Leaving, err = store.All[Leaving](ctx, s.DB, `SELECT m.id AS message, m.request, CASE WHEN c.name<>'' THEN c.name ELSE c.email END AS name, r.gist, m.text, m.author='agent' AS by_agent, m.send_at AS at
-		FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer WHERE m.state='leaving' AND m.dir='out' ORDER BY m.send_at`); err != nil {
+	if out.Leaving, err = store.All[Leaving](ctx, s.DB, `SELECT m.id AS message, 0 AS card, m.request, CASE WHEN c.name<>'' THEN c.name ELSE c.email END AS name, r.gist, m.text, m.author='agent' AS by_agent, m.send_at AS at
+		FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer WHERE m.state='leaving' AND m.dir='out'
+		UNION ALL SELECT 0, p.id, r.id, CASE WHEN c.name<>'' THEN c.name ELSE c.email END, r.gist, json_extract(p.input,'$.text'), 0, p.until
+		FROM proposal p JOIN request r ON p.ref='request/'||r.id JOIN customer c ON c.id=r.customer WHERE p.state='timed' AND p.op='sendAnswer' ORDER BY 8`); err != nil {
 		return out, err
 	}
 	local := now().In(s.Config.Zone)
@@ -234,6 +248,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 func (s *Service) lastSaid(ctx context.Context, request int64, d *Decision) {
 	m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='in' ORDER BY id DESC LIMIT 1`, request)
 	if err != nil {
+		d.Tells, _ = store.One[string](ctx, s.DB, `SELECT text FROM message WHERE request=? AND dir='note' AND author='person' ORDER BY id LIMIT 1`, request)
 		return
 	}
 	d.Asked, d.Ours = first2(m.Text, 1500), first2(m.Ours, 1500)
@@ -286,7 +301,7 @@ func split(ref string) (kind string, id int64) {
 func (s *Service) numbers(ctx context.Context, from, to time.Time) (Numbers, error) {
 	a, b := store.Time(from), store.Time(to)
 	n, err := store.One[Numbers](ctx, s.DB, `SELECT
-		(SELECT count(*) FROM request WHERE state<>'aside' AND at>=? AND at<?) AS came,
+		(SELECT count(*) FROM request WHERE state<>'aside' AND channel<>'us' AND at>=? AND at<?) AS came,
 		(SELECT count(*) FROM message WHERE dir='out' AND author='agent' AND state<>'failed' AND at>=? AND at<?) AS alone,
 		(SELECT count(*) FROM message WHERE dir='out' AND author='person' AND state<>'failed' AND at>=? AND at<?) AS byUs,
 		(SELECT count(*) FROM message WHERE dir='out' AND author='person' AND draft<>'' AND draft<>text AND at>=? AND at<?) AS changed,
@@ -303,7 +318,7 @@ func (s *Service) numbers(ctx context.Context, from, to time.Time) (Numbers, err
 		At       string `json:"at"`
 		Answered string `json:"answered"`
 	}
-	l, err := store.All[span](ctx, s.DB, `SELECT at, answered_at AS answered FROM request WHERE answered_at>=? AND answered_at<?`, a, b)
+	l, err := store.All[span](ctx, s.DB, `SELECT at, answered_at AS answered FROM request WHERE answered_at>=? AND answered_at<? AND channel<>'us'`, a, b)
 	if err != nil || len(l) == 0 {
 		return n, err
 	}

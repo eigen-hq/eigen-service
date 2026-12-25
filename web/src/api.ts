@@ -15,6 +15,7 @@ export type Topic = Out<"listTopics">["topics"][number];
 export type Boxes = Out<"listBoxes">;
 export type Notice = Out<"listNotices">["notices"][number];
 export type Tried = Out<"tryQuestion">;
+export type Source = Out<"listSources">["sources"][number];
 
 /** Everything a request's page or a decision depends on. */
 export const live = ["request", "message", "proposal", "topic", "customer", "box", "lesson"];
@@ -22,6 +23,14 @@ export const live = ["request", "message", "proposal", "topic", "customer", "box
 /** A language as people call it, and where a text comes from: "Englisch", "Aus dem Englischen". */
 export const tongue = (code: string) => new Intl.DisplayNames([lang], { type: "language" }).of(code) ?? code;
 export const fromTongue = (code: string) => (tongue(code).endsWith("isch") ? t(`Aus dem ${tongue(code)}en`, "") : t(`Aus ${tongue(code)}`, "")) || `From ${tongue(code)}`;
+
+/** What came of reading something, in a few words. */
+export const cameOf = (x: Source) =>
+  x.state === "reading"
+    ? t("ich lese noch", "still reading")
+    : x.state === "failed"
+      ? t("nicht zu Ende gelesen", "not read to the end")
+      : [x.fresh.length && t(many(x.fresh.length, "ein Thema", `${x.fresh.length} Themen`), many(x.fresh.length, "one topic", `${x.fresh.length} topics`)), x.asks.length && t(many(x.asks.length, "eine Änderung", `${x.asks.length} Änderungen`), many(x.asks.length, "one change", `${x.asks.length} changes`))].filter(Boolean).join(t(" und ", " and ")) || t("nichts Neues", "nothing new");
 
 /** How long someone waits: 26 Min., 5 Std., 2 Tage. */
 export function since(iso: string, now = Date.now()): string {
@@ -42,18 +51,20 @@ export const keyOf = (d: Decision) => (d.card.id ? `c${d.card.id}` : `r${d.reque
 /** What a decision asks of the person, in a few words. */
 export const needs = (d: Decision): string =>
   ({
-    sendAnswer: d.check?.back ? t("Antwort kam nicht an", "Answer did not arrive") : t("Antwort liegt bereit", "Answer is ready"),
+    sendAnswer: d.check?.back ? t("Antwort kam nicht an", "Answer did not arrive") : d.check?.first ? t("Nachricht liegt bereit", "Message is ready") : t("Antwort liegt bereit", "Answer is ready"),
     question: t("Ich brauche eine Auskunft", "I need to know something"),
     handover: t("Das kannst nur du", "Only you can do this"),
-    bare: t("Noch ohne Antwort", "No answer yet"),
+    bare: d.tells ? t("Noch nicht geschrieben", "Not written yet") : t("Noch ohne Antwort", "No answer yet"),
     sudden: t("Plötzlich viele", "Suddenly many"),
     growing: t("Kommt immer öfter", "Comes more and more"),
     trustTopic: t("Darf ich das allein?", "May I do this alone?"),
     keep: t("Soll ich mir das merken?", "Shall I keep this?"),
+    renew: t("Stimmt das jetzt so?", "Is that right now?"),
     soon: t("Soll ich Bescheid geben?", "Shall I tell them?"),
+    todo: t("Steht noch aus", "Still to be done"),
   })[d.card.kind] ?? t("Ein Vorschlag", "A suggestion");
 
-export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", soon: "clock" };
+export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", soon: "clock", todo: "todo" };
 
 /** What people found who read over what left alone. */
 export const over = (read: number, wrong: number) =>

@@ -1,0 +1,144 @@
+package service
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/mail"
+	"github.com/eigen-hq/eigen-kit/op"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/letter"
+)
+
+// Not every conversation begins with a customer: their bike is ready, a day has to move. A colleague says
+// so in a sentence, the agent writes the mail, and it leaves only with a yes.
+
+// BeginIn is what someone wants a customer to hear.
+type BeginIn struct {
+	Customer int64  `json:"customer,omitempty" jsonschema:"the customer's number, when we know them"`
+	Name     string `json:"name,omitempty"`
+	Email    string `json:"email,omitempty" jsonschema:"needed for someone we do not know yet"`
+	Say      string `json:"say" jsonschema:"what they should hear, in plain words, with every fact that belongs in it"`
+}
+
+func (s *Service) beginOps() {
+	op.Add(s.R, op.Op{Name: "writeFirst", Kind: op.Write, Title: words.T{De: "Nachricht begonnen", En: "Began a message"},
+		About: "Writes to a customer who did not ask: their repair is ready, an appointment has to move. Say what they should hear; the agent writes the mail in the company's voice, and a person reads it before it leaves. For a customer with an open request about the same matter use tellAgent with that request. Not for advertising."},
+		s.writeFirst)
+	op.Add(s.R, op.Op{Name: "findCustomers", Kind: op.Read, Title: words.T{De: "Kunden suchen", En: "Look for customers"},
+		About: "Finds customers by name, mail address, phone number or company, with their number, their address and what is still open with them. Use it before writeFirst."},
+		s.findCustomers)
+}
+
+// Known is a customer as one looks for them.
+type Known struct {
+	Customer
+	Open     int64  `json:"open,omitempty" jsonschema:"their newest request that is not closed; what belongs to it is said there, with tellAgent"`
+	OpenGist string `json:"openGist,omitempty" db:"open_gist"`
+}
+
+func (s *Service) findCustomers(ctx context.Context, in struct {
+	Text  string `json:"text" jsonschema:"part of a name, a mail address, a phone number or a company"`
+	Limit int    `json:"limit,omitempty"`
+}) (out struct {
+	Customers []Known `json:"customers"`
+}, err error) {
+	like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.TrimSpace(in.Text)) + "%"
+	if in.Limit <= 0 {
+		in.Limit = 20
+	}
+	out.Customers, err = store.All[Known](ctx, s.DB, `SELECT c.*, coalesce(r.id,0) AS open, coalesce(r.gist,'') AS open_gist FROM customer c
+		LEFT JOIN request r ON r.id=(SELECT max(id) FROM request WHERE customer=c.id AND state IN ('working','you','waiting'))
+		WHERE c.name LIKE ?1 ESCAPE '\' OR c.email LIKE ?1 ESCAPE '\' OR c.company LIKE ?1 ESCAPE '\' OR c.phone LIKE ?1 ESCAPE '\'
+		ORDER BY (SELECT max(last_at) FROM request WHERE customer=c.id) DESC LIMIT ?2`, like, min(in.Limit, 200))
+	return out, err
+}
+
+func (s *Service) writeFirst(ctx context.Context, in BeginIn) (Request, error) {
+	if in.Say = strings.TrimSpace(in.Say); in.Say == "" {
+		return Request{}, fault.Bad("Was soll ich schreiben? | | Ein Satz genügt, zum Beispiel: Das Rad ist fertig, abholen geht bis 18 Uhr.", "What shall I write? | | One sentence is enough, such as: The bike is ready, to be picked up until 6 pm.")
+	}
+	var r Request
+	err := s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+		var p Customer
+		var err error
+		if in.Customer != 0 {
+			p, err = s.customer(ctx, in.Customer)
+		} else {
+			a := letter.Address(in.Email).Address
+			if a == "" && strings.TrimSpace(in.Email) != "" {
+				return badAddress()
+			}
+			if a == "" {
+				return noAddress()
+			}
+			p, err = s.person(ctx, came{who: mail.Who{Name: strings.TrimSpace(in.Name), Address: a}})
+		}
+		if err != nil {
+			return err
+		}
+		if p.Email == "" {
+			return noAddress()
+		}
+		if _, err := s.boxFor(ctx, Request{}); err != nil {
+			return err // before someone waits for a mail that cannot leave
+		}
+		at := store.Now()
+		id, err := s.DB.Insert(ctx, "request", store.Set{"customer": p.ID, "channel": ByUs, "gist": first(in.Say, 140), "state": Working, "token": secret(), "lang": orElse(p.Lang, s.Lang()), "at": at, "last_at": at})
+		if err != nil {
+			return err
+		}
+		me, via := who.From(ctx), ""
+		if me.Via != who.Page {
+			via = relayed
+		}
+		if _, err := s.DB.Insert(ctx, "message", store.Set{"request": id, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "via": via, "text": in.Say, "files": []int64{}, "at": at}); err != nil {
+			return err
+		}
+		if err := s.reindex(ctx, id); err != nil {
+			return err
+		}
+		if r, err = s.request(ctx, id); err != nil {
+			return err
+		}
+		note(ctx, r)
+		return s.look(ctx, id)
+	})
+	return r, err
+}
+
+func noAddress() *fault.Fault {
+	return fault.Bad("Wohin soll ich schreiben? | Eine Mailadresse fehlt noch. | Trag sie ein, zum Beispiel lena@beispiel.de.", "Where shall I write to? | There is no mail address yet. | Put it in, such as lena@example.com.")
+}
+
+// begins: we write first, and they have not answered yet.
+func begins(r Request, ms []Message) bool {
+	for _, m := range ms {
+		if m.Dir == "in" {
+			return false
+		}
+	}
+	return r.Channel == ByUs
+}
+
+// opens: this is the mail it begins with. One that did not arrive began nothing.
+func opens(r Request, ms []Message) bool {
+	return begins(r, ms) && !slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "out" && m.State != "failed" })
+}
+
+// beginner goes before a conversation nobody asked for.
+const beginner = `This is no answer: nobody has asked us anything. A colleague wants to tell %s something, and you write the mail.
+- It says what the colleague's note says, as our own word, so that it is clear to someone who reads only this: first what it is about, then what they can or should do now. From a topic you may add what they need for just that (bring an ID, where the entrance is), nothing else. What the note leaves open you do not fill in. Is something missing without which the mail makes no sense (which order, which price), or does the note seem to mean someone else? Then ask the colleague. A new day for something they agreed with us, and none is named: your mail asks the customer which ones suit them.
+- It has a subject.
+- It sells nothing that the note does not name.
+
+`
+
+type beginIn struct {
+	Subject string `json:"subject" jsonschema:"the mail's subject in the language of the customer: what it is about, in three to eight words, such as Your bike is ready"`
+	writeIn
+}

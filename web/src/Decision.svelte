@@ -1,41 +1,49 @@
 <script lang="ts">
   // One thing a person decides: who asks what, what the agent prepared, and a
   // yes. What is not right is said in words, and it comes back better.
-  import { asFault, call, day, Doing, first, lastAct, t, tell, upload, wrong } from "@cell/app";
+  import { ahead, asFault, call, day, Doing, Fault as Broken, first, here, lastAct, t, talk, tell, upload, when, wrong } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import Menu, { type Item } from "@cell/app/Menu.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import { untrack } from "svelte";
-  import { api, since, tongue, type Checked, type Decision, type Message } from "./api.ts";
+  import { api, keyOf, since, tongue, type Checked, type Decision, type Message } from "./api.ts";
   import Attached from "./Attached.svelte";
+  import Change from "./Change.svelte";
   import { looks } from "./cards.ts";
   import Goes from "./Goes.svelte";
+  import { unsent } from "./kept.ts";
   import Letter from "./Letter.svelte";
   import Quote from "./Quote.svelte";
 
   let { d, people = [], bare = false, gone }: { d: Decision; people?: { sub: string; name: string }[]; /** On the request's own page: who and what stand there already. */ bare?: boolean; gone?: () => void } = $props();
   const card = $derived(d.card), r = $derived(d.request), kind = $derived(card.kind);
   const input = $derived(card.input as Record<string, any>);
-  let text = $state(untrack(() => String((d.card.input as Record<string, any>).text ?? "")));
-  let say = $state(""), telling = $state(false), field = $state<HTMLInputElement | HTMLTextAreaElement>();
+  // Half an answer stays when one looks at something else in between.
+  type Unsent = { text: string; say: string; telling: boolean; own: boolean; to: string; subject: string; along: { id: number; name: string }[]; only: boolean };
+  const at = untrack(() => keyOf(d)), was = unsent.get<Unsent>(at);
+  let text = $state(untrack(() => was?.text ?? String((d.card.input as Record<string, any>).text ?? "")));
+  let say = $state(was?.say ?? ""), telling = $state(was?.telling ?? false), field = $state<HTMLInputElement | HTMLTextAreaElement>();
   const doing = new Doing();
   let unsure = $state(false);
-  let own = $state(false); // answering by hand where the agent had only a question
+  let own = $state(was?.own ?? false); // answering by hand where the agent had only a question
   const letter = $derived(kind === "sendAnswer" || kind === "bare" || own);
   // What one says to a question stands in the card itself: there the bar would only cover it.
   const bar = $derived(!unsure && (letter || (kind !== "question" && kind !== "handover")));
   const holds = $derived(d.check?.holds ?? []);
   // The last answer came back: this one needs an address that works.
-  const back = $derived(kind === "sendAnswer" && d.check?.back?.why !== "here" ? d.check?.back : undefined);
-  let to = $state(untrack(() => d.check?.back?.meant || (d.check?.back?.why === "gone" ? "" : (d.request?.email ?? ""))));
+  const back = $derived(kind === "sendAnswer" && !["here", "box"].includes(d.check?.back?.why ?? "") ? d.check?.back : undefined);
+  let to = $state(untrack(() => was?.to ?? (d.check?.back?.meant || (d.check?.back?.why === "gone" ? "" : (d.request?.email ?? "")))));
+  // We write first here: no question stands above it, and it needs a subject.
+  const begins = $derived(!!d.check?.first || !!d.tells);
+  let subject = $state(untrack(() => was?.subject ?? String((d.card.input as Record<string, any>).subject ?? d.request?.subject ?? "")));
   const nowhere = $derived(!!back && (!/^\S+@\S+\.\S+$/.test(to.trim()) || (back.why === "gone" && to.trim().toLowerCase() === back.to)));
-  // What has to be done beside the answer stands there itself.
-  const why = $derived(holds.find((h) => h.code !== "besides"));
+  // What to look at first, and what has to be done beside the answer, stands there itself.
+  const why = $derived(holds.find((h) => h.code !== "besides" && h.code !== "before"));
   const grave = $derived(["danger", "law", "privacy", "staff", "press", "cancel"].includes(why?.code ?? ""));
   // What goes along: files, and copies to whom the customer copied in.
-  let along = $state<{ id: number; name: string }[]>(untrack(() => [...(d.check?.files ?? [])]));
-  let picker = $state<HTMLInputElement>(), over = $state(false), only = $state(untrack(() => !!(d.card.input as Record<string, any>).private));
+  let along = $state<{ id: number; name: string }[]>(untrack(() => was?.along ?? [...(d.check?.files ?? [])]));
+  let picker = $state<HTMLInputElement>(), over = $state(false), only = $state(untrack(() => was?.only ?? !!(d.card.input as Record<string, any>).private));
   const putting = new Doing();
   const attach = (files: Iterable<File> | null | undefined) => {
     const l = [...(files ?? [])];
@@ -55,28 +63,47 @@
   const collect = () => putting.do(async () => void along.push((await api.collectCustomer({ customer: r!.customer })).file), true);
 
   // The next card takes this one's place as soon as it is settled: what is still said about it is read before.
+  const changed = () => {
+    const files = along.map((f) => f.id), same = JSON.stringify(files) === JSON.stringify(input.files ?? []);
+    const x = { ...(text !== input.text && { text }), ...(begins && subject.trim() !== (input.subject ?? "") && { subject: subject.trim() }), ...(back && to.trim() !== r!.email && { to: to.trim() }), ...(!same && { files }), ...(only && { private: true }) };
+    return Object.keys(x).length ? x : undefined;
+  };
   const send = () =>
     doing.do(async () => {
       const { id, name, email } = r!;
-      const files = along.map((f) => f.id), same = JSON.stringify(files) === JSON.stringify(input.files ?? []);
-      const changes = { ...(text !== input.text && { text }), ...(back && to.trim() !== email && { to: to.trim() }), ...(!same && { files }), ...(only && { private: true }) };
-      if (kind === "sendAnswer" && card.id) await call("acceptProposal", { id: card.id, changes: Object.keys(changes).length ? changes : undefined });
-      else await api.sendAnswer({ request: id, text, files, private: only || undefined });
-      gone?.();
+      if (kind === "sendAnswer" && card.id) await call("acceptProposal", { id: card.id, changes: changed() });
+      else await api.sendAnswer({ request: id, text, subject: begins ? subject.trim() : undefined, files: along.map((f) => f.id), private: only || undefined });
+      leave();
       const m = (await api.getRequest({ request: id })).messages.findLast((x: Message) => x.dir === "out");
       if (m?.state === "leaving") tell(t(`Geht an ${first(name)} raus.`, `On its way to ${first(name)}.`), { button: { label: t("Zurückholen", "Recall"), press: () => void api.recallAnswer({ message: m.id }).then(() => tell(t("Zurückgeholt.", "Recalled.")), wrong) } });
       else if (!email) tell(t(`${first(name)} hat keine Mailadresse. Ich habe notiert, dass du es gesagt hast.`, `${first(name)} has no mail address. I noted that you told them.`));
+    }, true);
+  let settled = false;
+  $effect(() => {
+    const now: Unsent = { text, say, telling, own, to, subject, along: $state.snapshot(along), only };
+    if (settled) return;
+    if (text !== String(input.text ?? "") || say.trim() || (begins && subject !== String(input.subject ?? r?.subject ?? "")) || along.length !== (d.check?.files?.length ?? 0)) unsent.put(at, now);
+    else unsent.drop(at);
+  });
+  const leave = () => ((settled = true), unsent.drop(at), gone?.());
+  /** Sends one message to all of them. Like any other it can come back until it leaves. */
+  const sendAll = () =>
+    doing.do(async () => {
+      await call("acceptProposal", { id: card.id, changes: text !== input.text ? { text } : undefined });
+      leave();
+      const all = d.same?.length ?? 0;
+      tell(all ? t(`Geht an alle ${all} raus.`, `On its way to all ${all}.`) : t("Geht an alle raus.", "On its way to all of them."), { button: { label: t("Zurückholen", "Recall"), press: () => void api.recallMany({ card: card.id }).then((x) => tell(x.gone ? t(`${x.recalled} zurückgeholt, ${x.gone} waren schon draußen.`, `${x.recalled} recalled, ${x.gone} had left already.`) : t("Alle zurückgeholt. Niemand hat etwas bekommen.", "Recalled them all. Nobody got anything.")), wrong) } });
     }, true);
   /** Runs a step, says what came of it, and makes room for the next card. */
   const settle = (step: () => Promise<unknown>, did: string, o: { undo?: boolean } = {}, quiet = false) =>
     doing.do(async () => {
       await step();
       tell(did, o.undo ? { act: lastAct() || undefined } : {});
-      gone?.();
+      leave();
     }, quiet);
   const said = (words: string) =>
     settle(() => (kind === "question" || kind === "handover" ? call("acceptProposal", { id: card.id, changes: { text: words } }) : api.tellAgent({ request: r!.id, text: words })), t(`Gut. Ich schreibe ${first(r!.name)}.`, `Good. I am writing to ${first(r!.name)}.`), {}, true);
-  const yes = (did: string) => settle(() => call("acceptProposal", { id: card.id, changes: kind === "sudden" && text !== input.text ? { text } : undefined }), did, { undo: kind !== "sudden" }, true);
+  const yes = (did: string) => settle(() => call("acceptProposal", { id: card.id }), did, { undo: true }, true);
   const no = (did: string) => settle(() => call("declineProposal", { id: card.id }), did, { undo: true });
   /** Tells the customer at once what the card offers; the question or the task stays. */
   let word = $state(untrack(() => String((d.card.input as Record<string, any>).meanwhile ?? ""))), told = $state(false);
@@ -90,11 +117,39 @@
   };
   const close = (aside: boolean, did = aside ? t("Beiseitegelegt.", "Set aside.") : t("Abgeschlossen, ohne Antwort.", "Closed without an answer.")) => settle(() => api.closeRequest({ request: r!.id, aside }), did, { undo: true });
   const give = (p: { sub: string; name: string }) => settle(() => api.changeRequest({ request: r!.id, owner: p.sub }), t(`Liegt jetzt bei ${first(p.name)}.`, `${first(p.name)} has it now.`), { undo: true });
-  const ways = $derived<Item[]>([
+  // A yes for later: it leaves by itself then. Until that time it can come back.
+  // "Today" is another day by then: that is said first, and not found out by the customer.
+  let shifts = $state("");
+  const sendAt = (at: string, sure = false) => doing.do(async () => {
+    const off = sure ? undefined : (await api.checkAnswer({ request: r!.id, text, topics: input.topics ?? [], leaves: at })).facts.find((f) => f.off === "stale");
+    if ((shifts = off?.text ?? "")) return;
+    await call("acceptProposal", { id: card.id, at, changes: changed() });
+    tell(t(`Abgemacht: ${when(at)}.`, `Agreed: ${when(at)}.`), { undo: true });
+    leave();
+  }, true);
+  const sooner = () => doing.do(async () => (await call("acceptProposal", { id: card.id }), leave()), true);
+  const notYet = () => doing.do(async () => (await call("postponeProposal", { id: card.id, until: new Date().toISOString() }), leave()), true);
+  const went = $derived.by(() => {
+    try {
+      return card.state === "failed" && card.result ? new Broken(JSON.parse(card.result)) : undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  // What the CRM or the ERP knows: looked up as the person who asks, who then says what of it the customer may hear.
+  const look = () => {
+    talk.fresh();
+    talk.about = { ref: `request/${r!.id}`, label: r!.name };
+    void talk.say(t(`Sieh in den anderen Apps nach, was wir zu der Anfrage von ${r!.name} wissen: wer das ist, was bestellt, bezahlt oder offen ist. Sag mir, was davon zur Antwort gehört.`, `Look in the other apps for what we know about the request from ${r!.name}: who they are, what was ordered, paid or is open. Tell me what of it belongs in the answer.`));
+  };
+  const [cause, end] = $derived((card.why ?? "").split("\n\n"));
+  const ways = $derived<Item[]>(kind === "todo" ? [{ label: t("Morgen wieder", "Again tomorrow"), press: () => later(1) }] : [
+    ...(r && here.me?.tools && letter ? [{ label: t("In den anderen Apps nachsehen", "Look in the other apps"), press: look }] : []),
+    ...(kind === "sendAnswer" && r?.email && !nowhere && text.trim() ? [{ label: t("Morgen um 8 senden", "Send tomorrow at 8"), press: () => sendAt(ahead(1, 8)) } as Item] : []),
     ...(back && r ? [{ label: t("Am Telefon geklärt", "Settled on the phone"), press: () => close(false, t("Gut, abgeschlossen.", "Good, closed.")) } as Item] : []),
     ...(card.id ? [{ label: t("Morgen wieder", "Again tomorrow"), press: () => later(1) } as Item] : []),
     ...(r ? people.filter((p) => p.sub !== r.owner).slice(0, 6).map((p): Item => ({ label: t(`An ${first(p.name)} geben`, `Give it to ${first(p.name)}`), press: () => give(p) })) : []),
-    ...(r ? (["-", { label: t("Braucht keine Antwort", "Needs no answer"), press: () => close(false) }, { label: t("Ist keine Anfrage", "Is no request"), press: () => close(true) }] as Item[]) : []),
+    ...(r && begins ? (["-", { label: t("Doch nicht schreiben", "Do not write after all"), press: () => close(false, t("Gut, ich schreibe nichts.", "All right, I write nothing.")) }] as Item[]) : r ? (["-", { label: t("Braucht keine Antwort", "Needs no answer"), press: () => close(false) }, { label: t("Ist keine Anfrage", "Is no request"), press: () => close(true) }] as Item[]) : []),
   ]);
   const tellMe = () => ((telling = true), setTimeout(() => field?.focus()));
   const hint = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ ↵" : t("Strg + Enter", "Ctrl + Enter");
@@ -115,7 +170,8 @@
         </p>
       </div>
     </header>
-    <blockquote><Quote text={d.asked ?? ""} ours={d.ours} lang={r.lang} cut={300} /><Attached files={d.files ?? []} small /></blockquote>
+    {#if d.tells}<div class="tells"><p class="small t2">{t(`Das soll ${first(r.name)} erfahren:`, `What ${first(r.name)} should hear:`)}</p><p>{d.tells}</p></div>
+    {:else}<blockquote><Quote text={d.asked ?? ""} ours={d.ours} lang={r.lang} cut={300} /><Attached files={d.files ?? []} small /></blockquote>{/if}
   {/if}
 
   {#snippet meanwhile()}{#if word && r?.email && !told}
@@ -128,19 +184,29 @@
     </div>
   {/if}{/snippet}
   {#snippet ours()}<div class="ours" class:old={text !== input.text}><p class="small">{text === input.text ? t("Das steht darin", "This is what it says") : t("Das stand darin, bevor du es geändert hast", "What it said before you changed it")}</p><p>{input.ours}</p></div>{/snippet}
+  {#if card.state === "timed" && r}
+    <div class="ask timed">
+      <div class="tells"><p>{text}</p></div>
+      {#if doing.fault}<Fault fault={asFault(doing.fault)} small />{/if}
+      <div class="acts"><button class="b l" disabled={doing.now} onclick={sooner}><Icon name="up" size={14} />{t("Doch gleich senden", "Send it now")}</button><button class="b q l" disabled={doing.now} onclick={notYet}>{t("Doch noch nicht", "Not yet after all")}</button></div>
+    </div>
+  {:else}
+  {#if went}<Fault fault={went} small />{/if}
   {#if letter && r}
     {#if back && bare}
       <!-- It stands below the message that came back. -->
     {:else if why && kind === "sendAnswer"}
-      <p class="why" class:grave><Icon name={grave ? "warn" : "info"} size={16} /><span>{why.says}{#if grave}{" "}{t("Lies sie bitte genau.", "Please read it closely.")}{/if}</span></p>
+      <p class="why" class:grave><Icon name={grave ? "warn" : "info"} size={16} /><span>{why.says}{#if grave}{" "}{t("Lies sie bitte genau.", "Please read it closely.")}{/if}{#if why.code === "back" && d.check?.back?.why === "box"}{" "}<a class="lk" href="/settings">{t("Zu den Postfächern", "To the mailboxes")}</a>{/if}</span></p>
     {:else if kind === "bare"}
-      <p class="why"><Icon name="info" size={16} /><span>{t("Dazu habe ich noch keine Antwort geschrieben.", "I have not written an answer to this yet.")}</span></p>
+      <p class="why"><Icon name="info" size={16} /><span>{begins ? t("Ich habe die Nachricht noch nicht geschrieben.", "I have not written the message yet.") : t("Dazu habe ich noch keine Antwort geschrieben.", "I have not written an answer to this yet.")}</span></p>
     {/if}
+    {#if input.before}<p class="why besides"><Icon name="eye" size={16} /><span><b>{t("Sieh vorher nach:", "Look at this first:")}</b> {input.before}</span></p>{/if}
     {#if input.besides}<p class="why besides"><Icon name="todo" size={16} /><span><b>{t("Außerdem zu tun:", "Also to do:")}</b> {input.besides}</span></p>{/if}
     {#if back}
       <label class="field to"><span>{back.why === "gone" ? t("Richtige Adresse", "The right address") : t("Noch einmal an", "Once more to")}</span><input type="email" autocomplete="off" bind:value={to} placeholder={t("name@beispiel.de", "name@example.com")} /></label>
     {/if}
-    <Letter request={r.id} {text} topics={input.topics ?? []} more={{ to: input.to, files: input.files, private: input.private }} check={d.check} change={(x) => (text = x)} bind:unsure seen={(c) => (live = c)} ending={!!r.email} place={r.email ? "" : t("Was hast du gesagt?", "What did you tell them?")} beside={input.ours ? ours : undefined}>
+    {#if begins}<label class="field"><span>{t("Betreff", "Subject")}</span><input autocomplete="off" bind:value={subject} placeholder={t("Worum geht es?", "What is it about?")} /></label>{/if}
+    <Letter request={r.id} {text} topics={input.topics ?? []} more={{ to: input.to, files: input.files, private: input.private, written: input.written, draft: input.draft }} check={d.check} change={(x) => (text = x)} bind:unsure seen={(c) => (live = c)} ending={!!r.email} place={r.email ? "" : t("Was hast du gesagt?", "What did you tell them?")} beside={input.ours ? ours : undefined}>
       <Goes check={goes} name={r.name} files={along} drop={(i) => along.splice(i, 1)} {only} flip={() => (only = !only)} />
       {#snippet tools()}<button type="button" class="b sm" disabled={putting.now} onclick={() => picker?.click()}><Icon name="clip" size={14} />{t("Anhängen", "Attach")}</button><input type="file" multiple hidden bind:this={picker} onchange={(e) => (attach(e.currentTarget.files), (e.currentTarget.value = ""))} />{/snippet}
     </Letter>
@@ -169,11 +235,17 @@
       </form>
       {@render meanwhile()}
     </div>
+  {:else if kind === "todo"}
+    <div class="ask">
+      <p class="small t2">{t("Das steht noch aus:", "This is still to be done:")}</p>
+      <h3>{card.title}</h3>
+      {#if card.why}<p class="t2">{card.why}</p>{/if}
+    </div>
   {:else if kind === "sudden" || kind === "growing"}
     <div class="ask">
       <h2>{card.title}</h2>
-      {#if card.why}<p class="lead">{card.why}</p>{/if}
-      {#if card.without}<p class="end"><Icon name="arrow" size={16} /><span>{card.without}</span></p>{/if}
+      {#if cause}<p class="lead">{cause}</p>{/if}
+      {#if end}<p class="end"><Icon name="arrow" size={16} /><span>{end}</span></p>{/if}
       {#if kind === "sudden" && d.same?.length}
         <div class="faces">{#each d.same.slice(0, 8) as p (p.id)}<a href="/requests/{p.id}" title={p.name}><Avatar name={p.name} size={32} /></a>{/each}<span class="t2 small">{t(`${d.same.length} warten auf eine Antwort`, `${d.same.length} are waiting for an answer`)}</span></div>
         <label class="field"><span>{t("Das schreibe ich allen, jedem mit seinem Namen", "I write this to all of them, each by name")}</span><textarea bind:value={text}></textarea></label>
@@ -188,11 +260,12 @@
         <p class="small t2">{t("Beschwerden, Kündigungen, Rechtliches und alles, was ich nicht belegen kann, kommen weiter zu dir. Ändern kannst du es jederzeit.", "Complaints, cancellations, legal matters and anything I cannot trace still come to you. You can change this at any time.")}</p>
       {/if}
     </div>
-  {:else if kind === "keep"}
+  {:else if kind === "keep" || kind === "renew"}
     <div class="ask">
       <h2>{card.title}</h2>
       <p class="lead">{card.why}</p>
-      {#if d.topic}<div class="tells"><p class="small t2">{t(`Neu in „${d.topic.title}“:`, `New in “${d.topic.title}”:`)}</p><p>{input.tell ?? input.how}</p></div>{/if}
+      <div class="tells"><Change {input} topic={d.topic} /></div>
+      {#if d.topic}<a class="lk small" href="/topics/{d.topic.id}">{t(`Zum Thema „${d.topic.title}“`, `To the topic “${d.topic.title}”`)}</a>{/if}
     </div>
   {:else}
     <div class="ask">
@@ -204,6 +277,7 @@
   {/if}
 
   {#if doing.fault}<Fault fault={asFault(doing.fault)} small />{/if}
+  {#if shifts && text.includes(shifts)}<p class="offer" role="status"><span>{t(`Darin steht „${shifts}“. Morgen ist das ein anderer Tag. Ändere es im Text, oder sag mir, was dort stehen soll.`, `It says “${shifts}”. Tomorrow that is another day. Change it in the text, or tell me what it should say.`)}</span><button class="b sm" disabled={doing.now} onclick={() => sendAt(ahead(1, 8), true)}>{t("Trotzdem morgen um 8", "Tomorrow at 8 all the same")}</button></p>{/if}
 
   {#if telling}
     <form class="tell" onsubmit={(e) => (e.preventDefault(), say.trim() && void said(say.trim()))}>
@@ -218,9 +292,13 @@
         <button class="b p l" disabled={doing.now || !text.trim() || nowhere} onclick={send} title={hint} aria-keyshortcuts="Control+Enter Meta+Enter"><Icon name={r?.email ? "up" : "check"} size={14} />{r?.email ? t("Senden", "Send") : t("Ist gesagt", "I told them")}</button>
         <button class="b l" disabled={doing.now} onclick={tellMe}><Icon name="ai" size={14} />{t("Sag, was anders soll", "Say what to change")}</button>
       {:else if kind === "question" || kind === "handover"}
+        {#if r && here.me?.tools}<button class="b l" disabled={talk.busy} onclick={look}><Icon name="search" size={14} />{t("Sieh in den anderen Apps nach", "Look in the other apps")}</button>{/if}
         <button class="b l" onclick={() => (own = true)}><Icon name="write" size={14} />{t("Selbst antworten", "Answer it myself")}</button>
+      {:else if kind === "todo"}
+        <button class="b p l" disabled={doing.now} onclick={() => yes(t("Gut, das ist erledigt.", "Good, that is done."))}><Icon name="check" size={14} />{t("Ist erledigt", "It is done")}</button>
+        <button class="b l" disabled={doing.now} onclick={() => no(t("Gut, dann nicht.", "All right, then not."))}>{t("Nicht mehr nötig", "No longer needed")}</button>
       {:else if kind === "sudden"}
-        <button class="b p l" disabled={doing.now || !text.trim()} onclick={() => yes(t("Alle haben Bescheid.", "Everyone knows."))}><Icon name="up" size={14} />{t(`An alle ${d.same?.length ?? 0} senden`, `Send to all ${d.same?.length ?? 0}`)}</button>
+        <button class="b p l" disabled={doing.now || !text.trim()} onclick={sendAll}><Icon name="up" size={14} />{t(`An alle ${d.same?.length ?? 0} senden`, `Send to all ${d.same?.length ?? 0}`)}</button>
         <button class="b l" onclick={() => no(t("Gut, dann beantworte ich sie einzeln.", "All right, I answer them one by one."))}>{t("Lieber einzeln", "Rather one by one")}</button>
       {:else if kind === "growing"}
         <button class="b p l" disabled={doing.now} onclick={() => yes(t("Gut, ich behalte es im Blick.", "Good, I keep an eye on it."))}>{t("Danke, wir kümmern uns", "Thanks, we take care of it")}</button>
@@ -228,6 +306,9 @@
       {:else if kind === "trustTopic"}
         <button class="b p l" disabled={doing.now} onclick={() => yes(t(`Gut. „${d.topic?.title}“ beantworte ich ab jetzt allein.`, `Good. From now on I answer “${d.topic?.title}” by myself.`))}><Icon name="check" size={14} />{t("Ja, mach das allein", "Yes, do it by yourself")}</button>
         <button class="b l" disabled={doing.now} onclick={() => no(t("Gut, ich zeige dir weiter jede.", "All right, I go on showing you each one."))}>{t("Zeig mir weiter jede", "Keep showing me each")}</button>
+      {:else if kind === "renew"}
+        <button class="b p l" disabled={doing.now} onclick={() => yes(t("Geändert. Gilt ab der nächsten Antwort.", "Changed. It counts from the next answer on."))}><Icon name="check" size={14} />{t("Ja, ändern", "Yes, change it")}</button>
+        <button class="b l" disabled={doing.now} onclick={() => no(t("Gut, es bleibt, wie es ist.", "All right, it stays as it is."))}>{t("Nein, so lassen", "No, leave it")}</button>
       {:else if kind === "keep"}
         <button class="b p l" disabled={doing.now} onclick={() => yes(t("Gemerkt.", "Kept in mind."))}><Icon name="check" size={14} />{t("Ja, merk dir das", "Yes, keep it")}</button>
         <button class="b l" disabled={doing.now} onclick={() => no(t("Gut, das galt nur dieses Mal.", "All right, it was only for this time."))}>{t("Nur dieses Mal", "Only this time")}</button>
@@ -238,6 +319,7 @@
       {/if}
       {#if ways.length}<Menu label={t("Mehr", "More")} class="b l round" items={ways}><Icon name="dots" size={16} /></Menu>{/if}
     </div>
+  {/if}
   {/if}
 </article>
 

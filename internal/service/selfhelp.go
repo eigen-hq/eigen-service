@@ -321,6 +321,9 @@ func (s *Service) claim(ctx context.Context, keys []string) ([]int64, error) {
 
 // sweep deletes files whose question never came, or that were made for an answer and went into none.
 func (s *Service) sweep(ctx context.Context) error {
+	if _, _, err := s.DB.Exec(ctx, `DELETE FROM x_asked WHERE at<?`, store.Time(now().Add(-24*time.Hour))); err != nil {
+		return err
+	}
 	type up struct {
 		Key  string `json:"key"`
 		File int64  `json:"file"`

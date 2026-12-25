@@ -3,20 +3,21 @@
   // enough, the question goes off with a mail address and whatever photo helps.
   import { asFault, type Fault as Wrong } from "@cell/app/api";
   import Fault from "@cell/app/Fault.svelte";
-  import { t } from "@cell/app/words";
+  import { num, t } from "@cell/app/words";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick } from "svelte";
   import Answers from "./Answers.svelte";
   import Clip from "./Clip.svelte";
   import { Files } from "./files.svelte.ts";
-  import { get, inside, type House, type Shown } from "./net.ts";
+  import { get, inside, once, patient, type House, type Shown } from "./net.ts";
+  import Without from "./Without.svelte";
 
-  let { house, asked }: { house: House; asked: (token: string) => void } = $props();
+  let { house, asked, before, back }: { house: House; asked: (token: string) => void; /** There is an earlier question to go back to. */ before?: boolean; back?: () => void } = $props();
   let text = $state(""), name = $state(""), email = $state(""), trap = $state(""), step = $state(1), busy = $state(false), over = $state(false);
   let fault = $state.raw<Wrong>(), found = $state.raw<Shown[]>([]), glad = $state(false);
   let mailField = $state<HTMLInputElement>(), area = $state<HTMLTextAreaElement>();
-  const files = new Files();
+  const files = new Files(), MOST = 20000; // as the server takes it
 
   // What fits comes a moment after one stops typing, and it stays while the next search runs.
   $effect(() => {
@@ -46,17 +47,34 @@
   // An address nothing arrives at, or one letter away from one everybody knows: asked before, not after.
   let doubt = $state.raw<{ at: string; meant?: string; dead?: boolean }>();
   const swap = (a: string) => ((email = a), (doubt = undefined), void ask());
-  async function ask(sure = false) {
+  // The way was cut: what they sent goes off by itself once it is there again.
+  const retry = () => fault?.code === "away" && void ask(doubt?.at !== email && sureOf === email, true);
+  $effect(() => {
+    if (fault?.code !== "away") return;
+    const i = setInterval(retry, 10_000);
+    return () => clearInterval(i);
+  });
+  let sureOf = ""; // the address they said is right
+  let without = $state(false); // a file would stay behind: that is asked, not done silently
+  async function ask(sure = false, bare = false) {
+    if (busy || files.busy) return;
     if (step === 1) {
       step = 2;
       await tick();
       mailField?.focus();
       return;
     }
+    if (sure) sureOf = email;
     busy = true;
-    fault = undefined;
+    if (fault?.code !== "away") fault = undefined;
+    without = false;
     try {
-      const r = await get<{ token: string; meant?: string; dead?: boolean }>("new", { text, name, email, trap, sure, files: files.keys });
+      if (files.bad.length && !bare) {
+        await files.again();
+        if ((without = files.bad.length > 0)) return;
+      }
+      const r = await get<{ token: string; meant?: string; dead?: boolean }>("new", once({ text, name, email, trap, sure, files: files.keys })).catch(patient);
+      fault = undefined;
       if (r.token) asked(r.token);
       else doubt = { at: email, ...r };
     } catch (x) {
@@ -68,6 +86,7 @@
   }
 </script>
 
+<svelte:window ononline={retry} />
 {#if glad}
   <section class="glad" role="status">
     <Mascot mood="happy" size={64} />
@@ -75,7 +94,8 @@
     <button class="b l" onclick={() => ((glad = false), void tick().then(() => area?.focus()))}>{t("Noch etwas fragen", "Ask something else")}</button>
   </section>
 {:else}
-  <h1>{house.hello || t("Wie können wir helfen?", "How can we help?")}</h1>
+  {#if before}<button class="lk small back" onclick={back}>{t("Zurück zur letzten Frage", "Back to the last question")}</button>{/if}
+  <h1 tabindex="-1" lang={house.hello ? house.lang : undefined}>{house.hello || t("Wie können wir helfen?", "How can we help?")}</h1>
   <form
     class={["ask", over && "over"]}
     onsubmit={(e) => (e.preventDefault(), void ask())}
@@ -83,13 +103,13 @@
     ondragleave={() => (over = false)}
     ondrop={(e) => (e.preventDefault(), (over = false), void files.add(e.dataTransfer?.files))}
   >
-    <textarea bind:this={area} bind:value={text} rows="3" required maxlength="8000" onpaste={files.paste} aria-label={t("Die Frage", "The question")} placeholder={t("Worum geht es? Eine Bestellnummer hilft, wenn es eine gibt.", "What is it about? An order number helps, if there is one.")}></textarea>
+    <textarea bind:this={area} bind:value={text} rows="3" required onpaste={files.paste} aria-label={t("Die Frage", "The question")} placeholder={t("Worum geht es? Eine Bestellnummer hilft, wenn es eine gibt.", "What is it about? An order number helps, if there is one.")}></textarea>
     {#if files.list.length}<div class="pad"><Clip {files} list /></div>{/if}
     <div aria-live="polite">
       {#if found.length && step === 1}
         <div class="found">
           <p class="small t2">{t("Vielleicht ist das schon die Antwort:", "Perhaps this is the answer already:")}</p>
-          <Answers list={found} first {enough} />
+          <Answers list={found} first {enough} lang={house.lang} />
         </div>
       {/if}
     </div>
@@ -113,17 +133,19 @@
         </div>
       </div>
     {/if}
+    {#if without && files.bad.length}<Without {files} {busy} go={() => ask(false, true)} />{/if}
+    {#if text.length > MOST}<p class="small pad long" role="status">{t(`Das sind ${num(text.length)} Zeichen, ${num(MOST)} gehen auf einmal. Lass etwas weg, oder häng es als Datei an.`, `That is ${num(text.length)} characters, ${num(MOST)} work at once. Leave something out, or attach it as a file.`)}</p>{/if}
     {#if fault}<div class="pad"><Fault {fault} small /></div>{/if}
     <div class="foot">
       <Clip {files} />
       <p class="small mute">{t("Zuerst antwortet unsere KI. Ein Mensch übernimmt, wenn sie unsicher ist oder wenn es gewünscht ist.", "Our AI answers first. A person takes over when it is unsure, or on request.")}</p>
-      <button class="b p l" disabled={!text.trim() || busy || files.busy || doubt?.at === email}>{step === 2 ? t("Fragen", "Ask") : found.length ? t("Trotzdem fragen", "Ask anyway") : t("Weiter", "Next")}<Icon name="arrow" size={14} /></button>
+      <button class="b p l" disabled={!text.trim() || text.length > MOST || busy || files.busy || doubt?.at === email}>{step === 2 ? t("Fragen", "Ask") : found.length ? t("Trotzdem fragen", "Ask anyway") : t("Weiter", "Next")}<Icon name="arrow" size={14} /></button>
     </div>
   </form>
   {#if house.often?.length && !text.trim() && step === 1}
     <section class="often">
       <h2>{t("Oft gefragt", "Often asked")}</h2>
-      <Answers list={house.often} {enough} />
+      <Answers list={house.often} {enough} lang={house.lang} />
     </section>
   {/if}
 {/if}
@@ -140,12 +162,15 @@
   .ask > :global(div:empty) {
     display: none;
   }
-  textarea:focus-visible {
-    outline: none;
-    box-shadow: none;
+  .back {
+    justify-self: start;
   }
-  .ask:has(textarea:focus-visible) {
-    box-shadow: 0 0 0 1.5px var(--ink), 0 20px 60px -30px color-mix(in oklch, #000 40%, transparent);
+  h1:focus {
+    outline: none;
+  }
+  .long {
+    color: var(--warn-ink, var(--ink));
+    line-height: 1.45;
   }
   .over {
     box-shadow: 0 0 0 2px var(--ink);
@@ -158,6 +183,7 @@
     border: 0;
     border-radius: var(--r-md);
     background: none;
+    box-shadow: inset 0 0 0 1px var(--edge);
     color: var(--ink);
     font: inherit;
     font-size: 18px;
@@ -165,6 +191,9 @@
     outline: none;
     resize: none;
     field-sizing: content;
+  }
+  textarea:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--ink);
   }
   .pad {
     padding: 0 8px;

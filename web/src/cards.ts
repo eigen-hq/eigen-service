@@ -5,8 +5,8 @@ import Words from "./Words.svelte";
 
 type Look = Parameters<typeof cards>[0][string];
 export const looks: Record<string, Look> = {
-  sendAnswer: { card: Said, yes: { de: "Senden", en: "Send" }, did: { de: "Geht raus.", en: "On its way." } },
-  answerMany: { card: Said, yes: { de: "An alle senden", en: "Send to all" }, did: { de: "Alle haben Bescheid.", en: "Everyone knows." } },
+  sendAnswer: { card: Said, yes: { de: "Senden", en: "Send" }, did: { de: "Geht raus.", en: "On its way." }, later: true },
+  answerMany: { card: Said, yes: { de: "An alle senden", en: "Send to all" }, did: { de: "Geht an alle raus.", en: "On its way to all of them." } },
   changeHouse: { card: Words, yes: { de: "Ja, so machen", en: "Yes, do that" }, did: { de: "Gemerkt.", en: "Kept in mind." } },
   changeAddress: { card: Words, yes: { de: "Ja, dorthin", en: "Yes, there" }, did: { de: "Gut, Antworten gehen jetzt dorthin.", en: "Good, answers go there now." } },
   readWebsite: { card: Words, yes: { de: "Ja, lies sie", en: "Yes, read it" }, did: { de: "Ich lese sie. Was ich finde, steht gleich unter Themen.", en: "I am reading it. What I find will stand under Topics." } },
@@ -14,6 +14,9 @@ export const looks: Record<string, Look> = {
   showTopic: { card: Words, yes: { de: "Auf die Seite stellen", en: "Put it on the page" }, did: { de: "Steht auf eurer Seite.", en: "It is on your page." } },
   trustTopic: { card: Words, yes: { de: "Ja, mach das allein", en: "Yes, do it by yourself" }, did: { de: "Gut, das beantworte ich ab jetzt allein.", en: "Good, I answer that by myself from now on." } },
   tellWhoWaits: { card: Words, yes: { de: "Ja, sag Bescheid", en: "Yes, tell them" }, did: { de: "Gut. Wer länger wartet, hört es von mir.", en: "Good. Whoever waits longer hears it from me." } },
+  keep: { card: Words, yes: { de: "Ja, merk dir das", en: "Yes, keep it" }, did: { de: "Gemerkt.", en: "Kept in mind." } },
+  renew: { card: Words, yes: { de: "Ja, ändern", en: "Yes, change it" }, did: { de: "Geändert. Gilt ab der nächsten Antwort.", en: "Changed. It counts from the next answer on." } },
+  growing: { yes: { de: "Danke, wir kümmern uns", en: "Thanks, we take care of it" }, did: { de: "Gut, ich behalte es im Blick.", en: "Good, I keep an eye on it." } },
   forgetCustomer: { card: Words, yes: { de: "Für immer löschen", en: "Delete for good" }, did: { de: "Alles gelöscht.", en: "All deleted." } },
   forgetAfter: { card: Words, yes: { de: "Ja, so aufbewahren", en: "Yes, keep it like that" }, did: { de: "Gut, danach richte ich mich.", en: "Good, I go by that." } },
 };

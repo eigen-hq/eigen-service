@@ -38,6 +38,7 @@
         <p class="say"><Mascot mood={out.does === "answers" ? (out.alone ? "happy" : "neutral") : "listen"} size={32} /><span><b>{says}</b>{#if out.does === "answers" && !out.alone && out.check?.holds?.length}{" "}{out.check.holds[0]!.says}{/if}</span></p>
         {#if out.does === "answers"}
           <Letter request={0} text={out.text} check={out.check} still beside={out.ours ? ours : undefined} />
+          {#if out.before}<p class="small t2">{t("Vorher sollte einer von euch nachsehen: ", "One of you should look at this first: ")}{out.before}</p>{/if}
           {#if out.besides}<p class="small t2">{t("Außerdem müsste einer von euch: ", "One of you would also have to: ")}{out.besides}</p>{/if}
         {:else}<p class="q">{out.text}</p>{#if out.why}<p class="t2">{out.why}</p>{/if}{#if out.meanwhile}<p class="small t2">{t("Bis dahin könnte die Person schon hören:", "Until then they could already hear:")}</p><p class="mean">{out.meanwhile}</p>{/if}{/if}
         <p class="small t2">{#if out.topic}{t("Thema: ", "Topic: ")}<a class="lk" href="/topics/{out.topic.id}">{out.topic.title}</a>.{" "}{/if}{out.does === "answers" && out.check?.facts.some((f) => f.state !== "open") ? t("Unterstrichenes habe ich nachgeschlagen.", "What is underlined I looked up.") : ""} {out.topic ? t("Stimmt etwas nicht, ändere das Thema oder sag es mir unten.", "If something is wrong, change the topic or tell me below.") : t("Dazu weiß ich noch nichts. Sag es mir unten in einem Satz.", "I know nothing about this yet. Tell me below in a sentence.")}</p>

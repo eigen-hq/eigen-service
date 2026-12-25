@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { at, data, t, things } from "@cell/app";
+  import { at, call, data, go, t, things, type Proposal } from "@cell/app";
   import Empty from "@cell/app/Empty.svelte";
   import Frame from "@cell/app/Frame.svelte";
   import type { Hit } from "@cell/app/Line.svelte";
@@ -17,7 +17,15 @@
 
   things((ref) => {
     const [kind, id] = ref.split("/");
-    return kind === "request" ? `/requests/${id}` : kind === "topic" ? `/topics/${id}` : undefined;
+    return kind === "request" ? `/requests/${id}` : kind === "topic" ? `/topics/${id}` : kind === "box" || kind === "house" ? "/settings" : undefined;
+  });
+  // A step about a request is decided where the conversation stands.
+  $effect(() => {
+    const id = Number(/^\/proposals\/(\d+)$/.exec(at.path)?.[1]);
+    if (id) void call<Proposal>("getProposal", { id }).then((p) => {
+      const to = p.ref?.startsWith("request/") ? p.ref.slice(8) : (p.input as { request?: number }).request;
+      if (at.path === `/proposals/${id}` && to) void go(`/requests/${to}`, true);
+    }, () => {});
   });
   const today = data(() => api.getToday(), live);
   const part = $derived(at.path.split("/").filter(Boolean));

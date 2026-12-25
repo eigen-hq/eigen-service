@@ -35,15 +35,20 @@ type Answer struct {
 	Request int64   `json:"request"`
 	Text    string  `json:"text" jsonschema:"the whole answer as the customer reads it, from the greeting on, without closing words and name: those are added"`
 	To      string  `json:"to,omitempty" jsonschema:"another mail address of theirs, where the one we have leads nowhere; it is kept"`
+	Subject string  `json:"subject,omitempty" jsonschema:"only where we write first (channel us): the mail's subject"`
 	Topics  []int64 `json:"topics,omitempty" jsonschema:"the topics its facts come from"`
 	Files   []int64 `json:"files,omitempty" jsonschema:"files to send along, by number"`
+	// "Today" in it is the day it was written on.
+	Written string `json:"written,omitempty" jsonschema:"the day the text was written, set by itself (2026-01-31)"`
+	Leaves  string `json:"leaves,omitempty" jsonschema:"for checkAnswer: when it is to leave, if not now (RFC 3339)"`
 	// A promise becomes a day on which the request comes back.
 	Promise    string `json:"promise,omitempty" jsonschema:"what the answer promises to do later, in a few words; empty when it promises nothing"`
 	PromiseDay string `json:"promiseDay,omitempty" jsonschema:"by which day (2026-01-31)"`
 	Draft      string `json:"draft,omitempty" jsonschema:"what the agent had written; leave it as it is"`
 	Ours       string `json:"ours,omitempty" jsonschema:"what the agent's text says in the company's language, where it is in another one; leave it as it is"`
 	Private    bool   `json:"private,omitempty" jsonschema:"only to the customer, not to those they copied in"`
-	Besides    string `json:"besides,omitempty" jsonschema:"what a colleague should do beside this answer; the customer never sees it"`
+	Before     string `json:"before,omitempty" jsonschema:"what a colleague should know or look at before this answer leaves; the customer never sees it"`
+	Besides    string `json:"besides,omitempty" jsonschema:"what a colleague has to do beside this answer; the customer never sees it, and it stays on the list until it is done"`
 	// Doubts are what the second look did not find anywhere.
 	Doubts []string `json:"doubts,omitempty" jsonschema:"what the second look found nowhere; leave it as it is"`
 }
@@ -61,6 +66,7 @@ type Checked struct {
 	Holds  []gate.Reason `json:"holds" jsonschema:"why it does not leave by itself; empty: it could"`
 	Doubts []string      `json:"doubts" jsonschema:"what the second look found nowhere"`
 	Back   *Back         `json:"back,omitempty" jsonschema:"the last answer did not arrive: nobody has read it"`
+	First  bool          `json:"first,omitempty" jsonschema:"we write first here: the mail needs a subject"`
 	Ending string        `json:"ending" jsonschema:"what is added below the text when it leaves"`
 	To     string        `json:"to,omitempty" jsonschema:"the address it goes to"`
 	Was    string        `json:"was,omitempty" jsonschema:"their address so far, where this answer goes to another one"`
@@ -122,7 +128,7 @@ func (s *Service) answerOps() {
 	op.Add(s.R, op.Op{Name: "tellAgent", Kind: op.Write, Title: words.T{De: "Gesagt, was zu tun ist", En: "Said what to do"},
 		About: "Tells the agent of this app something about a request, in plain words: what to answer, what was done, what it asked for. It writes the answer anew with it, and asks whether the same holds for requests like it."},
 		s.tellAgent)
-	op.Add(s.R, op.Op{Name: "answerMany", Kind: op.Reach, Lasting: "Each customer has their mail.", Title: words.T{De: "Vielen geschrieben", En: "Wrote to many"},
+	op.Add(s.R, op.Op{Name: "answerMany", Kind: op.Reach, Counter: "recallMany", Title: words.T{De: "Vielen geschrieben", En: "Wrote to many"},
 		About: "Writes the same news to everyone of several open requests, each with their name, in their own request. For an outage that is over or a delay everyone waits on. Find the requests first."},
 		s.answerMany,
 		op.Card(func(ctx context.Context, in ManyIn) (string, string) {
@@ -130,6 +136,9 @@ func (s *Service) answerOps() {
 			n := len(ids)
 			return words.T{De: fmt.Sprintf("%d Menschen dasselbe schreiben", n), En: fmt.Sprintf("Write the same to %d people", n)}.In(who.From(ctx).Lang), ""
 		}))
+	op.Add(s.R, op.Op{Name: "recallMany", Kind: op.Write, Title: words.T{De: "Alle zurückgeholt", En: "Recalled them all"},
+		About: "Takes back what answerMany just sent to many, as far as it has not left. It lies ready again as one message to all of them."},
+		s.recallMany)
 }
 
 // sources are what the facts of an answer may come from.
@@ -213,8 +222,8 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 	if err != nil {
 		return nil, err
 	}
-	facts := proof.Check(a.Text, src)
-	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: facts, Owned: r.Owner != "", Unfounded: a.Doubts, Besides: a.Besides != ""}
+	facts := s.calendar(a, proof.Check(a.Text, src))
+	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: facts, Owned: r.Owner != "", Unfounded: a.Doubts, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang)}
 	if t, err := s.topic(ctx, r.Topic); err == nil {
 		in.Topic, in.Released, in.Alone = true, t.Released, t.Alone
 	}
@@ -264,6 +273,12 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		if f, err := s.Files.Get(ctx, id); err == nil {
 			out.Files = append(out.Files, f)
 		}
+	}
+	out.Holds = append(daysOff(facts, lang), out.Holds...)
+	if begins(r, ms) {
+		out.First = opens(r, ms)
+		out.Holds = slices.DeleteFunc(out.Holds, func(h gate.Reason) bool { return h.Code == "no-topic" })
+		out.Holds = append(out.Holds, gate.Reason{Code: "ours", Says: words.T{De: "Hier schreiben wir zuerst. So etwas geht nur mit einem Ja von euch raus.", En: "Here we write first. That leaves only with a yes from one of you."}.In(lang)})
 	}
 	if b := backOf(ms); b != nil && b.Again == "" {
 		out.Back = b
@@ -348,27 +363,42 @@ type Prepared struct {
 type Written struct {
 	Request    int64   `json:"request"`
 	Text       string  `json:"text" jsonschema:"the whole answer as the customer reads it, from the greeting on, in their language, without closing words and name: those are added"`
+	Subject    string  `json:"subject,omitempty" jsonschema:"only where we write first (channel us): the mail's subject"`
 	Topics     []int64 `json:"topics,omitempty" jsonschema:"every topic a fact in it comes from, by number"`
 	Files      []int64 `json:"files,omitempty" jsonschema:"files to send along, by number"`
 	Ours       string  `json:"ours,omitempty" jsonschema:"where the customer writes in another language than the company's: the same answer in the company's, for whoever releases it"`
 	Promise    string  `json:"promise,omitempty" jsonschema:"what it promises we do later, in a few words; left out when it promises nothing"`
 	PromiseDay string  `json:"promiseDay,omitempty" jsonschema:"by which day (2026-01-31)"`
-	Besides    string  `json:"besides,omitempty" jsonschema:"what a colleague should do beside this answer, in one short sentence; with it someone reads the answer first"`
+	Before     string  `json:"before,omitempty" jsonschema:"what a colleague should know or look at before this answer leaves, in one short sentence; with it someone reads the answer first"`
+	Besides    string  `json:"besides,omitempty" jsonschema:"what a colleague has to do beside this answer, in one short sentence with a verb; with it someone reads the answer first, and it stays on the list until it is done"`
 }
 
 type strictKey struct{}
 
-// strict makes prepareAnswer refuse facts that stand nowhere, so the agent puts them right first.
-func strict(ctx context.Context) context.Context { return context.WithValue(ctx, strictKey{}, true) }
+// strict makes prepareAnswer refuse what the agent can put right by itself. Each kind once: what it hands
+// in again all the same, a person reads.
+func strict(ctx context.Context) context.Context {
+	return context.WithValue(ctx, strictKey{}, map[string]bool{})
+}
 
-// first is what the agent hears about its first try and can put right by itself.
+// first is what the agent hears about an answer before anyone else sees it.
 func (s *Service) first(ctx context.Context, r Request, a Answer, c *Checked) error {
-	if once, _ := ctx.Value(strictKey{}).(bool); !once {
+	heard, _ := ctx.Value(strictKey{}).(map[string]bool)
+	if heard == nil {
 		return nil
 	}
-	var open, said []string
+	once := func(f *fault.Fault) error {
+		if heard[f.Code] {
+			return nil
+		}
+		heard[f.Code] = true
+		return f
+	}
+	var open, said, wrong []string
 	for _, f := range c.Facts {
 		switch {
+		case f.Off == proof.Wrong:
+			wrong = append(wrong, f.Text)
 		case f.State == proof.Open:
 			open = append(open, f.Text)
 		case !f.Holds():
@@ -376,12 +406,18 @@ func (s *Service) first(ctx context.Context, r Request, a Answer, c *Checked) er
 		}
 	}
 	switch {
+	case len(wrong) > 0 && !heard["wrong-day"]:
+		q := strings.Join(wrong, ", ")
+		return once(fault.New(409, "wrong-day", "Der Wochentag passt nicht zum Datum: "+q+". | | Sieh nach, welcher Tag gemeint ist, oder lass einen von beiden weg.", "The weekday does not fit the date beside it: "+q+". | | Look which day is meant, or leave one of them out."))
+	case letter.Strange(a.Text, r.Lang) != "" && !heard["two-languages"]:
+		q := letter.Strange(a.Text, r.Lang)
+		return once(fault.New(409, "two-languages", "Ein Satz ist in einer anderen Sprache: "+q+". | | Schreib alles in der Sprache des Kunden, oder lass den Satz weg, wenn er nicht für ihn ist.", "One sentence is in another language: "+q+". | | Write all of it in the customer's language, or leave the sentence out when it is not meant for them."))
 	case len(open) > 0:
-		return nowhere(open)
+		return once(nowhere(open))
 	case a.Ours == "" && s.foreign(r):
-		return needsOurs()
+		return once(needsOurs())
 	case len(said) > 0 && len(c.Holds) == 1 && c.Holds[0].Code == "open-facts": // all that keeps it here
-		return onlyTheirs(said)
+		return once(onlyTheirs(said))
 	}
 	return nil
 }
@@ -408,7 +444,7 @@ func needsOurs() *fault.Fault {
 }
 
 func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error) {
-	a := Answer{Request: w.Request, Text: w.Text, Topics: w.Topics, Files: w.Files, Ours: strings.TrimSpace(w.Ours), Promise: w.Promise, PromiseDay: w.PromiseDay, Besides: strings.TrimSpace(w.Besides)}
+	a := Answer{Request: w.Request, Text: w.Text, Subject: first(w.Subject, 150), Topics: w.Topics, Files: w.Files, Ours: strings.TrimSpace(w.Ours), Promise: w.Promise, PromiseDay: w.PromiseDay, Before: strings.TrimSpace(w.Before), Besides: strings.TrimSpace(w.Besides)}
 	var out Prepared
 	r, err := s.request(ctx, a.Request)
 	if err != nil {
@@ -450,7 +486,7 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 			out.Holds = c.Holds
 		}
 	}
-	a.Draft = a.Text
+	a.Draft, a.Written = a.Text, day(now().In(s.Config.Zone))
 	if len(out.Holds) == 0 {
 		_, err = s.send(store.Begin(ctx, &store.Act{Op: "sendAnswer", Title: words.T{De: "Selbst beantwortet", En: "Answered by itself"}, Counter: "recallAnswer"}), a, true)
 		out.Left = err == nil
@@ -461,18 +497,23 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 		return out, err
 	}
 	// One request, one thing to decide: an answer settles what was asked about it.
-	if err = s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
+	if err = s.clear(ctx, ref(r.ID), "sendAnswer"); err != nil {
 		return out, err
+	}
+	set := store.Set{"state": You, "last_at": store.Now()}
+	if a.Subject != "" && begins(r, ms) {
+		r.Gist = a.Subject
+		set["subject"], set["gist"] = a.Subject, a.Subject
 	}
 	lang := s.Lang()
 	p, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r),
-		Title: words.T{De: "Antwort an " + r.Name, En: "Answer to " + r.Name}.In(lang), Why: out.Holds[0].Says})
+		Title: titled(r).In(lang), Why: out.Holds[0].Says})
 	if err != nil {
 		return out, err
 	}
 	out.Card = p.ID
 	note(ctx, r)
-	return out, s.DB.Update(ctx, "request", r.ID, store.Set{"state": You, "last_at": store.Now()})
+	return out, s.DB.Update(ctx, "request", r.ID, set)
 }
 
 // rank puts what is grave first, then what is urgent.
@@ -532,6 +573,14 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 			"An "+b.To+" kommt nichts an. | Diese Adresse gibt es nicht, die letzte Antwort kam zurück. | Trag die richtige ein, oder ruf kurz an.",
 			"Nothing arrives at "+b.To+". | There is no such address, the last answer came back. | Put in the right one, or give them a call.").Then("changeAddress")
 	}
+	subject := letter.WithNumber(orElse(last.Subject, r.Subject), r.ID)
+	opening := opens(r, ms)
+	if opening {
+		if a.Subject = strings.Join(strings.Fields(a.Subject), " "); a.Subject == "" {
+			a.Subject = orElse(r.Subject, words.T{De: "Eine Nachricht von " + s.Company(ctx), En: "A message from " + s.Company(ctx)}.In(orElse(r.Lang, s.Lang())))
+		}
+		subject = letter.Begins(a.Subject, r.ID)
+	}
 	at, author, name := now().Add(personWait), "person", me.Name
 	if byItself {
 		at, author, name = now().Add(agentWait), "agent", ""
@@ -543,7 +592,7 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		a.Ours = "" // it says what stood there before
 	}
 	set := store.Set{"request": r.ID, "dir": "out", "author": author, "ours": a.Ours, "by_sub": me.Sub, "by_name": name, "text": a.Text, "signature": s.ending(ctx, r, me, byItself), "draft": a.Draft, "topic": r.Topic, "topics": orNone(a.Topics), "files": orNone(a.Files),
-		"subject": letter.WithNumber(orElse(last.Subject, r.Subject), r.ID), "state": "leaving", "send_at": store.Time(at), "at": store.Now()}
+		"subject": subject, "state": "leaving", "send_at": store.Time(at), "at": store.Now()}
 	out := Sent{LeavesAt: store.Time(at)}
 	var box Box
 	switch {
@@ -551,7 +600,7 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		// Nobody to write to: the answer was told, by phone or in person.
 		set["state"], set["via"], set["send_at"] = "sent", "phone", ""
 		out.Told, out.LeavesAt = true, ""
-	case r.Channel == ByMail || r.Channel == ByPage || r.Channel == ByPhone || r.Channel == ByAssistant:
+	case r.Channel == ByMail || r.Channel == ByPage || r.Channel == ByPhone || r.Channel == ByAssistant || r.Channel == ByUs:
 		if box, err = s.boxFor(ctx, r); err != nil {
 			return Sent{}, err
 		}
@@ -583,6 +632,9 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		if r.AnsweredAt == "" {
 			q["answered_at"] = store.Now()
 		}
+		if opening {
+			q["subject"], q["gist"] = a.Subject, a.Subject
+		}
 		if !law { // the law's day stays until the matter is closed
 			q["due_at"], q["due_why"] = "", ""
 		}
@@ -602,16 +654,32 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
 			return err
 		}
+		if err := s.leave(ctx, r, out.Message, a.Besides); err != nil {
+			return err
+		}
 		if out.Told {
 			return nil
 		}
 		return s.Jobs.Add(ctx, "send", itoa(out.Message), sendJob{out.Message}, at)
 	})
-	if err == nil && a.Draft != "" && !byItself {
+	if err == nil && a.Draft != "" && !byItself && !opening { // what we tell one customer unasked is no rule for others
 		err = s.Jobs.Add(ctx, "learn", itoa(out.Message), sendJob{out.Message}, at.Add(time.Second))
 	}
 	return out, err
 }
+
+// leave keeps on the list what someone has to do beside an answer that went out: the label it promises.
+func (s *Service) leave(ctx context.Context, r Request, message int64, what string) error {
+	if what = strings.TrimSpace(what); what == "" {
+		return nil
+	}
+	in, _ := json.Marshal(map[string]int64{"request": r.ID})
+	_, err := s.Desk.Propose(ctx, desk.Proposal{Kind: "todo", Ref: todoRef(message), Input: in, For: r.Owner, Rank: 20, Title: what,
+		Why: words.T{De: "Das gehört zur Antwort an " + r.Name + ". Die ist raus.", En: "This belongs to the answer to " + r.Name + ". That one has left."}.In(s.Lang())})
+	return err
+}
+
+func todoRef(message int64) string { return "todo/" + itoa(message) }
 
 func orNone(l []int64) []int64 {
 	if l == nil {
@@ -645,18 +713,19 @@ func (s *Service) recall(ctx context.Context, in struct {
 	if err != nil {
 		return r, err
 	}
+	besides, _ := store.One[string](ctx, s.DB, `SELECT title FROM proposal WHERE ref=? AND state IN ('open','later') ORDER BY id DESC LIMIT 1`, todoRef(m.ID))
 	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
 		set, err := s.takeBack(ctx, r, m)
 		if err != nil {
 			return err
 		}
-		raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft, Ours: m.Ours, Private: len(m.Cc) == 0, Promise: r.DueWhy, PromiseDay: r.DueAt})
+		raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Written: day(store.Parse(m.At).In(s.Config.Zone)), Subject: r.Subject, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft, Ours: m.Ours, Private: len(m.Cc) == 0, Promise: r.DueWhy, PromiseDay: r.DueAt, Besides: besides})
 		if err != nil {
 			return err
 		}
 		note(ctx, r)
 		if _, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r),
-			Title: words.T{De: "Antwort an " + r.Name, En: "Answer to " + r.Name}.In(s.Lang()), Why: words.T{De: "Du hast sie zurückgeholt.", En: "You recalled it."}.In(s.Lang())}); err != nil {
+			Title: titled(r).In(s.Lang()), Why: words.T{De: "Du hast sie zurückgeholt.", En: "You recalled it."}.In(s.Lang())}); err != nil {
 			return err
 		}
 		set["state"] = You
@@ -668,9 +737,66 @@ func (s *Service) recall(ctx context.Context, in struct {
 	return s.request(ctx, r.ID)
 }
 
+// Recalled is what came back of a message to many.
+type Recalled struct {
+	Recalled int `json:"recalled"`
+	Gone     int `json:"gone" jsonschema:"how many had left already"`
+}
+
+// recallMany takes back what went to many at once, and lays it ready again as one.
+func (s *Service) recallMany(ctx context.Context, in struct {
+	Card int64 `json:"card" jsonschema:"the step they were sent with"`
+}) (out Recalled, err error) {
+	p, err := s.Desk.Get(ctx, in.Card)
+	var sent ManyOut
+	var was ManyIn
+	if err != nil || p.Op != "answerMany" || json.Unmarshal([]byte(p.Result), &sent) != nil || json.Unmarshal(p.Input, &was) != nil {
+		return out, fault.Missing("Diese Nachricht an alle", "This message to all").With(err)
+	}
+	was.Requests, was.Topic, was.Since = nil, 0, ""
+	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+		for _, id := range sent.Messages {
+			m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE id=?`, id)
+			if err != nil || m.State != "leaving" {
+				out.Gone++
+				continue
+			}
+			r, err := s.request(ctx, m.Request)
+			if err != nil {
+				return err
+			}
+			set, err := s.takeBack(ctx, r, m)
+			if err != nil {
+				return err
+			}
+			set["state"], set["done_at"] = You, ""
+			if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
+				return err
+			}
+			note(ctx, r)
+			was.Requests = append(was.Requests, r.ID)
+			out.Recalled++
+		}
+		if out.Recalled == 0 {
+			return fault.New(409, "left", "Die Nachrichten sind schon draußen. | Eine Mail lässt sich nicht zurückholen. | Schreib allen eine zweite, die es richtigstellt.",
+				"The messages have left. | A mail cannot be taken back. | Write everyone a second one that puts it right.").Then("answerMany")
+		}
+		raw, err := json.Marshal(was)
+		if err != nil {
+			return err
+		}
+		_, err = s.Desk.Propose(ctx, desk.Proposal{Op: p.Op, Input: raw, Kind: p.Kind, Title: p.Title, Why: p.Why, Ref: p.Ref, For: p.For, Rank: p.Rank, Talk: p.Talk})
+		return err
+	})
+	return out, err
+}
+
 // takeBack removes an answer that has not left. It returns what is true of its request without it.
 func (s *Service) takeBack(ctx context.Context, r Request, m Message) (store.Set, error) {
 	if err := s.DB.Delete(ctx, "message", m.ID); err != nil {
+		return nil, err
+	}
+	if err := s.Desk.Drop(ctx, todoRef(m.ID), ""); err != nil {
 		return nil, err
 	}
 	for _, k := range []string{"send", "learn"} {
@@ -715,7 +841,7 @@ func (s *Service) deliver(ctx context.Context, in sendJob) error {
 	for _, id := range m.FileIDs {
 		f, data, err := s.Files.Read(ctx, id)
 		if err != nil {
-			return err
+			return s.stuck(ctx, r, m, "", err)
 		}
 		out.Files = append(out.Files, mail.Attachment{Name: f.Name, Mime: f.Mime, Data: data})
 	}
@@ -725,26 +851,48 @@ func (s *Service) deliver(ctx context.Context, in sendJob) error {
 	}
 	b, err := s.boxFor(ctx, r)
 	if err != nil {
-		return s.stuck(ctx, r, m, err)
+		return s.stuck(ctx, r, m, "", err)
 	}
 	box, err := s.mailbox(b)
 	if err != nil {
-		return s.stuck(ctx, r, m, err)
+		return s.stuck(ctx, r, m, b.Address, err)
 	}
 	raw, err := box.Send(ctx, out)
-	if err != nil {
-		if c := fault.Of(err).Code; c == "mail-refused" || c == "mailbox-refused" {
-			return s.stuck(ctx, r, m, err)
-		}
-		return err // the server is away: again in a while
+	alone := false
+	if err != nil && len(out.Cc) > 0 && !onUs(refusal(err, "").Why) {
+		// The server does not say which address it means. The customer does not wait because of a copy.
+		out.Cc, alone = nil, true
+		raw, err = box.Send(ctx, out)
 	}
-	if err := s.DB.Update(ctx, "message", m.ID, store.Set{"state": "sent", "at": store.Now()}); err != nil {
+	if err != nil {
+		return s.notTaken(ctx, r, m, b, err)
+	}
+	set := store.Set{"state": "sent", "at": store.Now()}
+	if alone {
+		set["cc"] = out.Cc
+		if err := s.noCopy(ctx, r, m); err != nil {
+			return err
+		}
+	}
+	if err := s.DB.Update(ctx, "message", m.ID, set); err != nil {
 		return err
 	}
 	if err := box.File(ctx, raw, m.MailID); err != nil {
 		s.Log.Warn("no copy in the sent folder", "request", r.ID, "error", err)
 	}
 	return nil
+}
+
+// noCopy notes that an answer reached the customer and not those they copied in.
+func (s *Service) noCopy(ctx context.Context, r Request, m Message) error {
+	to := []string{}
+	for _, c := range m.Cc {
+		to = append(to, c.Address)
+	}
+	_, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "agent", "via": "mail", "at": store.Now(),
+		"text": words.T{De: "Die Antwort ist bei " + r.Name + ", aber nicht als Kopie bei " + strings.Join(to, ", ") + ". Eine der Adressen nimmt keine Mail an.",
+			En: "The answer went to " + r.Name + ", but not as a copy to " + strings.Join(to, ", ") + ". One of the addresses takes no mail."}.In(s.Lang())})
+	return err
 }
 
 func (s *Service) quote(m Message, r Request) string {
@@ -868,8 +1016,9 @@ type ManyIn struct {
 }
 
 type ManyOut struct {
-	Sent int      `json:"sent"`
-	Left []string `json:"left" jsonschema:"who got none, and why"`
+	Sent     int      `json:"sent"`
+	Messages []int64  `json:"messages" jsonschema:"their numbers; until they leave recallMany takes them all back"`
+	Left     []string `json:"left" jsonschema:"who got none, and why"`
 }
 
 var hello = map[string]string{"de": "Hallo", "en": "Hello", "fr": "Bonjour", "es": "Hola", "it": "Buongiorno", "nl": "Hallo", "pl": "Dzień dobry", "pt": "Olá", "tr": "Merhaba"}
@@ -883,7 +1032,7 @@ func (s *Service) many(ctx context.Context, in ManyIn) ([]int64, error) {
 }
 
 func (s *Service) answerMany(ctx context.Context, in ManyIn) (ManyOut, error) {
-	var out ManyOut
+	out := ManyOut{Messages: []int64{}}
 	ids, err := s.many(ctx, in)
 	if err != nil {
 		return out, err
@@ -904,12 +1053,12 @@ func (s *Service) answerMany(ctx context.Context, in ManyIn) (ManyOut, error) {
 		if strings.Contains(name, "@") {
 			name = ""
 		}
-		_, err = s.send(ctx, Answer{Request: id, Text: strings.TrimSpace(h+" "+name) + ",\n\n" + strings.TrimSpace(in.Text)}, false)
+		x, err := s.send(ctx, Answer{Request: id, Text: strings.TrimSpace(h+" "+name) + ",\n\n" + strings.TrimSpace(in.Text)}, false)
 		if err != nil {
 			out.Left = append(out.Left, r.Name+": "+fault.Of(err).Say(who.From(ctx).Lang).Error)
 			continue
 		}
-		out.Sent++
+		out.Sent, out.Messages = out.Sent+1, append(out.Messages, x.Message)
 		if in.Done {
 			if err := s.DB.Update(ctx, "request", id, store.Set{"state": Done, "done_at": store.Now()}); err != nil {
 				return out, err

@@ -7,13 +7,40 @@
   let on = $state(-1);
   const d = $derived(days[on]);
   const words = (x: (typeof days)[number]) => t(`${shortDay(x.day)}: ${x.alone} allein, ${x.byUs} mit euch`, `${shortDay(x.day)}: ${x.alone} alone, ${x.byUs} with you`);
+  function at(e: PointerEvent & { currentTarget: HTMLElement }) {
+    const r = e.currentTarget.getBoundingClientRect();
+    on = Math.min(days.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * days.length)));
+  }
+  function keys(e: KeyboardEvent) {
+    const last = days.length - 1, now = on < 0 ? last : on;
+    const to = { ArrowLeft: now - 1, ArrowDown: now - 1, ArrowRight: now + 1, ArrowUp: now + 1, Home: 0, End: last }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    on = Math.min(last, Math.max(0, to));
+  }
 </script>
 
-<div class="bars" role="group" aria-label={t("Antworten in den letzten 14 Tagen", "Answers in the last 14 days")} onmouseleave={() => (on = -1)}>
+<!-- One thing to reach: a finger is wider than a day, and Tab need not stop fourteen times. -->
+<div
+  class="bars"
+  role="slider"
+  tabindex="0"
+  aria-label={t("Antworten in den letzten 14 Tagen", "Answers in the last 14 days")}
+  aria-valuemin={1}
+  aria-valuemax={days.length}
+  aria-valuenow={(on < 0 ? days.length - 1 : on) + 1}
+  aria-valuetext={words(days[on < 0 ? days.length - 1 : on]!)}
+  onpointermove={at}
+  onpointerdown={at}
+  onpointerleave={() => (on = -1)}
+  onfocus={(e) => e.currentTarget.matches(":focus-visible") && (on = days.length - 1)}
+  onblur={() => (on = -1)}
+  onkeydown={keys}
+>
   {#each days as x, i (x.day)}
-    <button type="button" class:dim={on >= 0 && on !== i} style:--i={i} aria-label={words(x)} onmouseenter={() => (on = i)} onfocus={() => (on = i)} onblur={() => (on = -1)} onclick={() => (on = i)}>
+    <span class="day" class:dim={on >= 0 && on !== i} style:--i={i}>
       <span class="col">{#if x.byUs}<i class="us" style:height="{(x.byUs / top) * 100}%"></i>{/if}{#if x.alone}<i class="me" style:height="{(x.alone / top) * 100}%"></i>{/if}{#if !x.byUs && !x.alone}<i class="no"></i>{/if}</span>
-    </button>
+    </span>
   {/each}
 </div>
 <p class="key small t2">
@@ -28,13 +55,11 @@
     grid-auto-columns: minmax(0, 1fr);
     gap: 4px;
     height: 132px;
-  }
-  button {
-    height: 100%;
-    padding: 0;
-    border: 0;
     border-radius: 6px;
-    background: none;
+    touch-action: pan-y;
+  }
+  .day {
+    height: 100%;
     transition: opacity var(--d1) var(--ease);
   }
   .dim {

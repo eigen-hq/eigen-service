@@ -5,7 +5,7 @@
   import { untrack } from "svelte";
   import { parts, type Shown } from "./net.ts";
 
-  let { list, first = false, enough }: { list: Shown[]; /** The first one stands open. */ first?: boolean; enough: (x: Shown) => void } = $props();
+  let { list, first = false, enough, lang }: { list: Shown[]; /** What the company wrote it in. */ lang?: string; /** The first one stands open. */ first?: boolean; enough: (x: Shown) => void } = $props();
   let open = $state(untrack(() => (first ? (list[0]?.topic ?? 0) : 0)));
   // Someone goes on typing: another answer fits best now, and it opens unless they opened one themselves.
   let own = false;
@@ -23,10 +23,10 @@
 <ul>
   {#each list as x (x.topic)}
     <li class:open={open === x.topic}>
-      <h3><button type="button" aria-expanded={open === x.topic} onclick={() => ((own = true), (open = open === x.topic ? 0 : x.topic))}><span>{x.title}</span><Icon name="caret" size={14} /></button></h3>
+      <h3><button type="button" aria-expanded={open === x.topic} onclick={() => ((own = true), (open = open === x.topic ? 0 : x.topic))}><span {lang}>{x.title}</span><Icon name="caret" size={14} /></button></h3>
       {#if open === x.topic}
         <div class="text">
-          <p>{#each cut(x) as [s, on], n (n)}<span class:on>{#each parts(s) as p, k (k)}{#if k % 2}<a href={p} rel="noreferrer" target="_blank">{p}</a>{:else}{p}{/if}{/each}</span>{/each}</p>
+          <p {lang}>{#each cut(x) as [s, on], n (n)}<span class:on>{#each parts(s) as p, k (k)}{#if k % 2}<a href={p} rel="noreferrer" target="_blank">{p}</a>{:else}{p}{/if}{/each}</span>{/each}</p>
           <button type="button" class="b" onclick={() => enough(x)}><Icon name="check" size={14} />{t("Damit ist alles klar", "That answers it")}</button>
         </div>
       {/if}

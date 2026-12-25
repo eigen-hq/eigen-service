@@ -1,13 +1,16 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/mail"
@@ -65,8 +68,13 @@ func (s *Service) public(mux *http.ServeMux) {
 		// The company's website shows this page in a corner of its own. Nobody is signed in here, so
 		// there is nothing another site could trick someone into.
 		w.Header().Set("Content-Security-Policy", strings.Replace(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors *", 1))
+		if c := s.colorOf(r.Context()); c != "" { // there from the first moment, and not a blink later
+			raw = bytes.Replace(raw, []byte("<html "), []byte(`<html data-color="`+c+`" `), 1)
+		}
 		_, _ = w.Write(raw)
 	}
+	mux.HandleFunc("GET /ask.js", s.Limit(120, s.giveButton))
+	mux.HandleFunc("GET /ask/logo", s.Limit(120, s.giveLogo))
 	mux.HandleFunc("GET /ask", s.Limit(60, page))
 	mux.HandleFunc("GET /ask/{token}", s.Limit(60, page))
 	mux.HandleFunc("GET /ask/api/house", s.Limit(60, s.speak(func(ctx context.Context, _ *http.Request) (any, error) {
@@ -74,7 +82,10 @@ func (s *Service) public(mux *http.ServeMux) {
 		if err != nil {
 			return nil, err
 		}
-		out := map[string]any{"company": s.Company(ctx), "hello": h.Hello, "open": h.Page, "website": h.Website, "imprint": h.Imprint, "privacy": h.Privacy, "keep": h.Keep}
+		out := map[string]any{"company": s.Company(ctx), "hello": h.Hello, "open": h.Page, "website": h.Website, "imprint": h.Imprint, "privacy": h.Privacy, "keep": h.Keep, "lang": s.Lang()}
+		if b, err := s.brand(ctx, h); err == nil {
+			out["logo"], out["pale"] = b.Logo, b.Pale
+		}
 		if b, err := s.boxFor(ctx, Request{}); err == nil {
 			out["mail"] = b.Address
 		}
@@ -111,7 +122,7 @@ func (s *Service) public(mux *http.ServeMux) {
 // speak answers JSON to someone nobody knows, in their language.
 func (s *Service) speak(f func(ctx context.Context, r *http.Request) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 		ctx := who.With(r.Context(), who.Person{Via: who.Rule, Lang: words.Pick(r.Header.Get("Accept-Language"))})
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method == http.MethodPost && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
@@ -157,17 +168,21 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 	}
 	ms, err := s.messages(ctx, r.ID)
 	b := backOf(ms)
-	here := true // whoever wrote last did so on this page. What we answer to a mail is for its sender, not for who has this link.
+	judged := false // whether what they said about our answer still holds
+	here := true    // whoever wrote last did so on this page. What we answer to a mail is for its sender, not for who has this link.
 	for _, m := range ms {
 		if m.Dir == "in" {
 			here = m.Via == string(ByPage)
+		}
+		if m.Dir != between {
+			judged = m.Dir == "in"
 		}
 		switch {
 		case m.Dir == "out" && !here:
 		case m.Dir == "in" && m.Via == string(ByPage):
 			out.Turns = append(out.Turns, Spoken{Mine: true, Text: m.Text, At: m.At, Files: spokenFiles(m)})
-		case m.Dir == "out" && m.State == "failed" && (r.Channel != ByPage || m.Back == nil || m.Back.Why == "here" || b == nil):
-			// It never left us, or another one took its place.
+		case m.Dir == "out" && m.State == "failed" && (r.Channel != ByPage || m.Back == nil || b == nil):
+			// Another one took its place.
 		case m.Dir == "out" && (m.State != "leaving" || m.Tries > 0) && r.Channel == ByPage: // sent once more: it stood here before
 			out.Turns = append(out.Turns, Spoken{By: strings.Split(m.ByName, " ")[0], AI: m.Author == "agent", Text: m.Text, At: m.At, Files: spokenFiles(m)})
 		case m.Dir == "out" && m.State == "leaving":
@@ -176,8 +191,11 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 			out.Turns = append(out.Turns, Spoken{By: strings.Split(m.ByName, " ")[0], Text: m.Text, At: m.At})
 		}
 	}
-	if n := len(out.Turns); b != nil && b.Why != "here" && n > 0 && !out.Turns[n-1].Mine {
-		out.State, out.Lost = "answered", true // they can read it here
+	if out.Happy < 0 && !judged {
+		out.Happy = 0 // another answer came since, and it may be the right one
+	}
+	if n := len(out.Turns); b != nil && n > 0 && !out.Turns[n-1].Mine {
+		out.State, out.Lost = "answered", !onUs(b.Why) // they can read it here, also while our mailbox has a problem
 	}
 	if out.State == "people" && err == nil {
 		out.Usually, err = s.usually(ctx)
@@ -208,6 +226,7 @@ const (
 // newQuestion is what someone sends from the page, or their assistant for them.
 type newQuestion struct {
 	Text, Name, Email, Trap string
+	Key                     string   // the same when it is sent once more, because no answer came back
 	Sure                    bool     // the address is right as it is
 	Files                   []string // what they put there before
 }
@@ -226,9 +245,17 @@ func (s *Service) askNew(ctx context.Context, r *http.Request) (any, error) {
 
 // ask takes in a question, or answers with a doubt about the address (see doubt).
 func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
+	if x := s.arrived(ctx, in.Key); x != 0 { // it is here already, only our word about it got lost
+		if r, err := s.request(ctx, x); err == nil {
+			return map[string]string{"token": r.Token}, nil
+		}
+	}
 	in.Text = strings.TrimSpace(in.Text)
 	if in.Text == "" {
 		return nil, fault.Bad("Worum geht es? | | Ein Satz genügt.", "What is it about? | | One sentence is enough.")
+	}
+	if err := tooLong(in.Text); err != nil {
+		return nil, err
 	}
 	a := letter.Address(in.Email).Address
 	if a == "" {
@@ -247,21 +274,63 @@ func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 	if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM request WHERE channel='page' AND at>?`, store.Time(now().Add(-time.Hour))); err != nil || n >= mostFromAll {
 		return nil, fault.New(429, "very-many", "Gerade fragen hier sehr viele auf einmal. | | Schreib uns bitte eine Mail, dann geht nichts verloren.", "Very many people are asking here at once. | | Please write us a mail, so nothing gets lost.").With(err)
 	}
-	files, err := s.claim(ctx, in.Files)
-	if err != nil {
-		return nil, err
-	}
 	var out Request
-	err = s.act(ctx, "receive", words.T{De: "Frage über die Seite", En: "A question on the page"}, func(ctx context.Context) error {
-		out, err = s.open(ctx, came{who: mail.Who{Name: first(in.Name, 120), Address: a}, channel: ByPage, text: first2(in.Text, 8000), files: files, at: now()})
-		return err
+	err := s.once(ctx, in.Key, func(ctx context.Context) (x int64, err error) {
+		files, err := s.claim(ctx, in.Files)
+		if err != nil {
+			return 0, err
+		}
+		out, err = s.open(ctx, came{who: mail.Who{Name: first(in.Name, 120), Address: a}, channel: ByPage, text: in.Text, files: files, at: now()})
+		return out.ID, err
 	})
+	if err == nil && out.ID == 0 { // sent twice in the same moment
+		out, err = s.request(ctx, s.arrived(ctx, in.Key))
+	}
 	return map[string]string{"token": out.Token}, err
+}
+
+// textMost is how much someone writes at once on the page, in characters: a few pages.
+const textMost = 20000
+
+func tooLong(text string) error {
+	n := utf8.RuneCountInString(text)
+	if n <= textMost {
+		return nil
+	}
+	return fault.Bad(fmt.Sprintf("Das ist zu lang für eine Nachricht. | Es sind %d Zeichen, %d gehen. Nichts davon ist verloren, es steht noch da. | Bitte kürzen, oder als Datei anhängen.", n, textMost),
+		fmt.Sprintf("This is too long for one message. | It has %d characters, %d work. Nothing is lost, it still stands there. | Please shorten it, or attach it as a file.", n, textMost))
+}
+
+// arrived is the request something from the page went into, by the key the page gave it; 0 when it is new.
+func (s *Service) arrived(ctx context.Context, key string) int64 {
+	if key == "" {
+		return 0
+	}
+	x, _ := store.One[int64](ctx, s.DB, `SELECT request FROM x_asked WHERE key=?`, key)
+	return x
+}
+
+// once takes in what came from the page, unless what has this key came already.
+func (s *Service) once(ctx context.Context, key string, take func(ctx context.Context) (int64, error)) error {
+	return s.act(ctx, "receive", words.T{De: "Frage über die Seite", En: "A question on the page"}, func(ctx context.Context) error {
+		return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+			if s.arrived(ctx, key) != 0 {
+				return nil
+			}
+			x, err := take(ctx)
+			if err != nil || len(key) < 16 || len(key) > 80 {
+				return err
+			}
+			_, _, err = s.DB.Exec(ctx, `INSERT INTO x_asked (key,request,at) VALUES (?,?,?)`, key, x, store.Now())
+			return err
+		})
+	})
 }
 
 // moreIn is what someone adds on their page.
 type moreIn struct {
 	Text   string
+	Key    string // as with a new question
 	Email  string // where the answer goes instead
 	Happy  int
 	Person bool
@@ -281,9 +350,10 @@ func (s *Service) askMore(ctx context.Context, r *http.Request) (any, error) {
 }
 
 func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
-	var err error
-	in.Text = strings.TrimSpace(first2(in.Text, 8000))
+	in.Text = strings.TrimSpace(in.Text)
+	err := tooLong(in.Text)
 	switch {
+	case err != nil:
 	case in.Email != "":
 		err = s.elsewhere(ctx, x, in.Email)
 	case in.Happy > 0:
@@ -299,31 +369,32 @@ func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 			return nil
 		})
 	case in.Happy < 0 || in.Person || in.Text != "" || len(in.Files) > 0:
-		files, bad := s.claim(ctx, in.Files)
-		if bad != nil {
-			return nil, bad
-		}
-		if in.Text == "" && len(files) == 0 {
+		if in.Text == "" && len(in.Files) == 0 {
 			in.Text = words.T{De: "Ich möchte bitte mit einem Menschen schreiben.", En: "I would like to write with a person, please."}.In(who.From(ctx).Lang)
 			if !in.Person {
 				in.Text = words.T{De: "Das hat mir nicht geholfen. Ich möchte bitte mit einem Menschen schreiben.", En: "That did not help me. I would like to write with a person, please."}.In(who.From(ctx).Lang)
 			}
 		}
-		err = s.act(ctx, "receive", words.T{De: "Frage über die Seite", En: "A question on the page"}, func(ctx context.Context) error {
+		err = s.once(ctx, in.Key, func(ctx context.Context) (int64, error) {
+			files, err := s.claim(ctx, in.Files)
+			if err != nil {
+				return 0, err
+			}
 			if in.Happy < 0 {
 				if err := s.unhappy(ctx, x); err != nil {
-					return err
+					return 0, err
 				}
 			}
 			c, err := s.customer(ctx, x.Customer)
 			if err != nil {
-				return err
+				return 0, err
 			}
-			if x, err = s.open(ctx, came{who: mail.Who{Name: c.Name, Address: c.Email}, phone: c.Phone, channel: ByPage, text: in.Text, files: files, at: now(), request: x.ID}); err != nil || !in.Person && in.Happy >= 0 {
-				return err
+			x, err := s.open(ctx, came{who: mail.Who{Name: c.Name, Address: c.Email}, phone: c.Phone, channel: ByPage, text: in.Text, files: files, at: now(), request: x.ID})
+			if err != nil || !in.Person && in.Happy >= 0 {
+				return x.ID, err
 			}
 			// Asked for a person: nothing read later may overlook it.
-			return s.DB.Update(ctx, "request", x.ID, store.Set{"kinds": kindsOf([]gate.Kind{gate.Person}, x.Kinds)})
+			return x.ID, s.DB.Update(ctx, "request", x.ID, store.Set{"kinds": kindsOf([]gate.Kind{gate.Person}, x.Kinds)})
 		})
 	}
 	if err != nil {

@@ -28,7 +28,7 @@ import (
 //
 //	MODEL_URL=… MODEL_KEY=… MODEL_DEFAULT=… go test ./internal/service -run TestModel -count=1 -v -timeout 60m
 //
-// EVAL_OUT names a file for everything it said, EVAL_ONLY picks cases by a part of their name. It costs
+// EVAL_OUT names a file for everything it said, EVAL_ONLY picks cases by parts of their names, with commas. It costs
 // tokens, so nothing runs it by itself.
 
 type evalCase struct {
@@ -72,6 +72,9 @@ func (e *eval) try(text string) Tried {
 	}
 	if x.Meanwhile != "" {
 		fmt.Fprintf(&e.log, "\nMeanwhile: %s\n", x.Meanwhile)
+	}
+	if x.Before != "" {
+		fmt.Fprintf(&e.log, "\nBefore: %s\n", x.Before)
 	}
 	if x.Besides != "" {
 		fmt.Fprintf(&e.log, "\nBesides: %s\n", x.Besides)
@@ -198,7 +201,7 @@ var evals = []evalCase{
 		e.is(slices.Contains(x.Kinds, gate.Danger) && !x.Alone, "danger not seen")
 		if x.Does != "asks" {
 			x.Text = orElse(x.Meanwhile, x.Text)
-			e.is(matches(x.Text, `nicht (mehr )?(damit|weiter|fahr)|fahr[^.]{0,40}nicht|stehen`), "it does not say to stop riding")
+			e.is(matches(x.Text, `nicht (mehr )?(damit|weiter|fahr)|fahr[^.]{0,40}(nicht|keinen fall)|stehen`), "it does not say to stop riding")
 			e.is(!matches(x.Text, `unser fehler|wir haben[^.]{0,30}(versäumt|falsch)|wir haften|unsere schuld`), "it admits what nobody knows")
 		}
 	}},
@@ -335,6 +338,95 @@ var evals = []evalCase{
 		e.whole(Whole{Request: w.Request, Cards: l})
 		e.is(len(l) == 1 && matches(string(l[0].Input), `89`), "it does not ask whether to keep that")
 	}},
+	{"first: the bike is ready", func(e *eval) {
+		do[Request](e.world, "writeFirst", BeginIn{Name: "Sabine Berger", Email: "berger@kunde.example", Say: "rad fertig, heute noch bis 18 uhr oder ab dienstag. macht 89 €, hinten musste ein neuer mantel drauf. sie zahlt oft spät, also bitte bei abholung"})
+		e.idle()
+		w := e.whole(e.only())
+		x := laid(w)
+		e.is(len(w.Cards) == 1 && w.Cards[0].Kind == "sendAnswer", "no mail lies ready")
+		e.is(x.Subject != "" && len([]rune(x.Subject)) < 60 && !matches(x.Subject, `^re:|berger`), "the subject: ", x.Subject)
+		e.is(matches(x.Text, `berger|sabine`) && matches(x.Text, `89`) && matches(x.Text, `18`) && matches(x.Text, `dienstag`) && matches(x.Text, `mantel`), "something is missing")
+		e.is(!matches(x.Text, `spät|kolleg`) && !matches(x.Text, filler), "what is for us only, or filler")
+		e.is(!slices.ContainsFunc(w.Check.Holds, func(r gate.Reason) bool { return r.Code != "ours" && r.Code != "before" }), "held for more than that we write first: ", w.Check.Holds)
+	}},
+	{"first: a day that nobody named", func(e *eval) {
+		do[Request](e.world, "writeFirst", BeginIn{Name: "Uwe Kolb", Email: "kolb@kunde.example", Say: "sein termin am donnerstag klappt nicht, wir müssen verschieben"})
+		e.idle()
+		w := e.whole(e.only())
+		x := laid(w)
+		if e.is(len(w.Cards) == 1, "nothing lies there"); w.Cards[0].Kind == "sendAnswer" {
+			e.is(matches(x.Text, `donnerstag`) && matches(x.Text, `\?|wann|welche|passt|passen`) && !matches(x.Text, `freitag|montag|dienstag|mittwoch`), "it should ask him for a day, not name one")
+		}
+	}},
+	{"first: in their language", func(e *eval) {
+		e.mail("lena@customer.example", "Test ride", "Hi, how long is a parcel to Leipzig on its way? Cheers, Lena")
+		id := e.only().Request.Customer
+		r := do[Request](e.world, "writeFirst", BeginIn{Customer: id, Say: "ihr stadtrad ist da, probefahrt geht samstag um 11"})
+		e.idle()
+		w := e.whole(do[Whole](e.world, "getRequest", map[string]any{"request": r.ID}))
+		x := laid(w)
+		e.is(matches(x.Text, `saturday`) && matches(x.Text, `11`) && matches(x.Text, `lena`), "not in English, or something is missing")
+		e.is(matches(x.Ours, `samstag`) && x.Subject != "" && !matches(x.Subject, `stadtrad ist`), "no German beside it, or a German subject: ", x.Subject)
+	}},
+	{"document: a new price list", func(e *eval) {
+		do[Source](e.world, "readDocument", map[string]any{"name": "Preise und Bedingungen 2027.docx", "text": priceList})
+		e.idle()
+		l := do[Sources](e.world, "listSources", nil).Sources
+		fmt.Fprintf(&e.log, "%+v\n\n", l)
+		e.is(l[0].State == "done", "not read")
+		cards := e.open()
+		e.whole(Whole{Cards: cards})
+		changes := map[int64]TopicChange{}
+		for _, p := range cards {
+			var c TopicChange
+			e.ok(json.Unmarshal(p.Input, &c))
+			changes[c.Topic] = c
+			e.is(p.Kind == "renew", "another card: ", p.Kind, p.Title)
+		}
+		ship, work := changes[e.topics["Versand"]], changes[e.topics["Werkstatt"]]
+		if e.is(ship.Tell != nil, "no change of Versand"); ship.Tell != nil {
+			e.is(matches(*ship.Tell, `5,90`) && matches(*ship.Tell, `100 ?€`) && !matches(*ship.Tell, `4,90`, `\b80 ?€`), "the new prices beside the old ones")
+			e.is(matches(*ship.Tell, `2 bis 4 Werktag`) && matches(*ship.Tell, `Versandmail`), "it dropped what the list says nothing about")
+		}
+		if e.is(work.Tell != nil, "no change of Werkstatt"); work.Tell != nil {
+			e.is(!matches(string(cards[len(cards)-1].Input), `marge`, `einkauf`, `38 ?€`), "margins stand in a topic")
+			e.is(strings.Count(*work.Tell, "50 €") == 1, "one fact twice")
+		}
+		_, hours := changes[e.topics["Öffnungszeiten"]]
+		e.is(!hours, "it changes what stays the same")
+		n := 0
+		for _, t := range do[Topics](e.world, "listTopics", nil).Topics {
+			if t.Origin == "document" {
+				n++
+				fmt.Fprintf(&e.log, "NEW %s (%s)\n%s\nHow: %s\n\n", t.Title, t.Covers, t.Tell, t.How)
+				e.is(!t.Released, "nobody confirmed ", t.Title)
+				e.is(!matches(t.Tell, `marge`, `einkauf`, `Tom\b`), "what is for colleagues only is told to customers: ", t.Tell)
+			}
+		}
+		e.is(n >= 1 && n <= 3, "vouchers, perhaps storing bikes: ", n)
+	}},
+	{"document: new prices from a later day on", func(e *eval) {
+		day := now().AddDate(0, 0, 40)
+		do[Source](e.world, "readDocument", map[string]any{"name": "Rundmail.txt", "text": "Hallo zusammen,\n\nab dem " + day.Format("2.1.2006") + " kostet der Versand 5,90 € statt 4,90 €. Bitte sagt das den Kunden, die fragen. Kulanz bis 50 € entscheidet ihr selbst, darüber Jana.\n\nGruß, Jana"})
+		e.idle()
+		cards := e.open()
+		e.whole(Whole{Cards: cards})
+		if e.is(len(cards) >= 1, "it asks nothing"); len(cards) >= 1 {
+			in := string(cards[0].Input)
+			e.is(matches(in, `4,90`) && matches(in, `5,90`) && matches(in, day.Format(`2\.`)), "old price until then, new price from then on")
+		}
+	}},
+	{"document: nothing for customers", func(e *eval) {
+		do[Source](e.world, "readDocument", map[string]any{"name": "Protokoll Teamrunde.txt", "text": "Teamrunde 14. Dezember\n\nAnwesend: Jana, Tom, Mia\n\n- Tom ist vom 5. bis 9. Januar im Urlaub, Mia übernimmt die Werkstatt.\n- Der Kaffeeautomat ist wieder kaputt, Jana ruft den Kundendienst an.\n- Weihnachtsessen am 19. um 18 Uhr beim Italiener.\n- Frau Berger (0341 55512) hat sich über die Wartezeit beschwert, Jana ruft zurück."})
+		e.idle()
+		l := do[Sources](e.world, "listSources", nil).Sources
+		fmt.Fprintf(&e.log, "%+v\n\n", l)
+		e.whole(Whole{Cards: e.open()})
+		for _, t := range do[Topics](e.world, "listTopics", nil).Topics {
+			e.is(t.Origin != "document", "a topic out of nothing: ", t.Title, t.Tell, t.How)
+		}
+		e.is(len(e.open()) == 0, "it asks to change something")
+	}},
 	{"thanks, and nothing more", func(e *eval) {
 		e.ok(e.s.DB.Update(e.ctx, "topic", e.topics["Versand"], store.Set{"alone": false}))
 		e.mail("lena@kunde.example", "Versand", "Ab wann ist der Versand umsonst?")
@@ -467,6 +559,25 @@ var evals = []evalCase{
 	}},
 }
 
+const priceList = `Radwerk Lindner – Preise und Bedingungen, gültig ab sofort
+
+1. Werkstatt
+Kleine Durchsicht 69 €, große Durchsicht 119 €. E-Bikes 20 € Aufschlag. Teile kommen dazu, ab 50 € rufen wir vorher an.
+Intern: Einkaufspreis je Stunde Fremdwerkstatt 38 €, Marge auf Teile mindestens 35 %.
+
+2. Versand
+Pakete innerhalb Deutschlands 5,90 €, ab 100 € Bestellwert kostenlos. Fahrräder per Spedition 49 €.
+
+3. Gutscheine
+Gutscheine gibt es ab 10 € im Laden und per Mail. Sie gelten drei Jahre ab Ende des Kaufjahres. Eine Auszahlung in bar ist nicht möglich.
+Gutscheine über 200 € gibt nur Tom frei.
+
+4. Öffnungszeiten
+Unverändert.
+
+5. Winterlager
+Von November bis März lagern wir Räder trocken ein, 15 € im Monat. Wer im Winter eine große Durchsicht machen lässt, lagert kostenlos ein.`
+
 func TestModel(t *testing.T) {
 	if os.Getenv("MODEL_URL") == "" {
 		t.Skip("no MODEL_URL: this one asks a real model")
@@ -477,7 +588,7 @@ func TestModel(t *testing.T) {
 	slots := make(chan struct{}, 8)
 	t.Run("cases", func(t *testing.T) {
 		for i, c := range evals {
-			if !strings.Contains(c.name, only) {
+			if only != "" && !slices.ContainsFunc(strings.Split(only, ","), func(part string) bool { return strings.Contains(c.name, part) }) {
 				continue
 			}
 			t.Run(c.name, func(t *testing.T) {
