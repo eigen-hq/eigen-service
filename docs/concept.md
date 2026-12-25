@@ -239,7 +239,7 @@ stands on a button, nobody has to. Another logo, another color or none at all is
 sentence. It keeps nothing of the website but that one picture, and customers get it from here, so the page still
 asks no other address for anything.
 
-**S-40 What someone typed is theirs until it is sent.** Half an answer is still there after one looked at something
+**S-40 What someone typed is theirs until it is sent.** *Amended by S-60.* Half an answer is still there after one looked at something
 else, or somebody came in; it lives in the open page only. A customer whose connection breaks is told that the
 message leaves by itself when it is back, and it does, once: the page gives each message a key, and what comes twice
 is taken in once. A photo that did not make it is said before the words go without it. Nothing is cut silently.
@@ -281,7 +281,7 @@ conversation, and it says whom it is waiting for. *Learned from:* Zendesk's side
 **S-47 Standing orders.** "Tell me every Friday who is still waiting" is said once, in the line or in the settings.
 What it finds lies on Today for whoever ordered it, not for the team. This takes the place of a page of reports.
 
-**S-48 What helps most next.** With the mailbox connected the first screen is gone, and an agent that knows nothing
+**S-48 What helps most next.** *Amended by S-66.* With the mailbox connected the first screen is gone, and an agent that knows nothing
 asks a person about every question. So Today says the one thing that changes that: the website or a file, then the
 page where customers ask once there is something to show on it. Never both, and "Not now" is heard. While it answers
 nothing by itself, Today shows what was answered together instead of "0 %".
@@ -326,6 +326,38 @@ writes and what the agent answers sounds as the company does.
 was still on its way. Without the connection it waits and leaves by itself, once. That a file stays behind is
 theirs to say.
 
+**S-60 What lies open stays open.** Whoever is reading or writing keeps the card until it is settled or they leave it.
+Who comes in meanwhile goes on top of the list and is marked. When a colleague settled it first, one line says so and
+the next card comes; with words typed, the card stays, says who was faster, and shows what they wrote. Half an answer,
+a call half written down and a message half begun live in the browser's tab until they are sent or dropped, also over a
+reload, never longer and never on the server: nobody else sees what was not said (this replaces "in the open page
+only" in S-40).
+
+**S-61 A yes counts for what was on the screen.** A card that has just come takes no yes for a second: the hand that
+sent the last one is still on the key. As long as the end of a letter was not on the screen, its button says "Read on"
+and scrolls. A letter short enough costs nothing. Nothing here waits for a person who has read.
+
+**S-62 What stands nowhere leaves on somebody's word, and the button says so.** "180 € is right, send" instead of
+"Send": the one who presses it vouches for that. The row in the list is marked before one opens it.
+
+**S-63 The keyboard is enough.** Ctrl+Enter is the yes from anywhere on the page, J and K go on and back, "?" shows
+the rest, and Ctrl+Z outside a text takes back the last step, all of it for an answer to many. Single letters work only
+while nobody types, and one switch turns them off for whoever talks to the computer (WCAG 2.1.4). We leave out what
+others do here: a palette of commands. The line at the bottom takes words.
+
+**S-64 A count is said as what is still missing.** "3 of 8 right" was read as a bad grade; "5 more, then I ask you" is
+what it means. Topics begin with what wants a yes. Switching off answering alone, or "keep showing me each", is a "not
+yet" for the agent: it takes the longer streak before it asks again.
+
+**S-65 A word goes along to a colleague, and only to them.** Giving a request to someone takes a sentence with it ("look
+whether L is still there"). It stands on their card. The agent does not read it, writes nothing because of it, and it
+proves no fact: what is for the agent is said to the agent.
+
+**S-66 The mailbox comes first.** One question from the page is no reason to stop asking for the mailbox: customers write
+there already. Until it is connected it is the first of the steps of S-48. An address that misses a provider by a letter
+is asked about before anything is tried, so a stranger's server does not get the password; servers and ports come only when
+nothing else helps.
+
 ## What people see
 
 | Page | Answers | Picture |
@@ -333,7 +365,7 @@ theirs to say.
 | Today | What needs me? What did it do? | One decision at a time, then the day as light |
 | Requests | Is anyone waiting? | Everyone who waits on one line of time, the longest at the end |
 | A request | What do they want, what do we say? | The conversation, the answer with its facts traced, the customer beside it |
-| Topics | What does it know, what may it do? | Topics by how often they come up, filled as far as it does them alone |
+| Topics | What does it know, what may it do? | First what wants a yes, then what it does alone and what it shows first, by how often it comes up |
 | Settings | Where do customers write, how do we sound? | |
 | For customers (public) | Can you help me? | A question, the answer while they type, or who has it and by when |
 

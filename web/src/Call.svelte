@@ -4,17 +4,28 @@
   import Fault from "@cell/app/Fault.svelte";
   import Sheet from "@cell/app/Sheet.svelte";
   import { api } from "./api.ts";
+  import { unsent } from "./kept.ts";
   import Whom, { type Known } from "./Whom.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
-  let who = $state(""), to = $state.raw<Known>(), text = $state(""), email = $state(""), phone = $state("");
+  // Closed by accident or for a customer at the counter: opened again, it stands there as one left it.
+  type Half = { who: string; to?: Known; text: string; email: string; phone: string };
+  const was = unsent.get<Half>("call");
+  let who = $state(was?.who ?? ""), to = $state.raw(was?.to), text = $state(was?.text ?? ""), email = $state(was?.email ?? ""), phone = $state(was?.phone ?? "");
+  const some = $derived(!!(to || who.trim() || text.trim() || email.trim() || phone.trim()));
+  let done = false;
+  $effect(() => {
+    const now: Half = { who, to, text, email, phone };
+    if (!done) some ? unsent.put("call", now) : unsent.drop("call");
+  });
+  const end = () => ((done = true), unsent.drop("call"), onclose());
   let field = $state<HTMLTextAreaElement>();
   const ready = $derived(!!text.trim() && (!!to || !!(who.trim() || email.trim() || phone.trim())));
   const doing = new Doing();
   const note = () =>
     doing.do(async () => {
       const r = await api.createRequest({ text: text.trim(), channel: "phone", ...(to ? { customer: to.id } : { name: who.trim(), email: email.trim(), phone: phone.trim() }) });
-      onclose();
+      end();
       tell(t("Notiert. Ich schreibe eine Antwort.", "Noted. I am writing an answer."));
       go(`/requests/${r.id}`);
     }, true);
@@ -30,7 +41,7 @@
     </div>{/if}
     {#if doing.fault}<Fault fault={doing.fault} small />{/if}
   </form>
-  {#snippet foot()}<button class="b p l" form="call" disabled={!ready || doing.now}>{t("Notieren", "Note it")}</button><button class="b l" onclick={onclose}>{t("Abbrechen", "Cancel")}</button>{/snippet}
+  {#snippet foot()}<button class="b p l" form="call" disabled={!ready || doing.now}>{t("Notieren", "Note it")}</button>{#if some}<button class="b l" onclick={end}>{t("Verwerfen", "Drop it")}</button>{:else}<button class="b l" onclick={onclose}>{t("Abbrechen", "Cancel")}</button>{/if}{/snippet}
 </Sheet>
 
 <style>

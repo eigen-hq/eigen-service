@@ -408,6 +408,11 @@ func TestTrustIsEarned(t *testing.T) {
 	if got := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); !got.Alone || got.InARow != gate.Streak {
 		t.Fatalf("%+v", got)
 	}
+	// Taken back by hand it is a "not yet": it does not ask right back.
+	do[Topic](w, "askFirst", map[string]any{"topic": ship.ID})
+	if got := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); got.Alone || got.InARow != 0 || got.Needed != gate.Longer {
+		t.Fatalf("%+v", got)
+	}
 }
 
 func TestThePageForCustomers(t *testing.T) {

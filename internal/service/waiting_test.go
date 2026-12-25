@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-service/internal/proof"
 )
 
 type waits struct {
@@ -114,5 +116,52 @@ func TestAColleagueStepsIn(t *testing.T) {
 	do[any](w, "acceptProposal", map[string]any{"id": w.only().Cards[0].ID})
 	if y := w.only(); len(y.Messages) != 2 || y.Messages[1].ByName != "Tom Brandt" {
 		t.Fatalf("%+v", y)
+	}
+}
+
+// Handed to a colleague with a word: they read it on the card. The agent does nothing because of it, and it
+// proves nothing in an answer.
+func TestAWordToAColleague(t *testing.T) {
+	w, x := unread(t)
+	w.think = func(thought) (string, any, string) { t.Error("nobody asked the agent"); return "answer", Doubts{}, "" }
+	w.ok(w.s.DB.Do(w.ctx, func(ctx context.Context, _ *store.Tx) error {
+		_, _, err := w.s.DB.Exec(ctx, `INSERT INTO kit_person (sub, name) VALUES ('tom', 'Tom Brandt') ON CONFLICT DO NOTHING`)
+		return err
+	}))
+	r := do[Request](w, "changeRequest", map[string]any{"request": x.Request.ID, "owner": "tom", "word": " Schau bitte, ob L noch da ist, sonst 180 €. "})
+	w.idle()
+	if r.State != You || len(w.only().Cards) != 1 || w.only().Cards[0].ID != x.Cards[0].ID {
+		t.Fatalf("%+v", w.only())
+	}
+	w.ctx = who.With(w.ctx, who.Person{Sub: "tom", Name: "Tom Brandt", Via: who.Page, Lang: "de"})
+	d := do[Today](w, "getToday", map[string]any{}).Decisions
+	if len(d) != 1 || d[0].Handed == nil || *d[0].Handed != (Handed{"Jana Lindner", "Schau bitte, ob L noch da ist, sonst 180 €."}) {
+		t.Fatalf("%+v", d)
+	}
+	ms, err := w.s.messages(w.ctx, r.ID)
+	w.ok(err)
+	if s := w.s.talkOf(r, ms); strings.Contains(s, "180") {
+		t.Fatalf("the agent reads it: %s", s)
+	}
+	if c := do[Checked](w, "checkAnswer", map[string]any{"request": r.ID, "text": "Er kostet 180 €."}); len(c.Facts) != 1 || c.Facts[0].State != proof.Open {
+		t.Fatalf("%+v", c.Facts)
+	}
+}
+
+// Put off until tomorrow, the answer stays where the conversation is, and says when it comes back.
+func TestPutOff(t *testing.T) {
+	w, x := unread(t)
+	until := store.Time(time.Now().Add(20 * time.Hour))
+	do[any](w, "postponeProposal", map[string]any{"id": x.Cards[0].ID, "until": until})
+	y := w.only()
+	if y.Request.Later != until || len(y.Cards) != 1 || y.Cards[0].State != "later" || y.Check == nil {
+		t.Fatalf("%+v", y)
+	}
+	if d := do[Today](w, "getToday", map[string]any{}); len(d.Decisions) != 0 {
+		t.Fatalf("%+v", d.Decisions)
+	}
+	do[any](w, "acceptProposal", map[string]any{"id": x.Cards[0].ID})
+	if y = w.only(); y.Request.Later != "" || y.Request.State != Waiting {
+		t.Fatalf("%+v", y.Request)
 	}
 }

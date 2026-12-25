@@ -25,20 +25,17 @@
       tell(t(`Ich lese jetzt ${a.includes("@") ? a : `${a}@${v?.domain}`}.`, `I read ${a.includes("@") ? a : `${a}@${v?.domain}`} now.`));
       await list.again();
     }, true);
-  const connect = () =>
+  const connect = (sure = false) =>
     doing.do(async () => {
-      try {
-        await api.connectBox({ address, password, name: name || undefined, login: login || undefined, imap: server(imap), smtp: server(smtp) });
-      } catch (e) {
-        if (asFault(e).code === "mailbox-unknown") servers = true;
-        throw e;
-      }
+      await api.connectBox({ address, password, name: name || undefined, login: login || undefined, imap: server(imap), smtp: server(smtp), sure: sure || undefined });
       way = "";
       password = "";
       tell(t(`Ich lese jetzt ${address}.`, `I read ${address} now.`));
       address = "";
       await list.again();
     }, true);
+  const wrong = $derived(doing.fault && asFault(doing.fault)), meant = $derived(wrong?.code === "address-meant" ? wrong.raw : "");
+  const domain = (a: string) => a.trim().split("@").pop();
   const drop = (id: number) => doing.do(async () => (await api.disconnectBox({ box: id }), tell(t("Ich lese dort nicht mehr mit.", "I no longer read there."), { undo: true }), await list.again()));
 </script>
 
@@ -64,7 +61,7 @@
         <button class="way" disabled={doing.now} onclick={() => join(o.address)}><span class="ic"><Icon name="mail" size={18} /></span><span><b>{o.address}</b><small class="t2">{t("Euer Postfach hier, ein Klick genügt", "Your mailbox here, one click is enough")}</small></span></button>
       {/each}
       {#if v.make}<button class="way" onclick={() => ((way = "new"), (address = "kontakt"))}><span class="ic"><Icon name="plus" size={18} /></span><span><b>{t("Neue Adresse anlegen", "Make a new address")}</b><small class="t2">{t(`Zum Beispiel kontakt@${v.domain}`, `Such as contact@${v.domain}`)}</small></span></button>{/if}
-      <button class="way" onclick={() => (way = "other")}><span class="ic"><Icon name="login" size={18} /></span><span><b>{t("Postfach bei einem anderen Anbieter", "A mailbox with another provider")}</b><small class="t2">{t("Mit Adresse und Passwort", "With its address and password")}</small></span></button>
+      <button class="way" onclick={() => (way = "other")}><span class="ic"><Icon name="login" size={18} /></span><span><b>{offers.length || v.make ? t("Postfach bei einem anderen Anbieter", "A mailbox with another provider") : v.boxes.length ? t("Noch ein Postfach verbinden", "Connect another mailbox") : t("Euer Postfach verbinden", "Connect your mailbox")}</b><small class="t2">{t("Mit Adresse und Passwort", "With its address and password")}</small></span></button>
     </div>
   {:else if way === "new"}
     <form class="form" onsubmit={(e) => (e.preventDefault(), void join(address.trim()))}>
@@ -73,7 +70,8 @@
     </form>
   {:else}
     <form class="form" onsubmit={(e) => (e.preventDefault(), void connect())}>
-      <label class="field"><span>{t("Adresse", "Address")}</span><!-- svelte-ignore a11y_autofocus --><input autofocus type="email" bind:value={address} autocomplete="off" placeholder="info@example.com" /></label>
+      <p class="t2 stays">{t("Eure Mails bleiben, wo sie sind, auch in Outlook und auf dem Handy: Ich lese mit, ohne etwas zu verschieben oder als gelesen zu markieren, und ohne ein Ja von euch geht nichts raus.", "Your mails stay where they are, also in Outlook and on your phone: I read along without moving anything or marking it as read, and nothing leaves without a yes from you.")}</p>
+      <label class="field"><span>{t("Adresse", "Address")}</span><!-- svelte-ignore a11y_autofocus --><input autofocus type="email" bind:value={address} oninput={() => (doing.fault = undefined)} autocomplete="off" placeholder="info@example.com" /></label>
       <label class="field"><span>{t("Passwort", "Password")}</span><input type="password" bind:value={password} autocomplete="new-password" /></label>
       <p class="small t2">{t("Bei Google und einigen anderen brauchst du ein App-Passwort, das legst du dort unter Sicherheit an.", "Google and some others need an app password, which you make there under Security.")}</p>
       {#if servers}
@@ -83,10 +81,12 @@
           <label class="field"><span>{t("Server zum Senden (SMTP)", "Server for sending (SMTP)")}</span><input bind:value={smtp.host} placeholder="smtp.example.com" autocomplete="off" /></label><label class="field port"><span>Port</span><input type="number" bind:value={smtp.port} /></label>
         </div>
       {/if}
-      <div class="acts"><button class="b p l" disabled={!address.trim() || !password || doing.now}>{doing.now ? t("Ich probiere es", "Trying it") : t("Verbinden", "Connect")}</button><button type="button" class="b l" onclick={() => (way = "")}>{t("Zurück", "Back")}</button>{#if !servers}<button type="button" class="b q l" onclick={() => (servers = true)}>{t("Server selbst angeben", "Enter the servers")}</button>{/if}</div>
+      <div class="acts"><button class="b p l" disabled={!address.trim() || !password || doing.now}>{doing.now ? t("Ich probiere es", "Trying it") : t("Verbinden", "Connect")}</button><button type="button" class="b l" onclick={() => (way = "")}>{t("Zurück", "Back")}</button>{#if !servers && !wrong}<button type="button" class="b q l" onclick={() => (servers = true)}>{t("Server selbst angeben", "Enter the servers")}</button>{/if}</div>
     </form>
   {/if}
-  {#if doing.fault}<div class="err"><Fault fault={doing.fault} small /></div>{/if}
+  {#if meant && way === "other"}
+    <div class="err"><Fault fault={{ message: wrong!.message, code: wrong!.code, detail: wrong!.detail, next: "", raw: "" }} small><button class="b p" disabled={doing.now} onclick={() => ((address = meant), void connect())}>{t(`Ja, ${domain(meant)}`, `Yes, ${domain(meant)}`)}</button><button class="b" disabled={doing.now} onclick={() => connect(true)}>{t(`Nein, ${domain(address)} stimmt`, `No, ${domain(address)} is right`)}</button></Fault></div>
+  {:else if wrong}<div class="err"><Fault fault={wrong} small>{#if way === "other" && !servers && wrong.code.startsWith("mailbox-")}<button class="b" onclick={() => ((servers = true), (doing.fault = undefined))}>{t("Server selbst angeben", "Enter the servers")}</button>{/if}</Fault></div>{/if}
 {/if}
 
 <style>
@@ -146,6 +146,9 @@
   }
   .rows + .form {
     margin-top: 16px;
+  }
+  .stays {
+    line-height: 1.5;
   }
   .at {
     display: flex;

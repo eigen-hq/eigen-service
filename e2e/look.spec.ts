@@ -44,6 +44,11 @@ test("writing to someone who did not ask holds together", async ({ page }) => {
   expect(await audit(page, { name: "Write first", path: "/requests" }, { scope: "[role=dialog]", lang: "de", open })).toEqual([]);
 });
 
+test("what the keys do holds together, and so does a topic that asks for a yes", async ({ page }) => {
+  expect(await audit(page, { name: "Keys", path: "/requests" }, { scope: "[role=dialog]", lang: "de", open: (p: Page) => p.keyboard.press("?") })).toEqual([]);
+  expect(await audit(page, { name: "May I", path: "/topics/3" }, { lang: "de" })).toEqual([]);
+});
+
 test("what opens over a page holds together", async ({ page }) => {
   expect(await audit(page, { name: "New topic", path: "/topics" }, { scope: "[role=dialog]", lang: "de", open: (p: Page) => p.getByRole("button", { name: "Neues Thema" }).click() })).toEqual([]);
 });

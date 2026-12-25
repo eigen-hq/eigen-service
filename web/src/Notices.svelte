@@ -54,6 +54,17 @@
 {/if}
 
 <style>
+  section {
+    container: notices / inline-size;
+  }
+  @container notices (max-width: 340px) {
+    .rows .row {
+      flex-wrap: wrap;
+    }
+    .rows .mid {
+      flex-basis: 100%;
+    }
+  }
   .ct .end {
     margin-left: auto;
   }

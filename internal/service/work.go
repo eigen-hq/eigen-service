@@ -224,6 +224,8 @@ func (s *Service) talkOf(r Request, ms []Message) string {
 			by = "Reminder"
 		case m.Dir == "note":
 			by = "A colleague, only to you: " + m.ByName
+		case m.Dir == handed:
+			continue // from one colleague to another
 		case m.Dir == between && m.Author == "rule":
 			continue // it only said that someone is on it
 		case m.Dir == between:

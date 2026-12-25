@@ -1,4 +1,4 @@
-import { lang, ops, t } from "@cell/app";
+import { day, lang, ops, t, time } from "@cell/app";
 import type { IconName } from "@cell/ui/icons";
 import type { paths } from "./ops.d.ts";
 
@@ -45,16 +45,30 @@ export function span(m: number): string {
   return h === 1 ? t("einer Stunde", "an hour") : h < 36 ? t(`${h} Stunden`, `${h} hours`) : t(`${d} Tagen`, `${d} days`);
 }
 export const spanOf = (iso: string, now = Date.now()) => span(waited(iso, now));
+/** When something put off is back: "Kommt morgen um 7 wieder". */
+export const backAt = (iso: string) => {
+  const at = time(iso).replace(/^0?(\d+):00$/, "$1");
+  return t(`Kommt ${day(iso)} um ${at} wieder`, `Comes back ${day(iso)} at ${at}`);
+};
 /** One or many: n(3, "Mensch wartet", "Menschen warten"). */
 export const many = (n: number, one: string, more: string) => (n === 1 ? one : more);
 
 /** What names a decision, also in an address: /?card=c12. */
 export const keyOf = (d: Decision) => (d.card.id ? `c${d.card.id}` : `r${d.request?.id}`);
 
+/** What a decision is about, on its row. */
+export const called = (d: Decision) => (d.request ? d.request.gist || d.request.subject || t("Neue Anfrage", "New request") : d.card.kind === "keep" && d.topic ? t(`Zu „${d.topic.title}“ etwas merken?`, `Keep something on “${d.topic.title}”?`) : d.card.title);
+
+/** What became of a decision while it lay open here, and somebody else took it. */
+export type Passed = { says: string; /** What a colleague wrote to the customer. */ text?: string };
+
+/** What stands nowhere in a prepared answer: whoever sends it says that it is right. */
+export const unproved = (d: Decision) => (d.card.kind === "sendAnswer" ? [...(d.check?.facts ?? []).filter((f) => f.state === "open").map((f) => f.text), ...(d.check?.doubts ?? [])] : []);
+
 /** What a decision asks of the person, in a few words. */
 export const needs = (d: Decision): string =>
   ({
-    sendAnswer: d.check?.back ? t("Antwort kam nicht an", "Answer did not arrive") : d.check?.first ? t("Nachricht liegt bereit", "Message is ready") : t("Antwort liegt bereit", "Answer is ready"),
+    sendAnswer: unproved(d).length ? t(many(unproved(d).length, "Eine Angabe bitte prüfen", `${unproved(d).length} Angaben bitte prüfen`), many(unproved(d).length, "Please check one fact", `Please check ${unproved(d).length} facts`)) : d.check?.back ? t("Antwort kam nicht an", "Answer did not arrive") : d.check?.first ? t("Nachricht liegt bereit", "Message is ready") : t("Antwort liegt bereit", "Answer is ready"),
     question: t("Ich brauche eine Auskunft", "I need to know something"),
     handover: t("Das kannst nur du", "Only you can do this"),
     askOutside: t("Darf ich nachfragen?", "May I ask them?"),

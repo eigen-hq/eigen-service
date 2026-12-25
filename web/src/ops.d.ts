@@ -215,7 +215,7 @@ export interface paths {
         put?: never;
         /**
          * Changed a request
-         * @description Changes who takes care of a request, its topic, how urgent it is, or the day it comes back by itself. With another topic the answer is written anew.
+         * @description Changes who takes care of a request (with a word to that colleague), its topic, how urgent it is, or the day it comes back by itself. With another topic the answer is written anew.
          */
         post: operations["changeRequest"];
         delete?: never;
@@ -2249,6 +2249,8 @@ export interface operations {
                     due?: null | string;
                     /** @description what is due then, in a few words */
                     dueWhy?: null | string;
+                    /** @description with owner: a sentence to that colleague, such as what to look at first. Only colleagues see it, and nothing is written because of it */
+                    word?: string;
                 };
             };
         };
@@ -2297,6 +2299,8 @@ export interface operations {
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description when what waits here for a person comes back, because someone put it off until then */
+                        later?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
                         maybe?: number;
                         maybeGist?: string;
@@ -2617,6 +2621,8 @@ export interface operations {
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description when what waits here for a person comes back, because someone put it off until then */
+                        later?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
                         maybe?: number;
                         maybeGist?: string;
@@ -2713,6 +2719,8 @@ export interface operations {
                         port: number;
                         tls: string;
                     };
+                    /** @description the address is right as it stands, although it looks like a slip of the finger */
+                    sure?: boolean;
                 };
             };
         };
@@ -2945,6 +2953,8 @@ export interface operations {
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description when what waits here for a person comes back, because someone put it off until then */
+                        later?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
                         maybe?: number;
                         maybeGist?: string;
@@ -3426,6 +3436,8 @@ export interface operations {
                             asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
+                            /** @description when what waits here for a person comes back, because someone put it off until then */
+                            later?: string;
                             /** @description their other open request this seems to belong to; joinRequests makes them one */
                             maybe?: number;
                             maybeGist?: string;
@@ -3581,6 +3593,8 @@ export interface operations {
                             asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
+                            /** @description when what waits here for a person comes back, because someone put it off until then */
+                            later?: string;
                             /** @description their other open request this seems to belong to; joinRequests makes them one */
                             maybe?: number;
                             maybeGist?: string;
@@ -4090,6 +4104,8 @@ export interface operations {
                             asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
+                            /** @description when what waits here for a person comes back, because someone put it off until then */
+                            later?: string;
                             /** @description their other open request this seems to belong to; joinRequests makes them one */
                             maybe?: number;
                             maybeGist?: string;
@@ -4114,7 +4130,7 @@ export interface operations {
                         messages: {
                             id: number;
                             request: number;
-                            /** @description in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet; asked: our question to someone outside; told: what they wrote back. The customer never sees these two */
+                            /** @description in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet; asked: our question to someone outside; told: what they wrote back; handed: what a colleague said to the one they gave it to. The customer never sees these three */
                             dir: string;
                             /** @description customer, person, agent or rule; outside: someone we asked */
                             author: string;
@@ -4361,6 +4377,8 @@ export interface operations {
                             asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
+                            /** @description when what waits here for a person comes back, because someone put it off until then */
+                            later?: string;
                             /** @description their other open request this seems to belong to; joinRequests makes them one */
                             maybe?: number;
                             maybeGist?: string;
@@ -4555,6 +4573,8 @@ export interface operations {
                                 asks?: string;
                                 /** @description since when the customer waits for us; empty: they do not */
                                 waitsSince?: string;
+                                /** @description when what waits here for a person comes back, because someone put it off until then */
+                                later?: string;
                                 /** @description their other open request this seems to belong to; joinRequests makes them one */
                                 maybe?: number;
                                 maybeGist?: string;
@@ -4727,6 +4747,8 @@ export interface operations {
                                 asks?: string;
                                 /** @description since when the customer waits for us; empty: they do not */
                                 waitsSince?: string;
+                                /** @description when what waits here for a person comes back, because someone put it off until then */
+                                later?: string;
                                 /** @description their other open request this seems to belong to; joinRequests makes them one */
                                 maybe?: number;
                                 maybeGist?: string;
@@ -4737,6 +4759,13 @@ export interface operations {
                                 answeredAt?: string;
                                 doneAt?: string;
                             }[];
+                            /** @description what the colleague said who gave this to someone */
+                            handed?: {
+                                by: string;
+                                text: string;
+                            };
+                            /** @description where one answer goes to many: how it begins for the first of them, each has their own name in it */
+                            hello?: string;
                         }[];
                         /** @description decisions beyond those */
                         more: number;
@@ -4783,6 +4812,8 @@ export interface operations {
                             asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
+                            /** @description when what waits here for a person comes back, because someone put it off until then */
+                            later?: string;
                             /** @description their other open request this seems to belong to; joinRequests makes them one */
                             maybe?: number;
                             maybeGist?: string;
@@ -5300,6 +5331,8 @@ export interface operations {
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description when what waits here for a person comes back, because someone put it off until then */
+                        later?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
                         maybe?: number;
                         maybeGist?: string;
@@ -5388,6 +5421,8 @@ export interface operations {
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description when what waits here for a person comes back, because someone put it off until then */
+                        later?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
                         maybe?: number;
                         maybeGist?: string;
@@ -6215,6 +6250,8 @@ export interface operations {
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description when what waits here for a person comes back, because someone put it off until then */
+                        later?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
                         maybe?: number;
                         maybeGist?: string;
@@ -6570,6 +6607,8 @@ export interface operations {
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description when what waits here for a person comes back, because someone put it off until then */
+                        later?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
                         maybe?: number;
                         maybeGist?: string;
@@ -6767,6 +6806,8 @@ export interface operations {
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description when what waits here for a person comes back, because someone put it off until then */
+                        later?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
                         maybe?: number;
                         maybeGist?: string;
@@ -7204,6 +7245,8 @@ export interface operations {
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description when what waits here for a person comes back, because someone put it off until then */
+                        later?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
                         maybe?: number;
                         maybeGist?: string;
@@ -7402,6 +7445,8 @@ export interface operations {
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description when what waits here for a person comes back, because someone put it off until then */
+                        later?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
                         maybe?: number;
                         maybeGist?: string;
@@ -7928,6 +7973,8 @@ export interface operations {
                         asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
+                        /** @description when what waits here for a person comes back, because someone put it off until then */
+                        later?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
                         maybe?: number;
                         maybeGist?: string;

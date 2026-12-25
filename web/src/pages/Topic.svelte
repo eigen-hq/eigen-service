@@ -37,6 +37,7 @@
     if (dirty) unsent.put(`topic/${id}`, { was, says, how });
     else if (x) unsent.drop(`topic/${id}`);
   });
+  const asks = $derived(!!x?.released && !x.alone && x.inARow >= x.needed);
   const doing = new Doing();
   const save = () =>
     doing.do(async () => {
@@ -69,18 +70,20 @@
   {:else}
     <header class="head">
       <h1 class="vh">{x.title}</h1>
-      <div class="line"><input class="headline name" bind:value={title} aria-label={t("Name des Themas", "The topic's name")} onblur={rename} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} /><Menu label={t("Mehr", "More")} items={[{ label: t("Mit einem anderen zusammenlegen", "Merge with another"), press: () => (merging = true) }, "-", { label: t("Thema entfernen", "Remove the topic"), bad: true, press: remove }]}><Icon name="dots" size={16} /></Menu></div>
+      <div class="line"><input class="headline long name" bind:value={title} aria-label={t("Name des Themas", "The topic's name")} onblur={rename} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} /><Menu label={t("Mehr", "More")} items={[{ label: t("Mit einem anderen zusammenlegen", "Merge with another"), press: () => (merging = true) }, "-", { label: t("Thema entfernen", "Remove the topic"), bad: true, press: remove }]}><Icon name="dots" size={16} /></Menu></div>
       <p class="lead">{x.covers}</p>
     </header>
 
     {#if !x.released}
       <section class="card ready call"><Mascot mood="think" size={52} /><div class="grow"><h2 class="t-title">{t("Stimmt das noch?", "Is this still right?")}</h2><p class="t2">{from}. {t("Lies kurz, was unten steht. Erst nach deinem Ja nutze ich es ohne Rückfrage.", "Have a quick look at what stands below. I use it without asking only after your yes.")}</p></div><button class="b p l" disabled={doing.now} onclick={dirty ? save : confirm}><Icon name="check" size={14} />{dirty ? t("So stimmt es", "Now it is right") : t("Ja, stimmt", "Yes, it is right")}</button></section>
+    {:else if asks}
+      <section class="card ready call"><Mascot mood="happy" size={52} /><div class="grow"><h2 class="t-title">{t("Darf ich das allein?", "May I do this alone?")}</h2><p class="t2">{t(`Die letzten ${num(x.inARow)} Antworten gingen unverändert raus. Beschwerden, Kündigungen, Rechtliches und was ich nicht belegen kann, kommen trotzdem zu dir.`, `The last ${num(x.inARow)} answers went out unchanged. Complaints, cancellations, legal matters and what I cannot trace still come to you.`)}</p></div><button class="b p l" disabled={doing.now} onclick={() => trust(true)}><Icon name="check" size={14} />{t("Ja, mach das allein", "Yes, do it by yourself")}</button><button class="b l" disabled={doing.now} onclick={() => trust(false)}>{t("Zeig mir weiter jede", "Keep showing me each")}</button></section>
     {:else}
       <section class="card call" class:ready={x.alone}>
         <Mascot mood={x.alone ? "happy" : "listen"} size={52} />
         <div class="grow">
-          <h2 class="t-title">{x.alone ? t("Das beantworte ich allein.", "I answer this by myself.") : t("Hier frage ich dich vorher.", "Here I ask you first.")}</h2>
-          <p class="t2">{x.alone ? t(`Seit ${day(x.aloneAt!)}. Beschwerden, Kündigungen, Rechtliches und was ich nicht belegen kann, kommt trotzdem zu dir.`, `Since ${day(x.aloneAt!)}. Complaints, cancellations, legal matters and what I cannot trace still come to you.`) : x.inARow ? t(`${x.inARow === 1 ? "Eine Antwort ging" : `${num(x.inARow)} Antworten hintereinander gingen`} unverändert raus. Nach ${num(x.needed)} frage ich, ob ich es übernehmen darf.`, `${x.inARow === 1 ? "One answer went" : `${num(x.inARow)} answers in a row went`} out unchanged. After ${num(x.needed)} I ask whether I may take it on.`) : t(`Wenn ${num(x.needed)} Antworten hintereinander unverändert rausgehen, frage ich, ob ich es übernehmen darf.`, `When ${num(x.needed)} answers in a row go out unchanged, I ask whether I may take it on.`)}</p>
+          <h2 class="t-title">{x.alone ? t("Das beantworte ich allein.", "I answer this by myself.") : t("Hier zeige ich dir jede Antwort vorher.", "Here I show you each answer first.")}</h2>
+          <p class="t2">{x.alone ? t(`Seit ${day(x.aloneAt!)}. Beschwerden, Kündigungen, Rechtliches und was ich nicht belegen kann, kommt trotzdem zu dir.`, `Since ${day(x.aloneAt!)}. Complaints, cancellations, legal matters and what I cannot trace still come to you.`) : x.inARow ? t(`Gehen noch ${num(x.needed - x.inARow)} Antworten unverändert raus, frage ich dich, ob ich das Thema übernehmen darf.`, `Once ${num(x.needed - x.inARow)} more answers leave unchanged, I ask you whether I may take the topic on.`) : t(`Gehen ${num(x.needed)} Antworten hintereinander unverändert raus, frage ich dich, ob ich das Thema übernehmen darf.`, `Once ${num(x.needed)} answers in a row leave unchanged, I ask you whether I may take the topic on.`)}</p>
         </div>
         <button class="sw" role="switch" aria-checked={x.alone} aria-label={t("Allein antworten", "Answer alone")} disabled={doing.now} onclick={() => trust(!x.alone)}></button>
       </section>
@@ -281,7 +284,7 @@
   }
   @media (max-width: 720px) {
     .name.headline {
-      font-size: 2rem !important; /* the fields of a phone are 16px, a headline is none */
+      font-size: 1.5rem !important; /* the fields of a phone are 16px, a headline is none */
     }
     .call {
       flex-wrap: wrap;

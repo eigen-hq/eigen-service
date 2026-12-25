@@ -1,14 +1,17 @@
 <script lang="ts">
   // Everyone who asked. Who waits stands on one line of time, so one sees at
   // a glance whether anyone waits too long.
-  import { at, data, go, num, shortDay, t } from "@cell/app";
+  import { at, data, go, moves, num, shortDay, t } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Empty from "@cell/app/Empty.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import Icon from "@cell/ui/Icon.svelte";
+  import { untrack } from "svelte";
   import Begin from "../Begin.svelte";
   import Call from "../Call.svelte";
-  import { api, keyOf, live, needs, since, type Decision, type Request } from "../api.ts";
+  import { api, backAt, keyOf, live, needs, since, unproved, type Decision, type Request } from "../api.ts";
+  import { unsent } from "../kept.ts";
+  import { stays } from "../stays.svelte.ts";
 
   let { decisions }: { decisions: Decision[] } = $props();
 
@@ -16,17 +19,33 @@
   const show = $derived((at.query.get("show") as Show) || "us");
   const names: [Show, string][] = [["us", t("Wartet auf uns", "Waits for us")], ["them", t("Wartet auf Kunden", "Waits for them")], ["done", t("Erledigt", "Done")], ["aside", t("Beiseite", "Set aside")]];
   const short = { us: t("Bei uns", "With us"), them: t("Bei Kunden", "With them"), done: t("Erledigt", "Done"), aside: t("Beiseite", "Set aside") };
-  let text = $state("");
-  let limit = $state(50);
-  const read = () =>
-    text.trim().length > 1
-      ? api.findRequests({ text: text.trim(), limit })
-      : show === "us"
-        ? api.findRequests({ waits: true, limit: 200 })
-        : api.findRequests({ state: show === "them" ? "waiting" : show, limit });
-  const list = data(read, live);
-  const all = $derived(list.value?.requests ?? []);
-  const waits = $derived(text.trim().length > 1 ? [] : show === "us" ? all : []);
+  // Search and filter stand in the address: whoever opens a request and comes back finds both again.
+  let text = $state(at.query.get("q") ?? ""), limit = $state(50);
+  const q = $derived(text.trim().length > 1 ? text.trim() : "");
+  let wrote = untrack(() => q), typed: ReturnType<typeof setTimeout> | undefined;
+  const lead = (s: Show, words = "", replace = false) => {
+    clearTimeout(typed);
+    wrote = words;
+    void go("/requests" + (s === "us" && !words ? "" : `?${new URLSearchParams({ ...(s !== "us" && { show: s }), ...(words && { q: words }) })}`), replace);
+  };
+  $effect(() => {
+    const there = at.query.get("q") ?? "";
+    if (there !== wrote) text = wrote = there;
+  });
+  // Whoever has opened a request by then stays there, and finds the words in the address on the way back.
+  const settle = () => (clearTimeout(typed), q !== wrote && location.pathname === "/requests" && lead(show, q, true));
+  const search = () => (clearTimeout(typed), (typed = setTimeout(settle, 250)));
+  $effect(() => () => clearTimeout(typed));
+  // What was read says what it was read for: the headline speaks of that, not of the letters just typed.
+  type Read = { requests: Request[]; q: string; show: Show };
+  const read = async (): Promise<Read> => {
+    const of = { q, show };
+    const l = q ? api.findRequests({ text: q, limit }) : show === "us" ? api.findRequests({ waits: true, limit: 200 }) : api.findRequests({ state: show === "them" ? "waiting" : show, limit });
+    return { requests: (await l).requests, ...of };
+  };
+  const list = stays(() => `requests${location.search}`, data(read, live));
+  const all = $derived(list.value?.requests ?? []), of = $derived(list.value ?? { q, show });
+  const waits = $derived(!of.q && of.show === "us" ? all.filter((r) => r.waitsSince) : []);
 
   // What needs a word from a person says which one. And who writes because of
   // the same thing waits for one answer, so they stand as one.
@@ -57,46 +76,61 @@
     return ((i - 1 + (m - stops[i - 1]!) / (stops[i]! - stops[i - 1]!)) / end) * 100;
   };
   let wide = $state(800);
+  // Two rows of faces; who finds no room there is counted at the place they would have.
+  type Dot = { i: Item; r: Request; x: number; row: number; also: Item[] };
   const dots = $derived.by(() => {
-    const near = 40 / Math.max(200, wide) * 100, rows: number[] = [];
-    return (waits.length ? items : [])
-      .map((i) => ({ i, r: i.r, x: x(i.r) }))
-      .sort((a, b) => a.x - b.x)
-      .map((d) => {
-        let row = rows.findIndex((last) => d.x - last >= near);
-        if (row < 0) row = rows.length;
-        rows[row] = d.x;
-        return { ...d, row };
-      });
+    const near = (40 / Math.max(200, wide)) * 100, rows: Dot[] = [], out: Dot[] = [];
+    for (const d of (waits.length ? items : []).map((i) => ({ i, r: i.r, x: x(i.r) })).sort((a, b) => a.x - b.x)) {
+      const row = [0, 1].find((n) => !rows[n] || d.x - rows[n]!.x >= near);
+      if (row === undefined) rows[1]!.also.push(d.i);
+      else out.push((rows[row] = { ...d, row, also: [] }));
+    }
+    return out;
   });
   const height = $derived((Math.max(0, ...dots.map((d) => d.row)) + 1) * 40);
+  const people = (l: Item[]) => l.reduce((n, i) => n + i.more.length, 0);
+  /** Down to their row in the list. */
+  const show1 = (r: Request) => {
+    const to = document.querySelector<HTMLElement>(`[data-row][href="/requests/${r.id}"]`);
+    to?.focus({ preventScroll: true });
+    to?.scrollIntoView({ block: "center", behavior: moves() ? "smooth" : "auto" });
+  };
 
   const headline = $derived.by(() => {
-    if (text.trim().length > 1) return all.length === 1 ? t("Eine Anfrage passt.", "One request fits.") : t(`${num(all.length)} Anfragen passen.`, `${num(all.length)} requests fit.`);
+    if (!list.value) return t("Anfragen", "Requests");
+    const { q, show } = of;
+    if (q) return all.length === 1 ? t("Eine Anfrage passt.", "One request fits.") : t(`${num(all.length)} Anfragen passen.`, `${num(all.length)} requests fit.`);
     if (show === "us") return !all.length ? t("Niemand wartet auf uns.", "Nobody waits for us.") : all.length === 1 ? t("Ein Mensch wartet auf uns.", "One person waits for us.") : t(`${num(all.length)} Menschen warten auf uns.`, `${num(all.length)} people wait for us.`);
     return show === "them" ? t("Hier sind die Kunden am Zug.", "Here it is the customers' turn.") : show === "done" ? t("Das ist erledigt.", "This is done.") : t("Das waren keine Anfragen.", "These were no requests.");
   });
-  const who = (r: Request) => (r.state === "working" ? t("Ich schreibe gerade", "I am writing") : r.state === "you" ? (r.ownerName ? t(`Liegt bei ${r.ownerName}`, `${r.ownerName} has it`) : asks.has(r.id) ? needs(asks.get(r.id)!) : t("Braucht dich", "Needs you")) : r.state === "waiting" ? (r.asks ? t(`Wartet auf ${r.asks}`, `Waiting for ${r.asks}`) : r.dueAt ? t(`Kommt ${shortDay(r.dueAt)} wieder`, `Comes back ${shortDay(r.dueAt)}`) : r.channel === "us" ? t("Verschickt", "Sent") : t("Beantwortet", "Answered")) : r.state === "done" ? (r.happy > 0 ? t("Hat geholfen", "Helped") : t("Erledigt", "Done")) : r.why || t("Beiseite", "Set aside"));
+  // Color is for what is up to us: a day agreed on for later, or a customer whose turn it is, is no alarm.
+  const ours = (r: Request) => r.state === "you" || r.state === "working";
+  const alarm = (r: Request) => ours(r) && !r.later && r.urgent > 0;
+  const open1 = (r: Request) => (asks.has(r.id) ? unproved(asks.get(r.id)!) : []);
+  // The line that matched stands here once findRequests names it.
+  const found = (r: Request) => (of.q ? (r as Request & { found?: string }).found : undefined);
+  const who = (r: Request) => (r.later && ours(r) ? backAt(r.later) : r.state === "working" ? t("Ich schreibe gerade", "I am writing") : r.state === "you" ? (r.ownerName ? t(`Liegt bei ${r.ownerName}`, `${r.ownerName} has it`) : asks.has(r.id) ? needs(asks.get(r.id)!) : t("Braucht dich", "Needs you")) : r.state === "waiting" ? (r.asks ? t(`Wartet auf ${r.asks}`, `Waiting for ${r.asks}`) : r.dueAt ? t(`Kommt ${shortDay(r.dueAt)} wieder`, `Comes back ${shortDay(r.dueAt)}`) : r.channel === "us" ? t("Verschickt", "Sent") : t("Beantwortet", "Answered")) : r.state === "done" ? (r.happy > 0 ? t("Hat geholfen", "Helped") : t("Erledigt", "Done")) : r.why || t("Beiseite", "Set aside"));
 
   let calling = $state(false), beginning = $state(false);
 </script>
 
 <div class="page">
   <header class="head side">
-    <h1 class="headline">{list.value || list.fault ? headline : t("Anfragen", "Requests")}</h1>
-    <div class="both"><button class="b l" onclick={() => (calling = true)}><Icon name="phone" size={14} />{t("Anruf notieren", "Note a call")}</button><button class="b l" onclick={() => (beginning = true)}><Icon name="write" size={14} />{t("Nachricht schreiben", "Write a message")}</button></div>
+    <h1 class="headline long">{headline}</h1>
+    <div class="both"><button class="b l" onclick={() => (calling = true)}><Icon name="phone" size={14} />{t("Anruf notieren", "Note a call")}{#if unsent.get("call")}<span class="tag">{t("Entwurf", "Draft")}</span>{/if}</button><button class="b l" onclick={() => (beginning = true)}><Icon name="write" size={14} />{t("Nachricht schreiben", "Write a message")}{#if unsent.get("begin")}<span class="tag">{t("Entwurf", "Draft")}</span>{/if}</button></div>
   </header>
   <div class="bar">
-    <div class="seg" role="radiogroup" aria-label={t("Was gezeigt wird", "What is shown")}>{#each names as [k, l] (k)}<button role="radio" aria-checked={show === k && text.trim().length < 2} onclick={() => ((text = ""), (limit = 50), go(k === "us" ? "/requests" : `/requests?show=${k}`))}><span class="far">{l}</span><span class="near">{short[k]}</span></button>{/each}</div>
-    <label class="search"><Icon name="search" size={16} /><input class="in" type="search" bind:value={text} placeholder={t("Name, Adresse oder Worte", "Name, address or words")} aria-label={t("Anfragen suchen", "Search requests")} /></label>
+    <div class="seg" role="radiogroup" aria-label={t("Was gezeigt wird", "What is shown")}>{#each names as [k, l] (k)}<button role="radio" aria-checked={show === k && !q} onclick={() => ((text = ""), (limit = 50), lead(k))}><span class="far">{l}</span><span class="near">{short[k]}</span></button>{/each}</div>
+    <label class="search"><Icon name="search" size={16} /><input class="in" type="search" bind:value={text} oninput={search} placeholder={t("Name, Adresse oder Worte", "Name, address or words")} aria-label={t("Anfragen suchen", "Search requests")} /></label>
   </div>
 
   {#if waits.length > 1}
     <section class="card line" aria-label={t("Wie lange sie warten", "How long they wait")}>
       <div class="dots" bind:clientWidth={wide} style:height="{height}px">
         {#each dots as d (d.i.key)}
-          {#if d.i.crowd}<a href="/?card={d.i.key}" class="hot crowd" style:left="{d.x}%" style:bottom="{d.row * 40}px" title="{d.i.crowd.card.title}, {since(d.r.waitsSince!)}">{d.i.more.length}</a>
-          {:else}<a href="/requests/{d.r.id}" class:hot={d.r.urgent > 0} style:left="{d.x}%" style:bottom="{d.row * 40}px" title="{d.r.name}, {since(d.r.waitsSince!)}: {d.r.gist}"><Avatar name={d.r.name} size={34} /></a>{/if}
+          {#if d.also.length}{@const l = [d.i, ...d.also]}<button type="button" class="crowd plus" class:hot={l.some((i) => i.crowd || alarm(i.r))} style:left="{d.x}%" style:bottom="{d.row * 40}px" title={l.slice(0, 12).map((i) => i.r.name).join(", ")} aria-label={t(`${people(l)} weitere, zu ihnen in der Liste`, `${people(l)} more, to them in the list`)} onclick={() => show1(l.at(-1)!.r)}>+{people(l)}</button>
+          {:else if d.i.crowd}<a href="/?card={d.i.key}" class="hot crowd" style:left="{d.x}%" style:bottom="{d.row * 40}px" title="{d.i.crowd.card.title}, {since(d.r.waitsSince!)}">{d.i.more.length}</a>
+          {:else}<a href="/requests/{d.r.id}" class:hot={alarm(d.r)} style:left="{d.x}%" style:bottom="{d.row * 40}px" title="{d.r.name}, {since(d.r.waitsSince!)}: {d.r.gist}"><Avatar name={d.r.name} size={34} /></a>{/if}
         {/each}
       </div>
       <ol class="axis" aria-hidden="true">{#each marks.slice(0, end + 1) as m, i (i)}<li style:left="{(i / end) * 100}%">{m}</li>{/each}</ol>
@@ -107,19 +141,20 @@
   {:else if !list.value}<div class="wait" style:height="320px"></div>
   {:else if !all.length}
     <section class="card">
-      {#if text.trim().length > 1}<Empty mood="think" title={t("Dazu finde ich nichts.", "I find nothing for this.")} text={t("Versuch es mit einem Namen, einer Adresse oder einem anderen Wort.", "Try a name, an address or another word.")} />
-      {:else if show === "us"}<Empty mood="happy" title={t("Alle haben eine Antwort.", "Everyone has an answer.")} text={t("Neue Anfragen erscheinen hier von selbst.", "New requests appear here by themselves.")} />
+      {#if of.q}<Empty mood="think" title={t("Dazu finde ich nichts.", "I find nothing for this.")} text={t("Versuch es mit einem Namen, einer Adresse oder einem anderen Wort.", "Try a name, an address or another word.")} />
+      {:else if of.show === "us"}<Empty mood="happy" title={t("Alle haben eine Antwort.", "Everyone has an answer.")} text={t("Neue Anfragen erscheinen hier von selbst.", "New requests appear here by themselves.")} />
       {:else}<Empty title={t("Hier ist noch nichts.", "Nothing here yet.")} />{/if}
     </section>
   {:else}
-    <section class="card">
-      <ul class="rows">
+    <section class="card list">
+      <ul class="rows" data-walk="rows" onclickcapture={settle}>
         {#snippet row(r: Request)}
-          <a class="row" href="/requests/{r.id}">
+          <a class="row" href="/requests/{r.id}" data-row>
             <Avatar name={r.name} size={36} />
-            <span class="mid"><span class="cut b1">{r.gist || r.subject || t("Neue Anfrage", "New request")}</span><small class="cut">{r.name}{#if r.topicTitle}, {r.topicTitle}{/if}</small>{#if r.urgent && r.state !== "done"}<small class="near warn">{r.urgentWhy || t("Eilt", "Urgent")}</small>{/if}</span>
-            {#if r.urgent && r.state !== "done"}<span class="tag hot2 cut">{r.urgentWhy || t("Eilt", "Urgent")}</span>{/if}
-            <span class="who small t2 cut">{who(r)}</span>
+            <span class="mid"><span class="cut b1">{r.gist || r.subject || t("Neue Anfrage", "New request")}</span><small class="cut">{r.name}{#if r.topicTitle}, {r.topicTitle}{/if}</small>{#if found(r)}<small class="hit">{found(r)}</small>{/if}{#if alarm(r)}<small class="narrow warn">{r.urgentWhy || t("Eilt", "Urgent")}</small>{/if}<small class="near needs" class:warn={open1(r).length}>{#if unsent.about(r.id)}{t("Entwurf von dir, ", "Your draft, ")}{/if}{who(r)}</small></span>
+            {#if alarm(r)}<span class="tag hot2 cut">{r.urgentWhy || t("Eilt", "Urgent")}</span>{/if}
+            {#if unsent.about(r.id)}<span class="tag far">{t("Entwurf", "Draft")}</span>{/if}
+            <span class="who small t2 cut" class:warn={open1(r).length} title={who(r)}>{who(r)}</span>
             <span class="when small mute">{since(r.waitsSince || r.lastAt)}</span>
           </a>
         {/snippet}
@@ -129,7 +164,7 @@
               {@const on = open.includes(i.key)}
               <div class="row many">
                 <span class="crowd">{i.more.length}</span>
-                <a class="mid" href="/?card={i.key}"><span class="cut b1">{i.crowd.card.title}</span><small class="cut">{t(`${i.more[0]!.name}, ${i.more[1]!.name}${i.more.length > 2 ? ` und ${num(i.more.length - 2)} mehr` : ""}. Eine Antwort für alle.`, `${i.more[0]!.name}, ${i.more[1]!.name}${i.more.length > 2 ? ` and ${num(i.more.length - 2)} more` : ""}. One answer for all.`)}</small></a>
+                <a class="mid" href="/?card={i.key}" data-row><span class="cut b1">{i.crowd.card.title}</span><small class="cut">{t(`${i.more[0]!.name}, ${i.more[1]!.name}${i.more.length > 2 ? ` und ${num(i.more.length - 2)} mehr` : ""}. Eine Antwort für alle.`, `${i.more[0]!.name}, ${i.more[1]!.name}${i.more.length > 2 ? ` and ${num(i.more.length - 2)} more` : ""}. One answer for all.`)}</small></a>
                 <button class="b sm" aria-expanded={on} onclick={() => (open = on ? open.filter((k) => k !== i.key) : [...open, i.key])} aria-label={on ? t("Zuklappen", "Close") : t("Einzeln zeigen", "Show one by one")}><span class="far">{on ? t("Zuklappen", "Close") : t("Einzeln", "One by one")}</span><span class="fold" class:on><Icon name="caret" size={14} /></span></button>
                 <span class="when small mute">{since(i.r.waitsSince || i.r.lastAt)}</span>
               </div>
@@ -138,7 +173,7 @@
           </li>
         {/each}
       </ul>
-      {#if all.length >= limit && show !== "us"}<button class="b l more" onclick={() => ((limit += 50), void list.again())}>{t("Ältere zeigen", "Show older")}</button>{/if}
+      {#if all.length >= limit && of.show !== "us"}<button class="b l more" onclick={() => ((limit += 50), void list.again())}>{t("Ältere zeigen", "Show older")}</button>{/if}
     </section>
   {/if}
 </div>
@@ -192,13 +227,13 @@
   .dots {
     position: relative;
   }
-  .dots a {
+  .dots > * {
     position: absolute;
     transform: translateX(-50%);
     border-radius: 50%;
     transition: transform var(--d2) var(--ease);
   }
-  .dots a:is(:hover, :focus-visible) {
+  .dots > *:is(:hover, :focus-visible) {
     z-index: 2;
     transform: translateX(-50%) scale(1.15);
   }
@@ -242,6 +277,11 @@
     height: 34px;
     text-decoration: none;
   }
+  .dots .plus {
+    border: 0;
+    background: var(--field);
+    color: var(--ink);
+  }
   .many .mid {
     color: inherit;
     text-decoration: none;
@@ -257,8 +297,44 @@
     margin-left: 48px;
     border-left: 1px solid var(--hl);
   }
-  .near {
+  .near,
+  .narrow {
     display: none;
+  }
+  .warn {
+    color: var(--warn-ink);
+  }
+  .hit {
+    margin-top: 2px;
+    color: var(--t2);
+    font-size: var(--t-sm);
+    line-height: 1.4;
+  }
+  .list {
+    container-type: inline-size;
+  }
+  .list .row {
+    scroll-margin: 90px 0 130px;
+  }
+  /* What it is about goes before why it is urgent: with less room the reason moves below it. */
+  @container (max-width: 860px) {
+    .hot2 {
+      display: none;
+    }
+    .narrow {
+      display: block;
+    }
+    .who {
+      flex-basis: 168px !important;
+    }
+    .b1.cut {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      line-height: 1.35;
+      white-space: normal;
+    }
   }
   .b1 {
     display: block;
@@ -304,7 +380,12 @@
     .near {
       display: block;
     }
-    .warn {
+    .needs {
+      margin-top: 2px;
+      color: var(--ink);
+      font-weight: 500;
+    }
+    .needs.warn {
       color: var(--warn-ink);
     }
     .many .b {
@@ -321,14 +402,6 @@
       flex: 1;
       padding: 0 6px;
     }
-    .b1.cut {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 3;
-      line-clamp: 3;
-      line-height: 1.35;
-      white-space: normal;
-    }
     .when {
       flex-basis: auto;
       align-self: flex-start;
@@ -337,8 +410,9 @@
     .in-it {
       margin-left: 18px;
     }
+    /* On a phone it would push the list off the first screen. */
     .line {
-      padding-inline: var(--s5);
+      display: none;
     }
   }
 </style>

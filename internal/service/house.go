@@ -75,6 +75,11 @@ func (s *Service) houseOps() {
 				}
 				set["logo"] = *in.Logo
 			}
+			was, err := s.house(ctx)
+			if err != nil {
+				return House{}, err
+			}
+			retitle(ctx, was, in)
 			if err := s.DB.Update(ctx, "house", 1, set); err != nil {
 				return House{}, err
 			}
@@ -89,6 +94,28 @@ func (s *Service) houseOps() {
 			}
 			return some(*in.Logo)
 		}))
+}
+
+// retitle says in the log what it was that changed: "how we answer" is true of the tone alone.
+func retitle(ctx context.Context, was House, in HouseIn) {
+	a := store.Current(ctx)
+	if a == nil {
+		return
+	}
+	differs := func(to *string, from string) bool { return to != nil && strings.TrimSpace(*to) != from }
+	switch {
+	case in.Page != nil && *in.Page != was.Page && *in.Page:
+		a.Title = words.T{De: "Seite für Kunden geöffnet", En: "Opened the page for customers"}
+	case in.Page != nil && *in.Page != was.Page:
+		a.Title = words.T{De: "Seite für Kunden geschlossen", En: "Closed the page for customers"}
+	case differs(in.Voice, was.Voice):
+	case differs(in.Color, was.Color), in.Logo != nil:
+		a.Title = words.T{De: "Farbe und Logo der Seite geändert", En: "Changed the page's color and logo"}
+	case differs(in.Hello, was.Hello), differs(in.Imprint, was.Imprint), differs(in.Privacy, was.Privacy):
+		a.Title = words.T{De: "Seite für Kunden geändert", En: "Changed the page for customers"}
+	case differs(in.About, was.About), differs(in.Website, was.Website):
+		a.Title = words.T{De: "Geändert, was wir über uns sagen", En: "Changed what we say about us"}
+	}
 }
 
 // houseAsShown is the house with how its page looks.

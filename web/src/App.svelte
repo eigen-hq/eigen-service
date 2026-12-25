@@ -3,8 +3,12 @@
   import Frame from "@cell/app/Frame.svelte";
   import type { Hit } from "@cell/app/Line.svelte";
   import Pages from "@cell/app/Pages.svelte";
+  import Sheet from "@cell/app/Sheet.svelte";
   import Start from "@cell/app/Start.svelte";
   import { api, live } from "./api.ts";
+  import { noted } from "./back.ts";
+  import { keys, left, press } from "./keys.svelte.ts";
+  import Keys from "./Keys.svelte";
   import Today from "./pages/Today.svelte";
   import "./cards.ts";
 
@@ -34,6 +38,8 @@
   const todo = $derived((today.value?.decisions.length ?? 0) + (today.value?.more ?? 0));
   const broken = $derived(today.value?.boxes.some((b) => b.fault));
 
+  $effect(noted);
+
   const find = async (q: string): Promise<Hit[]> => {
     const [r, l] = await Promise.all([api.findRequests({ text: q, limit: 5 }), api.listTopics()]);
     const low = q.toLowerCase();
@@ -44,6 +50,7 @@
   };
 </script>
 
+<svelte:window onkeydown={press} onclickcapture={left} />
 <Start>
   {#snippet children(me)}
     <Frame
@@ -72,6 +79,7 @@
     >
       <Pages {me} {today} decisions={today.value?.decisions ?? []} />
     </Frame>
+    {#if keys.shown}<Sheet title={t("Was die Tasten tun", "What the keys do")} onclose={() => (keys.shown = false)}><Keys /></Sheet>{/if}
   {/snippet}
 </Start>
 
