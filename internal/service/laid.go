@@ -60,7 +60,7 @@ func (s *Service) laying() {
 			w.Why = strings.TrimSpace(beside + w.Why)
 			out, err := ask(ctx, o, in, w)
 			if waits, ok := out.(desk.Waiting); ok && err == nil {
-				return Laid{Waiting: waits, Hint: strings.TrimSpace(beside)}, nil
+				return Laid{Waiting: waits, Hint: strings.TrimSpace(words.Read(beside, who.From(ctx).Lang))}, nil
 			}
 			return out, err
 		case "changeTopic":
@@ -121,7 +121,6 @@ func (s *Service) laying() {
 
 // beside is what somebody should know before they say yes to one of these, wherever they are asked.
 func (s *Service) beside(ctx context.Context, name string, raw json.RawMessage) string {
-	lang := who.From(ctx).Lang
 	switch name {
 	case "trustTopic":
 		var in topicIn
@@ -132,9 +131,9 @@ func (s *Service) beside(ctx context.Context, name string, raw json.RawMessage) 
 		if err != nil {
 			return ""
 		}
-		out := s.record(ctx, t.ID).In(lang)
+		out := s.record(ctx, t.ID).Both()
 		if !t.Released {
-			out = strings.TrimSpace(words.T{De: "Mit deinem Ja sagst du auch, dass das stimmt.", En: "Your yes also says that this is right."}.In(lang) + " " + out)
+			out = strings.TrimSpace(words.T{De: "Mit deinem Ja sagst du auch, dass das stimmt.", En: "Your yes also says that this is right."}.Both() + " " + out)
 		}
 		return out + " "
 	case "forgetPerson":
@@ -142,13 +141,13 @@ func (s *Service) beside(ctx context.Context, name string, raw json.RawMessage) 
 		if json.Unmarshal(raw, &in) != nil {
 			return ""
 		}
-		return s.owed(ctx, in.Ref) + "\n\n" // the page lists these beside what goes, and leaves them out here
+		return s.owed(ctx, in.Ref).Both() + "\n\n" // the page lists these beside what goes, and leaves them out here
 	case "changeNotice":
 		var in noticeIn
 		if json.Unmarshal(raw, &in) != nil {
 			return ""
 		}
-		return s.saidAlready(ctx, in).In(lang) + " "
+		return s.saidAlready(ctx, in).Both() + " "
 	}
 	return ""
 }

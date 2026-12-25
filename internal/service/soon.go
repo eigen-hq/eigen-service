@@ -52,7 +52,7 @@ func (s *Service) soonOps() {
 			return s.house(ctx)
 		},
 		op.Card(func(ctx context.Context, in soonIn) (string, string) {
-			return words.T{De: fmt.Sprintf("Kunden nach %d Stunden Bescheid geben, dass jemand dran ist", in.Hours), En: fmt.Sprintf("Tell customers after %d hours that someone is on it", in.Hours)}.In(who.From(ctx).Lang), "house/soon"
+			return words.T{De: fmt.Sprintf("Kunden nach %d Stunden Bescheid geben, dass jemand dran ist", in.Hours), En: fmt.Sprintf("Tell customers after %d hours that someone is on it", in.Hours)}.Both(), "house/soon"
 		}))
 }
 

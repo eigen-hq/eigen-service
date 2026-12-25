@@ -380,10 +380,10 @@ has left: nothing is said that nobody does. An answer still on its way goes out 
 deleted" arrives. The card says how much it is. Where the address was only typed on the page, anyone may
 have asked in that name: the answer asks them to reply by mail first, and neither tells nor attaches anything.
 
-**S-72 The search finds the best first.** Requests with more of the words come first, a number finds exactly that request
+**S-72 The search finds the best first.** *Refined by S-93.* Requests with more of the words come first, a number finds exactly that request
 or phone, and each hit shows the line it stands in. When nothing is found but a topic knows the words, it says so.
 
-**S-73 An assistant hears what its person will see, and confirms nothing.** *Refined by S-79.* What a person's assistant prepares answers with
+**S-73 An assistant hears what its person will see, and confirms nothing.** *Refined by S-79, S-92.* What a person's assistant prepares answers with
 whom it goes to, who gets a copy, what stands nowhere and why it waits, the same as on the page. What it writes into
 a topic is a draft until a person has read it here, whatever the assistant says about that. This holds
 in the code, for the agent in the app and for assistants over MCP alike.
@@ -415,6 +415,26 @@ and in whose name we answer. An assistant can prepare it; an admin says yes to a
 answer goes to, its whole text, what stands nowhere and why it would wait here. The yes counts for these words and no
 others. What is too long to read in a small window waits as a card here. What cannot work is said before anyone is
 asked. Requests, topics and customers go by their names there, and where a name fits several, they are listed.
+
+**S-91 A card is called what its yes does.** Whoever says yes on the phone or to their assistant hears the title and
+nothing else: "Write to Mehmet Aydın: we have 6 pairs left … (“6” stands nowhere)", "Done? Write on the pages …",
+"May I answer “Shipping” by myself again?". The news that led to it ("7 people cannot pay by card") heads the card on the
+page and begins its reason everywhere else. Where a title alone may be taken for something else, `yes` says it: a question is
+not answered with a yes, a task is only ticked off. An assistant reads the big answers in short (`brief.go`): what tells
+what is easy, what is wrong and whom it is about stays, what only the page draws goes. Each is the whole answer with
+fields left out, so a new field comes along by itself.
+
+**S-92 A fact is confirmed where it is said, a freedom taken back at once.** "From January a check-up costs 75 €" to an
+assistant asks back with the very sentences that are new and what goes for them; the yes confirms these and nothing
+else: whether the agent answers alone stays a question of its own, asked with how many answers went out as they were and how
+many were changed. Until the yes the old sentences hold. One sentence is added or replaced without the rest (`add`,
+`replace`), and what a change loses is said (`lost`). Letting the agent ask first again needs no yes. A ready answer stays at
+hand while a new one is written, and is back when none comes. Before somebody is deleted, what is still owed is said first.
+
+**S-93 What is said is found, what is close is offered.** Short words and days ("27.", "E3", "61 cm") are found where they
+stand on their own. A name nobody has here (Hartwig) answers with those who are called nearly that, on the page and to an
+assistant, and is never taken for one of them: whose data goes or who gets a mail is not guessed. A topic is found in the
+plural, too, and one named by its title is that topic, never a second one of the same name.
 
 ## What people see
 

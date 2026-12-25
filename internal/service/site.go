@@ -64,7 +64,7 @@ func (s *Service) siteOps() {
 		},
 		// Opening an address tells its owner what stands in it.
 		op.Card(func(ctx context.Context, in siteIn) (string, string) {
-			return words.T{De: "Die Website " + in.URL + " lesen", En: "Read the website " + in.URL}.In(who.From(ctx).Lang), ""
+			return words.T{De: "Die Website " + in.URL + " lesen", En: "Read the website " + in.URL}.Both(), ""
 		}))
 }
 

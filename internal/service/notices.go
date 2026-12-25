@@ -191,7 +191,6 @@ func (s *Service) noticeOps() {
 			if err != nil {
 				return "", ""
 			}
-			lang := who.From(ctx).Lang
 			a, b := dated(from), dated(to)
 			span := words.T{De: "ab " + a.De, En: "from " + a.En}
 			switch {
@@ -200,7 +199,7 @@ func (s *Service) noticeOps() {
 			case to != "":
 				span = words.T{De: a.De + " bis " + b.De, En: a.En + " to " + b.En}
 			}
-			return words.T{De: "Kunden sagen, " + span.De + ": " + first(in.Text, 160), En: "Tell customers, " + span.En + ": " + first(in.Text, 160)}.In(lang), ""
+			return words.T{De: "Kunden sagen, " + span.De + ": " + first(in.Text, 160), En: "Tell customers, " + span.En + ": " + first(in.Text, 160)}.Both(), ""
 		}), op.Reads(func(ctx context.Context, in noticeIn) string {
 			also := s.saidAlready(ctx, in).In(who.From(ctx).Lang)
 			if first(in.Text, 160) == strings.TrimSpace(in.Text) {
@@ -231,7 +230,7 @@ func (s *Service) noticeOps() {
 			Notice int64 `json:"notice"`
 		}) (string, string) {
 			n, _ := s.notice(ctx, in.Notice)
-			return words.T{De: "Kunden nicht mehr sagen: " + first(n.Text, 160), En: "No longer tell customers: " + first(n.Text, 160)}.In(who.From(ctx).Lang), ""
+			return words.T{De: "Kunden nicht mehr sagen: " + first(n.Text, 160), En: "No longer tell customers: " + first(n.Text, 160)}.Both(), ""
 		}))
 }
 

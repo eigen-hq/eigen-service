@@ -2518,21 +2518,21 @@ export interface operations {
                     title?: null | string;
                     /** @description which questions belong to it, in one sentence */
                     covers?: null | string;
-                    /** @description all of what customers may be told, not only the new part. For one sentence take add */
+                    /** @description all that customers may be told; for one new sentence take add */
                     tell?: null | string;
-                    /** @description in place of tell: a sentence that comes into it, the rest stays as it is */
+                    /** @description in place of tell: a sentence that comes in, the rest stays */
                     add?: string;
-                    /** @description with add: the words in tell that go for it, exactly as they stand there */
+                    /** @description with add: the words that go for it, exactly as they stand in tell */
                     replace?: string;
                     /** @description all of how we go about it here; never reaches a customer */
                     how?: null | string;
                     /** @description what makes people ask this, and what would end it */
                     cause?: null | string;
-                    /** @description all files that go along with answers on it from now on, by number, not only the new one: a form, a manual, a size chart. They reach every customer who needs them, so nothing that belongs to one of them */
+                    /** @description all files that go along with answers on it, by number; for one more take sendAlong */
                     files?: number[];
-                    /** @description true when the person says themselves that this is right: they are asked once more, with the sentences that are new */
+                    /** @description true when the person says that this is right: they are asked once more, with the new sentences */
                     released?: null | boolean;
-                    /** @description what is new in it and where that is from, when it was learned; usually left out */
+                    /** @description where it was learned; usually left out */
                     learned?: {
                         /** @description what is new, in one sentence */
                         what: string;
@@ -2635,7 +2635,7 @@ export interface operations {
                     written?: string;
                     /** @description for checkAnswer: when it is to leave, if not now (RFC 3339) */
                     leaves?: string;
-                    /** @description what the answer promises to do later, in a few words; empty when it promises nothing */
+                    /** @description what it promises we do later, in a few words */
                     promise?: string;
                     /** @description by which day */
                     promiseDay?: string;
@@ -2645,9 +2645,9 @@ export interface operations {
                     ours?: string;
                     /** @description only to the customer, not to those they copied in */
                     private?: boolean;
-                    /** @description what a colleague should know or look at before this answer leaves; the customer never sees it */
+                    /** @description what a colleague should look at before it leaves; the customer never sees it */
                     before?: string;
-                    /** @description what a colleague has to do beside this answer; the customer never sees it, and it stays on the list until it is done */
+                    /** @description what a colleague has to do beside it: stays on the list until it is done; the customer never sees it */
                     besides?: string;
                     /** @description set by itself: what stands nowhere */
                     doubts?: string[];
@@ -7676,7 +7676,7 @@ export interface operations {
                     written?: string;
                     /** @description for checkAnswer: when it is to leave, if not now (RFC 3339) */
                     leaves?: string;
-                    /** @description what the answer promises to do later, in a few words; empty when it promises nothing */
+                    /** @description what it promises we do later, in a few words */
                     promise?: string;
                     /** @description by which day */
                     promiseDay?: string;
@@ -7686,9 +7686,9 @@ export interface operations {
                     ours?: string;
                     /** @description only to the customer, not to those they copied in */
                     private?: boolean;
-                    /** @description what a colleague should know or look at before this answer leaves; the customer never sees it */
+                    /** @description what a colleague should look at before it leaves; the customer never sees it */
                     before?: string;
-                    /** @description what a colleague has to do beside this answer; the customer never sees it, and it stays on the list until it is done */
+                    /** @description what a colleague has to do beside it: stays on the list until it is done; the customer never sees it */
                     besides?: string;
                     /** @description set by itself: what stands nowhere */
                     doubts?: string[];

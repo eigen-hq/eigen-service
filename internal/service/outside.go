@@ -75,7 +75,7 @@ func (s *Service) outsideOps() {
 			if in.Name != "" {
 				to = in.Name + " (" + in.To + ")"
 			}
-			return words.T{De: "Frage an " + to, En: "Question to " + to}.In(who.From(ctx).Lang), ref(in.Request)
+			return words.T{De: "Frage an " + to, En: "Question to " + to}.Both(), ref(in.Request)
 		}), op.Reads(func(ctx context.Context, in Ask) string {
 			out := strings.TrimSpace(in.Text)
 			if r, err := s.request(ctx, in.Request); err == nil && in.Meanwhile != "" && r.Email != "" {

@@ -50,13 +50,13 @@ type Answer struct {
 	Written string `json:"written,omitempty" jsonschema:"the day the text was written; set by itself"`
 	Leaves  string `json:"leaves,omitempty" jsonschema:"for checkAnswer: when it is to leave, if not now (RFC 3339)"`
 	// A promise becomes a day on which the request comes back.
-	Promise    string `json:"promise,omitempty" jsonschema:"what the answer promises to do later, in a few words; empty when it promises nothing"`
+	Promise    string `json:"promise,omitempty" jsonschema:"what it promises we do later, in a few words"`
 	PromiseDay op.Day `json:"promiseDay,omitempty" jsonschema:"by which day"`
 	Draft      string `json:"draft,omitempty" jsonschema:"set by itself: what the agent had written"`
 	Ours       string `json:"ours,omitempty" jsonschema:"set by itself: the same in the company's language"`
 	Private    bool   `json:"private,omitempty" jsonschema:"only to the customer, not to those they copied in"`
-	Before     string `json:"before,omitempty" jsonschema:"what a colleague should know or look at before this answer leaves; the customer never sees it"`
-	Besides    string `json:"besides,omitempty" jsonschema:"what a colleague has to do beside this answer; the customer never sees it, and it stays on the list until it is done"`
+	Before     string `json:"before,omitempty" jsonschema:"what a colleague should look at before it leaves; the customer never sees it"`
+	Besides    string `json:"besides,omitempty" jsonschema:"what a colleague has to do beside it: stays on the list until it is done; the customer never sees it"`
 	// Doubts are what the second look did not find anywhere.
 	Doubts  []string `json:"doubts,omitempty" jsonschema:"set by itself: what stands nowhere"`
 	Unasked []string `json:"unasked,omitempty" jsonschema:"set by itself: what it passes over"`
@@ -99,7 +99,7 @@ func (s *Service) answerOps() {
 			if err != nil {
 				return "", ""
 			}
-			return s.written(ctx, r, in).In(who.From(ctx).Lang), ref(r.ID)
+			return s.written(ctx, r, in).Both(), ref(r.ID)
 		}), op.Reads(s.readAnswer), op.Try(func(ctx context.Context, in Answer) error {
 			r, err := s.request(ctx, in.Request)
 			if err != nil {
@@ -137,7 +137,7 @@ func (s *Service) answerOps() {
 			if err != nil {
 				return "", ""
 			}
-			return words.T{De: r.Name + " schon mal Bescheid geben, an " + r.Email, En: "Send " + r.Name + " word in the meantime, to " + r.Email}.In(who.From(ctx).Lang), ref(r.ID)
+			return words.T{De: r.Name + " schon mal Bescheid geben, an " + r.Email, En: "Send " + r.Name + " word in the meantime, to " + r.Email}.Both(), ref(r.ID)
 		}), op.Reads(func(ctx context.Context, in wordIn) string { return also(ctx, in.Text, in.Ours) }),
 		op.Try(func(ctx context.Context, in wordIn) error {
 			r, err := s.request(ctx, in.Request)
@@ -156,10 +156,10 @@ func (s *Service) answerOps() {
 			ids, _ := s.many(ctx, in)
 			if len(ids) == 1 {
 				if r, err := s.request(ctx, ids[0]); err == nil {
-					return s.writes(ctx, r, Answer{Text: in.Text}, nil).In(who.From(ctx).Lang), ""
+					return s.writes(ctx, r, Answer{Text: in.Text}, nil).Both(), ""
 				}
 			}
-			return toAll(len(ids), in.Text).In(who.From(ctx).Lang), ""
+			return toAll(len(ids), in.Text).Both(), ""
 		}), op.Reads(func(_ context.Context, in ManyIn) string { return in.Text }), op.Try(func(ctx context.Context, in ManyIn) error {
 			_, err := s.toMany(ctx, in)
 			return err

@@ -95,7 +95,7 @@ func (s *Service) sourceOps() {
 			if err != nil {
 				return "", ""
 			}
-			return words.T{De: "„" + x.Name + "“ löschen", En: "Delete “" + x.Name + "”"}.In(who.From(ctx).Lang), ""
+			return words.T{De: "„" + x.Name + "“ löschen", En: "Delete “" + x.Name + "”"}.Both(), ""
 		}))
 }
 

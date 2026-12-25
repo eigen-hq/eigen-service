@@ -60,20 +60,19 @@ func (s *Service) careful() {
 		return fault.New(409, "no-way-to-tell", "Eine Antwort an "+p.Name+" kann ich nicht schicken. | Es gibt keine Mailadresse, oder hier geht keine Mail raus. Gelöscht ist nichts. | Lösch ohne tell, und gib den Text aus letter auf einem anderen Weg weiter.",
 			"I cannot send "+p.Name+" an answer. | There is no mail address, or no mail leaves here. Nothing is deleted. | Delete without tell, and pass on the text in letter another way.").Then("lookAtForgetting")
 	})(o)
-	op.Reads(func(ctx context.Context, in whom) string { return s.owed(ctx, in.Ref) })(o)
+	op.Reads(func(ctx context.Context, in whom) string { return s.owed(ctx, in.Ref).In(who.From(ctx).Lang) })(o)
 }
 
 // owed is what is better done before somebody is deleted, as one reads it before the yes.
-func (s *Service) owed(ctx context.Context, at string) string {
+func (s *Service) owed(ctx context.Context, at string) (out words.T) {
 	p, err := s.somebody(ctx, at)
 	if err != nil {
-		return ""
+		return out
 	}
-	var out []string
 	for _, f := range p.First {
-		out = append(out, f.In(who.From(ctx).Lang))
+		out.De, out.En = strings.TrimSpace(out.De+" "+f.De), strings.TrimSpace(out.En+" "+f.En)
 	}
-	return strings.Join(out, " ")
+	return out
 }
 
 func (s *Service) somebody(ctx context.Context, at string) (app.Somebody, error) {

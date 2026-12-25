@@ -167,7 +167,7 @@ func (s *Service) confirming(ctx context.Context, in TopicChange) (string, strin
 	if t.ID != 0 {
 		at = topicRef(t.ID)
 	}
-	return ask.In(who.From(ctx).Lang), at
+	return ask.Both(), at
 }
 
 // confirmed is what someone has to read before that yes, as far as the title does not say it.

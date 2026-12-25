@@ -243,7 +243,7 @@ func (s *Service) requestOps() {
 			if c.Email != "" {
 				out.De, out.En = out.De+" statt an "+c.Email, out.En+" instead of "+c.Email
 			}
-			return out.In(who.From(ctx).Lang), "customer/" + itoa(c.ID)
+			return out.Both(), "customer/" + itoa(c.ID)
 		}), op.Try(func(ctx context.Context, in addressIn) error { return s.atOnce(ctx, in) }))
 }
 

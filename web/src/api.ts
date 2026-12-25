@@ -64,6 +64,7 @@ export const news = (d: Decision) => {
   if ((kind === "sudden" || kind === "growing") && op) return (why ?? "").split("\n\n")[0]!;
   if (kind === "changeTopic" && topic) return t(`Stimmt das so zu „${topic}“?`, `Is this right for “${topic}”?`);
   if (kind === "renew" && topic) return t(`Soll ich „${topic}“ ändern?`, `Shall I change “${topic}”?`);
+  if (kind === "changeNotice") return title.split(": ")[0]!; // its words stand below
   if (kind === "keep") return t("Soll ich mir das merken?", "Shall I keep this in mind?");
   return title;
 };

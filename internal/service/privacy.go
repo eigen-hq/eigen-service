@@ -7,7 +7,6 @@ import (
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
-	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 )
 
@@ -36,10 +35,10 @@ func (s *Service) privacyOps() {
 		},
 		op.Card(func(ctx context.Context, in keepIn) (string, string) {
 			if in.Months == 0 {
-				return words.T{De: "Nichts mehr von selbst löschen", En: "Delete nothing by itself any more"}.In(who.From(ctx).Lang), ""
+				return words.T{De: "Nichts mehr von selbst löschen", En: "Delete nothing by itself any more"}.Both(), ""
 			}
 			n, _ := store.One[int](ctx, s.DB, `SELECT count(*) FROM request WHERE `+old, s.before(in.Months), noRequest())
-			return words.T{De: fmt.Sprintf("Erledigtes nach %d Monaten für immer löschen, jetzt gleich %d Anfragen", in.Months, n), En: fmt.Sprintf("Delete what is settled for good after %d months, %d requests right away", in.Months, n)}.In(who.From(ctx).Lang), ""
+			return words.T{De: fmt.Sprintf("Erledigtes nach %d Monaten für immer löschen, jetzt gleich %d Anfragen", in.Months, n), En: fmt.Sprintf("Delete what is settled for good after %d months, %d requests right away", in.Months, n)}.Both(), ""
 		}))
 }
 

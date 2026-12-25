@@ -39,6 +39,15 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T30 | choose how we sound with one tap, and take it back | |
 | T31 | tell someone that their data is deleted, and have the deletion ready beside it; tell nothing to an address somebody only typed | |
 
+## With one's own assistant
+
+| | As someone who never opens the app but asks their own assistant, I want to | |
+|---|---|---|
+| A1 | hear what waits in the words of what a yes does, and say yes to exactly that | `assist.spec.ts` |
+| A2 | change a price in one sentence, hear what goes for it, and confirm it there and then | |
+| A3 | hear what was answered without me today, have a wrong one put right, and take that freedom back with a word | |
+| A4 | find somebody whose name I only half remember, and hear what is still owed before they are deleted | |
+
 ## Their customers
 
 | | As a customer, on my phone, I want to | |

@@ -81,14 +81,14 @@ type TopicChange struct {
 	Topic    int64    `json:"topic,omitempty" jsonschema:"the topic's number; left out, a new one is made"`
 	Title    *string  `json:"title,omitempty" jsonschema:"two or three words"`
 	Covers   *string  `json:"covers,omitempty" jsonschema:"which questions belong to it, in one sentence"`
-	Tell     *string  `json:"tell,omitempty" jsonschema:"all of what customers may be told, not only the new part. For one sentence take add"`
-	Add      string   `json:"add,omitempty" jsonschema:"in place of tell: a sentence that comes into it, the rest stays as it is"`
-	Replace  string   `json:"replace,omitempty" jsonschema:"with add: the words in tell that go for it, exactly as they stand there"`
+	Tell     *string  `json:"tell,omitempty" jsonschema:"all that customers may be told; for one new sentence take add"`
+	Add      string   `json:"add,omitempty" jsonschema:"in place of tell: a sentence that comes in, the rest stays"`
+	Replace  string   `json:"replace,omitempty" jsonschema:"with add: the words that go for it, exactly as they stand in tell"`
 	How      *string  `json:"how,omitempty" jsonschema:"all of how we go about it here; never reaches a customer"`
 	Cause    *string  `json:"cause,omitempty" jsonschema:"what makes people ask this, and what would end it"`
-	Files    *[]int64 `json:"files,omitempty" jsonschema:"all files that go along with answers on it from now on, by number, not only the new one: a form, a manual, a size chart. They reach every customer who needs them, so nothing that belongs to one of them"`
-	Released *bool    `json:"released,omitempty" jsonschema:"true when the person says themselves that this is right: they are asked once more, with the sentences that are new"`
-	Learned  []News   `json:"learned,omitempty" jsonschema:"what is new in it and where that is from, when it was learned; usually left out"`
+	Files    *[]int64 `json:"files,omitempty" jsonschema:"all files that go along with answers on it, by number; for one more take sendAlong"`
+	Released *bool    `json:"released,omitempty" jsonschema:"true when the person says that this is right: they are asked once more, with the new sentences"`
+	Learned  []News   `json:"learned,omitempty" jsonschema:"where it was learned; usually left out"`
 }
 
 // News is one thing a topic learned.
@@ -172,7 +172,7 @@ func (s *Service) topicOps() {
 			if !t.Shown {
 				more = words.T{De: " Es steht dann auch auf der Seite für Kunden.", En: " It then also stands on the page for customers."}
 			}
-			return words.T{De: "Darf ich „" + t.Title + "“ allein beantworten?" + more.De, En: "May I answer “" + t.Title + "” by myself?" + more.En}.In(who.From(ctx).Lang), topicRef(t.ID)
+			return words.T{De: "Darf ich „" + t.Title + "“ allein beantworten?" + more.De, En: "May I answer “" + t.Title + "” by myself?" + more.En}.Both(), topicRef(t.ID)
 		}), op.Reads(func(ctx context.Context, in topicIn) string {
 			t, err := s.topic(ctx, in.Topic)
 			if err != nil {
@@ -217,7 +217,7 @@ func (s *Service) topicOps() {
 			if err != nil {
 				return "", ""
 			}
-			return words.T{De: "„" + t.Title + "“ auf der Kundenseite zeigen", En: "Show “" + t.Title + "” on the customers' page"}.In(who.From(ctx).Lang), topicRef(t.ID)
+			return words.T{De: "„" + t.Title + "“ auf der Kundenseite zeigen", En: "Show “" + t.Title + "” on the customers' page"}.Both(), topicRef(t.ID)
 		}), op.Reads(func(ctx context.Context, in topicIn) string {
 			t, _ := s.topic(ctx, in.Topic)
 			return t.Tell
