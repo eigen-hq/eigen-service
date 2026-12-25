@@ -34,13 +34,18 @@ in place of a model. How good the words of a real model are, `TestModel` shows (
 | | As a customer, on my phone, I want to | |
 |---|---|---|
 | C1 | find the answer before I have to ask | `customers.spec.ts` |
-| C2 | get an answer while I wait, and know that an AI wrote it | |
+| C2 | get an answer while I wait, know that an AI wrote it, and say what is missing when it did not help | |
 | C3 | reach a person when I ask for one | |
-| C4 | hear at once when my address cannot be right | |
-| C5 | lose the connection, and still have asked once, not never and not twice | |
+| C4 | hear at once when my address cannot be right, and put it right when I notice later | |
+| C5 | lose the connection, and still have asked once, with my photo, not never and not twice | |
 | C6 | keep what I typed when I press something else, know when a photo did not make it, and find my way back | |
 | C7 | close the corner of the shop's website with my phone's back button | |
 | C8 | ask twice and get one answer, by mail, where nobody else reads it | |
+| C9 | see that a person has it and by when they mostly answer, and find what they wrote where I look | |
+| C10 | go to a person from the start, or leave my number and be called | |
+| C11 | find what I typed after a reload, and my last question days later; have the device forget it | |
+| C12 | see on the shop's website that my answer is there, without opening anything | |
+| C13 | read the page in my language, also when the shop writes in its own, with letters as large as I need | |
 
 ## The first day
 
