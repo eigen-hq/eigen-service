@@ -133,7 +133,7 @@ line, no cookies, nothing loaded before someone presses it or waits for an answe
 of its person, over MCP at `/ask/mcp` or by reading `/ask.md`. It sees what the page shows, and nothing
 else. It proves an address the same way: the answer goes there by mail.
 
-**S-16 Waiting is told honestly.** The page says by when an answer mostly comes (S-51), never a promise. Where the
+**S-16 Waiting is told honestly.** *Refined by S-89.* The page says by when an answer mostly comes (S-51), never a promise. Where the
 company wants it, whoever waits for a person longer than a set number of hours gets one short word that the
 message is here and lies with a person. It is a fixed text, once per request, never at night, and it
 promises no time.
@@ -286,14 +286,14 @@ asks a person about every question. So Today says the one thing that changes tha
 page where customers ask once there is something to show on it. Never both, and "Not now" is heard. While it answers
 nothing by itself, Today shows what was answered together instead of "0 %".
 
-**S-49 What a person has stays with a person.** *Narrowed by S-77.* Once someone here has a question, its page says so until their
+**S-49 What a person has stays with a person.** *Narrowed by S-77, refined by S-88.* Once someone here has a question, its page says so until their
 message stands there, also while the agent reads what was added or an answer is about to leave. A person's message is
 nobody's to judge: the page says who wrote and lets one write back. Only the agent's answers are asked about, and "that
 did not help" asks what is missing before a person gets it. A person's mail carries the link to the conversation like
 the agent's, where the question came from the page and nobody else reads along, and is signed once: what they typed
 under it themselves is not added again.
 
-**S-50 An address is checked before something is promised to it.** One without a real ending is asked about like a
+**S-50 An address is checked before something is promised to it.** *Refined by S-89.* One without a real ending is asked about like a
 known typo, and it cannot be confirmed as it is. As long as nothing left, whoever holds the link puts their address
 right on the page: it was they who typed it. After that only an address where our mail came back can be changed there
 (S-22 for everything else).
@@ -309,12 +309,12 @@ background, and again only when the text changes. Code checks every fact of it a
 translation that says more or less is not shown. Until there is one, the original stands there and is marked as what it
 is, so a screen reader reads it right.
 
-**S-53 What stays on the device.** What someone types, until it is sent or the tab closes; the link to their last
+**S-53 What stays on the device.** *Refined by S-90.* What someone types, until it is sent or the tab closes; the link to their last
 question, for 30 days or until they are done with it, so they find back and the button on the website can say that the
 answer is there. The website itself learns only that something is awaited, never what or the link. Nothing before
 someone writes, no cookie, and the page says so and forgets it on request.
 
-**S-54 A person first, for whoever wants one.** The way to a person stands beside the question, not after an answer that
+**S-54 A person first, for whoever wants one.** *Refined by S-88 and S-89.* The way to a person stands beside the question, not after an answer that
 did not help, and with it the company's phone number if it wants that there. Who asks for a person can leave a number
 instead of an address: nothing is answered by itself then, and the card says that they want a call.
 
@@ -415,6 +415,25 @@ and in whose name we answer. An assistant can prepare it; an admin says yes to a
 answer goes to, its whole text, what stands nowhere and why it would wait here. The yes counts for these words and no
 others. What is too long to read in a small window waits as a card here. What cannot work is said before anyone is
 asked. Requests, topics and customers go by their names there, and where a name fits several, they are listed.
+
+**S-88 Once a person, always a person.** Who asked for one, wanted a call or got a message from one on the page is never
+handed back to the machine: the page says a person has it, by first name once somebody took it, and no answer to what
+they add leaves alone. That is a mark on the request of its own (`person`) and no reason to look at it like the kinds
+are, for a thank-you must still close it quietly; a message of nothing but thanks is known by its words, and no model
+reads it. By mail it holds for whoever asked for a person, not for everyone a person ever wrote to.
+
+**S-89 After sending, nobody is stuck.** While someone waits, the way to a person, to a call and the company's number
+stay beside what happens now, which stands above their question. After two minutes without the agent's answer the page
+says that it takes longer today and may be closed. As long as nothing went out, a mail address can become a number to
+call and a number an address; once our mail with the link is out, a number is something they write to us. A call is
+told when there was one: when we tried, when we talked, and as text only the answer somebody had released for it,
+never what a colleague noted. Where their words tell of danger or anger (`gate.Signs`, by code), no face smiles, and
+one sentence says we are sorry, which promises and admits nothing.
+
+**S-90 The way back stays.** The device keeps the links to all questions asked on it for 30 days, also of those that were
+settled, until someone has them forgotten; the page lists them, the one with news first. It keeps no address and no
+number: the next question goes where the last one went because its link says so to the server, and the page shows where
+in part, with a way to change it.
 
 ## What people see
 
