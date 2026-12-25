@@ -118,7 +118,7 @@
     color: var(--ink);
   }
   main :global(h1) {
-    font-size: clamp(1.875rem, 7vw, 3rem);
+    font-size: min(clamp(1.875rem, 7vw, 3rem), 12vw); /* with large letters its words still fit whole */
     font-weight: var(--fw-h);
     letter-spacing: var(--tr-d);
     line-height: 1.08;
@@ -159,6 +159,7 @@
   }
   main :global(.lost) {
     display: flex;
+    flex-wrap: wrap; /* with large letters the face stands above */
     gap: 14px;
     padding: 16px;
     border-radius: var(--r-md);
@@ -167,7 +168,7 @@
   }
   main :global(.lost > div) {
     display: grid;
-    flex: 1;
+    flex: 1 1 13rem;
     gap: 6px;
     min-width: 0;
     overflow-wrap: anywhere;
@@ -202,7 +203,7 @@
     backdrop-filter: blur(14px);
   }
   main.inside :global(h1) {
-    font-size: 1.625rem;
+    font-size: min(1.625rem, 12vw);
     line-height: 1.15;
   }
 </style>

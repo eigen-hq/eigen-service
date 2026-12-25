@@ -227,7 +227,7 @@
     {#if !way}<button type="button" class="lk" onclick={() => go("person")}><Icon name="user" size={16} />{t("Lieber ein Mensch", "Talk to a person instead")}</button>{/if}
     {#if way !== "call"}<button type="button" class="lk" onclick={() => go("call")}><Icon name="phone" size={16} />{t("Lieber ein Anruf", "Get a call instead")}</button>{/if}
     {#if way}<button type="button" class="lk" onclick={() => go("")}><Icon name="ai" size={16} />{t("Lieber sofort eine automatische Antwort", "Get an automatic answer right away")}</button>{/if}
-    {#if house.phone}<a class="lk" href="tel:{house.phone.replace(/[^\d+]/g, "")}"><Icon name="phone" size={16} />{ring(house)}: {house.phone}</a>{/if}
+    {#if house.phone}<a class="lk" href="tel:{house.phone.replace(/[^\d+]/g, "")}"><Icon name="phone" size={16} />{ring(house)}: {house.phone.replace(/ /g, "\u00a0")}</a>{/if}
   </div>
   {#if later.length}<Notices list={later} />{/if}
   {#if house.often?.length && !text.trim() && step === 1}

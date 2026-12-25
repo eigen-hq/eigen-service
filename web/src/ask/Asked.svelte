@@ -222,7 +222,7 @@
         {#if asked!.state === "working"}<button type="button" class="b l" disabled={busy} onclick={() => tell({ person: true })}><Icon name="user" size={16} />{t("Lieber ein Mensch", "Talk to a person instead")}</button>{/if}
         {#if asked!.mail}<button type="button" class="lk" onclick={() => show("call")}>{t("Lieber ein Anruf", "Get a call instead")}</button>{/if}
         {#if asked!.unsent}<button type="button" class="lk" onclick={() => show("address")}>{asked!.phone ? t("Nummer ändern", "Change the number") : t("Adresse ändern", "Change the address")}</button>{/if}
-        {#if ours}<a class="lk" href="tel:{ours.replace(/[^\d+]/g, "")}">{ring(house ?? {})}: {ours}</a>{/if}
+        {#if ours}<a class="lk" href="tel:{ours.replace(/[^\d+]/g, "")}">{ring(house ?? {})}: {ours.replace(/ /g, "\u00a0")}</a>{/if}
       </div>
     </div>
   </div>
@@ -420,12 +420,13 @@
   }
   .think {
     display: flex;
+    flex-wrap: wrap; /* with large letters the face stands above */
     align-items: flex-start;
     gap: 14px;
   }
   .think > div {
     display: grid;
-    flex: 1;
+    flex: 1 1 14rem;
     gap: 6px;
     min-width: 0;
     overflow-wrap: anywhere;
@@ -433,6 +434,11 @@
   .think p {
     max-width: 52ch;
     line-height: 1.45;
+  }
+  .think p a {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: nowrap;
   }
   .ways {
     display: flex;
