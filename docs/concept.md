@@ -111,6 +111,46 @@ code, not the prompt, keeps apart what a person wrote and what an AI wrote down 
 something from a talk in it waits for a yes, a changed topic it answers alone waits until someone has read
 the change, and letting it answer a topic alone is always a card.
 
+**S-13 Nobody releases what they cannot read.** People write in their own language and get their answer in
+it. A request in another language than the company's comes with a translation, and so does the answer to
+it: the one who releases it reads both side by side. The tracing of facts (S-02) reads what really leaves,
+never the translation. Without a translation such an answer does not leave by itself.
+
+**S-14 The best answer is the one before the question.** The page for customers shows released topics while
+someone types, picked by a rule and not by the model: enough of the words of the question must stand in the
+topic, otherwise it shows nothing. A person decides per topic whether it stands there. What was found and
+helped counts as an answer that nobody had to write. The same page is a button on the company's website: one
+line, no cookies, nothing loaded before someone presses it.
+
+**S-15 Customers have assistants too.** An assistant of a customer finds the same answers and asks on behalf
+of its person, over MCP at `/ask/mcp` or by reading `/ask.md`. It sees what the page shows, and nothing
+else. It proves an address the same way: the answer goes there by mail.
+
+**S-16 Waiting is told honestly.** The page says how long answers took lately, never a promise. Where the
+company wants it, whoever waits for a person longer than a set number of hours gets one short word that the
+message is here and lies with a person. It is a fixed text, once per request, never at night, and it
+promises no time.
+
+**S-17 Some things are true only for a while.** Closed days or a delay are a notice with an end: it goes
+into every answer it matters to, stands on the page for customers, and ends by itself. A topic never holds
+what is wrong next week.
+
+**S-18 See it before you trust it.** Anyone can ask as a customer would and sees the answer, where each fact
+comes from and whether it would leave alone. A trial goes the way a real question goes, with the same model
+and the same gate, and keeps and sends nothing.
+
+**S-19 People's data has three steps, and each is one tap.** Everything about someone in one readable file
+to send them, everything about someone deleted for good, and everything settled deleted after a time the
+company sets. What was learned stays: topics hold no one's data. The mailbox is the company's own and is
+left alone.
+
+**S-20 Who else reads along is shown.** Whoever stood in copy stands in copy of the answer, and the one who
+releases it sees that before it leaves and can take them out. An answer the agent sends by itself goes only
+to the one who asked: anyone can copy anyone in.
+
+**S-21 Whom people set aside twice stays aside.** A sender from whom people here set aside two mails, and
+never kept one, is no request the third time either. No model is asked, and one tap brings it back.
+
 ## What people see
 
 | Page | Answers | Picture |
@@ -120,7 +160,7 @@ the change, and letting it answer a topic alone is always a card.
 | A request | What do they want, what do we say? | The conversation, the answer with its facts traced, the customer beside it |
 | Topics | What does it know, what may it do? | Topics by how often they come up, filled as far as it does them alone |
 | Settings | Where do customers write, how do we sound? | |
-| For customers (public) | Can you help me? | A question, an answer, or "we'll write to you" |
+| For customers (public) | Can you help me? | A question, the answer while they type, or "we'll write to you" |
 
 One line on every page takes anything in plain words: "Tell everyone who wrote about the outage that it
 is fixed", "Mrs Lehmann called, she wants to move Thursday to Friday".

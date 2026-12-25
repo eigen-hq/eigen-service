@@ -15,6 +15,13 @@ People decide what it may say alone, and look at what it is unsure of.
 - **Some things always go to a person:** someone could get hurt, law, data protection, money back,
   whoever asks for a person.
 - **It says that it is an AI**, in every answer no person released.
+- **It answers before the question.** Your page for customers shows what fits while they type, as a page
+  or as a button on your website (one line, no cookies). Your customers' own AI assistants get the same.
+- **Every language.** Customers write in theirs and get their answer in it. You read both in yours.
+- **Ask it yourself.** Try any question as a customer would and see the answer, its sources, and whether it
+  would leave alone.
+- **People's data stays theirs.** Everything about someone as a file or deleted in one step, and settled
+  requests deleted after the time you set.
 
 Part of [Eigen](https://github.com/eigen-hq/eigen-platform), and a program of its own. German and
 English. AGPL-3.0.
