@@ -1,8 +1,9 @@
 <script lang="ts">
   // How the agent works here: where it reads, how it writes, what it knows
   // about the company, and the page where customers ask.
-  import { data, Doing, t, tell, type Me } from "@cell/app";
+  import { data, Doing, num, t, tell, type Me } from "@cell/app";
   import Fault from "@cell/app/Fault.svelte";
+  import Sheet from "@cell/app/Sheet.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import { untrack } from "svelte";
   import { api } from "../api.ts";
@@ -20,8 +21,17 @@
   const save = (x: Parameters<typeof api.changeHouse>[0], did = t("Gemerkt.", "Kept in mind.")) => doing.do(async () => (await api.changeHouse(x), tell(did, { undo: true }), await house.again()), true);
   const read = () => reading.do(async () => (await api.readWebsite({ url: site.trim() }), tell(t("Ich lese sie. Was ich finde, steht gleich unter Themen.", "I am reading it. What I find will stand under Topics.")), await house.again()), true);
   const link = location.origin + "/ask";
-  let copied = $state(false);
-  const copy = async () => (await navigator.clipboard.writeText(link), (copied = true), setTimeout(() => (copied = false), 1600));
+  // One line for the company's website, and one address for the assistants people have ask for them.
+  const embed = `<script src="${location.origin}/ask.js" async><\/script>`;
+  let copied = $state("");
+  const copy = async (x: string) => (await navigator.clipboard.writeText(x), (copied = x), setTimeout(() => (copied = ""), 1600));
+  const soon = (hours: number) => doing.do(async () => (await api.tellWhoWaits({ hours }), tell(hours ? t(`Gut. Wer ${hours} Stunden wartet, hört von mir, dass jemand dran ist.`, `Good. Whoever waits ${hours} hours hears from me that someone is on it.`) : t("Gut, dann schreibe ich nichts zwischendurch.", "All right, I write nothing in between."), { undo: true }), await house.again()), true);
+  let months = $state<number>(), old = $state<number>(), keeping = $derived(h?.keep ?? 0);
+  const choose = async (n: number) => {
+    [months, old] = [n, undefined];
+    old = (await api.countOld({ months: n }).catch(() => undefined))?.requests;
+  };
+  const keep = () => doing.do(async () => (await api.forgetAfter({ months: months! }), tell(months ? t(`Erledigtes lösche ich nach ${months} Monaten.`, `I delete what is settled after ${months} months.`) : t("Ich lösche nichts mehr von selbst.", "I delete nothing by myself any more.")), (months = undefined), await house.again()), true);
   const tones: [string, string][] = [
     [t("Per Sie, freundlich und knapp", "Polite and brief"), t("Wir schreiben per Sie, freundlich und knapp, ohne Floskeln.", "We write politely and briefly, without set phrases.")],
     [t("Per Du, locker", "Casual, first names"), t("Wir duzen, schreiben locker und kurz, wie unter Bekannten.", "We use first names and write casually and briefly, like among friends.")],
@@ -57,13 +67,29 @@
       <h2 class="ct"><Icon name="globe" />{t("Eine Seite, auf der Kunden fragen", "A page where customers ask")}<button class="sw end" role="switch" aria-checked={h.page} aria-label={t("Seite für Kunden", "Page for customers")} disabled={doing.now} onclick={() => save({ page: !h.page }, h.page ? t("Die Seite ist zu.", "The page is closed.") : t("Die Seite ist offen.", "The page is open."))}></button></h2>
       <p class="t2">{h.page ? t("Verlinke sie auf eurer Website. Wer dort fragt, sieht die Antwort gleich auf der Seite und bekommt sie auch per Mail.", "Link it on your website. Whoever asks there sees the answer right on the page and gets it by mail too.") : t("Kunden stellen dort ihre Frage und bekommen die Antwort sofort, wenn ich sie allein geben darf. Sonst kommt sie per Mail.", "Customers ask their question there and get the answer at once when I may give it alone. Otherwise it comes by mail.")}</p>
       {#if h.page}
-        <div class="link"><code class="cut">{link}</code><button class="b" onclick={copy}><Icon name={copied ? "check" : "copy"} size={14} />{copied ? t("Kopiert", "Copied") : t("Kopieren", "Copy")}</button><a class="b" href="/ask" target="_blank" rel="noreferrer"><Icon name="opt" size={14} />{t("Ansehen", "Look at it")}</a></div>
+        {#snippet line(x: string, open = false)}<div class="link"><code class="cut">{x}</code><button class="b" onclick={() => copy(x)}><Icon name={copied === x ? "check" : "copy"} size={14} />{copied === x ? t("Kopiert", "Copied") : t("Kopieren", "Copy")}</button>{#if open}<a class="b" href="/ask" target="_blank" rel="noreferrer"><Icon name="out" size={14} />{t("Ansehen", "Look at it")}</a>{/if}</div>{/snippet}
+        {@render line(link, true)}
+        <div class="way"><p class="b1">{t("Als Knopf auf eurer Website", "As a button on your website")}</p><p class="small t2">{t("Diese Zeile kommt in die Website, am besten kurz vor </body>. Dann steht unten rechts ein Knopf, der diese Seite öffnet. Er setzt keine Cookies und lädt nichts, bevor jemand ihn drückt.", "This line goes into the website, best right before </body>. Then a button at the bottom right opens this page. It sets no cookies and loads nothing before someone presses it.")}</p>{@render line(embed)}</div>
+        <div class="way"><p class="b1">{t("Für die KI-Assistenten eurer Kunden", "For your customers' AI assistants")}</p><p class="small t2">{t("Über diese Adresse (MCP) finden sie eure Antworten und fragen für ihre Menschen nach. Sie sehen nur, was auch auf der Seite steht.", "Over this address (MCP) they find your answers and ask on behalf of their people. They see only what the page shows too.")}</p>{@render line(link + "/mcp")}</div>
         <label class="field"><span>{t("Begrüßung", "Greeting")}</span><input bind:value={hello} placeholder={t("Wie können wir helfen?", "How can we help?")} onchange={() => save({ hello })} /></label>
       {/if}
+    </section>
+    <section class="card form">
+      <h2 class="ct"><Icon name="clock" />{t("Warten und Aufbewahren", "Waiting and keeping")}</h2>
+      <div class="opt"><div><p class="b1">{t("Bescheid geben, wenn es dauert", "Say so when it takes longer")}</p><p class="small t2">{t("Wer so lange auf einen von euch wartet, bekommt einmal ein kurzes Wort: Die Nachricht ist da und liegt bei einem von euch. Nie nachts.", "Whoever waits this long for one of you gets one short word: the message is here and lies with one of you. Never at night.")}</p></div><div class="seg" role="radiogroup" aria-label={t("Nach wie vielen Stunden", "After how many hours")}>{#each [0, 4, 8, 24] as n (n)}<button role="radio" aria-checked={h.soon === n} disabled={doing.now} onclick={() => soon(n)}>{n ? t(`${n} Std.`, `${n} h`) : t("Nie", "Never")}</button>{/each}{#if ![0, 4, 8, 24].includes(h.soon)}<button role="radio" aria-checked={true}>{t(`${h.soon} Std.`, `${h.soon} h`)}</button>{/if}</div></div>
+      <div class="opt"><div><p class="b1">{t("Erledigtes löschen", "Delete what is settled")}</p><p class="small t2">{t("Personenbezogenes soll nicht länger liegen als nötig. Was ich gelernt habe, bleibt.", "Personal data should not lie around longer than needed. What I learned stays.")}</p></div><label class="field sel"><span class="hide">{t("Nach wie langer Zeit", "After how long")}</span><select value={keeping} disabled={!me.person.admin} onchange={(e) => (choose(Number(e.currentTarget.value)), (e.currentTarget.value = String(keeping)))}>{#each [0, 6, 12, 24, 36, 72] as n (n)}<option value={n}>{n === 0 ? t("Nie", "Never") : n === 6 ? t("Nach 6 Monaten", "After 6 months") : n === 12 ? t("Nach einem Jahr", "After a year") : t(`Nach ${n / 12} Jahren`, `After ${n / 12} years`)}</option>{/each}{#if ![0, 6, 12, 24, 36, 72].includes(keeping)}<option value={keeping}>{t(`Nach ${keeping} Monaten`, `After ${keeping} months`)}</option>{/if}</select></label></div>
     </section>
     {#if doing.fault}<Fault fault={doing.fault} small />{/if}
   {/if}
 </div>
+
+{#if months !== undefined}
+  <Sheet title={months ? t("Erledigtes für immer löschen?", "Delete what is settled for good?") : t("Nichts mehr löschen?", "Stop deleting?")} onclose={() => (months = undefined)}>
+    <p class="t2">{months ? t(`Anfragen, die seit über ${months} Monaten erledigt sind, lösche ich mit ihren Dateien. ${old ? `Gleich heute ${old === 1 ? "ist es eine" : `sind es ${num(old)}`}. ` : old === 0 ? "Heute ist noch keine so alt. " : ""}Das lässt sich nicht zurücknehmen. Die Mails im Postfach bleiben.`, `I delete requests that were settled more than ${months} months ago with their files. ${old ? `Today that is ${old === 1 ? "one" : num(old)}. ` : old === 0 ? "Today none is that old yet. " : ""}This cannot be undone. The mails in the mailbox stay.`) : t("Alles bleibt dann hier, bis ihr es selbst löscht.", "Everything then stays here until you delete it yourselves.")}</p>
+    {#if doing.fault}<Fault fault={doing.fault} small />{/if}
+    {#snippet foot()}<button class="b p l" disabled={doing.now} onclick={keep}>{months ? t("Ja, so löschen", "Yes, delete like that") : t("Ja, alles behalten", "Yes, keep everything")}</button><button class="b l" onclick={() => (months = undefined)}>{t("Abbrechen", "Cancel")}</button>{/snippet}
+  </Sheet>
+{/if}
 
 <style>
   .form {
@@ -93,6 +119,42 @@
   }
   .site .field {
     flex: 1;
+  }
+  .way {
+    display: grid;
+    gap: 6px;
+    padding-top: 14px;
+    border-top: 1px solid var(--hl);
+    line-height: 1.45;
+  }
+  .way .small,
+  .opt .small {
+    max-width: 72ch;
+  }
+  .b1 {
+    font-weight: 600;
+  }
+  .opt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 24px;
+    line-height: 1.45;
+  }
+  .opt + .opt {
+    padding-top: 14px;
+    border-top: 1px solid var(--hl);
+  }
+  .opt > div:first-child {
+    flex: 1 1 320px;
+  }
+  .hide {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .sel {
+    flex: 0 0 200px;
   }
   .link {
     display: flex;

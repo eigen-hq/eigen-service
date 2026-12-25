@@ -1,14 +1,13 @@
 <script lang="ts">
   // What needs a person, one thing at a time, and what was done without them.
-  import { ago, call, data, Doing, first, more, moves, num, t, tell, undo, type Data, type Me } from "@cell/app";
+  import { ago, at, call, data, Doing, first, more, moves, num, t, tell, undo, type Data, type Me } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Empty from "@cell/app/Empty.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
-  import type { IconName } from "@cell/ui/icons";
   import { tick } from "svelte";
-  import { api, many, minutes, since, type Decision, type Today } from "../api.ts";
+  import { api, keyOf as key, many, minutes, needs, signs, since, type Decision, type Today } from "../api.ts";
   import Bars from "../Bars.svelte";
   import Card from "../Decision.svelte";
   import First from "../First.svelte";
@@ -16,8 +15,7 @@
   let { me, today }: { me: Me; today: Data<Today> } = $props();
   const people = data(() => call<{ people: { sub: string; name: string }[] }>("listPeople"), ["kit_person"]);
   const v = $derived(today.value);
-  const key = (d: Decision) => (d.card.id ? `c${d.card.id}` : `r${d.request?.id}`);
-  let gone = $state<string[]>([]), picked = $state(""), deck = $state<HTMLElement>();
+  let gone = $state<string[]>([]), picked = $state(at.query.get("card") ?? ""), deck = $state<HTMLElement>();
   const all = $derived((v?.decisions ?? []).filter((d) => !gone.includes(key(d))));
   const now = $derived(all.find((d) => key(d) === picked) ?? all[0]);
   const nowKey = $derived(now && key(now));
@@ -27,7 +25,10 @@
     const i = all.findIndex((d) => key(d) === k), next = all[i + 1] ?? all[i - 1];
     gone = [...gone, k];
     picked = next && next !== all[0] ? key(next) : "";
+    const held = deck?.contains(document.activeElement);
     void tick().then(() => {
+      // Who works with the keyboard goes on with the next one.
+      if (held) deck?.querySelector("article")?.focus({ preventScroll: true });
       // A shorter card would leave one looking below it.
       const top = deck?.getBoundingClientRect().top ?? 0;
       if (top < 0) scrollBy({ top: top - 24, behavior: moves() ? "smooth" : "auto" });
@@ -52,19 +53,6 @@
       tell(t(`Zurückgeholt. ${first(l.name)} hat nichts bekommen.`, `Recalled. ${first(l.name)} got nothing.`));
       await today.again();
     });
-
-  const icon = (k: string): IconName | undefined => ({ sudden: "warn", growing: "spark", trustTopic: "check", keep: "book" })[k] as IconName | undefined;
-  const sort = (d: Decision) =>
-    ({
-      sendAnswer: d.check?.back ? t("Antwort kam nicht an", "Answer did not arrive") : t("Antwort liegt bereit", "Answer is ready"),
-      question: t("Ich brauche eine Auskunft", "I need to know something"),
-      handover: t("Das kannst nur du", "Only you can do this"),
-      bare: t("Noch ohne Antwort", "No answer yet"),
-      sudden: t("Plötzlich viele", "Suddenly many"),
-      growing: t("Kommt immer öfter", "Comes more and more"),
-      trustTopic: t("Darf ich das allein?", "May I do this alone?"),
-      keep: t("Soll ich mir das merken?", "Shall I keep this?"),
-    })[d.card.kind] ?? "";
 
   const hour = new Date().getHours();
   const hello = $derived(`${hour < 5 ? t("Gute Nacht", "Good night") : hour < 11 ? t("Guten Morgen", "Good morning") : hour < 18 ? t("Hallo", "Hello") : t("Guten Abend", "Good evening")}${me.person.name ? ", " + first(me.person.name) : ""}`);
@@ -121,8 +109,8 @@
               {#each all as d (key(d))}
                 <li>
                   <button class="row" class:on={d === now} aria-current={d === now} onclick={() => (picked = key(d))}>
-                    {#if d.request}<Avatar name={d.request.name} size={32} />{:else}<span class="ic"><Icon name={icon(d.card.kind) ?? "ai"} size={16} /></span>{/if}
-                    <span class="mid"><span class="cut b1">{d.request ? d.request.gist || d.request.subject : d.card.title}</span><small class="cut">{sort(d)}{#if d.request?.waitsSince}, {since(d.request.waitsSince, clock)}{/if}</small></span>
+                    {#if d.request}<Avatar name={d.request.name} size={32} />{:else}<span class="ic"><Icon name={signs[d.card.kind] ?? "ai"} size={16} /></span>{/if}
+                    <span class="mid"><span class="cut b1">{d.request ? d.request.gist || d.request.subject : d.card.title}</span><small class="cut">{needs(d)}{#if d.request?.waitsSince}, {since(d.request.waitsSince, clock)}{/if}</small></span>
                     {#if d.request?.urgent}<span class="hot" title={d.request.urgentWhy || t("Eilt", "Urgent")}></span>{/if}
                   </button>
                 </li>
@@ -157,7 +145,7 @@
         {#if v.days.some((d) => d.alone || d.byUs)}<section class="card">
           <h2 class="ct"><Icon name="ai" />{t("Ohne dich erledigt", "Done without you")}<span class="end">{t("7 Tage", "7 days")}</span></h2>
           <p class="t-num">{share} %</p>
-          <p class="t2 under">{t(`${num(v.week.alone)} von ${num(v.week.alone + v.week.byUs)} Antworten gab ich allein.`, `I gave ${num(v.week.alone)} of ${num(v.week.alone + v.week.byUs)} answers by myself.`)}{#if v.week.minutes >= 0}{" "}{t(`Bis zur ersten Antwort vergehen meist ${minutes(v.week.minutes)}.`, `The first answer usually takes ${minutes(v.week.minutes)}.`)}{/if}</p>
+          <p class="t2 under">{t(`${num(v.week.alone)} von ${num(v.week.alone + v.week.byUs)} Antworten gab ich allein.`, `I gave ${num(v.week.alone)} of ${num(v.week.alone + v.week.byUs)} answers by myself.`)}{#if v.week.minutes >= 0}{" "}{t(`Bis zur ersten Antwort vergehen meist ${minutes(v.week.minutes)}.`, `The first answer usually takes ${minutes(v.week.minutes)}.`)}{/if}{#if v.week.served}{" "}{t(`${v.week.served === 1 ? "Ein Mensch fand" : `${num(v.week.served)} Menschen fanden`} die Antwort schon auf eurer Seite.`, `${v.week.served === 1 ? "One person" : `${num(v.week.served)} people`} found the answer on your page already.`)}{/if}</p>
           <Bars days={v.days} />
           <dl class="nums">
             <div><dd>{num(v.week.came)}</dd><dt>{many(v.week.came, t("Anfrage kam", "request came"), t("Anfragen kamen", "requests came"))}</dt></div>

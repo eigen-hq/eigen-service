@@ -1,20 +1,23 @@
 <script lang="ts">
   // One thing a person decides: who asks what, what the agent prepared, and a
   // yes. What is not right is said in words, and it comes back better.
-  import { asFault, call, day, Doing, first, lastAct, t, tell, wrong } from "@cell/app";
+  import { asFault, call, day, Doing, first, lastAct, t, tell, upload, wrong } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import Menu, { type Item } from "@cell/app/Menu.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import { untrack } from "svelte";
-  import { api, many, since, type Decision, type Message } from "./api.ts";
+  import { api, since, tongue, type Checked, type Decision, type Message } from "./api.ts";
+  import Attached from "./Attached.svelte";
+  import { looks } from "./cards.ts";
   import Letter from "./Letter.svelte";
+  import Quote from "./Quote.svelte";
 
   let { d, people = [], bare = false, gone }: { d: Decision; people?: { sub: string; name: string }[]; /** On the request's own page: who and what stand there already. */ bare?: boolean; gone?: () => void } = $props();
   const card = $derived(d.card), r = $derived(d.request), kind = $derived(card.kind);
   const input = $derived(card.input as Record<string, any>);
   let text = $state(untrack(() => String((d.card.input as Record<string, any>).text ?? "")));
-  let say = $state(""), telling = $state(false), long = $state(false), field = $state<HTMLInputElement | HTMLTextAreaElement>();
+  let say = $state(""), telling = $state(false), field = $state<HTMLInputElement | HTMLTextAreaElement>();
   const doing = new Doing();
   let unsure = $state(false);
   let own = $state(false); // answering by hand where the agent had only a question
@@ -25,17 +28,31 @@
   let to = $state(untrack(() => d.check?.back?.meant || (d.check?.back?.why === "gone" ? "" : (d.request?.email ?? ""))));
   const nowhere = $derived(!!back && (!/^\S+@\S+\.\S+$/.test(to.trim()) || (back.why === "gone" && to.trim().toLowerCase() === back.to)));
   const grave = $derived(["danger", "law", "privacy", "staff", "press", "cancel"].includes(holds[0]?.code ?? ""));
-  // What they wrote, without the empty lines of a letter.
-  const asked = $derived((d.asked ?? "").trim().replace(/\n\s*\n+/g, "\n"));
-  const cut = $derived(asked.length > 330 && !long);
+  // What goes along: files, and copies to whom the customer copied in.
+  let along = $state<{ id: number; name: string }[]>(untrack(() => [...(d.check?.files ?? [])]));
+  let picker = $state<HTMLInputElement>(), over = $state(false), only = $state(untrack(() => !!(d.card.input as Record<string, any>).private));
+  const putting = new Doing();
+  const attach = (files: Iterable<File> | null | undefined) => {
+    const l = [...(files ?? [])];
+    if (l.length) void putting.do(async () => { for (const f of l) along.push(await upload(f)); }, true);
+  };
+  let live = $state.raw<Checked>();
+  const copies = $derived((live ?? d.check)?.copies ?? []);
+  // The people here read another language than the customer.
+  const foreign = $derived(!!r?.lang && (!!d.ours || !!input.ours) ? r.lang : "");
+  const translate = () => said(t(`Antworte genau das, in der Sprache, in der angefragt wurde: ${text}`, `Answer exactly this, in the language of the request: ${text}`));
+  // Someone asks what we know about them: it is one press away, with the answer.
+  const theirs = $derived(!!r?.kinds?.includes("privacy") && !along.some((f) => /^(Auskunft|Your data)/.test(f.name)));
+  const collect = () => putting.do(async () => void along.push((await api.collectCustomer({ customer: r!.customer })).file), true);
 
   // The next card takes this one's place as soon as it is settled: what is still said about it is read before.
   const send = () =>
     doing.do(async () => {
       const { id, name, email } = r!;
-      const changes = { ...(text !== input.text && { text }), ...(back && to.trim() !== email && { to: to.trim() }) };
+      const files = along.map((f) => f.id), same = JSON.stringify(files) === JSON.stringify(input.files ?? []);
+      const changes = { ...(text !== input.text && { text }), ...(back && to.trim() !== email && { to: to.trim() }), ...(!same && { files }), ...(only && { private: true }) };
       if (kind === "sendAnswer" && card.id) await call("acceptProposal", { id: card.id, changes: Object.keys(changes).length ? changes : undefined });
-      else await api.sendAnswer({ request: id, text });
+      else await api.sendAnswer({ request: id, text, files, private: only || undefined });
       gone?.();
       const m = (await api.getRequest({ request: id })).messages.findLast((x: Message) => x.dir === "out");
       if (m?.state === "leaving") tell(t(`Geht an ${first(name)} raus.`, `On its way to ${first(name)}.`), { button: { label: t("Zurückholen", "Recall"), press: () => void api.recallAnswer({ message: m.id }).then(() => tell(t("Zurückgeholt.", "Recalled.")), wrong) } });
@@ -67,13 +84,14 @@
     ...(r ? (["-", { label: t("Braucht keine Antwort", "Needs no answer"), press: () => close(false) }, { label: t("Ist keine Anfrage", "Is no request"), press: () => close(true) }] as Item[]) : []),
   ]);
   const tellMe = () => ((telling = true), setTimeout(() => field?.focus()));
+  const hint = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ ↵" : t("Strg + Enter", "Ctrl + Enter");
   const keys = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && letter && !telling && !nowhere) (e.preventDefault(), void send());
   };
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<article class="d" aria-label={card.title} onkeydown={keys}>
+<article class="d" class:over tabindex="-1" aria-label={card.title} onkeydown={keys} ondragover={(e) => letter && (e.preventDefault(), (over = true))} ondragleave={() => (over = false)} ondrop={(e) => letter && (e.preventDefault(), (over = false), attach(e.dataTransfer?.files))}>
   {#if r && !bare}
     <header>
       <Avatar name={r.name} size={44} />
@@ -84,13 +102,10 @@
         </p>
       </div>
     </header>
-    <blockquote class:cut>
-      <p>{cut ? asked.slice(0, 300).trimEnd() + " …" : asked}</p>
-      {#if asked.length > 330}<button class="lk" onclick={() => (long = !long)}>{long ? t("Weniger", "Less") : t("Alles lesen", "Read all")}</button>{/if}
-      {#if d.files}<a class="tag" href="/requests/{r.id}"><Icon name="clip" size={12} />{d.files === 1 ? t("Eine Datei", "One file") : t(`${d.files} Dateien`, `${d.files} files`)}</a>{/if}
-    </blockquote>
+    <blockquote><Quote text={d.asked ?? ""} ours={d.ours} lang={r.lang} cut={300} /><Attached files={d.files ?? []} small /></blockquote>
   {/if}
 
+  {#snippet ours()}<div class="ours" class:old={text !== input.text}><p class="small">{text === input.text ? t("Das steht darin", "This is what it says") : t("Das stand darin, bevor du es geändert hast", "What it said before you changed it")}</p><p>{input.ours}</p></div>{/snippet}
   {#if letter && r}
     {#if back && bare}
       <!-- It stands below the message that came back. -->
@@ -102,14 +117,25 @@
     {#if back}
       <label class="field to"><span>{back.why === "gone" ? t("Richtige Adresse", "The right address") : t("Noch einmal an", "Once more to")}</span><input type="email" autocomplete="off" bind:value={to} placeholder={t("name@beispiel.de", "name@example.com")} /></label>
     {/if}
-    <Letter request={r.id} {text} topics={input.topics ?? []} check={d.check} change={(x) => (text = x)} bind:unsure ending={!!r.email} place={r.email ? "" : t("Was hast du gesagt?", "What did you tell them?")} />
+    <Letter request={r.id} {text} topics={input.topics ?? []} check={d.check} change={(x) => (text = x)} bind:unsure seen={(c) => (live = c)} ending={!!r.email} place={r.email ? "" : t("Was hast du gesagt?", "What did you tell them?")} beside={input.ours ? ours : undefined}>
+      {#if along.length || copies.length}
+        <ul class="with">
+          {#each along as f, i (f.id)}<li><Icon name="clip" size={14} /><span class="cut">{f.name}</span><button type="button" aria-label={t(`${f.name} weglassen`, `Leave out ${f.name}`)} onclick={() => along.splice(i, 1)}><Icon name="x" size={12} /></button></li>{/each}
+          {#if copies.length}<li class="cc" class:off={only}><Icon name="team" size={14} /><span>{only ? t(`Nur an ${first(r.name)}`, `Only to ${first(r.name)}`) : t(`Kopie an ${copies.map((c) => c.name || c.address).join(", ")}`, `Copy to ${copies.map((c) => c.name || c.address).join(", ")}`)}</span><button type="button" class="lk" onclick={() => (only = !only)}>{only ? t("Doch mit Kopie", "With the copy after all") : t(`Nur an ${first(r.name)}`, `Only to ${first(r.name)}`)}</button></li>{/if}
+        </ul>
+      {/if}
+      {#snippet tools()}<button type="button" class="b sm" disabled={putting.now} onclick={() => picker?.click()}><Icon name="clip" size={14} />{t("Anhängen", "Attach")}</button><input type="file" multiple hidden bind:this={picker} onchange={(e) => (attach(e.currentTarget.files), (e.currentTarget.value = ""))} />{/snippet}
+    </Letter>
+    {#if putting.fault}<Fault fault={asFault(putting.fault)} small />{/if}
+    {#if theirs}<p class="offer"><span>{t(`${first(r.name)} hat ein Recht darauf, zu erfahren, was wir gespeichert haben.`, `${first(r.name)} has a right to know what we hold.`)}</span><button class="b sm" disabled={putting.now} onclick={collect}><Icon name="clip" size={14} />{t("Alles zusammenstellen und anhängen", "Collect it all and attach it")}</button></p>{/if}
+    {#if foreign && kind !== "sendAnswer" && text.trim()}<p class="offer"><span>{t(`Angefragt wurde auf ${tongue(foreign)}.`, `The request is in ${tongue(foreign)}.`)}</span><button class="b sm" disabled={doing.now} onclick={translate}><Icon name="ai" size={14} />{t("Von mir übersetzen lassen", "Have me translate it")}</button></p>{/if}
     {#if input.promise}<p class="small t2 promise"><Icon name="calendar" size={14} />{t(`Darin versprichst du etwas bis ${day(input.promiseDay)}: ${input.promise}. Ich erinnere dich.`, `It promises something by ${day(input.promiseDay)}: ${input.promise}. I will remind you.`)}</p>{/if}
   {:else if kind === "question"}
     <div class="ask">
       <h3>{card.title}</h3>
       {#if card.why}<p class="t2">{card.why}</p>{/if}
       <form onsubmit={(e) => (e.preventDefault(), say.trim() && void said(say.trim()))}>
-        <input class="in" bind:value={say} placeholder={t("Ein Satz genügt, ich schreibe die Antwort", "One sentence is enough, I write the answer")} aria-label={card.title} />
+        <input class="in" bind:value={say} placeholder={t("Ein Satz genügt mir", "One sentence is enough")} aria-label={card.title} />
         <button class="b p l" disabled={!say.trim() || doing.now}>{t("Sagen", "Tell")}</button>
       </form>
     </div>
@@ -119,7 +145,7 @@
       <h3>{card.title}</h3>
       {#if card.why}<p class="t2">{card.why}</p>{/if}
       <form onsubmit={(e) => (e.preventDefault(), void said(say.trim() || t("Ist erledigt.", "It is done.")))}>
-        <input class="in" bind:value={say} placeholder={t("Was soll ich dazu schreiben? (muss nicht sein)", "What should I write about it? (optional)")} aria-label={t("Was soll ich dazu schreiben?", "What should I write about it?")} />
+        <input class="in" bind:value={say} placeholder={t("Ein Satz dazu (freiwillig)", "A word about it (optional)")} aria-label={t("Was soll ich dazu schreiben?", "What should I write about it?")} />
         <button class="b p l" disabled={doing.now}>{t("Ist erledigt", "It is done")}</button>
       </form>
     </div>
@@ -148,6 +174,13 @@
       <p class="lead">{card.why}</p>
       {#if d.topic}<div class="tells"><p class="small t2">{t(`Neu in „${d.topic.title}“:`, `New in “${d.topic.title}”:`)}</p><p>{input.tell ?? input.how}</p></div>{/if}
     </div>
+  {:else}
+    <div class="ask">
+      <h2>{card.title}</h2>
+      {#if card.why}<p class="lead">{card.why}</p>{/if}
+      {#if input.text}<div class="tells"><p>{input.text}</p></div>{/if}
+      {#if card.without}<p class="small t2">{t("Wenn nicht: ", "If not: ")}{card.without}</p>{/if}
+    </div>
   {/if}
 
   {#if doing.fault}<Fault fault={asFault(doing.fault)} small />{/if}
@@ -162,7 +195,7 @@
     {#if !unsure}<div class="veil" aria-hidden="true"><i></i></div>{/if}
     <div class={["acts", !unsure && "bar"]}>
       {#if letter}
-        <button class="b p l" disabled={doing.now || !text.trim() || nowhere} onclick={send}><Icon name={r?.email ? "up" : "check"} size={14} />{r?.email ? t("Senden", "Send") : t("Ist gesagt", "I told them")}</button>
+        <button class="b p l" disabled={doing.now || !text.trim() || nowhere} onclick={send} title={hint} aria-keyshortcuts="Control+Enter Meta+Enter"><Icon name={r?.email ? "up" : "check"} size={14} />{r?.email ? t("Senden", "Send") : t("Ist gesagt", "I told them")}</button>
         <button class="b l" disabled={doing.now} onclick={tellMe}><Icon name="ai" size={14} />{t("Sag, was anders soll", "Say what to change")}</button>
       {:else if kind === "question" || kind === "handover"}
         <button class="b l" onclick={() => (own = true)}><Icon name="write" size={14} />{t("Selbst antworten", "Answer it myself")}</button>
@@ -179,7 +212,9 @@
         <button class="b p l" disabled={doing.now} onclick={() => yes(t("Gemerkt.", "Kept in mind."))}><Icon name="check" size={14} />{t("Ja, merk dir das", "Yes, keep it")}</button>
         <button class="b l" disabled={doing.now} onclick={() => no(t("Gut, das galt nur dieses Mal.", "All right, it was only for this time."))}>{t("Nur dieses Mal", "Only this time")}</button>
       {:else}
-        <button class="b p l" disabled={doing.now} onclick={() => yes(t("Erledigt.", "Done."))}>{t("Ja, machen", "Yes, do it")}</button>
+        {@const look = looks[card.op ?? ""]}
+        <button class="b p l" disabled={doing.now} onclick={() => yes(look?.did ? t(look.did.de, look.did.en) : t("Erledigt.", "Done."))}><Icon name="check" size={14} />{look?.yes ? t(look.yes.de, look.yes.en) : t("Ja, machen", "Yes, do it")}</button>
+        <button class="b l" disabled={doing.now} onclick={() => no(t("Gut, dann nicht.", "All right, then not."))}>{t("Lieber nicht", "Rather not")}</button>
       {/if}
       {#if ways.length}<Menu label={t("Mehr", "More")} class="b l round" items={ways}><Icon name="dots" size={16} /></Menu>{/if}
     </div>
@@ -187,6 +222,75 @@
 </article>
 
 <style>
+  .d {
+    outline: 0;
+  }
+  .over {
+    outline: 2px dashed var(--mute);
+    outline-offset: 10px;
+    border-radius: var(--r-md);
+  }
+  .ours {
+    padding: 16px 18px;
+    border-top: 1px solid var(--hl);
+    color: var(--t2);
+    line-height: 1.6;
+    white-space: pre-line;
+  }
+  .ours .small {
+    margin-bottom: 4px;
+    color: var(--mute);
+    line-height: 1.75;
+  }
+  .old {
+    opacity: 0.55;
+  }
+  @container (min-width: 620px) {
+    .ours {
+      border-top: 0;
+      border-left: 1px solid var(--hl);
+    }
+  }
+  .with {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 18px 14px;
+    font-size: var(--t-sm);
+  }
+  .with li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 32px;
+    padding: 4px 6px 4px 12px;
+    border-radius: 16px;
+    background: var(--tint2);
+  }
+  .with li > button:not(.lk) {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+  }
+  .with .cc {
+    padding-right: 14px;
+  }
+  .offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    color: var(--t2);
+    font-size: var(--t-sm);
+  }
   .d {
     position: relative;
     display: grid;
@@ -219,17 +323,23 @@
   header p {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px 0;
+    gap: 2px 21px;
     margin-top: 2px;
+    overflow: clip;
   }
-  header p > :not(:last-child)::after {
+  /* What begins a line has its stroke outside, where nobody sees it. */
+  header p > * {
+    position: relative;
+  }
+  header p > *::before {
     content: "";
-    display: inline-block;
+    position: absolute;
+    top: 50%;
+    left: -11px;
     width: 1px;
     height: 10px;
-    margin: 0 10px;
     background: var(--hl3);
-    vertical-align: -1px;
+    transform: translateY(-50%);
   }
   .lk2:hover {
     color: var(--ink);
@@ -243,19 +353,12 @@
     font-weight: 500;
   }
   blockquote {
-    display: grid;
-    justify-items: start;
-    gap: 8px;
+    max-width: 72ch;
     margin: 0;
     padding-left: 16px;
     border-left: 2px solid var(--hl3);
     color: var(--t2);
     line-height: 1.55;
-  }
-  blockquote p {
-    max-width: 72ch;
-    white-space: pre-line;
-    overflow-wrap: anywhere;
   }
   .why {
     display: flex;
@@ -376,6 +479,12 @@
     white-space: pre-line;
   }
   @media (max-width: 720px) {
+    .ours {
+      padding: 14px;
+    }
+    .with {
+      padding: 0 14px 12px;
+    }
     .acts {
       gap: 6px;
     }

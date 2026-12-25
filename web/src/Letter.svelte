@@ -4,10 +4,10 @@
   // the text lets one write in it, and the marks follow while one types.
   import { pathOf, t } from "@cell/app";
   import Icon from "@cell/ui/Icon.svelte";
-  import { tick, untrack } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
   import { api, type Checked, type Fact } from "./api.ts";
 
-  let { request, text, topics = [], check, change, still = false, place = "", ending = true, unsure = $bindable(false) }: { request: number; text: string; topics?: number[]; check?: Checked; change?: (text: string) => void; still?: boolean; place?: string; ending?: boolean; /** Something in it stands nowhere. */ unsure?: boolean } = $props();
+  let { request, text, topics = [], check, change, still = false, place = "", ending = true, unsure = $bindable(false), seen, children, beside, tools }: { request: number; text: string; topics?: number[]; check?: Checked; change?: (text: string) => void; still?: boolean; place?: string; ending?: boolean; /** Something in it stands nowhere. */ unsure?: boolean; /** Looked up anew. */ seen?: (c: Checked) => void; /** What goes along, below the text. */ children?: Snippet; /** The same in the language of the people here. */ beside?: Snippet; /** Beside "Change it". */ tools?: Snippet } = $props();
   let now = $state.raw<Checked>();
   let checked = $state(""); // the text the marks belong to
   let writing = $state(untrack(() => !still && !text));
@@ -30,7 +30,7 @@
     const w = setTimeout(async () => {
       try {
         const c = await api.checkAnswer({ request, text: s, topics });
-        if (on) (now = c), (checked = s), (picked = undefined);
+        if (on) (now = c), (checked = s), (picked = undefined), seen?.(c);
       } catch {
         // The marks wait; sending checks again.
       }
@@ -52,6 +52,9 @@
     return out;
   });
 
+  // A full stop stays with the number before it, also at the end of a line.
+  const tight = $derived(parts.map((p, i) => (p.f ? (/^[.,;:!?)”“"]+/.exec(parts[i + 1]?.s ?? "")?.[0] ?? "") : "")));
+
   async function write(e: MouseEvent) {
     if (still) return;
     // The caret lands where one pressed.
@@ -71,6 +74,7 @@
 </script>
 
 <div class="l" class:still>
+  <div class="both" class:two={beside}><div>
   {#if writing}
     <div class="w">
       <div class="paper mirror" aria-hidden="true">{#each parts as p, i (i)}{#if p.f}<mark class={p.f.state}>{p.s}</mark>{:else}{p.s}{/if}{/each}{"\u200b"}</div>
@@ -79,10 +83,12 @@
   {:else}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="paper read" onclick={write}>
-      {#each parts as p, i (i)}{#if p.f}<button type="button" class="f {p.f.state}" aria-pressed={picked === p.f} onmouseenter={() => (picked = p.f)} onfocus={() => (picked = p.f)} onclick={(e) => (e.stopPropagation(), (picked = p.f))}>{p.s}</button>{:else}<span data-from={starts[i]}>{p.s}</span>{/if}{/each}
+      {#each parts as p, i (i)}{#if p.f}<span class="hold"><button type="button" class="f {p.f.state}" aria-pressed={picked === p.f} onmouseenter={() => (picked = p.f)} onfocus={() => (picked = p.f)} onclick={(e) => (e.stopPropagation(), (picked = p.f))}>{p.s}</button>{#if tight[i]}<span data-from={starts[i + 1]}>{tight[i]}</span>{/if}</span>{:else}{@const cut = tight[i - 1]?.length ?? 0}<span data-from={starts[i]! + cut}>{p.s.slice(cut)}</span>{/if}{/each}
     </div>
   {/if}
   {#if ending && known?.ending}<div class="end">{known.ending.trim().replace(/\n+/g, still ? "\n" : ", ")}</div>{/if}
+  </div>{@render beside?.()}</div>
+  {@render children?.()}
   {#if !still}
     <div class="src" aria-live="polite">
       {#if picked && !writing}
@@ -98,13 +104,24 @@
       {:else if known && text.trim()}
         <span class="dot"></span><span class="mid">{t("Keine Zahlen, Tage oder Preise darin.", "No numbers, days or prices in it.")}</span>
       {/if}
+      {@render tools?.()}
       {#if !writing}<button type="button" class="b sm" onclick={write}><Icon name="write" size={14} />{t("Selbst ändern", "Change it")}</button>{/if}
     </div>
   {/if}
 </div>
 
 <style>
+  .both {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @container (min-width: 620px) {
+    .two {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
   .l {
+    container-type: inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     border-radius: var(--r-md);
@@ -157,12 +174,16 @@
   .f {
     display: inline;
     padding: 0;
+    white-space: normal;
     border: 0;
     border-radius: 3px;
     background: none;
     font: inherit;
     text-align: inherit;
     transition: background var(--d1) var(--ease);
+  }
+  .hold {
+    white-space: nowrap;
   }
   .f:is(:hover, [aria-pressed="true"]) {
     background: var(--tint2);

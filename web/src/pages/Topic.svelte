@@ -10,6 +10,7 @@
   import Mascot from "@cell/ui/Mascot.svelte";
   import { untrack } from "svelte";
   import { api, live } from "../api.ts";
+  import Try from "../Try.svelte";
 
   let { id }: { id: number } = $props();
   const topic = data(() => api.getTopic({ topic: id }), ["topic", "lesson", "message"]);
@@ -41,6 +42,9 @@
       await (alone ? api.trustTopic : api.askFirst)({ topic: id });
       await topic.again();
     }, true);
+  // On the page where customers ask, they find the answer before they write.
+  const house = data(() => api.getHouse(), ["house"]);
+  const show = (on: boolean) => doing.do(async () => (await (on ? api.showTopic : api.hideTopic)({ topic: id }), tell(on ? t("Steht jetzt auf eurer Seite.", "It is on your page now.") : t("Steht nicht mehr auf eurer Seite.", "It is off your page."), { undo: true }), await topic.again()), true);
   const rename = () => title.trim() && title !== x?.title && doing.do(async () => (await api.changeTopic({ topic: id, title: title.trim() }), await topic.again()));
   let merging = $state(false), into = $state(0);
   const merge = () => doing.do(async () => (await api.mergeTopics({ from: id, into }), tell(t("Zusammengelegt.", "Merged."), { undo: true }), go(`/topics/${into}`, true)), true);
@@ -79,7 +83,9 @@
           <label class="field gap"><span>{t("So machen wir es (sehen Kunden nie)", "How we do it (customers never see this)")}</span><textarea bind:value={how} placeholder={t("Bei Stammkunden sind wir großzügig, ab 200 Euro entscheidet Tom", "We are generous with regulars, above 200 euros Tom decides")}></textarea></label>
           {#if dirty}<div class="acts save"><button class="b p l" disabled={doing.now} onclick={save}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => ((says = x.tell), (how = x.how ?? ""))}>{t("Verwerfen", "Discard")}</button></div>
           {:else}<p class="small mute save">{from}{#if x.releasedBy}{from ? ", " : ""}{t(`bestätigt von ${first(x.releasedBy)}`, `confirmed by ${first(x.releasedBy)}`)}{/if}. {t("Du kannst es mir auch einfach unten sagen.", "You can also just tell me below.")}</p>{/if}
+          {#if house.value?.page && x.released && x.tell}<div class="page-too"><div><p class="b1">{t("Auf eurer Seite für Kunden", "On your page for customers")}</p><p class="small t2">{x.shown ? t("Wer dort danach sucht, findet es sofort und muss nicht erst schreiben.", "Whoever looks for it there finds it at once and need not write.") : t("Stell es dorthin, dann finden Kunden es, bevor sie schreiben.", "Put it there, and customers find it before they write.")}</p></div><button class="sw" role="switch" aria-checked={x.shown} aria-label={t("Auf der Seite für Kunden zeigen", "Show it on the page for customers")} disabled={doing.now || dirty} onclick={() => show(!x.shown)}></button></div>{/if}
         </section>
+        <Try hint={t(`Etwas zu „${x.title}“ fragen`, `Ask something about “${x.title}”`)} />
         {#if x.lessons.length}
           <section class="card">
             <h2 class="ct"><Icon name="book" />{t("Dazugelernt", "Learned")}</h2>
@@ -117,11 +123,13 @@
 <style>
   .line {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: 12px;
   }
   .name {
     flex: 1;
+    width: 0;
     min-width: 0;
     max-width: none;
     margin: 0 -8px;
@@ -157,6 +165,19 @@
   }
   .save {
     margin-top: 14px;
+  }
+  .page-too {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--hl);
+    line-height: 1.45;
+  }
+  .page-too .sw {
+    flex: none;
   }
   .learn {
     display: grid;
@@ -214,12 +235,18 @@
     font-size: var(--t-cap);
   }
   @media (max-width: 720px) {
+    .name.headline {
+      font-size: 32px !important; /* the fields of a phone are 16px, a headline is none */
+    }
     .call {
       flex-wrap: wrap;
       gap: 12px;
     }
     .call .grow {
       flex-basis: calc(100% - 70px);
+    }
+    .call > .sw {
+      margin-left: auto;
     }
   }
 </style>

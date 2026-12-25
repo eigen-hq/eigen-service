@@ -124,6 +124,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/changeNotice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A notice for customers
+         * @description Tells customers what holds for a while: closed for holidays, a delay, something broken. It goes before what topics say, stands on the page where customers ask, and ends by itself after its last day. Use it whenever someone names something with an end. With a notice's number it changes that one.
+         */
+        post: operations["changeNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/changeRequest": {
         parameters: {
             query?: never;
@@ -204,6 +224,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/collectCustomer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Collected what we hold
+         * @description Collects everything held here about a customer in one readable file: contact, the note about them, every message and file name. For someone who asks which data we have about them (GDPR, article 15). Send the file along with the answer (files).
+         */
+        post: operations["collectCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectBox": {
         parameters: {
             query?: never;
@@ -238,6 +278,26 @@ export interface paths {
          * @description Connects a shared mailbox of the cell, such as contact@: the app reads what customers write there and answers from it. If there is none with this address, it is made. Needs an admin of the cell.
          */
         post: operations["connectCellBox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/countOld": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Counted old requests
+         * @description How many settled requests forgetAfter would delete right away. Look here before setting it.
+         */
+        post: operations["countOld"];
         delete?: never;
         options?: never;
         head?: never;
@@ -304,6 +364,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/endNotice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ended a notice
+         * @description Ends a notice for customers before its last day.
+         */
+        post: operations["endNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/findRequests": {
         parameters: {
             query?: never;
@@ -318,6 +398,26 @@ export interface paths {
          * @description Finds customers' requests by words, customer, topic or state, the newest first. Use it to see what a customer has open with us, who else asked about something, or who waits longest (waits: true).
          */
         post: operations["findRequests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/forgetAfter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set when old requests are deleted
+         * @description Sets after how many months settled requests are deleted for good, with their files and, once nothing else is left, the customer. What was learned from them stays in the topics. Zero months: nothing is deleted by itself.
+         */
+        post: operations["forgetAfter"];
         delete?: never;
         options?: never;
         head?: never;
@@ -504,6 +604,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/hideTopic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Took off the customers' page
+         * @description Takes a topic off the page where customers ask. It is still used for answers.
+         */
+        post: operations["hideTopic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listBoxes": {
         parameters: {
             query?: never;
@@ -538,6 +658,26 @@ export interface paths {
          * @description What was done here, newest first: when, by whom, through what (page, chat, assistant, auto: the agent by itself, rule), and whether it was undone. Use it to answer what happened and to find the act to undo.
          */
         post: operations["listLog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listNotices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See notices
+         * @description What holds for a while and is told to customers it matters to: closed days, delays, recalls. Those that have ended are left out.
+         */
+        post: operations["listNotices"];
         delete?: never;
         options?: never;
         head?: never;
@@ -804,6 +944,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/showTopic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put on the customers' page
+         * @description Shows what a topic tells customers on the page where they ask, so they find the answer without writing. Only topics a person here confirmed.
+         */
+        post: operations["showTopic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/stopTalk": {
         parameters: {
             query?: never;
@@ -844,6 +1004,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tellWhoWaits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say so when it takes longer
+         * @description Sends whoever still waits after some hours one short mail: it arrived and lies with a person. Once per request, in fixed words, by day only. Zero hours switch it off.
+         */
+        post: operations["tellWhoWaits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trustTopic": {
         parameters: {
             query?: never;
@@ -858,6 +1038,26 @@ export interface paths {
          * @description Lets the agent answer a topic by itself from now on. Only when the person says so for this topic. Some requests always go to a person all the same: law, personal data, cancellations, money back, danger.
          */
         post: operations["trustTopic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tryQuestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asked a trial question
+         * @description Shows what the agent would answer to a customer's question, where each fact comes from, and whether it would leave without anyone reading it. Nothing is kept or sent. Use it to check a topic after changing it, or when someone wants to see how answers sound.
+         */
+        post: operations["tryQuestion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1072,6 +1272,8 @@ export interface operations {
                         /** @description the agent answers it without asking */
                         alone: boolean;
                         aloneAt?: string;
+                        /** @description customers find what it tells on the page where they ask, before they write */
+                        shown: boolean;
                         /** @description where it comes from: mail, website, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
@@ -1247,6 +1449,62 @@ export interface operations {
                         page: boolean;
                         /** @description what that page says at the top; empty: the usual words */
                         hello?: string;
+                        /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
+                        soon: number;
+                        /** @description how many months after it was settled a request is deleted for good; 0: never */
+                        keep: number;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    changeNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the notice's number, to change it */
+                    notice?: number;
+                    /** @description as customers read it, in one or two sentences, with the days written out */
+                    text: string;
+                    /** @description the first day it holds (2026-01-31); today when left out */
+                    starts?: string;
+                    /** @description the last day it holds; left out: until someone ends it */
+                    ends?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        /** @description as customers read it, in one or two sentences */
+                        text: string;
+                        /** @description the first day it holds (2026-01-31) */
+                        starts: string;
+                        /** @description the last day it holds; empty: until someone ends it */
+                        ends?: string;
+                        byName?: string;
+                        at: string;
                     };
                 };
             };
@@ -1396,6 +1654,8 @@ export interface operations {
                         /** @description the agent answers it without asking */
                         alone: boolean;
                         aloneAt?: string;
+                        /** @description customers find what it tells on the page where they ask, before they write */
+                        shown: boolean;
                         /** @description where it comes from: mail, website, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
@@ -1441,6 +1701,10 @@ export interface operations {
                     promiseDay?: string;
                     /** @description what the agent had written; leave it as it is */
                     draft?: string;
+                    /** @description what the agent's text says in the company's language, where it is in another one; leave it as it is */
+                    ours?: string;
+                    /** @description only to the customer, not to those they copied in */
+                    private?: boolean;
                     /** @description what the second look found nowhere; leave it as it is */
                     doubts?: string[];
                 };
@@ -1495,6 +1759,20 @@ export interface operations {
                         };
                         /** @description what is added below the text when it leaves */
                         ending: string;
+                        /** @description what goes along */
+                        files?: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        }[];
+                        /** @description who gets a copy, because the customer copied them in */
+                        copies?: {
+                            name?: string;
+                            address: string;
+                        }[];
                     };
                 };
             };
@@ -1575,6 +1853,52 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    collectCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    customer: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        file: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        };
+                        requests: number;
+                        messages: number;
                     };
                 };
             };
@@ -1724,6 +2048,44 @@ export interface operations {
                             topics: number;
                             at: string;
                         };
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    countOld: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 0: nothing is deleted by itself */
+                    months: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requests: number;
                     };
                 };
             };
@@ -1964,6 +2326,53 @@ export interface operations {
             };
         };
     };
+    endNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    notice: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        notices: {
+                            id: number;
+                            /** @description as customers read it, in one or two sentences */
+                            text: string;
+                            /** @description the first day it holds (2026-01-31) */
+                            starts: string;
+                            /** @description the last day it holds; empty: until someone ends it */
+                            ends?: string;
+                            byName?: string;
+                            at: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     findRequests: {
         parameters: {
             query?: never;
@@ -2042,6 +2451,56 @@ export interface operations {
                             answeredAt?: string;
                             doneAt?: string;
                         }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    forgetAfter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 0: nothing is deleted by itself */
+                    months: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description what the company does, in a few sentences */
+                        about: string;
+                        /** @description how we write to customers: tone, du or Sie, words we use or avoid */
+                        voice: string;
+                        website: string;
+                        /** @description the public page where customers ask is on */
+                        page: boolean;
+                        /** @description what that page says at the top; empty: the usual words */
+                        hello?: string;
+                        /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
+                        soon: number;
+                        /** @description how many months after it was settled a request is deleted for good; 0: never */
+                        keep: number;
                     };
                 };
             };
@@ -2212,6 +2671,10 @@ export interface operations {
                         page: boolean;
                         /** @description what that page says at the top; empty: the usual words */
                         hello?: string;
+                        /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
+                        soon: number;
+                        /** @description how many months after it was settled a request is deleted for good; 0: never */
+                        keep: number;
                     };
                 };
             };
@@ -2449,14 +2912,21 @@ export interface operations {
                         messages: {
                             id: number;
                             request: number;
-                            /** @description in: from the customer; out: our answer; note: between colleagues, never sent */
+                            /** @description in: from the customer; out: our answer; note: from a colleague, never sent; between: the word a rule sent that someone is on it */
                             dir: string;
-                            /** @description customer, person or agent */
+                            /** @description customer, person, agent or rule */
                             author: string;
                             byName?: string;
                             /** @description mail, page or phone; of a note: talk when an AI wrote it down in a talk with them */
                             via?: string;
                             text: string;
+                            /** @description the same in the company's language, where it was written in another one */
+                            ours?: string;
+                            /** @description who else got it */
+                            cc?: {
+                                name?: string;
+                                address: string;
+                            }[];
                             signature?: string;
                             quote?: string;
                             subject?: string;
@@ -2572,6 +3042,20 @@ export interface operations {
                             };
                             /** @description what is added below the text when it leaves */
                             ending: string;
+                            /** @description what goes along */
+                            files?: {
+                                id: number;
+                                sha256: string;
+                                name: string;
+                                mime: string;
+                                size: number;
+                                at: string;
+                            }[];
+                            /** @description who gets a copy, because the customer copied them in */
+                            copies?: {
+                                name?: string;
+                                address: string;
+                            }[];
                         };
                         topic?: {
                             id: number;
@@ -2588,6 +3072,8 @@ export interface operations {
                             /** @description the agent answers it without asking */
                             alone: boolean;
                             aloneAt?: string;
+                            /** @description customers find what it tells on the page where they ask, before they write */
+                            shown: boolean;
                             /** @description where it comes from: mail, website, answer or person */
                             origin?: string;
                             /** @description what makes people ask this, and what would end it */
@@ -2828,8 +3314,17 @@ export interface operations {
                             };
                             /** @description what the customer wrote last */
                             asked?: string;
-                            /** @description how many files came along */
-                            files?: number;
+                            /** @description the same in the company's language, where it is in another one */
+                            ours?: string;
+                            /** @description what came along */
+                            files?: {
+                                id: number;
+                                sha256: string;
+                                name: string;
+                                mime: string;
+                                size: number;
+                                at: string;
+                            }[];
                             check?: {
                                 facts: {
                                     text: string;
@@ -2872,6 +3367,20 @@ export interface operations {
                                 };
                                 /** @description what is added below the text when it leaves */
                                 ending: string;
+                                /** @description what goes along */
+                                files?: {
+                                    id: number;
+                                    sha256: string;
+                                    name: string;
+                                    mime: string;
+                                    size: number;
+                                    at: string;
+                                }[];
+                                /** @description who gets a copy, because the customer copied them in */
+                                copies?: {
+                                    name?: string;
+                                    address: string;
+                                }[];
                             };
                             topic?: {
                                 id: number;
@@ -2888,6 +3397,8 @@ export interface operations {
                                 /** @description the agent answers it without asking */
                                 alone: boolean;
                                 aloneAt?: string;
+                                /** @description customers find what it tells on the page where they ask, before they write */
+                                shown: boolean;
                                 /** @description where it comes from: mail, website, answer or person */
                                 origin?: string;
                                 /** @description what makes people ask this, and what would end it */
@@ -3014,6 +3525,8 @@ export interface operations {
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
+                            /** @description people who found their answer on the page and did not have to ask */
+                            served: number;
                         };
                         /** @description the last seven days */
                         week: {
@@ -3031,6 +3544,8 @@ export interface operations {
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
+                            /** @description people who found their answer on the page and did not have to ask */
+                            served: number;
                         };
                         /** @description the seven days before those */
                         before: {
@@ -3048,6 +3563,8 @@ export interface operations {
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
+                            /** @description people who found their answer on the page and did not have to ask */
+                            served: number;
                         };
                         /** @description the last 14 days, the oldest first */
                         days: {
@@ -3167,6 +3684,8 @@ export interface operations {
                         /** @description the agent answers it without asking */
                         alone: boolean;
                         aloneAt?: string;
+                        /** @description customers find what it tells on the page where they ask, before they write */
+                        shown: boolean;
                         /** @description where it comes from: mail, website, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
@@ -3200,6 +3719,65 @@ export interface operations {
                             act?: number;
                             at: string;
                         }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    hideTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the topic's number */
+                    topic: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        title: string;
+                        /** @description which questions belong to it, in one sentence */
+                        covers: string;
+                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
+                        tell: string;
+                        /** @description how we go about it here; never reaches a customer */
+                        how?: string;
+                        /** @description a person here confirmed what it tells customers */
+                        released: boolean;
+                        releasedBy?: string;
+                        /** @description the agent answers it without asking */
+                        alone: boolean;
+                        aloneAt?: string;
+                        /** @description customers find what it tells on the page where they ask, before they write */
+                        shown: boolean;
+                        /** @description where it comes from: mail, website, answer or person */
+                        origin?: string;
+                        /** @description what makes people ask this, and what would end it */
+                        cause?: string;
+                        at: string;
+                        changedAt: string;
                     };
                 };
             };
@@ -3341,6 +3919,51 @@ export interface operations {
                             lasting?: string;
                             /** @description the operation that takes it back instead of undo */
                             counter?: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    listNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        notices: {
+                            id: number;
+                            /** @description as customers read it, in one or two sentences */
+                            text: string;
+                            /** @description the first day it holds (2026-01-31) */
+                            starts: string;
+                            /** @description the last day it holds; empty: until someone ends it */
+                            ends?: string;
+                            byName?: string;
+                            at: string;
                         }[];
                     };
                 };
@@ -3549,6 +4172,8 @@ export interface operations {
                             /** @description the agent answers it without asking */
                             alone: boolean;
                             aloneAt?: string;
+                            /** @description customers find what it tells on the page where they ask, before they write */
+                            shown: boolean;
                             /** @description where it comes from: mail, website, answer or person */
                             origin?: string;
                             /** @description what makes people ask this, and what would end it */
@@ -3623,6 +4248,8 @@ export interface operations {
                         /** @description the agent answers it without asking */
                         alone: boolean;
                         aloneAt?: string;
+                        /** @description customers find what it tells on the page where they ask, before they write */
+                        shown: boolean;
                         /** @description where it comes from: mail, website, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
@@ -3734,6 +4361,8 @@ export interface operations {
                     topics?: number[];
                     /** @description files to send along, by number */
                     files?: number[];
+                    /** @description where the customer writes in another language than the company's: the same answer in the company's, for whoever releases it */
+                    ours?: string;
                     /** @description what it promises we do later, in a few words; left out when it promises nothing */
                     promise?: string;
                     /** @description by which day (2026-01-31) */
@@ -3808,6 +4437,10 @@ export interface operations {
                         page: boolean;
                         /** @description what that page says at the top; empty: the usual words */
                         hello?: string;
+                        /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
+                        soon: number;
+                        /** @description how many months after it was settled a request is deleted for good; 0: never */
+                        keep: number;
                     };
                 };
             };
@@ -3935,6 +4568,8 @@ export interface operations {
                         /** @description the agent answers it without asking */
                         alone: boolean;
                         aloneAt?: string;
+                        /** @description customers find what it tells on the page where they ask, before they write */
+                        shown: boolean;
                         /** @description where it comes from: mail, website, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
@@ -4136,6 +4771,10 @@ export interface operations {
                     promiseDay?: string;
                     /** @description what the agent had written; leave it as it is */
                     draft?: string;
+                    /** @description what the agent's text says in the company's language, where it is in another one; leave it as it is */
+                    ours?: string;
+                    /** @description only to the customer, not to those they copied in */
+                    private?: boolean;
                     /** @description what the second look found nowhere; leave it as it is */
                     doubts?: string[];
                 };
@@ -4154,6 +4793,65 @@ export interface operations {
                         leavesAt: string;
                         /** @description there is no mail address: it counts as told by phone */
                         told?: boolean;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    showTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the topic's number */
+                    topic: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        title: string;
+                        /** @description which questions belong to it, in one sentence */
+                        covers: string;
+                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
+                        tell: string;
+                        /** @description how we go about it here; never reaches a customer */
+                        how?: string;
+                        /** @description a person here confirmed what it tells customers */
+                        released: boolean;
+                        releasedBy?: string;
+                        /** @description the agent answers it without asking */
+                        alone: boolean;
+                        aloneAt?: string;
+                        /** @description customers find what it tells on the page where they ask, before they write */
+                        shown: boolean;
+                        /** @description where it comes from: mail, website, answer or person */
+                        origin?: string;
+                        /** @description what makes people ask this, and what would end it */
+                        cause?: string;
+                        at: string;
+                        changedAt: string;
                     };
                 };
             };
@@ -4282,6 +4980,56 @@ export interface operations {
             };
         };
     };
+    tellWhoWaits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description after how many hours; 0 switches it off */
+                    hours: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description what the company does, in a few sentences */
+                        about: string;
+                        /** @description how we write to customers: tone, du or Sie, words we use or avoid */
+                        voice: string;
+                        website: string;
+                        /** @description the public page where customers ask is on */
+                        page: boolean;
+                        /** @description what that page says at the top; empty: the usual words */
+                        hello?: string;
+                        /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
+                        soon: number;
+                        /** @description how many months after it was settled a request is deleted for good; 0: never */
+                        keep: number;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     trustTopic: {
         parameters: {
             query?: never;
@@ -4319,12 +5067,149 @@ export interface operations {
                         /** @description the agent answers it without asking */
                         alone: boolean;
                         aloneAt?: string;
+                        /** @description customers find what it tells on the page where they ask, before they write */
+                        shown: boolean;
                         /** @description where it comes from: mail, website, answer or person */
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
                         at: string;
                         changedAt: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    tryQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the question, as a customer would write it */
+                    text: string;
+                    /** @description the customer's name */
+                    name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description answers: it writes this; asks: it would ask a colleague; hands: a person has to do something first; aside: it takes this for no request */
+                        does: string;
+                        /** @description the answer, the question or the step */
+                        text: string;
+                        why?: string;
+                        /** @description the answer in the company's language, where it is in another one */
+                        ours?: string;
+                        /** @description the topic it takes it for; none: it would found a new one */
+                        topic?: {
+                            id: number;
+                            title: string;
+                            /** @description which questions belong to it, in one sentence */
+                            covers: string;
+                            /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
+                            tell: string;
+                            /** @description how we go about it here; never reaches a customer */
+                            how?: string;
+                            /** @description a person here confirmed what it tells customers */
+                            released: boolean;
+                            releasedBy?: string;
+                            /** @description the agent answers it without asking */
+                            alone: boolean;
+                            aloneAt?: string;
+                            /** @description customers find what it tells on the page where they ask, before they write */
+                            shown: boolean;
+                            /** @description where it comes from: mail, website, answer or person */
+                            origin?: string;
+                            /** @description what makes people ask this, and what would end it */
+                            cause?: string;
+                            at: string;
+                            changedAt: string;
+                        };
+                        /** @description what a new topic would be called */
+                        named?: string;
+                        /** @description why a person would always look at it */
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        /** @description it would leave without anyone reading it */
+                        alone: boolean;
+                        /** @description where each fact comes from, and why it would wait */
+                        check?: {
+                            facts: {
+                                text: string;
+                                /** @description money, percent, date, time, weekday, span, number, link, mail, phone, code or free */
+                                kind: string;
+                                /** @description where it stands in the answer, in UTF-16 units */
+                                start: number;
+                                end: number;
+                                /** @description proved: it stands in what we tell customers or in what we wrote; said: only the customer said so; open: it stands nowhere */
+                                state: string;
+                                /** @description where it comes from, such as topic/3 */
+                                ref?: string;
+                                name?: string;
+                                /** @description the passage it stands in */
+                                quote?: string;
+                            }[];
+                            /** @description why it does not leave by itself; empty: it could */
+                            holds: {
+                                code: string;
+                                says: string;
+                                /** @description a person can settle this for all further requests of the topic */
+                                settles?: boolean;
+                            }[];
+                            /** @description what the second look found nowhere */
+                            doubts: string[];
+                            /** @description the last answer did not arrive: nobody has read it */
+                            back?: {
+                                /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; here: it never left us */
+                                why: string;
+                                /** @description the address it was for */
+                                to?: string;
+                                /** @description the reason and what helps, for a person */
+                                says: string;
+                                /** @description the address they probably meant */
+                                meant?: string;
+                                /** @description when it goes out once more by itself */
+                                again?: string;
+                                /** @description what the mail server said */
+                                raw?: string;
+                            };
+                            /** @description what is added below the text when it leaves */
+                            ending: string;
+                            /** @description what goes along */
+                            files?: {
+                                id: number;
+                                sha256: string;
+                                name: string;
+                                mime: string;
+                                size: number;
+                                at: string;
+                            }[];
+                            /** @description who gets a copy, because the customer copied them in */
+                            copies?: {
+                                name?: string;
+                                address: string;
+                            }[];
+                        };
                     };
                 };
             };

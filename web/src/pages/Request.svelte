@@ -1,34 +1,36 @@
 <script lang="ts">
   // One matter of one customer: what was said, what waits for a decision,
   // and who they are.
-  import { ago, asFault, call, data, day, Doing, fileURL, first, go, t, talk, tell, time, wrong, type Me } from "@cell/app";
+  import { ago, asFault, call, data, day, Doing, fileURL, first, go, lang, t, talk, tell, time, wrong, type Me } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import Menu, { type Item } from "@cell/app/Menu.svelte";
   import Sheet from "@cell/app/Sheet.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
-  import { api, live, since, type Decision, type Message } from "../api.ts";
+  import { api, live, since, tongue, type Decision, type Message } from "../api.ts";
+  import Attached from "../Attached.svelte";
   import Card from "../Decision.svelte";
+  import Quote from "../Quote.svelte";
 
   let { id, me }: { id: number; me: Me } = $props();
   const whole = data(() => api.getRequest({ request: id }), live);
   const people = data(() => call<{ people: { sub: string; name: string }[] }>("listPeople"), ["kit_person"]);
   const topics = data(() => api.listTopics(), ["topic"]);
   const w = $derived(whole.value), r = $derived(w?.request), c = $derived(w?.customer);
-  const asked = $derived(w?.messages.findLast((m) => m.dir === "in")?.text ?? "");
+  const newest = $derived(w?.messages.findLast((m) => m.dir === "in"));
   let own = $state(false);
   const cards = $derived.by<Decision[]>(() => {
     if (!w || !r) return [];
-    const l = w.cards.map((card): Decision => ({ card, request: r, asked, check: card.kind === "sendAnswer" ? w.check : undefined, topic: w.topic }));
-    if (!l.length && (r.state === "you" || own)) l.push({ card: { id: 0, kind: "bare", title: r.gist, input: {}, ref: `request/${r.id}`, rank: 0, state: "open", at: r.lastAt }, request: r, asked } as Decision);
+    const l = w.cards.map((card): Decision => ({ card, request: r, asked: newest?.text, ours: newest?.ours, check: card.kind === "sendAnswer" ? w.check : undefined, topic: w.topic }));
+    if (!l.length && (r.state === "you" || own)) l.push({ card: { id: 0, kind: "bare", title: r.gist, input: {}, ref: `request/${r.id}`, rank: 0, state: "open", at: r.lastAt }, request: r, asked: newest?.text, ours: newest?.ours } as Decision);
     return l;
   });
   $effect(() => {
     if (r) talk.ref = `request/${r.id}`;
     return () => (talk.ref = "");
   });
-  let quoted = $state<number[]>([]);
+  let quoted = $state<number[]>([]), dated = $state(false);
   const doing = new Doing();
   const change = (x: Omit<Parameters<typeof api.changeRequest>[0], "request">, did = "") =>
     doing.do(async () => {
@@ -42,6 +44,13 @@
   const open = () => doing.do(async () => (await api.reopenRequest({ request: id }), await whole.again()));
   const forget = () => doing.do(async () => (await api.forgetCustomer({ customer: c!.id }), (sure = false), tell(t("Alles gelöscht.", "All deleted.")), go("/requests")));
   let sure = $state(false);
+  // Everything about them in one file: for them, when they ask what we know.
+  const collect = () =>
+    doing.do(async () => {
+      const x = await api.collectCustomer({ customer: c!.id });
+      open_(fileURL(x.file.id));
+    });
+  const open_ = (url: string) => Object.assign(document.createElement("a"), { href: url, download: "" }).click();
   let words = $state("");
   const say = () =>
     doing.do(async () => {
@@ -54,6 +63,7 @@
       ? [
           ...(r.state === "done" || r.state === "aside" ? [{ label: t("Wieder öffnen", "Open again"), press: open }] : [{ label: t("Abschließen", "Close"), press: () => close(false) }, { label: t("Ist keine Anfrage", "Is no request"), press: () => close(true) }]),
           "-",
+          { label: t("Auskunft: alles, was wir gespeichert haben", "All we hold about them, as a file"), press: collect },
           { label: t(`Alles über ${first(r.name)} löschen`, `Delete everything about ${first(r.name)}`), bad: true, press: () => (sure = true) },
         ]
       : [],
@@ -79,13 +89,15 @@
       <div class="talk">
         <ol>
           {#each w.messages as m (m.id)}
-            <li class={m.dir} class:agent={m.author === "agent"}>
+            {#if m.dir === "between"}
+              <li class="note"><p class="small mute">{day(m.at)}, {time(m.at)}: {t("Bescheid gegeben, dass die Nachricht da ist und ein Mensch sie liest.", "Told them that their message is here and a person is reading it.")}{#if m.state === "failed"}{" "}<b class="bad">{t("Kam nicht an.", "Did not arrive.")}</b>{/if}</p></li>
+            {:else}<li class={m.dir} class:agent={m.author === "agent"}>
               {#if m.dir !== "note"}<span class="face">{#if m.author === "agent"}<Mascot mood="neutral" size={32} />{:else}<Avatar name={m.dir === "in" ? r.name : m.byName || "?"} size={32} />{/if}</span>{/if}
               <div class="msg">
-                <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}</span></p>
+                <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}{#if m.cc?.length}, {t("Kopie an", "copy to")} {m.cc.map((x) => x.name || x.address).join(", ")}{/if}</span></p>
                 <div class="bub">
-                  <p class="text">{m.text}</p>
-                  {#if m.files?.length}<ul class="files">{#each m.files as f (f.id)}<li>{#if f.mime.startsWith("image/")}<a href={fileURL(f.id)} target="_blank" rel="noreferrer"><img src={fileURL(f.id)} alt={f.name} loading="lazy" /></a>{:else}<a class="tag" href={fileURL(f.id)} target="_blank" rel="noreferrer"><Icon name="clip" size={12} />{f.name}</a>{/if}</li>{/each}</ul>{/if}
+                  <Quote text={m.text} ours={m.ours} lang={r.lang} />
+                  <Attached files={m.files ?? []} />
                   {#if quoted.includes(m.id)}<p class="quote">{[m.signature, m.quote, m.draft && t("Vorher stand da: ", "Before, it said: ") + m.draft, m.back?.raw && t("Der Mailserver sagt: ", "The mail server says: ") + m.back.raw].filter(Boolean).join("\n\n")}</p>{/if}
                 </div>
                 <p class="under small mute">
@@ -94,7 +106,7 @@
                   {#if m.signature || m.quote || m.draft || m.back?.raw}<button class="lk" onclick={() => (quoted = quoted.includes(m.id) ? quoted.filter((x) => x !== m.id) : [...quoted, m.id])}>{quoted.includes(m.id) ? t("Weniger", "Less") : m.draft ? t("Was geändert wurde", "What was changed") : t("Ganze Mail", "Whole mail")}</button>{/if}
                 </p>
               </div>
-            </li>
+            </li>{/if}
           {/each}
         </ol>
         {#each cards as d (d.card.id)}
@@ -114,6 +126,7 @@
         <section class="card who">
           <div class="p"><Avatar name={c.name || c.email || "?"} company={!c.name && !!c.company} size={52} /><div><h2 class="t-title">{c.name || c.email || c.phone}</h2>{#if c.company}<p class="t2 small">{c.company}</p>{/if}</div></div>
           <dl>
+            {#if c.lang && c.lang !== me.more.lang}<div><dt>{t("Schreibt", "Writes")}</dt><dd>{tongue(c.lang)}</dd></div>{/if}
             {#if c.email}<div><dt>{t("E-Mail", "Email")}</dt><dd><a class="lk" href="mailto:{c.email}">{c.email}</a></dd></div>{/if}
             <div><dt>{t("Telefon", "Phone")}</dt><dd>{#if c.phone}<a class="lk" href="tel:{c.phone}">{c.phone}</a>{:else}<input class="bare" placeholder={t("Noch keins", "None yet")} aria-label={t("Telefon", "Phone")} onchange={(e) => cust({ phone: e.currentTarget.value })} />{/if}</dd></div>
           </dl>
@@ -122,10 +135,11 @@
         <section class="card">
           <h2 class="ct"><Icon name="sliders" />{t("Diese Anfrage", "This request")}</h2>
           <div class="set">
-            <label class="field"><span>{t("Thema", "Topic")}</span><select value={r.topic ?? 0} onchange={(e) => change({ topic: Number(e.currentTarget.value) }, t("Umgehängt.", "Moved."))}><option value={0} disabled>{t("Noch keins", "None yet")}</option>{#each topics.value?.topics ?? [] as x (x.id)}<option value={x.id}>{x.title}</option>{/each}</select></label>
-            <label class="field"><span>{t("Wer kümmert sich?", "Who takes care of it?")}</span><select value={r.owner ?? ""} onchange={(e) => change({ owner: e.currentTarget.value })}><option value="">{t("Alle", "Everyone")}</option>{#each people.value?.people ?? [] as p (p.sub)}<option value={p.sub}>{p.sub === me.person.sub ? t("Ich", "Me") : p.name}</option>{/each}</select></label>
-            <div class="field"><span>{t("Wie eilig?", "How urgent?")}</span><div class="seg" role="radiogroup" aria-label={t("Wie eilig?", "How urgent?")}>{#each [t("Normal", "Normal"), t("Bald", "Soon"), t("Sofort", "Now")] as l, i (i)}<button role="radio" aria-checked={r.urgent === i} onclick={() => change({ urgent: i })}>{l}</button>{/each}</div>{#if r.urgentWhy}<p class="small t2">{r.urgentWhy}</p>{/if}</div>
-            <label class="field"><span>{t("Wiedervorlage", "Comes back on")}</span><input type="date" value={r.dueAt?.slice(0, 10) ?? ""} onchange={(e) => change({ due: e.currentTarget.value })} /></label>
+            <label><span>{t("Thema", "Topic")}</span><select value={r.topic ?? 0} onchange={(e) => change({ topic: Number(e.currentTarget.value) }, t("Umgehängt.", "Moved."))}><option value={0} disabled>{t("Noch keins", "None yet")}</option>{#each topics.value?.topics ?? [] as x (x.id)}<option value={x.id}>{x.title}</option>{/each}</select></label>
+            <label><span>{t("Kümmert sich", "Taken by")}</span><select value={r.owner ?? ""} onchange={(e) => change({ owner: e.currentTarget.value })}><option value="">{t("Alle", "Everyone")}</option>{#each people.value?.people ?? [] as p (p.sub)}<option value={p.sub}>{p.sub === me.person.sub ? t("Ich", "Me") : p.name}</option>{/each}</select></label>
+            <label><span>{t("Eilig", "Urgent")}</span><select value={r.urgent} onchange={(e) => change({ urgent: Number(e.currentTarget.value) })}>{#each [t("Nein", "No"), t("Bald", "Soon"), t("Sofort", "Now")] as l, i (i)}<option value={i}>{l}</option>{/each}</select></label>
+            {#if r.urgentWhy}<p class="small t2">{r.urgentWhy}</p>{/if}
+            <label><span>{t("Kommt wieder", "Comes back")}</span>{#if r.dueAt || dated}<input type="date" value={r.dueAt?.slice(0, 10) ?? ""} onchange={(e) => change({ due: e.currentTarget.value })} />{:else}<button class="lk" onclick={() => (dated = true)}>{t("Tag wählen", "Pick a day")}</button>{/if}</label>
           </div>
         </section>
         {#if w.others.length}
@@ -221,7 +235,6 @@
     padding: 0;
     background: none;
   }
-  .text,
   .quote {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -232,18 +245,6 @@
     border-top: 1px solid var(--hl3);
     opacity: 0.75;
     font-size: var(--t-sm);
-  }
-  .files {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
-  }
-  .files img {
-    display: block;
-    max-width: min(280px, 100%);
-    max-height: 200px;
-    border-radius: 10px;
   }
   .under {
     display: flex;
@@ -316,10 +317,48 @@
   }
   .set {
     display: grid;
-    gap: 16px;
   }
-  .set .seg {
-    justify-self: start;
+  .set label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 44px;
+  }
+  .set > * + label {
+    border-top: 1px solid var(--hl);
+  }
+  .set span {
+    flex: none;
+    color: var(--t2);
+  }
+  .set :is(select, input) {
+    min-width: 0;
+    max-width: 65%;
+    height: 32px;
+    margin-right: -8px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 500;
+    text-align: right;
+    text-align-last: right;
+    cursor: pointer;
+  }
+  .set select {
+    appearance: none;
+    padding-right: 24px;
+    background: no-repeat right 6px center / 12px url("/caret.svg");
+  }
+  .set :is(select, input):hover {
+    background-color: var(--field);
+  }
+  .set p {
+    padding-bottom: 10px;
+    text-align: right;
   }
   .b1 {
     display: block;

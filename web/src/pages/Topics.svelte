@@ -7,6 +7,8 @@
   import Sheet from "@cell/app/Sheet.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import { api, live, type Topic } from "../api.ts";
+  import Notices from "../Notices.svelte";
+  import Try from "../Try.svelte";
 
   const topics = data(() => api.listTopics(), live);
   const all = $derived(topics.value?.topics ?? []);
@@ -45,6 +47,7 @@
   {:else if !shown.length}
     <section class="card">{#if only}<Empty mood="happy" title={t("Alles ist bestätigt.", "Everything is confirmed.")} />{:else}<Empty mood="listen" title={t("Themen entstehen von selbst.", "Topics come up by themselves.")} text={t("Ich lerne sie aus euren alten Antworten, eurer Website und dem, was ihr mir sagt.", "I learn them from your old answers, your website and what you tell me.")}><a class="b p l" href="/settings">{t("Website lesen lassen", "Have me read the website")}</a></Empty>{/if}</section>
   {:else}
+    {#if !only}<div class="grid2"><Try /><Notices /></div>{/if}
     <section class="card">
       <ul class="rows">
         {#each shown as x, i (x.id)}

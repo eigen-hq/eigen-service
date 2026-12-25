@@ -1,4 +1,5 @@
-import { ops, t } from "@cell/app";
+import { lang, ops, t } from "@cell/app";
+import type { IconName } from "@cell/ui/icons";
 import type { paths } from "./ops.d.ts";
 
 export const api = ops<paths>();
@@ -12,9 +13,15 @@ export type Checked = NonNullable<Decision["check"]>;
 export type Fact = Checked["facts"][number];
 export type Topic = Out<"listTopics">["topics"][number];
 export type Boxes = Out<"listBoxes">;
+export type Notice = Out<"listNotices">["notices"][number];
+export type Tried = Out<"tryQuestion">;
 
 /** Everything a request's page or a decision depends on. */
 export const live = ["request", "message", "proposal", "topic", "customer", "box", "lesson"];
+
+/** A language as people call it, and where a text comes from: "Englisch", "Aus dem Englischen". */
+export const tongue = (code: string) => new Intl.DisplayNames([lang], { type: "language" }).of(code) ?? code;
+export const fromTongue = (code: string) => (tongue(code).endsWith("isch") ? t(`Aus dem ${tongue(code)}en`, "") : t(`Aus ${tongue(code)}`, "")) || `From ${tongue(code)}`;
 
 /** How long someone waits: 26 Min., 5 Std., 2 Tage. */
 export function since(iso: string, now = Date.now()): string {
@@ -28,3 +35,22 @@ export function since(iso: string, now = Date.now()): string {
 export const minutes = (m: number) => (m < 60 ? t(`${Math.max(1, m)} Minuten`, `${Math.max(1, m)} minutes`) : m < 48 * 60 ? t(`${Math.round(m / 60)} Stunden`, `${Math.round(m / 60)} hours`) : t(`${Math.round(m / 1440)} Tage`, `${Math.round(m / 1440)} days`));
 /** One or many: n(3, "Mensch wartet", "Menschen warten"). */
 export const many = (n: number, one: string, more: string) => (n === 1 ? one : more);
+
+/** What names a decision, also in an address: /?card=c12. */
+export const keyOf = (d: Decision) => (d.card.id ? `c${d.card.id}` : `r${d.request?.id}`);
+
+/** What a decision asks of the person, in a few words. */
+export const needs = (d: Decision): string =>
+  ({
+    sendAnswer: d.check?.back ? t("Antwort kam nicht an", "Answer did not arrive") : t("Antwort liegt bereit", "Answer is ready"),
+    question: t("Ich brauche eine Auskunft", "I need to know something"),
+    handover: t("Das kannst nur du", "Only you can do this"),
+    bare: t("Noch ohne Antwort", "No answer yet"),
+    sudden: t("Plötzlich viele", "Suddenly many"),
+    growing: t("Kommt immer öfter", "Comes more and more"),
+    trustTopic: t("Darf ich das allein?", "May I do this alone?"),
+    keep: t("Soll ich mir das merken?", "Shall I keep this?"),
+    soon: t("Soll ich Bescheid geben?", "Shall I tell them?"),
+  })[d.card.kind] ?? t("Ein Vorschlag", "A suggestion");
+
+export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", soon: "clock" };

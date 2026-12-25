@@ -63,7 +63,7 @@
     >
       {#if !part.length}<Today {me} {today} />
       {:else if part[0] === "requests" && id}{#key id}<Request {id} {me} />{/key}
-      {:else if part[0] === "requests"}<Requests />
+      {:else if part[0] === "requests"}<Requests decisions={today.value?.decisions ?? []} />
       {:else if part[0] === "topics" && id}{#key id}<Topic {id} />{/key}
       {:else if part[0] === "topics"}<Topics />
       {:else if part[0] === "settings"}
@@ -72,3 +72,15 @@
     </Frame>
   {/snippet}
 </Start>
+
+<style>
+  :global(html .field select:not([multiple], [size])) {
+    padding-right: 34px;
+    appearance: none;
+    background-image: url("/caret.svg");
+    background-position: right 12px center;
+    background-size: 14px;
+    background-repeat: no-repeat;
+    cursor: pointer;
+  }
+</style>
