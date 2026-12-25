@@ -53,6 +53,7 @@ func TestAnAnswerHearsOfItsOwnDay(t *testing.T) {
 	w.s.AI.URL = ""
 	w.topic("Öffnungszeiten", hours, true)
 	do[NoticeKept](w, "changeNotice", map[string]any{"text": "Am 25. und 26. Dezember haben wir geschlossen, am 29. und 30. Dezember normal offen (die Werkstatt am 29. nur bis 14 Uhr) und an Silvester, 31. Dezember, von 10 bis 13 Uhr. Am 1. und 2. Januar ist zu, ab Dienstag, den 5. Januar, gelten wieder die gewohnten Zeiten."})
+	do[NoticeKept](w, "changeNotice", map[string]any{"text": "Am 6. Januar haben wir zu, am 7. Januar nur 10:30 – 13:00 Uhr."})
 	claudia := w.came("claudia@kunde.example", "Durchsicht", "Kann ich am 1. Januar zur Durchsicht kommen?")
 	lena := w.came("lena@kunde.example", "Offen?", "Wann habt ihr offen?")
 	today := w.came("tom@kunde.example", "Offen?", "Habt ihr heute offen?")
@@ -64,6 +65,7 @@ func TestAnAnswerHearsOfItsOwnDay(t *testing.T) {
 		{lena, "Hallo Lena, komm am Dienstag, 29. Dezember, vorbei.", ""},
 		{lena, "Hallo Lena, am 31. Dezember kannst du vorbeikommen.", "Am Donnerstag, 31. Dezember, gilt: „von 10 bis 13 Uhr“" + nothing},
 		{lena, "Hallo Lena, am 31. Dezember sind wir von 10 bis 13 Uhr da.", ""},
+		{lena, "Hallo Lena, am 7. Januar passt es gut.", "Am Donnerstag, 7. Januar, gilt: „nur 10:30–13:00 Uhr“" + nothing},
 		{claudia, "Hallo Claudia, Freitag passt gut.", "Am Freitag, 1. Januar, habt ihr geschlossen." + nothing},
 		{lena, "Hallo Lena, Freitag passt gut.", "Am Freitag, 1. Januar, habt ihr geschlossen." + nothing},
 		{today, "Hallo Tom, Freitag haben wir von 9 bis 18 Uhr offen.", "Heute habt ihr geschlossen." + nothing},

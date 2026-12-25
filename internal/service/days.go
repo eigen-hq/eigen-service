@@ -36,8 +36,11 @@ var (
 	usual   = regexp.MustCompile(`(?i)\b(normal\w*|wie (immer|sonst|gewohnt|üblich)|regulär\w*|gewohnt\w*|as (usual|always)|regular|usual)\b`)
 	less    = regexp.MustCompile(`(?i)\b(nur|kürzer|früher|eher|(andere|geänderte|verkürzte)\w* (öffnungs)?zeiten|only|shorter|early|earlier|(other|different|reduced) (opening )?hours|(vor|nach)?mittags?)\b`)
 	upFront = regexp.MustCompile(`(?i)^[^:]*\b(zu|geschlossen|offen|closed|shut|open)\b[^:]*$|^[^:]*geöffnet[^:]*$`)
-	parts   = regexp.MustCompile(`[,;:()–—]|\s-\s|\s(?:aber|doch|sonst|danach|dann|but|then|after that)\s`)
+	parts   = regexp.MustCompile(`[;()]|[,:](?:\s|$)|\s[–—-]\s|\s(?:aber|doch|sonst|danach|dann|but|then|after that)\s`)
 )
+
+// fromTo are hours with a dash between them, which parts nothing.
+var fromTo = regexp.MustCompile(`(\d)\s?[–—-]\s?(\d)`)
 
 // standsIn is what one part of a sentence says of the day beside it.
 func standsIn(part string) standing {
@@ -57,7 +60,7 @@ func standsIn(part string) standing {
 
 // readsOf is the first part of a text that says something, and what.
 func readsOf(text string) (standing, string) {
-	for _, p := range parts.Split(text, -1) {
+	for _, p := range parts.Split(fromTo.ReplaceAllString(text, "$1–$2"), -1) {
 		if x := standsIn(p); x != "" {
 			return x, strings.Trim(p, " .,;:!?")
 		}
