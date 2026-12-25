@@ -38,6 +38,12 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T29 | see which topics want my yes, and say "not yet" | |
 | T30 | choose how we sound with one tap, and take it back | |
 | T31 | tell someone that their data is deleted, and have the deletion ready beside it; tell nothing to an address somebody only typed | |
+| T36 | note a call with who calls back, make it, and say in one sentence how it went | `anruf.spec.ts` |
+| T37 | see danger before the agent has read it, and keep what I am typing when its answer comes | |
+| T38 | see in the evening what we promised, who does it and whom to call | |
+| T39 | read over what went out by itself | |
+| T40 | have the slips taken out of my own words, or have them changed, and get them back | |
+| T41 | note a second call while the first is half written, and one without a name; make one of two about the same order | |
 
 ## Their customers
 

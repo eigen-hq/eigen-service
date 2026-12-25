@@ -54,7 +54,7 @@
       {#if !x.to}<label class="field"><span>{t("E-Mail, dann schreibe ich", "Email, then I write")}</span><input type="email" bind:value={x.email} autocomplete="off" /></label>{/if}
     </div>{/if}
     <div class="two three">
-      <label class="field"><span>{t("Wer kümmert sich?", "Who takes care of it?")}</span><select bind:value={x.owner}><option value="">{t("Wer zuerst kann", "Whoever can first")}</option>{#each people.value?.people ?? [] as p (p.sub)}<option value={p.sub}>{p.sub === here.me?.person.sub ? t("Ich", "Me") : p.name}</option>{/each}</select></label>
+      <label class="field"><span>{t("Wer kümmert sich?", "Who takes care of it?")}</span><select bind:value={x.owner}><option value="">{t("Wer zuerst kann", "Whoever is free")}</option>{#each people.value?.people ?? [] as p (p.sub)}<option value={p.sub}>{p.sub === here.me?.person.sub ? t("Ich", "Me") : p.name}</option>{/each}</select></label>
       <label class="field"><span>{t("Bis wann?", "By when?")}</span>{#if dated || (x.due && x.due !== today && x.due !== tomorrow)}<input type="date" min={today} bind:value={x.due} />{:else}<select value={x.due} onchange={(e) => (e.currentTarget.value === "?" ? (dated = true) : (x.due = e.currentTarget.value))}><option value="">{t("Offen", "Open")}</option><option value={today}>{t("Heute", "Today")}</option><option value={tomorrow}>{t("Morgen", "Tomorrow")}</option><option value="?">{t("Tag wählen", "Pick a day")}</option></select>{/if}</label>
       <label class="hurry"><input type="checkbox" bind:checked={x.urgent} />{t("Eilt", "Urgent")}</label>
     </div>

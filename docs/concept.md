@@ -211,7 +211,7 @@ answered where they are listed. Danger and many asking the same are urgent, the 
 eight. Until then it stands under "leaves later", can be sent at once or taken back, and a customer who writes
 again in between takes the yes with them.
 
-**S-34 Nobody's holiday stops a customer.** Everyone who may open the app sees every request and may decide it,
+**S-34 Nobody's holiday stops a customer.** *Narrowed by S-87.* Everyone who may open the app sees every request and may decide it,
 also one that belongs to a colleague. The card says whose it is.
 
 **S-35 Looking into the other apps is one press.** Where an answer hangs on an order or an invoice, a button has the
@@ -326,7 +326,7 @@ writes and what the agent answers sounds as the company does.
 was still on its way. Without the connection it waits and leaves by itself, once. That a file stays behind is
 theirs to say.
 
-**S-60 What lies open stays open.** Whoever is reading or writing keeps the card until it is settled or they leave it.
+**S-60 What lies open stays open.** *Amended by S-84.* Whoever is reading or writing keeps the card until it is settled or they leave it.
 Who comes in meanwhile goes on top of the list and is marked. When a colleague settled it first, one line says so and
 the next card comes; with words typed, the card stays, says who was faster, and shows what they wrote. Half an answer,
 a call half written down and a message half begun live in the browser's tab until they are sent or dropped, also over a
@@ -415,6 +415,28 @@ and in whose name we answer. An assistant can prepare it; an admin says yes to a
 answer goes to, its whole text, what stands nowhere and why it would wait here. The yes counts for these words and no
 others. What is too long to read in a small window waits as a card here. What cannot work is said before anyone is
 asked. Requests, topics and customers go by their names there, and where a name fits several, they are listed.
+
+**S-84 Nobody's work waits for a model.** While the agent still writes, or no model answers at all, colleagues can tell it
+something, write themselves, call, or hand the request on. What presses is on Today at once, as code sees it: danger in
+the words, someone who wants a person or a call, what a colleague marked urgent, what is due today, and whatever took
+longer than four minutes. When the prepared answer comes, the same card fills up; whoever is typing there keeps their
+words and hears that the other is ready too. Today says how many need a person and how many the agent is still at.
+
+**S-85 A call is a call.** Whoever left no address, or is to be called back, gets no letter: the card says whom to call, the
+number, who does it and by when, and below it what can be said. "We spoke" takes one sentence that stays inside; a day
+in it is the day it comes back, else it is settled. "No answer" brings it back in an hour or two, at the latest the next
+working morning. The same is one press on every request, for whoever just called without being asked. What such an
+answer says counts as told only once someone has said so. A noted call is a colleague's note, not the customer's words.
+Who calls back and when is read from the note by code: a name only where one person here has it, a day only when it is
+still to come.
+
+**S-86 What was promised stands in one place.** "Promised" lists every request with a day and every open task, by day, with who
+does it and the number to call; Today names what is due until tomorrow in one line. An answer someone writes themselves
+keeps the task and the day of the card it replaces, unless they say it is done. Where a text says that we do something by
+a day and nothing is noted for it, the page offers to remind, and an assistant is told.
+
+**S-87 A card is not one person's for long** (narrows S-34)**.** What belongs to a colleague and has lain there for more than a
+working day is shown to everyone, with since when, and one press takes it over.
 
 ## What people see
 
