@@ -195,6 +195,9 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 				continue
 			}
 		}
+		if c.Talk != 0 && c.By == me.Sub && now().Sub(store.Parse(c.At)) < time.Hour {
+			d.Card.Rank = 1000 // they have just asked for it, and look for it here
+		}
 		out.Decisions = append(out.Decisions, d)
 	}
 	out.Needs = len(out.Decisions)

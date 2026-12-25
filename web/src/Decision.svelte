@@ -280,7 +280,7 @@
   const take = () => doing.do(async () => (await api.changeRequest({ request: r!.id, owner: here.me!.person.sub }), tell(t("Gut, das liegt jetzt bei dir.", "Good, you have it now."), { undo: true })), true);
   // A long question is read at a glance by its first sentence. The rest stands below it.
   const [question1, more] = $derived.by(() => {
-    const l = card.title.length > 80 ? card.title.split(/(?<=[^.\d\s]{3}[.!?])\s+(?=[\p{Lu}„“"])/u) : [card.title], i = Math.max(0, l.findIndex((x) => x.endsWith("?")));
+    const l = card.title.length > 80 ? card.title.split(/(?<=[^.\d\s]{3}[.!?])(?<!(?:^|[^\p{L}])(?:bzw|ggf|evtl|inkl|exkl|zzgl|usw|etc|vgl|sog|max|min|incl|approx|Str|Mrs)\.)\s+(?=[\p{Lu}„“"])/u) : [card.title], i = Math.max(0, l.findIndex((x) => x.endsWith("?")));
     return [l[i]!, l.filter((_, j) => j !== i).join(" ")];
   });
   const ways = $derived<Item[]>(passed ? [] : kind === "todo" ? [{ label: t("Morgen wieder", "Again tomorrow"), press: () => later(1) }] : [
@@ -560,7 +560,7 @@
     <div class="ask">
       <h2>{name}</h2>
       {#if card.why}<p class="lead">{card.why}</p>{/if}
-      {#if input.text}<div class="tells"><p>{input.text}</p></div>{/if}
+      {#each [input.text, input.say] as x (x)}{#if x && !card.title.includes(x)}<div class="tells"><p>{x}</p></div>{/if}{/each}
       {#if card.without}<p class="small t2">{t("Wenn nicht: ", "If not: ")}{card.without}</p>{/if}
     </div>
   {/if}

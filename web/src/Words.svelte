@@ -19,7 +19,7 @@
 
 {#if topic?.tell && !changes}<div class="n"><p class="small t2">{t("Das würde ich sagen:", "I would say this:")}</p><p class="w">{topic.tell}</p>{#if topic.files?.length}<Attached files={topic.files} small />{/if}</div>{/if}
 {#if changes}<Change {input} {topic} />{/if}
-{#if input.text}<p class="w">{input.text}</p>{/if}
+{#each [input.text, input.say] as x (x)}{#if x && !p.title.includes(x)}<p class="w">{x}</p>{/if}{/each}
 {#each set as [k, name] (k)}<div class="n"><p class="small t2">{name}</p><p class="w">{input[k] || t("wird leer", "becomes empty")}</p></div>{/each}
 {#if Array.isArray(input.never)}<div class="n"><p class="small t2">{t("Nie allein, wenn es darum geht", "Never alone when it is about")}</p><p class="w">{input.never.join(", ") || t("wird leer", "becomes empty")}</p></div>{/if}
 {#if typeof input.page === "boolean"}<p>{input.page ? t("Die Seite für Kunden geht auf.", "The page for customers opens.") : t("Die Seite für Kunden geht zu.", "The page for customers closes.")}</p>{/if}
