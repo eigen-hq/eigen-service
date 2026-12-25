@@ -47,7 +47,7 @@ func TestWhatThereIsAboutSomebody(t *testing.T) {
 	file := w.file("Rad.txt", "mein Rad")
 	w.ok(w.s.DB.Update(w.ctx, "message", x.Messages[0].ID, store.Set{"files": []int64{file}}))
 	look := do[app.Forgetting](w, "lookAtForgetting", whose(x.Customer.ID))
-	if s := strings.Join(look.First, "\n"); len(look.Goes) != 3 || len(look.Stays) != 0 || look.Letter == nil || !strings.Contains(s, "wartet noch auf eine Antwort") || !strings.Contains(s, "im Postfach") {
+	if s := strings.Join(look.First, "\n"); len(look.Goes) != 3 || len(look.Stays) != 0 || look.Letter != nil || !strings.Contains(s, "wartet noch auf eine Antwort") || !strings.Contains(s, "im Postfach") {
 		t.Fatalf("%+v", look)
 	}
 	if _, s := w.copy(x.Customer.ID); !strings.Contains(s, "Dateien/Rad.txt") || !strings.Contains(s, "mein Rad") {

@@ -127,7 +127,8 @@ func (w *world) topic(title, tell string, alone bool) Topic {
 	w.Helper()
 	t := do[Topic](w, "changeTopic", map[string]any{"title": title, "covers": title, "tell": tell})
 	if alone {
-		t = do[Topic](w, "trustTopic", map[string]any{"topic": t.ID})
+		do[Topic](w, "trustTopic", map[string]any{"topic": t.ID})
+		t = do[Topic](w, "showTopic", map[string]any{"topic": t.ID})
 	}
 	return t
 }
