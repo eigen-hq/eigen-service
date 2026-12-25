@@ -93,7 +93,7 @@ test("T4 who waits for a colleague can hear at once that someone is on it", asyn
   const card = page.getByRole("article", { name: /Nachforschung/ });
   await expect(card.getByRole("textbox", { name: "Schon mal Bescheid geben" })).toHaveValue(/Hallo Rolf/);
   await card.getByRole("button", { name: "Schon mal senden" }).click();
-  await expect(said(page)).toContainText("Rolf weiß Bescheid");
+  await expect(said(page)).toContainText("Geht an Rolf raus. Die Antwort kommt danach.");
   await expect(card).toBeVisible(); // the task is still there
   await card.getByRole("link", { name: "Rolf Pabst" }).click();
   await expect(page.getByText("schon mal Bescheid gegeben")).toBeVisible();
@@ -167,8 +167,8 @@ test("T10 a call is noted, and the answer is prepared like any other", async ({ 
   await sheet.getByRole("textbox", { name: "Telefon" }).fill("0341 555 201");
   await sheet.getByRole("button", { name: /Notieren|Merken|Schreib/ }).click();
   await expect(page).toHaveURL(/requests\/\d+/);
-  await expect(page.getByRole("article", { name: "Antwort an Uwe Falk" })).toContainText("69 €", { timeout: 15_000 });
-  await expect(page.getByRole("link", { name: "0341 555 201" })).toBeVisible();
+  await expect(page.getByRole("article", { name: "Anruf bei Uwe Falk" })).toContainText("69 €", { timeout: 15_000 });
+  await expect(page.getByRole("article").getByRole("link", { name: "0341 555 201" })).toBeVisible();
   // Someone we know stands there once, with what is still open.
   await page.goto("/requests");
   await page.getByRole("button", { name: "Anruf notieren" }).click();
@@ -499,6 +499,7 @@ test("T24 a call half written down is still there after Escape and a reload", as
   await page.reload();
   await expect(call).toContainText("Entwurf");
   await call.click();
+  await sheet.getByRole("button", { name: "Weiterschreiben" }).click();
   await expect(sheet.getByRole("textbox", { name: "Worum geht es?" })).toHaveValue(/Rennrad in 56/);
   // Who is known by the whole name is taken, visibly, and what is open with them is offered.
   await sheet.getByRole("textbox", { name: "Name" }).fill("sabine krüger");

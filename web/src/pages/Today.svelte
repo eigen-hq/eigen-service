@@ -95,7 +95,7 @@
       // What it was still writing is there now: the same card fills up, unless somebody is writing on it.
       if (filled) {
         const busy = unsent.get(k) || (deck?.contains(document.activeElement) && document.activeElement?.matches("input, textarea"));
-        if (busy) passed = { says: t("Meine Antwort liegt jetzt auch bereit.", "My answer is ready now, too."), text: (filled.card.input as { text?: string }).text, card: key(filled) };
+        if (busy) passed = { says: filled.card.kind === "sendAnswer" ? t("Meine Antwort liegt jetzt auch bereit.", "My answer is ready now, too.") : t("Ich habe jetzt eine Frage dazu.", "I have a question about it now."), text: (filled.card.input as { text?: string }).text, card: key(filled) };
         else (held = undefined), (picked = key(filled));
         return;
       }
@@ -257,7 +257,7 @@
                 <li>
                   <button class="row" class:on={d === now} aria-current={d === now} data-row onclick={(e) => pick(key(d), e.isTrusted && !e.detail)}>
                     {#if d.request}<Avatar name={d.request.name} size={32} />{:else}<span class="ic"><Icon name={signs[d.card.kind] ?? "ai"} size={16} /></span>{/if}
-                    <span class="mid"><span class="two b1">{called(d)}</span><small class="cut"><span class:ask={unproved(d).length}>{!d.request && d.card.kind === "keep" && d.card.why ? d.card.why : needs(d)}</span>{#if d.request?.waitsSince}, {since(d.request.waitsSince, clock)}{/if}</small></span>
+                    <span class="mid"><span class="two b1">{called(d)}</span><small class="cut"><span class:ask={unproved(d).length}>{!d.request && d.card.kind === "keep" && d.card.why ? d.card.why : needs((d === now && passed?.card && open.find((x) => key(x) === passed!.card)) || d)}</span>{#if d.request?.waitsSince}, {since(d.request.waitsSince, clock)}{/if}</small></span>
                     {#if unsent.get(key(d))}<span class="tag">{t("Entwurf", "Draft")}</span>{:else if unseen.includes(key(d))}<span class="tag new">{t("Neu", "New")}</span>{/if}
                     {#if d.request?.urgent || (d.card.kind === "bare" && d.request?.kinds?.includes("danger"))}<span class="hot" title={d.request.urgentWhy || t("Eilt", "Urgent")}></span>{/if}
                   </button>

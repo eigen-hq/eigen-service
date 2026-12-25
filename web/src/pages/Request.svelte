@@ -204,7 +204,7 @@
           </div>
         </section>
         <section class="card who">
-          <div class="p"><Avatar name={c.name || c.email || "?"} company={!c.name && !!c.company} size={52} /><div><h2 class="t-title">{#each (c.name || c.email || c.phone || "").split("@") as x, i (i)}{#if i}@<wbr />{/if}{x}{/each}</h2>{#if c.company}<p class="t2 small">{c.company}</p>{/if}</div></div>
+          <div class="p"><Avatar name={c.name || c.email || "?"} company={!c.name && !!c.company} size={52} /><div><h2 class="t-title">{#each (c.name || c.email || c.phone || r.name).split("@") as x, i (i)}{#if i}@<wbr />{/if}{x}{/each}</h2>{#if c.company}<p class="t2 small">{c.company}</p>{/if}</div></div>
           <dl>
             {#if !c.name}<div><dt>{t("Name", "Name")}</dt><dd><input class="bare" placeholder={t("Noch keiner", "None yet")} aria-label={t("Name", "Name")} onchange={(e) => cust({ name: e.currentTarget.value })} /></dd></div>{/if}
             {#if c.lang && c.lang !== me.more.lang}<div><dt>{t("Schreibt", "Writes")}</dt><dd>{tongue(c.lang)}</dd></div>{/if}
