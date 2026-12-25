@@ -18,6 +18,7 @@
   import Judge from "../Judge.svelte";
   import { unsent } from "../kept.ts";
   import Quote from "../Quote.svelte";
+  import Ring from "../Ring.svelte";
 
   let { id, me, decisions }: { id: number; me: Me; decisions: Decision[] } = $props();
   const whole = data(() => api.getRequest({ request: id }), live);
@@ -35,24 +36,31 @@
   // Half an answer lies open again right away; pressed just now, the keyboard goes into it.
   let own = $state(false), pressed = $state(false);
   const write = () => ((own = true), (pressed = true));
+  let ringing = $state(false);
   // Done with this one: who waits next is one key away.
   let settled = $state(false);
   $effect.pre(() => {
     const at = id;
     own = untrack(() => !!unsent.about(at));
-    pressed = settled = false;
+    pressed = settled = ringing = false;
+    words = untrack(() => unsent.get<{ text: string }>(`note/${at}`)?.text ?? "");
   });
   const next = $derived(decisions.find((d) => d.request && d.request.id !== id));
-  const gone = (answered: boolean) => ((own = pressed = false), (settled ||= answered), void whole.again());
+  const gone = (answered: boolean) => ((own = pressed = ringing = typing = false), (words = ""), (settled ||= answered), void whole.again());
   // We wrote first, and they have not answered: until then nobody waits for us.
   const begun = $derived(r?.channel === "us" && !newest);
   const tells = $derived(begun && !w?.messages.some((m) => m.dir === "out") ? w?.messages.find((m) => m.dir === "note" && m.author === "person")?.text : undefined);
   const cards = $derived.by<Decision[]>(() => {
     if (!w || !r) return [];
-    const l = w.cards.filter((c) => !c.ref?.startsWith("todo/")).map((card): Decision => ({ card, request: r, asked: newest?.text, tells, ours: newest?.ours, check: card.kind === "sendAnswer" ? w.check : undefined, topic: w.topic }));
-    if (!l.length && (r.state === "you" || own)) l.push({ card: { id: 0, kind: "bare", title: r.gist, input: {}, ref: `request/${r.id}`, rank: 0, state: "open", at: r.lastAt }, request: r, asked: newest?.text, tells, ours: newest?.ours } as Decision);
+    const began = w.messages.slice(w.messages.findLastIndex((m) => m.dir === "out") + 1).findLast((m) => m.dir === "note" && m.draft)?.draft;
+    const l = w.cards.filter((c) => !c.ref?.startsWith("todo/")).map((card): Decision => ({ card, request: r, asked: newest?.text, tells, began, ours: newest?.ours, check: card.kind === "sendAnswer" ? w.check : undefined, topic: w.topic }));
+    // Whoever writes themselves goes on with that when the agent's answer comes, and is told so.
+    const mine = own && l.length === 1 && l[0]!.card.kind === "sendAnswer" && unsent.get(`r${r.id}`);
+    if (mine || (!l.length && (own || r.state === "you" || (r.call && r.state === "working")))) return [{ card: { id: 0, kind: "bare", title: r.gist, input: {}, ref: `request/${r.id}`, rank: 0, state: "open", at: r.lastAt }, request: r, asked: newest?.text, tells, began, ours: newest?.ours } as Decision];
     return l;
   });
+  const ready = $derived(w?.cards.find((c) => c.kind === "sendAnswer" && c.state !== "timed"));
+  const passed = $derived(own && ready && unsent.get(`r${id}`) ? { says: t("Meine Antwort liegt jetzt auch bereit.", "My answer is ready now, too."), text: (ready.input as { text?: string }).text, card: `c${ready.id}` } : undefined);
   // What an answer that is out still has someone do.
   const todos = $derived(w && r ? w.cards.filter((c) => c.ref?.startsWith("todo/")).map((card): Decision => ({ card, request: r })) : []);
   $effect(() => {
@@ -85,11 +93,17 @@
   const came = $derived([...new Set(w?.messages.map((m) => m.came ?? 0).filter(Boolean))]);
   // Everything about them in one file: for them, when they ask what we know.
   const collect = () => doing.do(async () => (await copyOf(`customer/${c!.id}`), tell(t("Liegt bei deinen Downloads. Sieh es durch, bevor du es weitergibst.", "It is in your downloads. Look through it before you hand it on."))));
-  let words = $state("");
+  // Kept as one types: the answer may come meanwhile, and its card goes on with these words.
+  let words = $state(""), typing = $state(false);
+  $effect(() => {
+    if (words.trim()) unsent.put(`note/${id}`, { text: words });
+    else untrack(() => unsent.get(`note/${id}`) && !cards.length && unsent.drop(`note/${id}`));
+  });
   const say = () =>
     doing.do(async () => {
       await api.tellAgent({ request: id, text: words.trim() });
       words = "";
+      unsent.drop(`note/${id}`);
       await whole.again();
     });
   const items = $derived<Item[]>(
@@ -104,10 +118,17 @@
         ]
       : [],
   );
-  const by = (m: Message) => (m.dir === "told" ? [m.byName, m.who?.name !== m.byName && m.who?.name].filter(Boolean).join(", ") : m.dir === "asked" ? t(`${m.byName || "Jemand von euch"} an ${m.who?.name || m.who?.address}`, `${m.byName || "One of you"} to ${m.who?.name || m.who?.address}`) : m.dir === "in" ? (r?.name ?? "") : m.author === "agent" ? m.dir === "note" ? t("Notiz von mir", "A note from me") : t("Von mir, allein beantwortet", "From me, answered alone") : (m.byName || t("Jemand von euch", "One of you")) + (m.via === "talk" ? t(", im Gespräch mit mir", ", in a talk with me") : ""));
+  const by = (m: Message) => (m.dir === "told" ? [m.byName, m.who?.name !== m.byName && m.who?.name].filter(Boolean).join(", ") : m.dir === "called" ? t(m.via === "missed" ? `${m.byName || "Jemand von euch"} hat angerufen, niemand ging ran` : `${m.byName || "Jemand von euch"} hat angerufen`, m.via === "missed" ? `${m.byName || "One of you"} called, nobody answered` : `${m.byName || "One of you"} called`) : m.dir === "in" && m.notedBy ? t(`Anruf, notiert von ${m.notedBy}`, `A call, noted by ${m.notedBy}`) : m.dir === "asked" ? t(`${m.byName || "Jemand von euch"} an ${m.who?.name || m.who?.address}`, `${m.byName || "One of you"} to ${m.who?.name || m.who?.address}`) : m.dir === "in" ? (r?.name ?? "") : m.author === "agent" ? m.dir === "note" ? t("Notiz von mir", "A note from me") : t("Von mir, allein beantwortet", "From me, answered alone") : (m.byName || t("Jemand von euch", "One of you")) + (m.via === "talk" ? t(", im Gespräch mit mir", ", in a talk with me") : ""));
   const status = $derived(
-    !r ? "" : r.state === "working" ? begun ? t("Ich schreibe gerade die Nachricht.", "I am writing the message.") : t("Ich schreibe gerade die Antwort.", "I am writing the answer.") : r.later ? `${backAt(r.later)}.` : r.state === "you" && begun ? (w?.cards.some((c) => c.kind === "sendAnswer") ? t("Liegt bereit und geht mit deinem Ja raus.", "Lies ready and leaves with your yes.") : t("Noch nicht verschickt.", "Not sent yet.")) : r.state === "you" ? t(`Wartet seit ${spanOf(r.waitsSince || r.lastAt)} auf uns.`, `Waiting for us for ${spanOf(r.waitsSince || r.lastAt)}.`) : r.state === "waiting" ? (r.asks ? t(`Wartet auf Antwort von ${r.asks}. Kommt bis ${day(r.dueAt ?? "")} nichts, melde ich mich.`, `Waiting for an answer from ${r.asks}. If nothing comes by ${day(r.dueAt ?? "")}, I will say so.`) : r.dueAt ? t(`Beantwortet. Ich melde mich ${onDay(r.dueAt)} wieder: ${r.dueWhy || "Zusage"}.`, `Answered. I come back ${onDay(r.dueAt)}: ${r.dueWhy || "a promise"}.`) : begun ? t(`Verschickt. Schreibt ${first(r.name)} zurück, steht es hier.`, `Sent. When ${first(r.name)} writes back, it stands here.`) : t(`Beantwortet. ${first(r.name)} ist am Zug.`, `Answered. It is ${first(r.name)}'s turn.`)) : r.state === "done" ? (r.happy > 0 ? t(`Erledigt. ${first(r.name)} sagt, es hat geholfen.`, `Done. ${first(r.name)} says it helped.`) : t("Erledigt.", "Done.")) : t(`Beiseitegelegt${r.why ? `: ${r.why}` : "."}`, `Set aside${r.why ? `: ${r.why}` : "."}`),
+    !r ? "" : r.call && (r.state === "you" || r.state === "working") && !r.later ? t(`Wartet auf einen Anruf${r.ownerName ? ` von ${first(r.ownerName)}` : ""}${r.dueAt ? `, ${day(r.dueAt)}` : ""}.`, `Waiting for a call${r.ownerName ? ` from ${first(r.ownerName)}` : ""}${r.dueAt ? `, ${day(r.dueAt)}` : ""}.`) : r.state === "working" && !r.later ? begun ? t("Ich schreibe gerade die Nachricht.", "I am writing the message.") : t("Ich schreibe gerade die Antwort.", "I am writing the answer.") : r.later ? `${backAt(r.later)}.` : r.state === "you" && begun ? (w?.cards.some((c) => c.kind === "sendAnswer") ? t("Liegt bereit und geht mit deinem Ja raus.", "Lies ready and leaves with your yes.") : t("Noch nicht verschickt.", "Not sent yet.")) : r.state === "you" ? t(`Wartet seit ${spanOf(r.waitsSince || r.lastAt)} auf uns.`, `Waiting for us for ${spanOf(r.waitsSince || r.lastAt)}.`) : r.state === "waiting" ? (r.asks ? t(`Wartet auf Antwort von ${r.asks}. Kommt bis ${day(r.dueAt ?? "")} nichts, melde ich mich.`, `Waiting for an answer from ${r.asks}. If nothing comes by ${day(r.dueAt ?? "")}, I will say so.`) : r.dueAt ? t(`Beantwortet. Ich melde mich ${onDay(r.dueAt)} wieder: ${r.dueWhy || "Zusage"}.`, `Answered. I come back ${onDay(r.dueAt)}: ${r.dueWhy || "a promise"}.`) : begun ? t(`Verschickt. Schreibt ${first(r.name)} zurück, steht es hier.`, `Sent. When ${first(r.name)} writes back, it stands here.`) : t(`Beantwortet. ${first(r.name)} ist am Zug.`, `Answered. It is ${first(r.name)}'s turn.`)) : r.state === "done" ? (r.happy > 0 ? t(`Erledigt. ${first(r.name)} sagt, es hat geholfen.`, `Done. ${first(r.name)} says it helped.`) : t("Erledigt.", "Done.")) : t(`Beiseitegelegt${r.why ? `: ${r.why}` : "."}`, `Set aside${r.why ? `: ${r.why}` : "."}`),
   );
+  let clock = $state(Date.now());
+  $effect(() => {
+    if (!w?.messages.some((m) => m.state === "leaving")) return;
+    const i = setInterval(() => (clock = Date.now()), 1000);
+    return () => clearInterval(i);
+  });
+  const leaves = (m: Message) => ((s) => (s > 0 && s < 90 ? t(`Geht in ${s} Sekunden raus.`, `Leaves in ${s} seconds.`) : t("Geht gleich raus.", "Leaves in a moment.")))(m.sendAt ? Math.round((Date.parse(m.sendAt) - clock) / 1000) : 0);
   const pending = $derived(w?.messages.findLast((m) => m.dir === "out")?.back);
   const how = $derived(!r ? "" : { mail: t("per Mail", "by mail"), page: t("über eure Seite", "through your page"), phone: t("am Telefon", "on the phone"), assistant: t("über einen Assistenten", "through an assistant"), us: t("von euch begonnen", "begun by you") }[r.channel] ?? "");
 </script>
@@ -127,20 +148,21 @@
           {#each w.messages as m (m.id)}
             {#if m.dir === "between" && m.author === "rule"}
               <li class="note"><p class="small mute">{day(m.at)}, {time(m.at)}: {t("Bescheid gegeben, dass die Nachricht da ist und ein Mensch sie liest.", "Told them that their message is here and a person is reading it.")}{#if m.state === "failed"}{" "}<b class="bad">{t("Kam nicht an.", "Did not arrive.")}</b>{/if}</p></li>
-            {:else}<li class={{ in: "theirs", told: "theirs", note: "note", handed: "note" }[m.dir] ?? "ours"} class:agent={m.author === "agent"} class:outside={m.dir === "asked" || m.dir === "told"}>
-              {#if m.dir !== "note" && m.dir !== "handed"}<span class="face">{#if m.author === "agent"}<Mascot mood="neutral" size={32} />{:else}<Avatar name={m.dir === "in" ? r.name : (m.dir === "told" && m.who?.name) || m.byName || "?"} company={m.dir === "told"} size={32} />{/if}</span>{/if}
+            {:else}<li class={{ in: m.notedBy ? "note" : "theirs", told: "theirs", note: "note", handed: "note", called: "note" }[m.dir] ?? "ours"} class:agent={m.author === "agent"} class:outside={m.dir === "asked" || m.dir === "told"}>
+              {#if m.dir !== "note" && m.dir !== "handed" && m.dir !== "called" && !m.notedBy}<span class="face">{#if m.author === "agent"}<Mascot mood="neutral" size={32} />{:else}<Avatar name={m.dir === "in" ? r.name : (m.dir === "told" && m.who?.name) || m.byName || "?"} company={m.dir === "told"} size={32} />{/if}</span>{/if}
               <div class="msg">
-                <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}{#if m.dir === "between"}, {t("schon mal Bescheid gegeben", "word in the meantime")}{/if}{#if m.cc?.length}, {t("Kopie an", "copy to")} {m.cc.map((x) => x.name || x.address).join(", ")}{/if}{#if m.via === "doubt"}, {t("Absender nicht bestätigt", "sender not confirmed")}{/if}{#if m.came}, {t(`Anfrage ${m.came}`, `request ${m.came}`)}{/if}{#if m.dir === "told" || m.dir === "asked" || m.dir === "handed"}, {t("seht nur ihr", "only you see it")}{/if}</span></p>
+                <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}{#if m.dir === "between"}, {t("schon mal Bescheid gegeben", "word in the meantime")}{/if}{#if m.cc?.length}, {t("Kopie an", "copy to")} {m.cc.map((x) => x.name || x.address).join(", ")}{/if}{#if m.via === "doubt"}, {t("Absender nicht bestätigt", "sender not confirmed")}{/if}{#if m.came}, {t(`Anfrage ${m.came}`, `request ${m.came}`)}{/if}{#if m.dir === "told" || m.dir === "asked" || m.dir === "handed" || m.dir === "called"}, {t("seht nur ihr", "only you see it")}{/if}</span></p>
                 <div class="bub">
-                  <Quote text={m.text} ours={m.ours} lang={r.lang} />
+                  {#if m.text}<Quote text={m.text} ours={m.ours} lang={r.lang} />{/if}
+                  {#if m.dir === "note" && m.draft}<p class="mine">{m.draft}</p>{/if}
                   <Attached files={m.files ?? []} />
                   {#if m.lost?.length}<p class="small gone"><Icon name="info" size={14} />{t(`Nicht hier, liegt nur im Postfach: ${m.lost.join(", ")}`, `Not here, only in the mailbox: ${m.lost.join(", ")}`)}</p>{/if}
-                  {#if quoted.includes(m.id)}<p class="quote">{[m.signature, m.quote, m.draft && t("Vorher stand da: ", "Before, it said: ") + m.draft, m.back?.raw && t("Der Mailserver sagt: ", "The mail server says: ") + m.back.raw].filter(Boolean).join("\n\n")}</p>{/if}
+                  {#if quoted.includes(m.id)}<p class="quote">{[m.signature, m.quote, m.dir !== "note" && m.draft && t("Vorher stand da: ", "Before, it said: ") + m.draft, m.back?.raw && t("Der Mailserver sagt: ", "The mail server says: ") + m.back.raw].filter(Boolean).join("\n\n")}</p>{/if}
                 </div>
                 <p class="under small mute">
-                  {#if m.state === "leaving"}<span>{m.sendAt && Date.now() - Date.parse(m.sendAt) > 120_000 ? t("Unser Mailserver nimmt sie gerade nicht an. Ich versuche es alle paar Minuten wieder.", "Our mail server does not take it right now. I try again every few minutes.") : t("Geht gleich raus.", "Leaves in a moment.")}</span><button class="lk" onclick={() => recall(m)}>{t("Zurückholen", "Recall")}</button>
+                  {#if m.state === "leaving"}<span>{m.sendAt && Date.now() - Date.parse(m.sendAt) > 120_000 ? t("Unser Mailserver nimmt sie gerade nicht an. Ich versuche es alle paar Minuten wieder.", "Our mail server does not take it right now. I try again every few minutes.") : leaves(m)}</span><button class="lk" onclick={() => recall(m)}>{t("Zurückholen", "Recall")}</button>
                   {:else if m.state === "failed"}<span class="lost"><b class="bad">{t("Kam nicht an.", "Did not arrive.")}</b> {m.back?.says}{#if m.back?.again}{" "}{t(`Ich versuche es ${onDay(m.back.again)} noch einmal.`, `I try again ${onDay(m.back.again)}.`)}{/if}</span>{/if}
-                  {#if m.signature || m.quote || m.draft || m.back?.raw}<button class="lk" onclick={() => (quoted = quoted.includes(m.id) ? quoted.filter((x) => x !== m.id) : [...quoted, m.id])}>{quoted.includes(m.id) ? t("Weniger", "Less") : m.draft ? t("Was geändert wurde", "What was changed") : t("Ganze Mail", "Whole mail")}</button>{/if}
+                  {#if m.signature || m.quote || (m.draft && m.dir !== "note") || m.back?.raw}<button class="lk" onclick={() => (quoted = quoted.includes(m.id) ? quoted.filter((x) => x !== m.id) : [...quoted, m.id])}>{quoted.includes(m.id) ? t("Weniger", "Less") : m.dir === "called" ? t("Was bereitlag", "What lay ready") : m.draft ? t("Was geändert wurde", "What was changed") : t("Ganze Mail", "Whole mail")}</button>{/if}
                 </p>
                 {#if m.seen}<p class="under small mute">{m.seen > 0 ? t(`${first(m.seenBy || t("Jemand", "Someone"))} hat gegengelesen: passt.`, `${first(m.seenBy || "Someone")} read it over: it is right.`) : t(`${first(m.seenBy || t("Jemand", "Someone"))} hat gegengelesen: passt nicht.`, `${first(m.seenBy || "Someone")} read it over: it is not right.`)}</p>
                 {:else if m.id === alone}<div class="over"><Judge message={m.id} name={r.name} small done={whole.again} /></div>{/if}
@@ -150,19 +172,22 @@
         </ol>
         {#each todos as d (d.card.id)}<section class="card ready"><Card {d} bare {gone} /></section>{/each}
         {#each cards as d (d.card.id)}
-          <section class={["card", d.card.state !== "timed" && "ready"]}>{#if d.card.kind === "sendAnswer"}<p class="ct"><Mascot mood="neutral" size={24} />{d.card.state === "later" ? backAt(d.card.until ?? "") : d.card.state === "timed" ? t(`Geht ${onDay(d.card.until ?? "")} um ${time(d.card.until ?? "")} raus`, `Leaves ${onDay(d.card.until ?? "")} at ${time(d.card.until ?? "")}`) : w.check?.back ? t(`Das kam bei ${first(r.name)} noch nicht an`, `${first(r.name)} has not received this yet`) : tells ? t("Das würde ich schreiben", "This is what I would write") : t("Das würde ich antworten", "This is what I would answer")}</p>{/if}<Card {d} people={people.value?.people} bare write={pressed} {gone} /></section>
+          <section class={["card", d.card.state !== "timed" && "ready"]}>{#if d.card.kind === "sendAnswer"}<p class="ct"><Mascot mood="neutral" size={24} />{d.card.state === "later" ? backAt(d.card.until ?? "") : d.card.state === "timed" ? t(`Geht ${onDay(d.card.until ?? "")} um ${time(d.card.until ?? "")} raus`, `Leaves ${onDay(d.card.until ?? "")} at ${time(d.card.until ?? "")}`) : w.check?.back ? t(`Das kam bei ${first(r.name)} noch nicht an`, `${first(r.name)} has not received this yet`) : tells ? t("Das würde ich schreiben", "This is what I would write") : t("Das würde ich antworten", "This is what I would answer")}</p>{/if}<Card {d} people={people.value?.people} bare write={pressed || (typing && !!words.trim())} passed={d.card.id ? undefined : passed} {gone} /></section>
         {:else}
           {#if settled && r.state !== "working"}
             {#if next}
               <a class="card next" href={next.request ? `/requests/${next.request.id}` : "/"} use:here><Avatar name={next.request!.name} size={44} /><span class="mid"><small class="t2">{t("Als Nächstes", "Next")}</small><b class="t-title">{called(next)}</b><small class="t2">{next.request!.name}, {needs(next)}{#if next.request!.waitsSince}, {t(`wartet seit ${spanOf(next.request!.waitsSince)}`, `waiting for ${spanOf(next.request!.waitsSince)}`)}{/if}</small></span><Icon name="arrow" size={18} /></a>
             {:else}<p class="t2 last">{t("Das war der Letzte, der auf dich gewartet hat.", "That was the last one waiting for you.")}</p>{/if}
           {/if}
-          {#if r.state === "working"}<section class="card row2"><Mascot mood="think" size={44} /><p class="t2">{t("Ich lese nach und schreibe. Das dauert meist unter einer Minute.", "I am looking things up and writing. It usually takes less than a minute.")}</p></section>
+          {#if r.state === "working"}<section class="card row2"><Mascot mood="think" size={44} /><p class="t2">{t("Ich lese nach und schreibe. Das dauert meist unter einer Minute, und du musst nicht warten.", "I am looking things up and writing. It usually takes less than a minute, and you need not wait.")}</p></section>{/if}
+          {#if r.maybe}<p class="offer"><span>{t(`${first(r.name)} hat dazu wohl schon etwas offen: `, `${first(r.name)} seems to have this open already: `)}<a class="lk" href="/requests/{r.maybe}">{r.maybeGist}</a></span><button class="b sm" disabled={doing.now} onclick={() => doing.do(async () => (await join(r.id, r.maybe!), await whole.again()))}>{t("Zusammenlegen", "Join them")}</button></p>{/if}
+          {#if ringing}<section class="card"><Ring {r} missed done={() => (ringing = false, void whole.again())} cancel={() => (ringing = false)} /></section>
           {:else}
             <form class="say" onsubmit={(e) => (e.preventDefault(), words.trim() && void say())}>
-              <input class="in" bind:value={words} placeholder={t(`Was soll ich ${first(r.name)} noch schreiben?`, `What else should I write to ${first(r.name)}?`)} aria-label={t("Was soll ich schreiben?", "What should I write?")} />
-              <button class="b p l" disabled={!words.trim() || doing.now}>{t("Schreib das", "Write that")}</button>
-              <button type="button" class="b l" onclick={write}>{t("Selbst schreiben", "Write it myself")}</button>
+              <input class="in" bind:value={words} onfocus={() => (typing = true)} onblur={(e) => (typing = !e.currentTarget.isConnected)} placeholder={r.state === "working" ? t("Was soll ich dazu wissen?", "What should I know about it?") : t(`Was soll ich ${first(r.name)} noch schreiben?`, `What else should I write to ${first(r.name)}?`)} aria-label={t("Was soll ich schreiben?", "What should I write?")} />
+              <button class="b p l" disabled={!words.trim() || doing.now}>{r.state === "working" ? t("Sagen", "Tell") : t("Schreib das", "Write that")}</button>
+              {#if r.email}<button type="button" class="b l" onclick={write}>{t("Selbst schreiben", "Write it myself")}</button>{/if}
+              <button type="button" class="b l" onclick={() => (ringing = true)}>{t("Ich habe angerufen", "I called them")}</button>
             </form>
           {/if}
         {/each}
@@ -211,6 +236,23 @@
 <style>
   .near {
     margin-top: var(--s3);
+  }
+  .offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    color: var(--t2);
+    font-size: var(--t-sm);
+  }
+  /* What a colleague had begun to write, as they gave it to the agent. */
+  .mine {
+    margin-top: 10px;
+    padding: 12px 16px;
+    border-radius: var(--r-md);
+    background: var(--field);
+    text-align: left;
+    white-space: pre-line;
   }
   .line {
     display: flex;

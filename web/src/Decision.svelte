@@ -1,7 +1,7 @@
 <script lang="ts">
   // One thing a person decides: who asks what, what the agent prepared, and a
   // yes. What is not right is said in words, and it comes back better.
-  import { ahead, asFault, call, data, day, Doing, Fault as Broken, first, go, here, lastAct, t, talk, tell, upload, when } from "@cell/app";
+  import { ahead, asFault, call, data, day, Doing, Fault as Broken, first, go, here, lastAct, onDay, sinceDay, t, talk, tell, upload, when } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import Forgetting from "@cell/app/Forgetting.svelte";
@@ -19,11 +19,14 @@
   import To from "./To.svelte";
   import { join } from "./join.ts";
   import { unsent } from "./kept.ts";
+  import { rang } from "./ring.ts";
   import { covered, mac, typing } from "./keys.svelte.ts";
   import Letter from "./Letter.svelte";
   import Outside from "./Outside.svelte";
   import Ready from "./Ready.svelte";
   import Quote from "./Quote.svelte";
+  import Ring from "./Ring.svelte";
+  import Spell from "./Spell.svelte";
 
   let { d, people = [], bare = false, write = false, passed, gone }: { d: Decision; people?: { sub: string; name: string }[]; /** On the request's own page: who and what stand there already. */ bare?: boolean; /** One came to write: the keyboard goes into the letter. */ write?: boolean; /** Somebody else took it, while one was typing here. */ passed?: Passed; gone?: (answered: boolean) => void } = $props();
   const card = $derived(d.card), r = $derived(d.request), kind = $derived(card.kind);
@@ -32,21 +35,27 @@
   type Unsent = { request?: number; text: string; say: string; telling: boolean; own: boolean; to: string; subject: string; along: { id: number; name: string; mime?: string }[]; only: boolean; ask: Record<string, any> };
   const at = untrack(() => keyOf(d)), was = unsent.get<Unsent>(at);
   let text = $state(untrack(() => was?.text ?? String((d.card.input as Record<string, any>).text ?? "")));
-  let say = $state(was?.say ?? ""), telling = $state(was?.telling ?? false), field = $state<HTMLInputElement | HTMLTextAreaElement>();
+  // What one was saying where the answer lies now, or had typed for a call, goes on here.
+  const note = untrack(() => (d.request && d.card.state !== "timed" && !d.card.ref?.startsWith("todo/") ? (unsent.get<{ text: string }>(`note/${d.request.id}`)?.text ?? "") : ""));
+  let say = $state(was?.say || note), telling = $state(was?.telling || (!!note && !["question", "handover"].includes(untrack(() => d.card.kind)))), field = $state<HTMLInputElement | HTMLTextAreaElement>();
   const doing = new Doing();
   let unsure = $state(false), vouched = $state<string[]>([]), read = $state<boolean>(), sheet = $state<ReturnType<typeof Letter>>(), foot = $state<ReturnType<typeof End>>(), box = $state<HTMLElement>();
   // A mail to someone outside, as it stands after what was changed in it.
   let ask = $state<Record<string, any>>(untrack(() => was?.ask ?? {}));
   const question = $derived(kind === "askOutside" ? { ...input, ...ask } : undefined);
   let own = $state(was?.own ?? false); // answering by hand where the agent had only a question
-  const letter = $derived(kind === "sendAnswer" || kind === "bare" || own);
+  // Whoever left only a number is called, and so is whoever we said we would call, unless one would rather write.
+  let ringing = $state(false), mailing = $state(false);
+  const rings = $derived(!!r && !passed && ["sendAnswer", "bare", "handover"].includes(kind) && (!r.email || (!!r.call && !mailing && !own)));
+  const letter = $derived(kind === "sendAnswer" || (kind === "bare" && !rings) || own);
+  const working = $derived(kind === "bare" && r?.state === "working");
   // Whoever sends one and presses once more does not send the next one unread: what just came takes no yes for a moment.
   let early = $state(true), soon: ReturnType<typeof setTimeout>;
   const wait = () => ((early = true), clearTimeout(soon), (soon = setTimeout(() => (early = false), 900)));
   $effect(() => (void read, untrack(wait), () => clearTimeout(soon))); // nor does "Read on", the moment it turns into the yes
   // What one says to a question stands in the card itself: there the bar would only cover it.
   const under = innerWidth <= 720 ? 140 : 170; // what the line below, and the yes above it, cover of the window
-  const bar = $derived(!unsure && (letter || (kind !== "question" && kind !== "handover")));
+  const bar = $derived(!unsure && (letter || (kind !== "question" && kind !== "handover" && !rings)));
   const holds = $derived(d.check?.holds ?? []);
   // The last answer came back: this one needs an address that works.
   const back = $derived(kind === "sendAnswer" && !["here", "box"].includes(d.check?.back?.why ?? "") ? d.check?.back : undefined);
@@ -80,6 +89,9 @@
     forgot = x?.speaks ? { word: x.speaks, anyway } : undefined;
     return x;
   };
+  // The answer says that we do something by a day, and nothing would bring it back then: one press, and it does.
+  let remind = $state.raw<{ day: string; text: string }>();
+  const names = $derived(letter && !rings && !input.promise && !remind ? (live ?? d.check)?.promises : undefined);
   // The people here read another language than the customer.
   const foreign = $derived(!!r?.lang && (!!d.ours || !!input.ours) ? r.lang : "");
   const translate = () => said(t(`Antworte genau das, in der Sprache, in der angefragt wurde: ${text}`, `Answer exactly this, in the language of the request: ${text}`));
@@ -94,20 +106,19 @@
   // The next card takes this one's place as soon as it is settled: what is still said about it is read before.
   const changed = () => {
     const files = along.map((f) => f.id), same = JSON.stringify(files) === JSON.stringify(input.files ?? []);
-    const x = { ...(text !== input.text && { text }), ...(begins && subject.trim() !== (input.subject ?? "") && { subject: subject.trim() }), ...(back && to.trim() !== r!.email && { to: to.trim() }), ...(!same && { files }), ...(only && { private: true }) };
+    const x = { ...(text !== input.text && { text }), ...(begins && subject.trim() !== (input.subject ?? "") && { subject: subject.trim() }), ...(back && to.trim() !== r!.email && { to: to.trim() }), ...(!same && { files }), ...(only && { private: true }), ...(remind && { promise: remind.text, promiseDay: remind.day }) };
     return Object.keys(x).length ? x : undefined;
   };
   const send = (sure = false) =>
     doing.do(async () => {
       if (putting.now) return; // a file is still on its way up
       if (!sure && (await missing(() => void send(true)), forgot)) return;
-      const { id, name, email } = r!;
+      const { id, name } = r!;
       if (kind === "sendAnswer" && card.id && !passed) await call("acceptProposal", { id: card.id, changes: changed() });
-      else await api.sendAnswer({ request: id, text, subject: begins ? subject.trim() : undefined, files: along.map((f) => f.id), private: only || undefined });
+      else await api.sendAnswer({ request: id, text, subject: begins ? subject.trim() : undefined, files: along.map((f) => f.id), private: only || undefined, promise: remind?.text, promiseDay: remind?.day });
       leave(true);
       const m = (await api.getRequest({ request: id })).messages.findLast((x: Message) => x.dir === "out");
-      if (m?.state === "leaving") recallable(t(`Geht an ${first(name)} raus.`, `On its way to ${first(name)}.`), () => recall(m.id, id));
-      else if (!email) tell(t(`${first(name)} hat keine Mailadresse. Ich habe notiert, dass du es gesagt hast.`, `${first(name)} has no mail address. I noted that you told them.`));
+      if (m?.state === "leaving") recallable(t(`Geht an ${first(name)} raus.`, `On its way to ${first(name)}.`), () => recall(m.id, id), m.sendAt);
     }, true);
   const recall = async (message: number, request: number) => (want((x) => x.request?.id === request), await api.recallAnswer({ message }), tell(t("Zurückgeholt.", "Recalled.")));
   let settled = false;
@@ -134,7 +145,7 @@
       const whom = question!.name || question!.to, id = r!.id;
       leave();
       const m = (await api.getRequest({ request: id })).messages.findLast((x: Message) => x.dir === "asked"), did = t(`Geht an ${whom} raus.`, `On its way to ${whom}.`);
-      m?.state === "leaving" ? recallable(did, () => recall(m.id, id)) : tell(did);
+      m?.state === "leaving" ? recallable(did, () => recall(m.id, id), m.sendAt) : tell(did);
     }, true);
   // Someone outside may know it: say whom, and the question gets written.
   let seeing = $state(false);
@@ -169,14 +180,23 @@
       tell(did, o.undo ? { act: lastAct() || undefined } : {});
       leave(o.answered, o.keep);
     }, quiet);
-  const said = (words: string, did = t(`Gut. Ich schreibe ${first(r!.name)}.`, `Good. I am writing to ${first(r!.name)}.`)) =>
-    settle(() => ((kind === "question" || kind === "handover") && !passed ? call("acceptProposal", { id: card.id, changes: { text: words } }) : api.tellAgent({ request: r!.id, text: words })), did, {}, true);
+  const said = (words: string, did = rings ? t("Gut. Ich schreibe auf, was du sagen kannst.", "Good. I write down what you can say.") : t(`Gut. Ich schreibe ${first(r!.name)}.`, `Good. I am writing to ${first(r!.name)}.`), draft?: string) =>
+    settle(() => ((kind === "question" || kind === "handover") && !passed ? call("acceptProposal", { id: card.id, changes: { text: words, draft } }) : api.tellAgent({ request: r!.id, text: words, draft })), did, {}, true);
+  // What one typed oneself goes along as it is, for it to be changed, and can be had back.
+  const change = () => said(say.trim(), undefined, letter && text.trim() && text !== input.text ? text : undefined);
   const yes = (did: string) => settle(() => call("acceptProposal", { id: card.id }), did, { undo: true }, true);
   const no = (did: string) => settle(() => call("declineProposal", { id: card.id }), did, { undo: true });
   /** Tells the customer at once what the card offers; the question or the task stays. */
   let word = $state(untrack(() => String((d.card.input as Record<string, any>).meanwhile ?? ""))), told = $state(false);
   const wording = new Doing();
-  const tellNow = () => wording.do(async () => (await api.sendWord({ request: r!.id, text: word, ours: word === input.meanwhile ? input.meanwhileOurs : undefined }), (told = true), tell(t(`${first(r!.name)} weiß Bescheid.`, `${first(r!.name)} knows.`))), true);
+  const tellNow = () =>
+    wording.do(async () => {
+      const { id, name } = r!;
+      await api.sendWord({ request: id, text: word, ours: word === input.meanwhile ? input.meanwhileOurs : undefined });
+      told = true;
+      const m = (await api.getRequest({ request: id })).messages.findLast((x: Message) => x.dir === "between" && x.state === "leaving");
+      if (m) recallable(t(`Geht an ${first(name)} raus. Die Antwort kommt danach.`, `On its way to ${first(name)}. The answer comes after it.`), async () => (await api.recallAnswer({ message: m.id }), (told = false), tell(t("Zurückgeholt.", "Recalled."))), m.sendAt);
+    }, true);
   const later = (days: number) => {
     const x = new Date();
     x.setDate(x.getDate() + days);
@@ -218,10 +238,26 @@
     void talk.say(t(`Sieh in den anderen Apps nach, was wir zu der Anfrage von ${r!.name} wissen: wer das ist, was bestellt, bezahlt oder offen ist. Sag mir, was davon zur Antwort gehört.`, `Look in the other apps for what we know about the request from ${r!.name}: who they are, what was ordered, paid or is open. Tell me what of it belongs in the answer.`));
   };
   const [cause, end] = $derived((card.why ?? "").split("\n\n"));
-  const mine = () => ((own = true), (write = true));
+  const mine = () => (r?.email ? ((own = true), (write = true)) : (ringing = true));
+  // Whom to call: "Herrn Wolters", or only a number.
+  const callee = $derived(!r ? "" : r.name === r.phone ? t("diese Nummer", "this number") : [t("Ohne Namen", "No name"), r.email].includes(r.name) ? "" : t(r.name.replace(/^Herr\b/, "Herrn"), r.name));
+  const byWhen = $derived(r?.dueAt && r.dueAt.slice(0, 10) !== new Date().toISOString().slice(0, 10) ? onDay(r.dueAt) : "");
+  const missed = () => doing.do(async () => {
+    const says = await rang(r!, false);
+    leave();
+    says();
+  }, true);
+  const take = () => doing.do(async () => (await api.changeRequest({ request: r!.id, owner: here.me!.person.sub }), tell(t("Gut, das liegt jetzt bei dir.", "Good, you have it now."), { undo: true })), true);
+  // A long question is read at a glance by its first sentence. The rest stands below it.
+  const [question1, more] = $derived.by(() => {
+    const l = card.title.length > 80 ? card.title.split(/(?<=[^.\d\s]{3}[.!?])\s+(?=[\p{Lu}„“"])/u) : [card.title], i = Math.max(0, l.findIndex((x) => x.endsWith("?")));
+    return [l[i]!, l.filter((_, j) => j !== i).join(" ")];
+  });
   const ways = $derived<Item[]>(passed ? [] : kind === "todo" ? [{ label: t("Morgen wieder", "Again tomorrow"), press: () => later(1) }] : [
     ...(r && (kind === "question" || kind === "handover") && !own ? [{ label: t("Jemanden per Mail fragen", "Ask someone by mail"), press: () => (asking = true) } as Item] : []),
     ...(kind === "askOutside" && !own ? [{ label: t("Selbst antworten", "Answer it myself"), press: mine } as Item] : []),
+    ...(r && !rings && kind !== "forgetPerson" ? [{ label: t("Ich habe angerufen", "I called them"), press: () => (ringing = true) } as Item] : []),
+    ...(rings && r?.email ? [{ label: t("Lieber schreiben", "Rather write"), press: () => (mailing = true) } as Item] : []),
     ...(r && here.me?.tools && letter ? [{ label: t("In den anderen Apps nachsehen", "Look in the other apps"), press: look }] : []),
     ...(kind === "sendAnswer" && r?.email && !nowhere && text.trim() ? [{ label: t("Morgen um 8 senden", "Send tomorrow at 8"), press: () => sendAt(ahead(1, 8)) } as Item] : []),
     ...(back && r ? [{ label: t("Am Telefon geklärt", "Settled on the phone"), press: () => close(false, t("Gut, abgeschlossen.", "Good, closed.")) } as Item] : []),
@@ -236,8 +272,9 @@
   // What stands nowhere leaves on the word of whoever sends it: so the button says that.
   const vouch = $derived(!vouched.length ? "" : vouched.length > 1 ? t("Stimmt alles", "All of it is right") : /^.{3,18}$/.test(vouched[0]!) ? t(`${vouched[0]} stimmt`, `${vouched[0]} is right`) : t("Stimmt so", "It is right"));
   const main = $derived.by((): Step | undefined => {
+    if (rings) return { label: t("Gesprochen", "We spoke"), icon: "check", press: () => (ringing = true) };
     if ((letter ? text.trim() : kind === "sudden" || question) && read === false) return { label: t("Weiterlesen", "Read on"), icon: "caret", press: () => (wait(), (sheet ?? foot)?.on()) };
-    if (letter && r) return { label: !r.email ? (vouch ? t("Stimmt, ist gesagt", "Right, I told them") : t("Ist gesagt", "I told them")) : vouch ? t(`${vouch}, senden`, `${vouch}, send`) : passed ? t("Trotzdem senden", "Send all the same") : t("Senden", "Send"), icon: r.email ? "up" : "check", press: () => send(), off: putting.now || !text.trim() || nowhere };
+    if (letter && r) return { label: vouch ? t(`${vouch}, senden`, `${vouch}, send`) : passed && !passed.card ? t("Trotzdem senden", "Send all the same") : t("Senden", "Send"), icon: "up", press: () => send(), off: putting.now || !text.trim() || nowhere || !r.email };
     if (passed) return;
     const look = looks[card.op ?? ""], n = d.same?.length ?? 0;
     switch (kind) {
@@ -272,7 +309,7 @@
     if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.defaultPrevented || !box) return;
     const el = e.target as Element, inside = box.contains(el);
     if (typing(el) ? !inside || !!el.closest("form, .mean") : !inside && (covered() || !!el.closest("article") || (bare && !letter))) return;
-    if (telling || asking || giving || card.state === "timed") return;
+    if (telling || asking || giving || ringing || card.state === "timed") return;
     e.preventDefault();
     if (early || doing.now || e.repeat) return;
     if (passed && !seeing && passed.text) (seeing = true), wait(); // the hand was faster than the news: first what they already have
@@ -282,7 +319,11 @@
   };
   // Whoever chose to write finds the keyboard in the letter.
   $effect(() => {
-    if (sheet && write) untrack(() => sheet!.focus());
+    if (sheet && write && !note) untrack(() => sheet!.focus());
+  });
+  untrack(() => note && unsent.drop(`note/${d.request!.id}`));
+  $effect(() => {
+    if (note && write) untrack(() => (field ?? box?.querySelector<HTMLInputElement>("form .in"))?.focus());
   });
 </script>
 
@@ -300,11 +341,14 @@
       </div>
     </header>
     {#if d.tells}<div class="tells"><p class="small t2">{t(`Das soll ${first(r.name)} erfahren:`, `What ${first(r.name)} should hear:`)}</p><p>{d.tells}</p></div>
-    {:else}<blockquote><Quote text={d.asked ?? ""} ours={d.ours} lang={r.lang} cut={300} /><Attached files={d.files ?? []} small /></blockquote>{/if}
+    {:else}<blockquote>{#if d.noted}<p class="small mute">{t(`Anruf, notiert von ${d.noted}:`, `A call, noted by ${d.noted}:`)}</p>{/if}<Quote text={d.asked ?? ""} ours={d.ours} lang={r.lang} cut={300} /><Attached files={d.files ?? []} small /></blockquote>{/if}
   {/if}
+  {#if d.lies}<p class="offer"><span>{t(`Liegt ${sinceDay(d.lies)} bei ${first(r?.ownerName || people.find((p) => p.sub === card.for)?.name || "jemand anderem")}.`, `${first(r?.ownerName || people.find((p) => p.sub === card.for)?.name || "Someone else")} has had this ${sinceDay(d.lies)}.`)}</span>{#if r && kind !== "todo"}<button class="b sm" disabled={doing.now} onclick={take}>{t("Übernehmen", "Take it over")}</button>{/if}</p>{/if}
   {#if d.handed}<p class="why word"><Avatar name={d.handed.by} size={24} /><span><b>{first(d.handed.by)}:</b> {d.handed.text}</span></p>{/if}
   {#if half}<p class="offer"><span>{t("Dein Entwurf von vorhin:", "Your draft from before:")} <q>{half.words.replace(/\s+/g, " ").slice(0, 80)}{half.words.length > 80 ? "…" : ""}</q></span><button class="b sm" onclick={() => goOn(half!)}>{t("Weiterschreiben", "Go on writing")}</button><button class="b sm" onclick={() => unsent.drop(half!.k)}>{t("Verwerfen", "Drop it")}</button></p>{/if}
   {#if r?.maybe}<p class="offer"><span>{t(`${first(r.name)} hat dazu wohl schon etwas offen: `, `${first(r.name)} seems to have this open already: `)}<a class="lk" href="/requests/{r.maybe}">{r.maybeGist}</a></span><button class="b sm" disabled={doing.now} onclick={() => doing.do(async () => (await join(r.id, r.maybe!), leave()))}>{t("Zusammenlegen", "Join them")}</button></p>{/if}
+
+  {#if d.began && d.began !== text && !half && !rings && !passed}<p class="offer"><span>{t("Dein eigener Text:", "Your own text:")} <q>{d.began.replace(/\s+/g, " ").slice(0, 80)}{d.began.length > 80 ? "…" : ""}</q></span><button class="b sm" onclick={() => ((text = d.began!), (own = own || !letter))}>{t("Doch den nehmen", "Take that one after all")}</button></p>{/if}
 
   {#snippet meanwhile()}{#if word && r?.email && !told}
     <div class="mean">
@@ -324,11 +368,26 @@
     </div>
   {:else}
   {#if went}<Fault fault={went} small />{/if}
+  {#if rings && r}
+    <div class="ask ring">
+      <h3>{callee ? t(`Ruf ${callee} an`, `Call ${callee}`) : t("Ruf zurück", "Call back")}</h3>
+      {#if r.phone}<a class="tel" href="tel:{r.phone.replace(/[^\d+]/g, "")}"><Icon name="phone" size={16} />{r.phone}</a>
+      {:else}<p class="t2">{t("Eine Nummer steht hier noch nicht.", "There is no number here yet.")}{#if !bare}{" "}<a class="lk" href="/requests/{r.id}">{t("Eintragen", "Put it in")}</a>{/if}</p>{/if}
+      {#if r.ownerName || byWhen || r.dueWhy}<p class="t2">{[r.ownerName && t(`${first(r.ownerName)} ruft an`, `${first(r.ownerName)} calls`), byWhen && t(`bis ${byWhen.replace(/^am /, "")}`, `by ${byWhen.replace(/^on /, "")}`), r.dueWhy].filter(Boolean).join(", ")}</p>{/if}
+      {#if kind === "handover"}<p>{card.title}</p>{#if card.why}<p class="t2">{card.why}</p>{/if}
+      {:else if working}<p class="t2">{t("Was du sagen kannst, schreibe ich gerade dazu. Du musst nicht darauf warten.", "I am writing down what you can say. You need not wait for it.")}</p>{/if}
+    </div>
+  {/if}
   {#if letter && r}
+    {#if rings}<p class="small t2 lay">{t("Das kannst du sagen:", "This is what you can say:")}</p>{/if}
     {#if back && bare}
       <!-- It stands below the message that came back. -->
     {:else if why && kind === "sendAnswer"}
       <p class="why" class:grave><Icon name={grave ? "warn" : "info"} size={16} /><span>{why.code === "owned" && r.ownerName ? t(`${first(r.ownerName)} kümmert sich darum.`, `${first(r.ownerName)} is on it.`) : why.says}{#if grave}{" "}{t("Lies sie bitte genau.", "Please read it closely.")}{/if}{#if why.code === "back" && d.check?.back?.why === "box"}{" "}<a class="lk" href="/settings">{t("Zu den Postfächern", "To the mailboxes")}</a>{/if}</span></p>
+    {:else if kind === "bare" && r.kinds?.includes("danger")}
+      <p class="why grave"><Icon name="warn" size={16} /><span>{t("Das klingt nach Gefahr.", "This sounds like danger.")} {#if r.phone}<a class="lk" href="tel:{r.phone.replace(/[^\d+]/g, "")}">{t(`Ruf am besten gleich an: ${r.phone}`, `Best call right away: ${r.phone}`)}</a>{:else}{t("Schreib am besten gleich selbst, ein Satz genügt.", "Best write yourself right away, one sentence is enough.")}{/if}</span></p>
+    {:else if working}
+      <p class="why"><Icon name="ai" size={16} /><span>{t("Ich schreibe noch. Du musst nicht warten: Schreib selbst, oder sag mir, was ich wissen soll.", "I am still writing. You need not wait: write it yourself, or tell me what I should know.")}</span></p>
     {:else if kind === "bare"}
       <p class="why"><Icon name="info" size={16} /><span>{begins ? t("Ich habe die Nachricht noch nicht geschrieben.", "I have not written the message yet.") : t("Dazu habe ich noch keine Antwort geschrieben.", "I have not written an answer to this yet.")}</span></p>
     {/if}
@@ -343,17 +402,22 @@
       <label class="field to"><span>{back.why === "gone" ? t("Richtige Adresse", "The right address") : t("Noch einmal an", "Once more to")}</span><input type="email" autocomplete="off" bind:value={to} placeholder={t("name@beispiel.de", "name@example.com")} /></label>
     {/if}
     {#if begins}<label class="field"><span>{t("Betreff", "Subject")}</span><input autocomplete="off" bind:value={subject} placeholder={t("Worum geht es?", "What is it about?")} /></label>{/if}
-    <Letter bind:this={sheet} bind:vouched bind:read {under} begun={text !== String(input.text ?? "")} request={r.id} {text} topics={input.topics ?? []} more={{ to: input.to, files: input.files, private: input.private, written: input.written, draft: input.draft }} check={d.check} change={(x) => (text = x)} bind:unsure seen={(c) => (live = c)} ending={!!r.email} place={r.email ? "" : t("Was hast du gesagt?", "What did you tell them?")} beside={input.ours ? ours : undefined}>
+    <Letter bind:this={sheet} bind:vouched bind:read {under} begun={text !== String(input.text ?? "")} request={r.id} {text} topics={input.topics ?? []} more={{ to: input.to, files: input.files, private: input.private, written: input.written, draft: input.draft }} check={d.check} change={(x) => (text = x)} bind:unsure seen={(c) => (live = c)} ending={!!r.email} beside={input.ours ? ours : undefined}>
       {#snippet head()}<To check={goes} name={r.name} {only} flip={() => (only = !only)} />{/snippet}
       <Goes check={goes} files={along} drop={(i) => along.splice(i, 1)} />
-      {#snippet tools()}<button type="button" class="b sm" disabled={putting.now} onclick={() => picker?.click()}><Icon name="clip" size={14} />{t("Anhängen", "Attach")}</button><input type="file" multiple hidden bind:this={picker} onchange={(e) => (attach(e.currentTarget.files), (e.currentTarget.value = ""))} />{/snippet}
+      {#snippet tools()}{#if text !== input.text}<Spell {text} request={r.id} change={(x) => (text = x)} />{/if}{#if !rings}<button type="button" class="b sm" disabled={putting.now} onclick={() => picker?.click()}><Icon name="clip" size={14} />{t("Anhängen", "Attach")}</button><input type="file" multiple hidden bind:this={picker} onchange={(e) => (attach(e.currentTarget.files), (e.currentTarget.value = ""))} />{/if}{/snippet}
     </Letter>
     {#if putting.fault}<Fault fault={asFault(putting.fault)} small />{/if}
     {#if foreign && kind !== "sendAnswer" && text.trim()}<p class="offer"><span>{t(`Angefragt wurde auf ${tongue(foreign)}.`, `The request is in ${tongue(foreign)}.`)}</span><button class="b sm" disabled={doing.now} onclick={translate}><Icon name="ai" size={14} />{t("Von mir übersetzen lassen", "Have me translate it")}</button></p>{/if}
-    {#if input.promise}<p class="small t2 promise"><Icon name="calendar" size={14} />{t(`Darin versprichst du etwas bis ${day(input.promiseDay)}: ${input.promise}. Ich erinnere dich.`, `It promises something by ${day(input.promiseDay)}: ${input.promise}. I will remind you.`)}</p>{/if}
+    {#if input.promise}<p class="small t2 promise"><Icon name="calendar" size={14} />{t(`Darin versprichst du etwas bis ${day(input.promiseDay)}: ${input.promise}. Ich erinnere dich.`, `It promises something by ${day(input.promiseDay)}: ${input.promise}. I will remind you.`)}</p>
+    {:else if remind}<p class="offer"><span>{t(`Ich erinnere dich ${onDay(remind.day)}.`, `I will remind you ${onDay(remind.day)}.`)}</span><button class="b sm" onclick={() => (remind = undefined)}>{t("Doch nicht", "Never mind")}</button></p>
+    {:else if names}<p class="offer"><span>{t("Darin versprichst du etwas.", "It promises something.")}</span><button class="b sm" onclick={() => (remind = names)}><Icon name="calendar" size={14} />{t(`${onDay(names.day).replace(/^./, (c) => c.toUpperCase())} erinnern`, `Remind me ${onDay(names.day)}`)}</button></p>{/if}
+  {:else if rings}
+    {@render meanwhile()}
   {:else if kind === "question"}
     <div class="ask">
-      <h3>{card.title}</h3>
+      <h3>{question1}</h3>
+      {#if more}<p>{more}</p>{/if}
       {#if card.why}<p class="t2">{card.why}</p>{/if}
       <form onsubmit={(e) => (e.preventDefault(), say.trim() && void said(say.trim()))}>
         <input class="in" bind:value={say} placeholder={t("Ein Satz genügt mir", "One sentence is enough")} aria-label={card.title} />
@@ -364,7 +428,8 @@
   {:else if kind === "handover"}
     <div class="ask">
       <p class="small t2">{t("Das kann nur einer von euch:", "Only one of you can do this:")}</p>
-      <h3>{card.title}</h3>
+      <h3>{question1}</h3>
+      {#if more}<p>{more}</p>{/if}
       {#if card.why}<p class="t2">{card.why}</p>{/if}
       <form onsubmit={(e) => (e.preventDefault(), void done())}>
         <input class="in" bind:value={say} placeholder={t("Ein Satz dazu (freiwillig)", "A word about it (optional)")} aria-label={t("Was soll ich dazu schreiben?", "What should I write about it?")} />
@@ -437,7 +502,7 @@
   {#if passed}
     <div class="passed" role="status">
       <p><b>{passed.says}</b> {t("Was du geschrieben hast, ist noch da.", "What you wrote is still here.")}</p>
-      <div class="acts">{#if passed.text}<button class="b sm" aria-expanded={seeing} onclick={() => (seeing = !seeing)}>{seeing ? t("Zuklappen", "Close") : t("Antwort ansehen", "See the answer")}</button>{/if}<button class="b sm" onclick={() => leave()}>{t("Meins verwerfen und weiter", "Drop mine and go on")}</button></div>
+      <div class="acts">{#if passed.text}<button class="b sm" aria-expanded={seeing} onclick={() => (seeing = !seeing)}>{seeing ? t("Zuklappen", "Close") : passed.card ? t("Ansehen", "See it") : t("Antwort ansehen", "See the answer")}</button>{/if}<button class="b sm" onclick={() => leave()}>{passed.card ? t("Deine nehmen", "Take yours") : t("Meins verwerfen und weiter", "Drop mine and go on")}</button></div>
       {#if seeing}<blockquote>{passed.text}</blockquote>{/if}
     </div>
   {/if}
@@ -458,10 +523,12 @@
       <button class="b p l" disabled={doing.now}>{t(`An ${first(giving.name)} geben`, `Give it to ${first(giving.name)}`)}</button>
       <button type="button" class="b q l" onclick={() => (giving = undefined)}>{t("Doch nicht", "Never mind")}</button>
     </form>
+  {:else if ringing && r}
+    <Ring {r} missed={!rings} done={(reached) => leave(reached)} cancel={() => (ringing = false)} />
   {:else if telling}
-    <form class="tell" onsubmit={(e) => (e.preventDefault(), say.trim() && void said(say.trim()))}>
-      <input class="in" bind:this={field} bind:value={say} placeholder={t("Was soll anders sein? Zum Beispiel: Biete ihr einen Rückruf an.", "What should be different? Such as: Offer her a call back.")} aria-label={t("Was soll anders sein?", "What should be different?")} onkeydown={(e) => e.key === "Escape" && ((telling = false), e.stopPropagation())} />
-      <button class="b p l" disabled={!say.trim() || doing.now}>{t("Neu schreiben", "Write anew")}</button>
+    <form class="tell" onsubmit={(e) => (e.preventDefault(), say.trim() && void change())}>
+      <input class="in" bind:this={field} bind:value={say} placeholder={kind === "bare" ? t("Was soll ich wissen? Zum Beispiel: Größe L kommt am Montag.", "What should I know? Such as: Size L comes on Monday.") : t("Was soll anders sein? Zum Beispiel: Biete ihr einen Rückruf an.", "What should be different? Such as: Offer her a call back.")} aria-label={kind === "bare" ? t("Was soll ich wissen?", "What should I know?") : t("Was soll anders sein?", "What should be different?")} onkeydown={(e) => e.key === "Escape" && ((telling = false), e.stopPropagation())} />
+      <button class="b p l" disabled={!say.trim() || doing.now}>{kind === "bare" ? t("Sagen", "Tell") : t("Neu schreiben", "Write anew")}</button>
       <button type="button" class="b q l" onclick={() => (telling = false)}>{t("Doch nicht", "Never mind")}</button>
     </form>
   {:else}
@@ -470,11 +537,12 @@
       {#if main}<button class="b p l" class:early disabled={early || doing.now || main.off} onclick={main.press} title={both} aria-keyshortcuts="Control+Enter Meta+Enter"><Icon name={main.icon} size={14} />{main.label}</button>{/if}
       {#if passed}
         <!-- Said above: send it all the same, or drop it. -->
-      {:else if letter || question}
-        <button class="b l" disabled={doing.now} onclick={tellMe}><Icon name="ai" size={14} />{t("Sag, was anders soll", "Say what to change")}</button>
+      {:else if rings || letter || question}
+        {#if rings}<button class="b l" disabled={doing.now} onclick={missed}>{t("Nicht erreicht", "No answer")}</button>{/if}
+        <button class="b l" disabled={doing.now} onclick={tellMe}><Icon name="ai" size={14} />{kind === "bare" && !text.trim() ? t("Sag mir etwas dazu", "Tell me about it") : t("Sag, was anders soll", "Say what to change")}</button>
       {:else if kind === "question" || kind === "handover"}
         {#if r && here.me?.tools}<button class="b l" disabled={talk.busy} onclick={look}><Icon name="search" size={14} />{t("Sieh in den anderen Apps nach", "Look in the other apps")}</button>{/if}
-        <button class="b l" onclick={mine}><Icon name="write" size={14} />{t("Selbst antworten", "Answer it myself")}</button>
+        <button class="b l" onclick={mine}><Icon name={r?.email ? "write" : "phone"} size={14} />{r?.email ? t("Selbst antworten", "Answer it myself") : t("Ich habe angerufen", "I called them")}</button>
       {:else if kind === "sudden" && (d.same?.length ?? 0) < 2}
         {#if d.topic}<a class="b l" href="/topics/{d.topic.id}">{t("Wer fragt danach?", "Who is asking?")}</a>{/if}
       {:else if kind === "sudden"}
@@ -591,6 +659,25 @@
     height: 10px;
     background: var(--hl3);
     transform: translateY(-50%);
+  }
+  .tel {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: 10px;
+    min-height: 44px;
+    color: var(--ink);
+    font-size: var(--t-title);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+  }
+  .tel:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .lay {
+    margin-bottom: -8px;
   }
   .lk2:hover {
     color: var(--ink);

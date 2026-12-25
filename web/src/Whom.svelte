@@ -17,7 +17,7 @@
     mail?: boolean;
     picked?: () => void;
     /** Leaves for the request that is still open with them. */
-    away: () => void;
+    away: (request: number) => void;
     belongs: { ask: string; go: string };
     /** What to say when nobody fits. */
     none?: string;
@@ -40,19 +40,24 @@
   const pick = (c: Known) => ((to = c), setTimeout(() => picked?.()));
   const other = () => ((not = to!.name), (to = undefined), setTimeout(() => search?.select()));
   const about = (c: Known) => [c.name && (c.email || c.phone), c.company].filter(Boolean).join(", ");
-  // Enter takes the first one that fits, unless a whole address stands there that is somebody new.
-  const enter = (e: KeyboardEvent) => e.key === "Tab" && !e.shiftKey && them ? (e.preventDefault(), pick(them)) : e.key === "Enter" && fits[0] && (!address || fits.some((c) => c.email === address)) && (e.preventDefault(), pick(fits[0]));
+  // Enter takes the first one that fits, unless a whole address stands there that is somebody new. Tab goes on
+  // to the next field and takes nobody; the arrows lead to those who fit.
+  const go = (e: KeyboardEvent) => {
+    const l = [...(list?.querySelectorAll<HTMLElement>("button") ?? [])], i = l.indexOf(e.target as HTMLElement), to = e.key === "ArrowDown" ? l[i + 1] : e.key === "ArrowUp" ? (i > 0 ? l[i - 1] : search) : undefined;
+    if (to) e.preventDefault(), to.focus();
+  };
+  const enter = (e: KeyboardEvent) => e.key.startsWith("Arrow") ? go(e) : e.key === "Enter" && fits[0] && (!address || fits.some((c) => c.email === address)) && (e.preventDefault(), pick(fits[0]));
 </script>
 
 {#if to}
   <div class="to"><Avatar name={to.name || to.email || to.phone || ""} size={36} /><span class="mid"><b class="cut">{to.name || to.email || to.phone}</b><small class="cut mute">{about(to)}</small></span><button type="button" class="b sm" onclick={other}>{t("Jemand anderes", "Someone else")}</button></div>
-  {#if to.open}<p class="small t2 open">{t(`Mit ${first(to.name || to.email || "")} ist noch etwas offen: „${to.openGist}“. ${belongs.ask}`, `Something is still open with ${first(to.name || to.email || "")}: “${to.openGist}”. ${belongs.ask}`)} <a class="lk" href="/requests/{to.open}" onclick={away}>{belongs.go}</a></p>{/if}
+  {#if to.open}<p class="small t2 open">{t(`Mit ${first(to.name || to.email || "")} ist noch etwas offen: „${to.openGist}“. ${belongs.ask}`, `Something is still open with ${first(to.name || to.email || "")}: “${to.openGist}”. ${belongs.ask}`)} <a class="lk" href="/requests/{to.open}" onclick={() => (away(to!.open!))}>{belongs.go}</a></p>{/if}
 {:else}
   <div>
     <!-- svelte-ignore a11y_autofocus -->
     <label class="field"><span>{label}</span><input autofocus bind:this={search} bind:value={whom} autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={enter} onfocus={() => (here = true)} onblur={(e) => (here = !!list?.contains(e.relatedTarget as Node))} /></label>
     <div aria-live="polite" bind:this={list}>
-      {#if fits.length}<ul class="rows fits" aria-label={t("Kunden, die passen", "Customers who fit")}>{#each fits as c (c.id)}<li><button type="button" class="row" onclick={() => pick(c)}><Avatar name={c.name || c.email || c.phone || ""} size={32} /><span class="mid"><span class="cut b1">{c.name || c.email || c.phone}</span><small class="cut mute">{about(c)}</small></span></button></li>{/each}</ul>
+      {#if fits.length}<ul class="rows fits" aria-label={t("Kunden, die passen", "Customers who fit")}>{#each fits as c (c.id)}<li><button type="button" class="row" tabindex="-1" onkeydown={go} onclick={() => pick(c)}><Avatar name={c.name || c.email || c.phone || ""} size={32} /><span class="mid"><span class="cut b1">{c.name || c.email || c.phone}</span><small class="cut mute">{about(c)}</small></span></button></li>{/each}</ul>
       {:else if none && whom.trim().length > 1 && found.value && !address}<p class="small t2 none">{none}</p>{/if}
     </div>
   </div>

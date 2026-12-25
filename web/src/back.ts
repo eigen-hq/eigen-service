@@ -1,14 +1,17 @@
 // The last step one took here and its way back: the line of news offers it for a moment, Ctrl+Z for as long
 // as the page is open.
 import { go, news, t, tell, undo, wrong } from "@cell/app";
+import { hold } from "../../kit/web/src/say.svelte.ts"; // the kit keeps it to itself
 import type { Decision } from "./api.ts";
 
 let way: { line: number; back: () => unknown } | undefined, seen = 0;
 
 /** Says what left, with a way back of its own: a mail is recalled, not undone. */
-export function recallable(text: string, back: () => Promise<unknown>, label = t("Zurückholen", "Recall")) {
-  const run = () => void ((way = undefined), back().catch(wrong));
-  way = { line: tell(text, { button: { label, press: run } }), back: run };
+export function recallable(text: string, back: () => Promise<unknown>, leaves = "", label = t("Zurückholen", "Recall")) {
+  const run = () => void ((way = undefined), back().catch(wrong)), s = leaves ? Math.round((Date.parse(leaves) - Date.now()) / 1000) : 0;
+  const line = tell(s > 5 && s < 90 ? t(`${text} ${s} Sekunden lang kannst du es zurückholen.`, `${text} You can recall it for ${s} seconds.`) : text, { button: { label, press: run } });
+  if (s > 5 && s < 90) hold(line, s * 1000 - 1500); // the line is there for as long as it can come back
+  way = { line, back: run };
 }
 /** Hears every line of news: what it can undo is the last step from then on, and what it cannot leaves none. */
 export function noted() {

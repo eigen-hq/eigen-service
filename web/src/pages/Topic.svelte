@@ -11,6 +11,7 @@
   import { untrack } from "svelte";
   import { api, live, over } from "../api.ts";
   import { unsent } from "../kept.ts";
+  import Spell from "../Spell.svelte";
   import Along from "../Along.svelte";
   import Try from "../Try.svelte";
 
@@ -94,6 +95,7 @@
       <div class="stack">
         <section class="card">
           <label class="field"><span>{t("Das sage ich Kunden", "This is what I tell customers")}</span><textarea class="big" bind:value={says} placeholder={t("Was stimmt: Preise, Tage, Regeln, Links", "What is true: prices, days, rules, links")}></textarea></label>
+          {#if says !== x.tell}<div class="fix"><Spell text={says} change={(t) => (says = t)} /></div>{/if}
           <label class="field gap"><span>{t("So machen wir es (sehen Kunden nie)", "How we do it (customers never see this)")}</span><textarea bind:value={how} placeholder={t("Bei Stammkunden sind wir großzügig, ab 200 Euro entscheidet Tom", "We are generous with regulars, above 200 euros Tom decides")}></textarea></label>
           {#if dirty}<div class="acts save"><button class="b p l" disabled={doing.now} onclick={save}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => ((says = x.tell), (how = x.how ?? ""))}>{t("Verwerfen", "Discard")}</button></div>
           {:else}<p class="small mute save">{from}{#if x.releasedBy}{from ? ", " : ""}{t(`bestätigt von ${first(x.releasedBy)}`, `confirmed by ${first(x.releasedBy)}`)}{/if}. {t("Du kannst es mir auch einfach unten sagen.", "You can also just tell me below.")}</p>{/if}
@@ -146,6 +148,9 @@
 {/if}
 
 <style>
+  .fix {
+    margin-top: 8px;
+  }
   .line {
     display: flex;
     min-width: 0;

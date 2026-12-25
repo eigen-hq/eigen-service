@@ -19,6 +19,8 @@ export const unsent = {
   get: <T>(key: string) => kept.get(mine(key)) as T | undefined,
   put: (key: string, x: unknown) => (kept.set(mine(key), x), store(() => sessionStorage.setItem(mine(key), JSON.stringify(x)))),
   drop: (key: string) => (kept.delete(mine(key)), store(() => sessionStorage.removeItem(mine(key)))),
+  /** Everything one began of a kind, the newest last. */
+  all: <T>(kind: string) => [...kept].flatMap(([k, x]) => (k.startsWith(mine(`${kind}/`)) ? [[k.slice(mine("").length), x as T] as const] : [])),
   /** What was typed about a request, on whichever of its cards. */
   about: (request: number) => {
     const at = mine("");

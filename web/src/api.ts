@@ -60,7 +60,7 @@ export const keyOf = (d: Decision) => (d.card.id ? `c${d.card.id}` : `r${d.reque
 export const called = (d: Decision) => (d.card.kind === "forgetPerson" ? d.card.title : d.request ? d.request.gist || d.request.subject || t("Neue Anfrage", "New request") : d.card.kind === "keep" && d.topic ? t(`Zu „${d.topic.title}“ etwas merken?`, `Keep something on “${d.topic.title}”?`) : d.card.title);
 
 /** What became of a decision while it lay open here, and somebody else took it. */
-export type Passed = { says: string; /** What a colleague wrote to the customer. */ text?: string };
+export type Passed = { says: string; /** What a colleague wrote to the customer. */ text?: string; /** It is not settled: the agent has its answer ready now, on this card. */ card?: string };
 
 /** What stands nowhere in a prepared answer: whoever sends it says that it is right. */
 export const unproved = (d: Decision) => (d.card.kind === "sendAnswer" ? [...(d.check?.facts ?? []).filter((f) => f.state === "open").map((f) => f.text), ...(d.check?.doubts ?? [])] : []);
@@ -68,11 +68,11 @@ export const unproved = (d: Decision) => (d.card.kind === "sendAnswer" ? [...(d.
 /** What a decision asks of the person, in a few words. */
 export const needs = (d: Decision): string =>
   ({
-    sendAnswer: unproved(d).length ? t(many(unproved(d).length, "Eine Angabe bitte prüfen", `${unproved(d).length} Angaben bitte prüfen`), many(unproved(d).length, "Please check one fact", `Please check ${unproved(d).length} facts`)) : d.check?.back ? t("Antwort kam nicht an", "Answer did not arrive") : d.check?.first ? t("Nachricht liegt bereit", "Message is ready") : t("Antwort liegt bereit", "Answer is ready"),
+    sendAnswer: d.request?.call ? t("Bitte anrufen", "Please call") : unproved(d).length ? t(many(unproved(d).length, "Eine Angabe bitte prüfen", `${unproved(d).length} Angaben bitte prüfen`), many(unproved(d).length, "Please check one fact", `Please check ${unproved(d).length} facts`)) : d.check?.back ? t("Antwort kam nicht an", "Answer did not arrive") : d.check?.first ? t("Nachricht liegt bereit", "Message is ready") : t("Antwort liegt bereit", "Answer is ready"),
     question: t("Ich brauche eine Auskunft", "I need to know something"),
-    handover: t("Das kannst nur du", "Only you can do this"),
+    handover: d.request?.call ? t("Bitte anrufen", "Please call") : t("Das kannst nur du", "Only you can do this"),
     askOutside: t("Darf ich nachfragen?", "May I ask them?"),
-    bare: d.tells ? t("Noch nicht geschrieben", "Not written yet") : t("Noch ohne Antwort", "No answer yet"),
+    bare: d.request?.call ? t("Bitte anrufen", "Please call") : d.request?.state === "working" ? t("Ich schreibe noch", "I am still writing") : d.tells ? t("Noch nicht geschrieben", "Not written yet") : t("Noch ohne Antwort", "No answer yet"),
     sudden: t("Plötzlich viele", "Suddenly many"),
     growing: t("Kommt immer öfter", "Comes more and more"),
     trustTopic: t("Darf ich das allein?", "May I do this alone?"),

@@ -1,6 +1,6 @@
 <script lang="ts">
   // What needs a person, one thing at a time, and what was done without them.
-  import { ago, at, call, data, day, Doing, first, more, moves, num, t, tell, undo, when, type Data, type Me } from "@cell/app";
+  import { ago, at, call, data, day, daysTo, Doing, first, more, moves, num, t, tell, undo, when, type Data, type Me } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Empty from "@cell/app/Empty.svelte";
   import Fault from "@cell/app/Fault.svelte";
@@ -37,11 +37,14 @@
   const all = $derived.by(() => {
     const l = [...came.flatMap((k) => open.find((d) => key(d) === k) ?? []), ...open.filter((d) => !came.includes(key(d)))];
     if (held && key(held) === picked && !(picked in gone) && !l.some((d) => key(d) === picked)) l.splice(Math.min(untrack(() => spot), l.length), 0, held);
-    return l;
+    return passed?.card ? l.filter((d) => key(d) !== passed!.card) : l; // the same request, once
   });
   const now = $derived(all.find((d) => key(d) === picked) ?? all[0]);
   const nowKey = $derived(now && key(now));
   const left = $derived(all.length + (v?.more ?? 0));
+  // The agent is still at these, and they need nobody. They come last, for whoever would rather do it themselves.
+  const quiet = (d: Decision) => d.card.kind === "bare" && d.request?.state === "working" && (d.card.rank ?? 0) <= 10;
+  const need = $derived(Math.max(0, (v?.needs ?? 0) - (v?.decisions ?? []).filter((d) => key(d) in gone && !quiet(d)).length));
   $effect(() => {
     if (!now) return;
     if (open.includes(now)) (held = now), (spot = all.indexOf(now)), (passed = undefined);
@@ -66,7 +69,7 @@
     if (!v) return;
     const l = v.decisions, keys = l.map(key);
     untrack(() => {
-      const more = known.size || newest ? l.filter((d) => !known.has(key(d)) && d.card.at >= newest).map(key) : [];
+      const more = known.size || newest ? l.filter((d) => !known.has(key(d)) && d.card.at >= newest && !(d.request && known.has(`r${d.request.id}`)) && !quiet(d)).map(key) : [];
       if (more.length) (came = [...more, ...came.filter((k) => keys.includes(k))]), (unseen = [...unseen.filter((k) => keys.includes(k)), ...more]);
       for (const k of keys) known.add(k);
       newest = l.reduce((x, d) => (d.card.at > x ? d.card.at : x), newest);
@@ -87,8 +90,15 @@
   $effect(() => {
     const d = held;
     if (!v || !d || key(d) !== picked || picked in gone || v.decisions.some((x) => key(x) === picked)) return;
-    const k = picked;
+    const k = picked, filled = d.card.id ? undefined : v.decisions.find((x) => x.card.id && x.request?.id === d.request?.id && !x.card.ref?.startsWith("todo/"));
     untrack(() => {
+      // What it was still writing is there now: the same card fills up, unless somebody is writing on it.
+      if (filled) {
+        const busy = unsent.get(k) || (deck?.contains(document.activeElement) && document.activeElement?.matches("input, textarea"));
+        if (busy) passed = { says: t("Meine Antwort liegt jetzt auch bereit.", "My answer is ready now, too."), text: (filled.card.input as { text?: string }).text, card: key(filled) };
+        else (held = undefined), (picked = key(filled));
+        return;
+      }
       if (asked === k) return;
       asked = k;
       void what(d).then((x) => {
@@ -133,7 +143,7 @@
   const pick = (k: string, byKeys = false) => ((passed = undefined), (picked = k), void tick().then(() => (byKeys && deck?.querySelector("article")?.focus({ preventScroll: true }), bring())));
   /** On from this one to the next. */
   function go(k: string) {
-    const i = all.findIndex((d) => key(d) === k), next = all[i + 1] ?? all.find((d) => key(d) !== k);
+    const i = all.findIndex((d) => key(d) === k), next = open.find((d) => key(d) === passed?.card) ?? all[i + 1] ?? all.find((d) => key(d) !== k);
     const inside = !document.activeElement || document.activeElement === document.body || deck?.contains(document.activeElement);
     held = passed = undefined;
     came = came.filter((x) => x !== k);
@@ -147,7 +157,9 @@
   function settle(k: string, answered = false) {
     // The next one comes at once; the server's word follows.
     gone[k] = answered;
-    mine.add(k);
+    if (answered && passed?.card) (gone[passed.card] = true), (passed = undefined);
+    const d = v?.decisions.find((d) => key(d) === k);
+    if (d?.card.id || d?.request?.state !== "working") mine.add(k); // one told the agent something: it goes on, and so does one
     go(k);
     void today.again();
     setTimeout(() => delete gone[k], 5000); // it is still open after all
@@ -181,7 +193,9 @@
   const headline = $derived.by(() => {
     if (!v) return "";
     if (!left) return waiting ? t("Ich kümmere mich gerade um alle, die warten.", "I am taking care of everyone who waits.") : t("Niemand wartet auf uns.", "Nobody is waiting for us.");
-    const w = waiting;
+    const w = waiting, still = v.writing;
+    if (need && still) return t(`${need === 1 ? "Ein Mensch braucht" : `${num(need)} Menschen brauchen`} dich. An ${still === 1 ? "einer Antwort" : `${num(still)}\u00a0Antworten`} schreibe ich noch.`, `${need === 1 ? "One person needs" : `${num(need)} people need`} you. I am still writing ${still === 1 ? "one answer" : `${num(still)}\u00a0answers`}.`);
+    if (!need) return t(`An ${still === 1 ? "einer Antwort" : `${num(still)} Antworten`} schreibe ich noch. Du musst nicht warten.`, `I am still writing ${still === 1 ? "one answer" : `${num(still)} answers`}. You need not wait.`);
     if (!w && all.every((d) => d.card.kind === "report")) return t("Ich habe etwas für dich nachgesehen.", "I looked something up for you.");
     if (!w) return left === 1 ? t("Eine Sache möchte ich dich fragen.", "There is one thing I want to ask you.") : t(`${num(left)} Dinge möchte ich dich fragen.`, `There are ${num(left)} things I want to ask you.`);
     return t(`${w === 1 ? "Ein Mensch wartet" : `${num(w)} Menschen warten`}. ${ready ? (ready === 1 ? "Eine Antwort liegt" : `${num(ready)}\u00a0Antworten liegen`) + " bereit." : "Ich brauche dich."}`, `${w === 1 ? "One person is" : `${num(w)} people are`} waiting. ${ready ? (ready === 1 ? "One answer is" : `${num(ready)}\u00a0answers are`) + " ready." : "I need you."}`);
@@ -193,6 +207,11 @@
     if (v.day.alone) s.push(t(`Heute habe ich ${v.day.alone === 1 ? "eine Anfrage" : `${num(v.day.alone)} Anfragen`} schon allein beantwortet.`, `Today I already answered ${v.day.alone === 1 ? "one request" : `${num(v.day.alone)} requests`} by myself.`));
     else if (v.week.alone) s.push(t(`In den letzten sieben Tagen habe ich ${num(v.week.alone)} Anfragen allein beantwortet.`, `In the last seven days I answered ${num(v.week.alone)} requests by myself.`));
     return s.join(" ");
+  });
+  // What we said we would do, in one line: late, today, tomorrow.
+  const due = $derived.by(() => {
+    const l = v?.due ?? [], n = [l.filter((d) => daysTo(d.day) < 0).length, l.filter((d) => daysTo(d.day) === 0).length, l.filter((d) => daysTo(d.day) > 0).length];
+    return [n[0] && t(`${n[0]} überfällig`, `${n[0]} overdue`), n[1] && t(`${n[1]} für heute`, `${n[1]} for today`), n[2] && t(`${n[2]} für morgen`, `${n[2]} for tomorrow`)].filter(Boolean).join(", ");
   });
   const share = $derived(v && v.week.alone + v.week.byUs ? Math.round((100 * v.week.alone) / (v.week.alone + v.week.byUs)) : 0);
   let asks = $state<boolean>();
@@ -206,7 +225,8 @@
     <header class="head">
       <p class="eyebrow">{hello}</p>
       {#if v}<h1 class="headline long">{headline}</h1>
-        {#if lead}<p class="lead">{lead}</p>{/if}{:else if !today.fault}<div class="wait" style:height="56px" style:max-width="520px"></div>{/if}
+        {#if lead}<p class="lead">{lead}</p>{/if}
+        {#if due}<p class="due"><a class="lk" href="/requests?show=due"><Icon name="calendar" size={14} />{t(`Zugesagt: ${due}`, `Promised: ${due}`)}</a></p>{/if}{:else if !today.fault}<div class="wait" style:height="56px" style:max-width="520px"></div>{/if}
     </header>
     {#if today.fault && !v}<section class="card"><Fault fault={today.fault} again={today.again} /></section>{/if}
     {#each v?.boxes.filter((b) => b.fault) ?? [] as b (b.id)}
@@ -298,7 +318,7 @@
           {/if}
           {#if v.lately.length}
             <section class="card">
-              <h2 class="ct"><Icon name="check" />{t("Zuletzt allein beantwortet", "Answered alone lately")}</h2>
+              <h2 class="ct"><Icon name="check" />{t("Zuletzt allein beantwortet", "Answered alone lately")}<a class="lk end small" href="/requests?show=alone">{t("Alle ansehen", "See all")}</a></h2>
               <ul class="rows">
                 {#each v.lately.slice(0, 6) as l, i (i)}
                   <li><a class="row" href="/requests/{l.request}"><Avatar name={l.name} size={32} /><span class="mid"><span class="cut b1">{l.gist}</span><small class="cut">{l.topic}, {ago(l.at)}</small></span>{#if l.happy > 0}<span class="tag"><Icon name="check" size={12} />{t("Hat geholfen", "Helped")}</span>{/if}</a></li>
@@ -327,6 +347,12 @@
 <style>
   .headline {
     max-width: none;
+  }
+  .due a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--t2);
   }
   .desk {
     display: grid;

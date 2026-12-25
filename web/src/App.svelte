@@ -35,7 +35,7 @@
     }, () => {});
   });
   const today = data(() => api.getToday(), live);
-  const todo = $derived((today.value?.decisions.length ?? 0) + (today.value?.more ?? 0));
+  const todo = $derived(today.value?.needs ?? 0);
   const broken = $derived(today.value?.boxes.some((b) => b.fault));
 
   $effect(noted);

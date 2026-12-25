@@ -36,7 +36,7 @@
 
 <Sheet title={t("Wem soll ich schreiben?", "Whom shall I write to?")} {onclose}>
   <form id="begin" class="form" onsubmit={(e) => (e.preventDefault(), ready && void write())}>
-    <Whom bind:to bind:whom mail label={t("Name oder Mailadresse", "Name or mail address")} picked={() => field?.focus()} away={onclose}
+    <Whom bind:to bind:whom mail label={t("Name oder Mailadresse", "Name or mail address")} picked={() => field?.focus()} away={(at) => (say.trim() && unsent.put(`note/${at}`, { text: say }), end())}
       belongs={{ ask: t("Gehört es dazu?", "Does it belong to that?"), go: t("Dann dort schreiben", "Then write there") }}
       none={t("Den Namen kenne ich noch nicht. Mit einer Mailadresse geht es trotzdem.", "I do not know that name yet. With a mail address it works all the same.")} />
     {#if !to && address}<label class="field"><span>{t("Wie heißt der Mensch dort?", "What is their name?")}</span><input bind:value={name} autocomplete="off" placeholder={t("Für die Anrede, wenn du es weißt", "For the greeting, if you know it")} /></label>{/if}

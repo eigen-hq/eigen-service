@@ -6,6 +6,7 @@
   import Sheet from "@cell/app/Sheet.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import { api, type Notice } from "./api.ts";
+  import Spell from "./Spell.svelte";
 
   const list = data(() => api.listNotices(), ["notice"]);
   const doing = new Doing();
@@ -43,6 +44,7 @@
     <form id="notice" class="form" onsubmit={(e) => (e.preventDefault(), void save())}>
       <!-- svelte-ignore a11y_autofocus -->
       <label class="field"><span>{t("So lesen es Kunden", "As customers read it")}</span><textarea autofocus bind:value={text} placeholder={t("Vom 24. Dezember bis 2. Januar haben wir zu. Bestellungen gehen ab dem 3. Januar raus.", "We are closed from 24 December to 2 January. Orders leave from 3 January on.")}></textarea></label>
+      <div class="fix"><Spell {text} change={(x) => (text = x)} /></div>
       <div class="two">
         <label class="field"><span>{t("Ab (leer: sofort)", "From (empty: now)")}</span><input type="date" bind:value={starts} /></label>
         <label class="field"><span>{t("Bis einschließlich", "Until and including")}</span><input type="date" bind:value={ends} min={starts} /></label>
@@ -54,6 +56,12 @@
 {/if}
 
 <style>
+  .fix {
+    margin-top: -8px;
+  }
+  .fix:empty {
+    display: none;
+  }
   section {
     container: notices / inline-size;
   }
