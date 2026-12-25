@@ -108,7 +108,7 @@
       return p.state === "open" || p.state === "failed" ? undefined : { says: name(p.decidedBy) ? t(`${name(p.decidedBy)} hat das gerade entschieden.`, `${name(p.decidedBy)} has just decided this.`) : t("Das hat sich gerade erledigt.", "This has just been settled.") };
     }
     const w = await api.getRequest({ request: d.request.id }), who = first(d.request.name), r = w.request;
-    const card = w.cards.find((c) => (d.card.id ? c.id === d.card.id : c.kind !== "todo"));
+    const card = w.cards.find((c) => (d.card.id ? c.id === d.card.id : !c.ref?.startsWith("todo/")));
     if (d.card.id ? card && card.state !== "later" && card.state !== "timed" : !card && r.state === "you" && (!r.owner || r.owner === me.person.sub)) return;
     const since = w.messages.filter((m) => m.at > (d.card.id ? d.card.at : r.waitsSince || d.card.at)), out = since.findLast((m) => m.dir === "out"), by = out?.author === "agent" ? t("Ich habe", "I have") : out?.byName === me.person.name ? t("Du hast", "You have") : t(`${first(out?.byName || t("Jemand", "Someone"))} hat`, `${first(out?.byName || "Someone")} has`);
     if (out) return { says: t(`${by} ${who} gerade geantwortet.`, `${by} just answered ${who}.`), text: out.text };

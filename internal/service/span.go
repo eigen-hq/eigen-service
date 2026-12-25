@@ -12,12 +12,16 @@ import (
 
 // Span is how it went over some days, and over as many right before them.
 type Span struct {
-	From   string      `json:"from"`
-	To     string      `json:"to" jsonschema:"the last day that counts"`
-	Went   Numbers     `json:"went"`
-	Before Numbers     `json:"before" jsonschema:"the same number of days right before, to compare with"`
-	Topics []TopicSpan `json:"topics" jsonschema:"what was asked about, the most asked first"`
-	Oldest string      `json:"oldest,omitempty" jsonschema:"the day of the oldest request there is. What lies before it was before this app, or has been deleted: say so when they ask about it, and compare with nothing from then"`
+	From   string  `json:"from"`
+	To     string  `json:"to" jsonschema:"the last day that counts"`
+	Went   Numbers `json:"went"`
+	Before Numbers `json:"before" jsonschema:"the same number of days right before, to compare with"`
+	// Days that have not gone by yet compare badly.
+	BeforeFrom string      `json:"beforeFrom" jsonschema:"the first of those days before"`
+	BeforeTo   string      `json:"beforeTo" jsonschema:"the last of them"`
+	Whole      bool        `json:"whole" jsonschema:"the last day is over; false: it is still going on, so it has fewer so far: say so"`
+	Topics     []TopicSpan `json:"topics" jsonschema:"what was asked about, the most asked first"`
+	Oldest     string      `json:"oldest,omitempty" jsonschema:"the day of the oldest request there is. What lies before it was before this app, or has been deleted: say so when they ask about it, and compare with nothing from then"`
 }
 
 // TopicSpan is one topic in it.
@@ -67,7 +71,7 @@ func noDay() error {
 }
 
 func (s *Service) span(ctx context.Context, from, end, before time.Time) (Span, error) {
-	out := Span{From: s.dayOf(from), To: s.dayOf(end.Add(-time.Second))}
+	out := Span{From: s.dayOf(from), To: s.dayOf(end.Add(-time.Second)), BeforeFrom: s.dayOf(before), BeforeTo: s.dayOf(from.Add(-time.Second)), Whole: !end.After(now())}
 	var err error
 	if out.Went, err = s.numbers(ctx, from, end); err != nil {
 		return out, err

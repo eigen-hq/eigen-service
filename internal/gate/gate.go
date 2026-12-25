@@ -92,6 +92,11 @@ var signs = []struct {
 	{Person, rx(`(mit (einem |einer )?(echten |richtigen )?(mensch|person|mitarbeiter|menschen|ansprechpartner)[^.\n]{0,20}(sprechen|reden|schreiben|telefonieren)|keine? (ki|bot|roboter|automatische)|ein(en)? (echter|echten|richtige[rn]?) mensch|(speak|talk|chat) (to|with) (a |an )?(real |actual )?(human|person|someone|agent)|not a (bot|robot|machine)|human being|parler (à|avec) (une? )?(vraie? )?(personne|humain|quelqu)|hablar con (una? )?(persona|humano|alguien|agente)|parlare con (una? )?(persona|umano|qualcuno|operatore)|(iemand|een (echt )?mens|medewerker) (aan de telefoon |persoonlijk )?spreken|(porozmawiać|rozmawiać) z (człowiekiem|kimś|konsultantem|pracownikiem)|falar com (uma? )?(pessoa|humano|alguém|atendente)|(bir insanla|temsilciyle|yetkiliyle) (konuş|görüş))`)},
 }
 
+var erase = rx(`(lösch|vergessen werden|entfern[^.\n]{0,20}daten|\bdelete|\berase|\berasure|right to be forgotten|remove (all )?my (data|account|details)|\beffac|\bsupprim|\bborr(ar|en|ad)|\bsuprim|\bcancell(are|azione|ate)|\bverwijder|\busun[ią]|\bapagar|\beliminar|\bsil(in|mek|ebilir))`)
+
+// Erases: whoever writes about their own data wants it gone, not only to hear what there is.
+func Erases(text string) bool { return erase.MatchString(text) }
+
 // asksPerson: the whole mail is the one word the last line of our answers offers.
 var asksPerson = rx(`^\W*(mensch|human|person|bitte (einen )?mensch(en)?|a (human|person),? please)\W*$`)
 

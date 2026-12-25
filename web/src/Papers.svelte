@@ -7,7 +7,7 @@
   import Icon from "@cell/ui/Icon.svelte";
   import { api, cameOf } from "./api.ts";
   let { list = false, done }: { /** With what was read before. */ list?: boolean; done?: () => unknown } = $props();
-  const read = data(() => (list ? api.listSources() : Promise.resolve({ sources: [] })), ["source"]);
+  const read = data(() => (list ? api.listSources() : Promise.resolve({ sources: [], topics: 0 })), ["source"]);
   const files = $derived(read.value?.sources.filter((x) => !x.url) ?? []);
   const doing = new Doing();
   const give = async ({ file }: { file?: File }) => {

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"github.com/emersion/go-smtp"
 
 	"github.com/eigen-hq/eigen-kit/auth"
+	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/op"
@@ -227,5 +229,63 @@ func TestForgettingWaitsForTheAnswer(t *testing.T) {
 	was := len(p.got)
 	if f := do[Forgotten](w, "forgetCustomer", customerIn{x.Customer.ID}); f != (Forgotten{1, 2}) || len(p.got) != was+1 || len(do[Requests](w, "findRequests", map[string]any{}).Requests) != 0 {
 		t.Fatalf("%+v, %d mails", f, len(p.got))
+	}
+}
+
+func TestTheirRights(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	p := &post{from: func() error { return nil }, to: func(string) error { return nil }}
+	p.listen(w)
+	w.mail("lena@kunde.example", "Daten", "Bitte löscht meine Daten.")
+	x := w.only()
+	c := do[Checked](w, "checkAnswer", map[string]any{"request": x.Request.ID, "text": "Hallo Lena, wir löschen jetzt alles."})
+	if c.Rights != "erase" || c.Typed {
+		t.Fatalf("%+v", c)
+	}
+	// What the answer says is laid ready to be done, and goes with the answer when that comes back.
+	erasing := func() []desk.Proposal {
+		return slices.DeleteFunc(w.only().Cards, func(c desk.Proposal) bool { return c.Op != "forgetCustomer" })
+	}
+	m := do[Sent](w, "sendAnswer", map[string]any{"request": x.Request.ID, "text": "Hallo Lena, wir löschen jetzt alles.", "besides": "Newsletter abmelden"})
+	if l := erasing(); len(l) != 1 || !strings.Contains(l[0].Why, "2 Nachrichten") || l[0].Without == "" {
+		t.Fatalf("%+v", l)
+	}
+	do[Request](w, "recallAnswer", map[string]any{"message": m.Message})
+	if l := w.only().Cards; len(erasing()) != 0 || len(l) != 1 || !strings.Contains(string(l[0].Input), "Newsletter") {
+		t.Fatalf("%+v", l)
+	}
+	do[Sent](w, "sendAnswer", map[string]any{"request": x.Request.ID, "text": "Hallo Lena, wir löschen jetzt alles."})
+	// Thanks do not take it off the desk.
+	w.mail("lena@kunde.example", "Re: Daten", "Danke!")
+	today := do[Today](w, "getToday", map[string]any{})
+	if !slices.ContainsFunc(today.Decisions, func(d Decision) bool { return d.Card.Op == "forgetCustomer" && d.Request != nil }) {
+		t.Fatalf("%+v", today.Decisions)
+	}
+	do[Forgotten](w, "forgetCustomer", customerIn{x.Customer.ID})
+	if n := len(do[Today](w, "getToday", map[string]any{}).Decisions); n != 0 {
+		t.Fatalf("%d left", n)
+	}
+
+	// Somebody typed an address on the page: nobody knows whether it is theirs, so nothing is told and nothing goes.
+	w.ok(w.s.DB.Update(w.ctx, "house", 1, store.Set{"page": true}))
+	srv := httptest.NewServer(w.s.Handler())
+	defer srv.Close()
+	token, _ := w.ask(srv, map[string]any{"name": "Mara", "email": "mara@kunde.example", "sure": true, "text": "Welche Daten habt ihr über mich gespeichert?"})
+	r := w.token(token)
+	c = do[Checked](w, "checkAnswer", map[string]any{"request": r, "text": "Antworte bitte kurz auf diese Mail."})
+	if c.Rights != "copy" || !c.Typed {
+		t.Fatalf("%+v", c)
+	}
+	if out := do[Collected](w, "collectCustomer", customerIn{w.only().Customer.ID}); !out.Unsure {
+		t.Fatalf("%+v", out)
+	}
+	do[Sent](w, "sendAnswer", map[string]any{"request": r, "text": "Antworte bitte kurz auf diese Mail."})
+	if l := erasing(); len(l) != 0 {
+		t.Fatalf("%+v", l)
+	}
+	w.mail("mara@kunde.example", "Re: Daten [#"+itoa(r)+"]", "Ja, das bin ich.")
+	if out := do[Collected](w, "collectCustomer", customerIn{w.only().Customer.ID}); out.Unsure {
+		t.Fatalf("%+v", out)
 	}
 }

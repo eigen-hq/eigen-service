@@ -47,12 +47,12 @@
   const tells = $derived(begun && !w?.messages.some((m) => m.dir === "out") ? w?.messages.find((m) => m.dir === "note" && m.author === "person")?.text : undefined);
   const cards = $derived.by<Decision[]>(() => {
     if (!w || !r) return [];
-    const l = w.cards.filter((c) => c.kind !== "todo").map((card): Decision => ({ card, request: r, asked: newest?.text, tells, ours: newest?.ours, check: card.kind === "sendAnswer" ? w.check : undefined, topic: w.topic }));
+    const l = w.cards.filter((c) => !c.ref?.startsWith("todo/")).map((card): Decision => ({ card, request: r, asked: newest?.text, tells, ours: newest?.ours, check: card.kind === "sendAnswer" ? w.check : undefined, topic: w.topic }));
     if (!l.length && (r.state === "you" || own)) l.push({ card: { id: 0, kind: "bare", title: r.gist, input: {}, ref: `request/${r.id}`, rank: 0, state: "open", at: r.lastAt }, request: r, asked: newest?.text, tells, ours: newest?.ours } as Decision);
     return l;
   });
   // What an answer that is out still has someone do.
-  const todos = $derived(w && r ? w.cards.filter((c) => c.kind === "todo").map((card): Decision => ({ card, request: r })) : []);
+  const todos = $derived(w && r ? w.cards.filter((c) => c.ref?.startsWith("todo/")).map((card): Decision => ({ card, request: r })) : []);
   $effect(() => {
     if (r) talk.ref = `request/${r.id}`;
     return () => (talk.ref = "");

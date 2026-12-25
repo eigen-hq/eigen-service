@@ -46,6 +46,7 @@ type Source struct {
 
 type Sources struct {
 	Sources []Source `json:"sources" jsonschema:"the newest first"`
+	Topics  int      `json:"topics" jsonschema:"how many topics there are in all"`
 }
 
 type sourceIn struct {
@@ -77,7 +78,11 @@ func (s *Service) sourceOps() {
 		About: "The documents and websites topics were learned from, the newest first: how far reading is, and what came of each."},
 		func(ctx context.Context, _ app.None) (Sources, error) {
 			l, err := store.All[Source](ctx, s.DB, sources+`ORDER BY at DESC, id DESC LIMIT 30`)
-			return Sources{l}, err
+			if err != nil {
+				return Sources{}, err
+			}
+			n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM topic WHERE gone=0`)
+			return Sources{l, n}, err
 		})
 	op.Add(s.R, op.Op{Name: "readDocument", Kind: op.Write, Title: words.T{De: "Dokument gelesen", En: "Read a document"},
 		About: "Reads a document the company has, such as a price list, its terms or a page of questions and answers, and writes topics from it. Takes a minute or two. A person confirms each new topic, and what they confirmed before changes only with their yes. Use it when someone hands over a document to learn from."},

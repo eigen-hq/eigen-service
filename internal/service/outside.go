@@ -175,6 +175,24 @@ func (s *Service) askOutside(ctx context.Context, a Ask) (Sent, error) {
 // lawful: the day this request is due is the law's, and nothing moves it.
 func lawful(r Request) bool { return slices.Contains(r.Kinds, gate.Privacy) }
 
+// rights is what they want about their data: "erase", or "copy" for hearing what there is.
+func rights(r Request, ms []Message) string {
+	if !lawful(r) {
+		return ""
+	}
+	for _, m := range ms {
+		if m.Dir == "in" && gate.Erases(m.Subject+"\n"+m.Text) {
+			return "erase"
+		}
+	}
+	return "copy"
+}
+
+// guessed: someone typed the address on the public page, and nothing ever came from it.
+func guessed(r Request, ms []Message) bool {
+	return r.Email != "" && r.Channel == ByPage && !slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "in" && m.Via == string(ByMail) })
+}
+
 // askedUntil is the day a question to someone outside comes back when they stay silent.
 func (s *Service) askedUntil(name string, days int) store.Set {
 	if days <= 0 {

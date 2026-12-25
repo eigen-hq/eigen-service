@@ -74,6 +74,7 @@ type Checked struct {
 	To     string        `json:"to,omitempty" jsonschema:"the address it goes to"`
 	Was    string        `json:"was,omitempty" jsonschema:"their address so far, where this answer goes to another one"`
 	Typed  bool          `json:"typed,omitempty" jsonschema:"someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs"`
+	Rights string        `json:"rights,omitempty" jsonschema:"they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer). With typed, they first confirm by mail who they are"`
 	Files  []files.File  `json:"files,omitempty" jsonschema:"what goes along"`
 	Speaks string        `json:"speaks,omitempty" jsonschema:"the words that say something is attached; without a file it was forgotten"`
 	Copies []mail.Who    `json:"copies,omitempty" jsonschema:"who gets a copy, because the customer copied them in"`
@@ -293,7 +294,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 	}
 	lang := who.From(ctx).Lang
 	out := &Checked{Speaks: speaks, Facts: facts, Holds: gate.Holds(in, lang), Doubts: a.Doubts, Ending: s.ending(ctx, r, who.From(ctx), false, a.Text), Copies: s.copies(ctx, ms, r, a)}
-	out.To, out.Typed = r.Email, r.Email != "" && r.Channel == ByPage && !slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "in" && m.Via == string(ByMail) })
+	out.To, out.Typed, out.Rights = r.Email, guessed(r, ms), rights(r, ms)
 	if a.To != "" && !strings.EqualFold(a.To, r.Email) {
 		out.To, out.Was, out.Typed = a.To, r.Email, false
 	}
@@ -480,6 +481,7 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 	if err != nil {
 		return out, err
 	}
+	note(ctx, r)
 	a.Text = strings.TrimSpace(a.Text)
 	if a.Text == "" {
 		return out, fault.Bad("Die Antwort ist leer. | | ", "The answer is empty. | | ")
@@ -542,7 +544,6 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 		return out, err
 	}
 	out.Card = p.ID
-	note(ctx, r)
 	return out, s.DB.Update(ctx, "request", r.ID, set)
 }
 
@@ -643,10 +644,7 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		}
 	}
 	promised := store.Parse(a.PromiseDay)
-	law := false
-	for _, k := range r.Kinds {
-		law = law || k == gate.Privacy
-	}
+	law := lawful(r)
 	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
 		// Two may have said yes in the same moment.
 		if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request=? AND dir='out' AND state='leaving'`, r.ID); err != nil || n > 0 {
@@ -687,6 +685,11 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		if err := s.leave(ctx, r, out.Message, a.Besides); err != nil {
 			return err
 		}
+		if rights(r, ms) == "erase" && !guessed(r, ms) {
+			if err := s.leaveErasing(ctx, r, out.Message); err != nil {
+				return err
+			}
+		}
 		if out.Told {
 			return nil
 		}
@@ -709,6 +712,25 @@ func (s *Service) leave(ctx context.Context, r Request, message int64, what stri
 	in, _ := json.Marshal(map[string]int64{"request": r.ID})
 	_, err := s.Desk.Propose(ctx, desk.Proposal{Kind: "todo", Ref: todoRef(message), Input: in, For: r.Owner, Rank: 20, Title: what,
 		Why: words.T{De: "Das gehört zur Antwort an " + r.Name + ". Die ist raus.", En: "This belongs to the answer to " + r.Name + ". That one has left."}.Both()})
+	return err
+}
+
+// leaveErasing lays the deletion ready beside the answer that told them of it. Nothing is said that nobody does.
+func (s *Service) leaveErasing(ctx context.Context, r Request, message int64) error {
+	c, err := s.customer(ctx, r.Customer)
+	if err != nil {
+		return err
+	}
+	n, err := s.held1(ctx, c.ID)
+	if err != nil {
+		return err
+	}
+	in, _ := json.Marshal(customerIn{c.ID})
+	_, err = s.Desk.Propose(ctx, desk.Proposal{Op: "forgetCustomer", Kind: "forgetCustomer", Ref: todoRef(message), Input: in, For: r.Owner, Rank: 40,
+		Title: words.T{De: "Jetzt alles über " + c.Called() + " löschen?", En: "Delete everything about " + c.Called() + " now?"}.Both(),
+		Why: words.T{De: "So steht es in der Antwort. Es sind " + n.In("de") + ". Zurückholen kann das niemand. Was ihr aufbewahren müsst, etwa Rechnungen, liegt nicht hier und bleibt.",
+			En: "The answer says so. There are " + n.In("en") + ". Nobody can bring it back. What you have to keep, such as invoices, is not here and stays."}.Both(),
+		Without: words.T{De: "Dann bleibt alles gespeichert, und das Gesetz lässt euch dafür einen Monat ab der Anfrage.", En: "Then all of it stays, and the law gives you one month from the request."}.Both()})
 	return err
 }
 
@@ -749,7 +771,7 @@ func (s *Service) recall(ctx context.Context, in struct {
 	if m.Dir == asked {
 		return s.unask(ctx, r, m)
 	}
-	besides, _ := store.One[string](ctx, s.DB, `SELECT title FROM proposal WHERE ref=? AND state IN ('open','later') ORDER BY id DESC LIMIT 1`, todoRef(m.ID))
+	besides, _ := store.One[string](ctx, s.DB, `SELECT title FROM proposal WHERE ref=? AND op='' AND state IN ('open','later') ORDER BY id DESC LIMIT 1`, todoRef(m.ID))
 	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
 		set, err := s.takeBack(ctx, r, m)
 		if err != nil {

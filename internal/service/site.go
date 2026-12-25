@@ -34,6 +34,11 @@ func (s *Service) siteOps() {
 			if err != nil || p.Scheme != "https" && p.Scheme != "http" || !strings.Contains(p.Host, ".") {
 				return House{}, notASite()
 			}
+			if s.Demo && !strings.HasSuffix(p.Host, ".example") {
+				return House{}, fault.New(409, "only-an-example",
+					"Im Beispiel lese ich keine echten Websites. | Hier ist alles ausgedacht, auch das, was ich lese. | Probier es mit radwerk.example.",
+					"In the example I read no real websites. | Everything here is made up, what I read too. | Try it with radwerk.example.")
+			}
 			// Look at once whether it opens, so nobody waits for nothing.
 			if !s.Demo {
 				front, err := s.website(in.URL).Read(ctx, in.URL)

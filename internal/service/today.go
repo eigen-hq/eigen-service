@@ -62,11 +62,11 @@ type Numbers struct {
 	ByUs    int `json:"byUs" jsonschema:"answers a person released or wrote"`
 	Changed int `json:"changed" jsonschema:"of those, how many a person changed first"`
 	Minutes int `json:"minutes" jsonschema:"until the first answer, half of them faster; -1: none yet"`
-	Helped  int `json:"helped" jsonschema:"customers who said it helped"`
+	Helped  int `json:"helped" jsonschema:"customers who said it helped, of those who said anything at all"`
 	Not     int `json:"not" jsonschema:"customers who said it did not"`
 	Read    int `json:"read" jsonschema:"answers it gave by itself that a person read over"`
 	Wrong   int `json:"wrong" jsonschema:"of those, how many were not right"`
-	Served  int `json:"served" jsonschema:"people who found their answer on the page and did not have to ask"`
+	Served  int `json:"served" jsonschema:"how often someone found their answer on the page where customers ask and wrote nothing; not in came"`
 }
 
 // Today is what needs a person now, and what was done without them.

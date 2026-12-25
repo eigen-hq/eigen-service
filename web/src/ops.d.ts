@@ -235,7 +235,7 @@ export interface paths {
         put?: never;
         /**
          * Kept in mind
-         * @description Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. On a topic the agent answers alone, or that stands on the page for customers, your change counts once a person confirms it on the topic's page: then released is false, and you say so with a link to the topic.
+         * @description Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. While released is false, a person still has to confirm it on the topic's page: say so, with the link to it (next). Until then someone reads each answer that uses it.
          */
         post: operations["changeTopic"];
         delete?: never;
@@ -515,7 +515,7 @@ export interface paths {
         put?: never;
         /**
          * Find requests
-         * @description Finds customers' requests by words, customer, topic or state, the newest first. Use it to see what a customer has open with us, who else asked about something, or who waits longest (waits: true).
+         * @description Finds customers' requests by words, customer, topic or state: what fits best first, without words the newest. Use it to see what a customer has open with us, who else asked about something, or who waits longest (waits: true). It says how many there are in all (total).
          */
         post: operations["findRequests"];
         delete?: never;
@@ -555,7 +555,7 @@ export interface paths {
         put?: never;
         /**
          * Deleted all about someone
-         * @description Deletes a customer with everything they wrote and every answer, for good, also from the log. For someone who asks for it by law. The mail in the mailbox itself stays.
+         * @description Deletes a customer with everything they wrote and every answer, for good, also from the log. For someone who asks for it by law. An answer to them that is on its way goes out first. The mail in the mailbox itself stays.
          */
         post: operations["forgetCustomer"];
         delete?: never;
@@ -1555,7 +1555,7 @@ export interface paths {
         put?: never;
         /**
          * Began a message
-         * @description Writes to a customer who did not ask: their repair is ready, an appointment has to move. Say what they should hear; the agent writes the mail in the company's voice, and a person reads it before it leaves. For a customer with an open request about the same matter use tellAgent with that request. Not for advertising.
+         * @description Writes to a customer who did not ask: their repair is ready, an appointment has to move. Say what they should hear; the agent writes the mail in the company's voice, which takes about a minute, and lays it ready as a card. Nothing leaves before a person has read it and said yes. For a customer with an open request about the same matter use tellAgent with that request. Not for advertising.
          */
         post: operations["writeFirst"];
         delete?: never;
@@ -1762,6 +1762,8 @@ export interface operations {
                     topic?: number;
                     /** @description with topic: only those who wrote since then */
                     since?: string;
+                    /** @description with topic: only those who write because of what makes many write right now */
+                    wave?: boolean;
                     /** @description what everyone reads, after a greeting with their name, which is added */
                     text: string;
                     /** @description their requests are settled with it */
@@ -1856,6 +1858,8 @@ export interface operations {
                         }[];
                         at: string;
                         changedAt: string;
+                        /** @description what a person still has to do about what was just changed */
+                        next?: string;
                     };
                 };
             };
@@ -2190,7 +2194,7 @@ export interface operations {
                     notice?: number;
                     /** @description as customers read it, in one or two sentences, with the days written out */
                     text: string;
-                    /** @description the first day it holds (2026-01-31); today when left out */
+                    /** @description the first day it holds (2026-01-31). With neither day given, the days its text names count; else today */
                     starts?: string;
                     /** @description the last day it holds; left out: until someone ends it */
                     ends?: string;
@@ -2214,6 +2218,18 @@ export interface operations {
                         ends?: string;
                         byName?: string;
                         at: string;
+                        /** @description others that hold on some of the same days. Is one of them about the same thing, customers read both: end it (endNotice), or say so */
+                        beside?: {
+                            id: number;
+                            /** @description as customers read it, in one or two sentences */
+                            text: string;
+                            /** @description the first day it holds (2026-01-31) */
+                            starts: string;
+                            /** @description the last day it holds; empty: until someone ends it */
+                            ends?: string;
+                            byName?: string;
+                            at: string;
+                        }[];
                     };
                 };
             };
@@ -2284,7 +2300,7 @@ export interface operations {
                         /** @description why it is done or set aside */
                         why?: string;
                         /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -2310,6 +2326,8 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                        /** @description looked for by words: the line they stand in */
+                        found?: string;
                     };
                 };
             };
@@ -2409,6 +2427,8 @@ export interface operations {
                         }[];
                         at: string;
                         changedAt: string;
+                        /** @description what a person still has to do about what was just changed */
+                        next?: string;
                     };
                 };
             };
@@ -2464,6 +2484,8 @@ export interface operations {
                     besides?: string;
                     /** @description what the second look found nowhere; leave it as it is */
                     doubts?: string[];
+                    /** @description what the second look says it passes over; leave it as it is */
+                    unasked?: string[];
                     /** @description the agent wrote it knowing how we go about things; leave it as it is */
                     inner?: boolean;
                 };
@@ -2528,6 +2550,8 @@ export interface operations {
                         was?: string;
                         /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
                         typed?: boolean;
+                        /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer). With typed, they first confirm by mail who they are */
+                        rights?: string;
                         /** @description what goes along */
                         files?: {
                             id: number;
@@ -2606,7 +2630,7 @@ export interface operations {
                         /** @description why it is done or set aside */
                         why?: string;
                         /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -2632,6 +2656,8 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                        /** @description looked for by words: the line they stand in */
+                        found?: string;
                     };
                 };
             };
@@ -2678,6 +2704,8 @@ export interface operations {
                         };
                         requests: number;
                         messages: number;
+                        /** @description their address was only typed on the public page: nobody knows whether it is theirs. Send this only once they have replied by mail */
+                        unsure?: boolean;
                     };
                 };
             };
@@ -2938,7 +2966,7 @@ export interface operations {
                         /** @description why it is done or set aside */
                         why?: string;
                         /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -2964,6 +2992,8 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                        /** @description looked for by words: the line they stand in */
+                        found?: string;
                     };
                 };
             };
@@ -3249,6 +3279,8 @@ export interface operations {
                         }[];
                         at: string;
                         changedAt: string;
+                        /** @description what a person still has to do about what was just changed */
+                        next?: string;
                     };
                 };
             };
@@ -3385,7 +3417,7 @@ export interface operations {
                     waits?: boolean;
                     /** @description only those that came from this day on (2026-01-31) */
                     since?: string;
-                    /** @description 50 when left out, at most 200 */
+                    /** @description 20 when left out, at most 200 */
                     limit?: number;
                 };
             };
@@ -3421,7 +3453,7 @@ export interface operations {
                             /** @description why it is done or set aside */
                             why?: string;
                             /** @description why a person always looks at this one */
-                            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                             /** @description 0 not, 1 soon, 2 now */
                             urgent: number;
                             urgentWhy?: string;
@@ -3447,7 +3479,16 @@ export interface operations {
                             lastAt: string;
                             answeredAt?: string;
                             doneAt?: string;
+                            /** @description looked for by words: the line they stand in */
+                            found?: string;
                         }[];
+                        /** @description how many there are; more than are listed here: narrow it down, or ask for more with limit */
+                        total: number;
+                        /** @description nobody asked in these words, but this topic says something on them: getTopic */
+                        topic?: {
+                            id: number;
+                            title: string;
+                        };
                     };
                 };
             };
@@ -3555,56 +3596,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        requests: {
-                            /** @description its number, which customers see too */
-                            id: number;
-                            customer: number;
-                            /** @description the customer's name */
-                            name: string;
-                            email?: string;
-                            phone?: string;
-                            /** @enum {string} */
-                            channel: "mail" | "page" | "phone" | "assistant" | "us";
-                            subject?: string;
-                            /** @description what they want, in one sentence */
-                            gist: string;
-                            topic?: number;
-                            topicTitle?: string;
-                            /**
-                             * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                             * @enum {string}
-                             */
-                            state: "working" | "you" | "waiting" | "done" | "aside";
-                            /** @description why it is done or set aside */
-                            why?: string;
-                            /** @description why a person always looks at this one */
-                            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
-                            /** @description 0 not, 1 soon, 2 now */
-                            urgent: number;
-                            urgentWhy?: string;
-                            lang?: string;
-                            /** @description the colleague who took it */
-                            owner?: string;
-                            ownerName?: string;
-                            /** @description the day we promised something, or the law set */
-                            dueAt?: string;
-                            dueWhy?: string;
-                            /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                            asks?: string;
-                            /** @description since when the customer waits for us; empty: they do not */
-                            waitsSince?: string;
-                            /** @description when what waits here for a person comes back, because someone put it off until then */
-                            later?: string;
-                            /** @description their other open request this seems to belong to; joinRequests makes them one */
-                            maybe?: number;
-                            maybeGist?: string;
-                            /** @description 1: they said it helped, -1: it did not */
-                            happy: number;
-                            at: string;
-                            lastAt: string;
-                            answeredAt?: string;
-                            doneAt?: string;
-                        }[];
+                        requests: number;
+                        messages: number;
                     };
                 };
             };
@@ -3907,7 +3900,7 @@ export interface operations {
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
-                            /** @description customers who said it helped */
+                            /** @description customers who said it helped, of those who said anything at all */
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
@@ -3915,7 +3908,7 @@ export interface operations {
                             read: number;
                             /** @description of those, how many were not right */
                             wrong: number;
-                            /** @description people who found their answer on the page and did not have to ask */
+                            /** @description how often someone found their answer on the page where customers ask and wrote nothing; not in came */
                             served: number;
                         };
                         /** @description the same number of days right before, to compare with */
@@ -3930,7 +3923,7 @@ export interface operations {
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
-                            /** @description customers who said it helped */
+                            /** @description customers who said it helped, of those who said anything at all */
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
@@ -3938,9 +3931,15 @@ export interface operations {
                             read: number;
                             /** @description of those, how many were not right */
                             wrong: number;
-                            /** @description people who found their answer on the page and did not have to ask */
+                            /** @description how often someone found their answer on the page where customers ask and wrote nothing; not in came */
                             served: number;
                         };
+                        /** @description the first of those days before */
+                        beforeFrom: string;
+                        /** @description the last of them */
+                        beforeTo: string;
+                        /** @description the last day is over; false: it is still going on, so it has fewer so far: say so */
+                        whole: boolean;
                         /** @description what was asked about, the most asked first */
                         topics: {
                             /** @description left out: requests without a topic */
@@ -4089,7 +4088,7 @@ export interface operations {
                             /** @description why it is done or set aside */
                             why?: string;
                             /** @description why a person always looks at this one */
-                            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                             /** @description 0 not, 1 soon, 2 now */
                             urgent: number;
                             urgentWhy?: string;
@@ -4115,6 +4114,8 @@ export interface operations {
                             lastAt: string;
                             answeredAt?: string;
                             doneAt?: string;
+                            /** @description looked for by words: the line they stand in */
+                            found?: string;
                         };
                         customer: {
                             id: number;
@@ -4282,6 +4283,8 @@ export interface operations {
                             was?: string;
                             /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
                             typed?: boolean;
+                            /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer). With typed, they first confirm by mail who they are */
+                            rights?: string;
                             /** @description what goes along */
                             files?: {
                                 id: number;
@@ -4337,6 +4340,8 @@ export interface operations {
                             }[];
                             at: string;
                             changedAt: string;
+                            /** @description what a person still has to do about what was just changed */
+                            next?: string;
                         };
                         /** @description the customer's other requests, the newest first */
                         others: {
@@ -4362,7 +4367,7 @@ export interface operations {
                             /** @description why it is done or set aside */
                             why?: string;
                             /** @description why a person always looks at this one */
-                            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                             /** @description 0 not, 1 soon, 2 now */
                             urgent: number;
                             urgentWhy?: string;
@@ -4388,6 +4393,8 @@ export interface operations {
                             lastAt: string;
                             answeredAt?: string;
                             doneAt?: string;
+                            /** @description looked for by words: the line they stand in */
+                            found?: string;
                         }[];
                     };
                 };
@@ -4558,7 +4565,7 @@ export interface operations {
                                 /** @description why it is done or set aside */
                                 why?: string;
                                 /** @description why a person always looks at this one */
-                                kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                                kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                                 /** @description 0 not, 1 soon, 2 now */
                                 urgent: number;
                                 urgentWhy?: string;
@@ -4584,6 +4591,8 @@ export interface operations {
                                 lastAt: string;
                                 answeredAt?: string;
                                 doneAt?: string;
+                                /** @description looked for by words: the line they stand in */
+                                found?: string;
                             };
                             /** @description what the customer wrote last */
                             asked?: string;
@@ -4652,6 +4661,8 @@ export interface operations {
                                 was?: string;
                                 /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
                                 typed?: boolean;
+                                /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer). With typed, they first confirm by mail who they are */
+                                rights?: string;
                                 /** @description what goes along */
                                 files?: {
                                     id: number;
@@ -4707,6 +4718,8 @@ export interface operations {
                                 }[];
                                 at: string;
                                 changedAt: string;
+                                /** @description what a person still has to do about what was just changed */
+                                next?: string;
                             };
                             /** @description everyone who waits because of the same */
                             same?: {
@@ -4732,7 +4745,7 @@ export interface operations {
                                 /** @description why it is done or set aside */
                                 why?: string;
                                 /** @description why a person always looks at this one */
-                                kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                                kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                                 /** @description 0 not, 1 soon, 2 now */
                                 urgent: number;
                                 urgentWhy?: string;
@@ -4758,6 +4771,8 @@ export interface operations {
                                 lastAt: string;
                                 answeredAt?: string;
                                 doneAt?: string;
+                                /** @description looked for by words: the line they stand in */
+                                found?: string;
                             }[];
                             /** @description what the colleague said who gave this to someone */
                             handed?: {
@@ -4797,7 +4812,7 @@ export interface operations {
                             /** @description why it is done or set aside */
                             why?: string;
                             /** @description why a person always looks at this one */
-                            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                             /** @description 0 not, 1 soon, 2 now */
                             urgent: number;
                             urgentWhy?: string;
@@ -4823,6 +4838,8 @@ export interface operations {
                             lastAt: string;
                             answeredAt?: string;
                             doneAt?: string;
+                            /** @description looked for by words: the line they stand in */
+                            found?: string;
                         }[];
                         leaving: {
                             /** @description for recallAnswer */
@@ -4849,7 +4866,7 @@ export interface operations {
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
-                            /** @description customers who said it helped */
+                            /** @description customers who said it helped, of those who said anything at all */
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
@@ -4857,7 +4874,7 @@ export interface operations {
                             read: number;
                             /** @description of those, how many were not right */
                             wrong: number;
-                            /** @description people who found their answer on the page and did not have to ask */
+                            /** @description how often someone found their answer on the page where customers ask and wrote nothing; not in came */
                             served: number;
                         };
                         /** @description the last seven days */
@@ -4872,7 +4889,7 @@ export interface operations {
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
-                            /** @description customers who said it helped */
+                            /** @description customers who said it helped, of those who said anything at all */
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
@@ -4880,7 +4897,7 @@ export interface operations {
                             read: number;
                             /** @description of those, how many were not right */
                             wrong: number;
-                            /** @description people who found their answer on the page and did not have to ask */
+                            /** @description how often someone found their answer on the page where customers ask and wrote nothing; not in came */
                             served: number;
                         };
                         /** @description the seven days before those */
@@ -4895,7 +4912,7 @@ export interface operations {
                             changed: number;
                             /** @description until the first answer, half of them faster; -1: none yet */
                             minutes: number;
-                            /** @description customers who said it helped */
+                            /** @description customers who said it helped, of those who said anything at all */
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
@@ -4903,7 +4920,7 @@ export interface operations {
                             read: number;
                             /** @description of those, how many were not right */
                             wrong: number;
-                            /** @description people who found their answer on the page and did not have to ask */
+                            /** @description how often someone found their answer on the page where customers ask and wrote nothing; not in came */
                             served: number;
                         };
                         /** @description the last 14 days, the oldest first */
@@ -5072,6 +5089,8 @@ export interface operations {
                         }[];
                         at: string;
                         changedAt: string;
+                        /** @description what a person still has to do about what was just changed */
+                        next?: string;
                         /** @description requests in the last 90 days */
                         asked: number;
                         /** @description answers it gave alone in the last 90 days */
@@ -5255,6 +5274,8 @@ export interface operations {
                         }[];
                         at: string;
                         changedAt: string;
+                        /** @description what a person still has to do about what was just changed */
+                        next?: string;
                     };
                 };
             };
@@ -5316,7 +5337,7 @@ export interface operations {
                         /** @description why it is done or set aside */
                         why?: string;
                         /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -5342,6 +5363,8 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                        /** @description looked for by words: the line they stand in */
+                        found?: string;
                     };
                 };
             };
@@ -5406,7 +5429,7 @@ export interface operations {
                         /** @description why it is done or set aside */
                         why?: string;
                         /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -5432,6 +5455,8 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                        /** @description looked for by words: the line they stand in */
+                        found?: string;
                     };
                 };
             };
@@ -5905,6 +5930,8 @@ export interface operations {
                             byName?: string;
                             at: string;
                         }[];
+                        /** @description how many topics there are in all */
+                        topics: number;
                     };
                 };
             };
@@ -6019,6 +6046,8 @@ export interface operations {
                             }[];
                             at: string;
                             changedAt: string;
+                            /** @description what a person still has to do about what was just changed */
+                            next?: string;
                             /** @description requests in the last 90 days */
                             asked: number;
                             /** @description answers it gave alone in the last 90 days */
@@ -6176,6 +6205,8 @@ export interface operations {
                         }[];
                         at: string;
                         changedAt: string;
+                        /** @description what a person still has to do about what was just changed */
+                        next?: string;
                     };
                 };
             };
@@ -6235,7 +6266,7 @@ export interface operations {
                         /** @description why it is done or set aside */
                         why?: string;
                         /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -6261,6 +6292,8 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                        /** @description looked for by words: the line they stand in */
+                        found?: string;
                     };
                 };
             };
@@ -6592,7 +6625,7 @@ export interface operations {
                         /** @description why it is done or set aside */
                         why?: string;
                         /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -6618,6 +6651,8 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                        /** @description looked for by words: the line they stand in */
+                        found?: string;
                     };
                 };
             };
@@ -6732,6 +6767,8 @@ export interface operations {
                         }[];
                         at: string;
                         changedAt: string;
+                        /** @description what a person still has to do about what was just changed */
+                        next?: string;
                     };
                 };
             };
@@ -6791,7 +6828,7 @@ export interface operations {
                         /** @description why it is done or set aside */
                         why?: string;
                         /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -6817,6 +6854,8 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                        /** @description looked for by words: the line they stand in */
+                        found?: string;
                     };
                 };
             };
@@ -7095,6 +7134,8 @@ export interface operations {
                         }[];
                         at: string;
                         changedAt: string;
+                        /** @description what a person still has to do about what was just changed */
+                        next?: string;
                     };
                 };
             };
@@ -7150,6 +7191,8 @@ export interface operations {
                     besides?: string;
                     /** @description what the second look found nowhere; leave it as it is */
                     doubts?: string[];
+                    /** @description what the second look says it passes over; leave it as it is */
+                    unasked?: string[];
                     /** @description the agent wrote it knowing how we go about things; leave it as it is */
                     inner?: boolean;
                 };
@@ -7230,7 +7273,7 @@ export interface operations {
                         /** @description why it is done or set aside */
                         why?: string;
                         /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -7256,6 +7299,8 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                        /** @description looked for by words: the line they stand in */
+                        found?: string;
                     };
                 };
             };
@@ -7330,6 +7375,8 @@ export interface operations {
                         }[];
                         at: string;
                         changedAt: string;
+                        /** @description what a person still has to do about what was just changed */
+                        next?: string;
                     };
                 };
             };
@@ -7430,7 +7477,7 @@ export interface operations {
                         /** @description why it is done or set aside */
                         why?: string;
                         /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -7456,6 +7503,8 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                        /** @description looked for by words: the line they stand in */
+                        found?: string;
                     };
                 };
             };
@@ -7601,6 +7650,8 @@ export interface operations {
                         }[];
                         at: string;
                         changedAt: string;
+                        /** @description what a person still has to do about what was just changed */
+                        next?: string;
                     };
                 };
             };
@@ -7694,11 +7745,13 @@ export interface operations {
                             }[];
                             at: string;
                             changedAt: string;
+                            /** @description what a person still has to do about what was just changed */
+                            next?: string;
                         };
                         /** @description what a new topic would be called */
                         named?: string;
                         /** @description why a person would always look at it */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                         /** @description it would leave without anyone reading it */
                         alone: boolean;
                         /** @description where each fact comes from, and why it would wait */
@@ -7754,6 +7807,8 @@ export interface operations {
                             was?: string;
                             /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
                             typed?: boolean;
+                            /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer). With typed, they first confirm by mail who they are */
+                            rights?: string;
                             /** @description what goes along */
                             files?: {
                                 id: number;
@@ -7925,6 +7980,8 @@ export interface operations {
                     email?: string;
                     /** @description what they should hear, in plain words, with every fact that belongs in it */
                     say: string;
+                    /** @description files to send along, by number */
+                    files?: number[];
                 };
             };
         };
@@ -7958,7 +8015,7 @@ export interface operations {
                         /** @description why it is done or set aside */
                         why?: string;
                         /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -7984,6 +8041,10 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                        /** @description looked for by words: the line they stand in */
+                        found?: string;
+                        /** @description where it stands now */
+                        says: string;
                     };
                 };
             };

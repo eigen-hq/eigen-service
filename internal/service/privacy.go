@@ -285,6 +285,7 @@ type Collected struct {
 	File     files.File `json:"file"`
 	Requests int        `json:"requests"`
 	Messages int        `json:"messages"`
+	Unsure   bool       `json:"unsure,omitempty" jsonschema:"whoever asks for this only typed the address on the public page: nobody knows whether it is theirs. Send it only once they have replied by mail"`
 }
 
 func (s *Service) collectCustomer(ctx context.Context, in customerIn) (Collected, error) {
@@ -330,6 +331,7 @@ func (s *Service) collectCustomer(ctx context.Context, in customerIn) (Collected
 		if err != nil {
 			return out, err
 		}
+		out.Unsure = out.Unsure || lawful(r) && guessed(r, ms)
 		fmt.Fprintf(&b, "\n\n%s %d\n%s\n", t("ANFRAGE", "REQUEST"), r.ID, strings.Repeat("-", 34))
 		line(t("Betreff", "Subject"), r.Subject)
 		line(t("Kurz", "In short"), r.Gist)
