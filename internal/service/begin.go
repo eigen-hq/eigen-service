@@ -34,14 +34,14 @@ type Begun struct {
 
 func (s *Service) beginOps() {
 	op.Add(s.R, op.Op{Name: "writeFirst", Kind: op.Write, Does: words.T{De: "Eine Nachricht beginnen", En: "Begin a message"}, Title: words.T{De: "Nachricht begonnen", En: "Began a message"},
-		About: "Writes to a customer who did not ask: their repair is ready, an appointment has to move. Say what they should hear; the agent writes the mail in the company's voice, which takes about a minute, and lays it ready as a card. Nothing leaves before a person has read it and said yes. For a customer with an open request about the same matter use tellAgent with that request. Not for advertising."},
+		About: "Writes to someone who did not ask: a repair is ready, an appointment has to move, a supplier is late. The agent writes the mail from what you say, in about a minute, and lays it ready; it leaves once a person has read it and said yes. When a request of theirs about it is open, use tellAgent with that. Not for advertising."},
 		func(ctx context.Context, in BeginIn) (Begun, error) {
 			r, err := s.writeFirst(ctx, in)
 			return Begun{r, words.T{De: "Ich schreibe gerade die Mail. Noch ist nichts verschickt: Sie liegt gleich in der Anfrage bereit und geht erst mit einem Ja raus.",
 				En: "I am writing the mail. Nothing has been sent yet: in a moment it lies ready in the request, and it leaves only with a yes."}.In(who.From(ctx).Lang)}, err
 		}, carries(s, func(in BeginIn) []int64 { return in.Files }))
 	op.Add(s.R, op.Op{Name: "findCustomers", Kind: op.Read, Title: words.T{De: "Kunden suchen", En: "Look for customers"},
-		About: "Finds customers by name, mail address, phone number or company, with their number, their address and what is still open with them. Use it before writeFirst."},
+		About: "Finds customers by name, mail address, phone number or company, with what is still open with them. When nobody is called that, it names who is called nearly that (near): ask which one is meant."},
 		s.findCustomers)
 }
 

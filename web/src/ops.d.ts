@@ -75,7 +75,7 @@ export interface paths {
         put?: never;
         /**
          * Write the same to many
-         * @description Writes the same news to everyone of several open requests, each with their name, in their own request. For an outage that is over or a delay everyone waits on. Find the requests first.
+         * @description Writes the same news to everyone of several open requests, each with their name, in their own request: an outage is over, a delay everyone waits on. Take their numbers from findRequests, or name the topic.
          */
         post: operations["answerMany"];
         delete?: never;
@@ -95,7 +95,7 @@ export interface paths {
         put?: never;
         /**
          * Have it ask first again
-         * @description Makes the agent ask a person again before each answer on a topic, at once and without another yes. It is how trustTopic is taken back.
+         * @description Makes the agent ask a person before each answer on a topic again, at once and without a yes. It is how trustTopic is taken back.
          */
         post: operations["askFirst"];
         delete?: never;
@@ -115,7 +115,7 @@ export interface paths {
         put?: never;
         /**
          * Ask someone outside
-         * @description Asks someone who is neither the customer nor a colleague here about a request, by mail: the parcel service, a supplier. What they answer comes into the same request, and the agent writes the customer's answer with it. Until then the customer goes on waiting for us. To have the agent write the question, tell it with tellAgent whom to ask and at which address.
+         * @description Asks someone who is neither the customer nor a colleague about a customer's request, by mail: the parcel service, a supplier. What they answer comes into the same request, and the agent writes the customer's answer with it; until then the customer waits for us. To have the agent write the question, tell it with tellAgent whom to ask and at which address. When no customer waits for it: writeFirst.
          */
         post: operations["askOutside"];
         delete?: never;
@@ -135,7 +135,7 @@ export interface paths {
         put?: never;
         /**
          * Change a mail address
-         * @description Changes the mail address a customer's answers go to. If someone with that address is known already, the requests of both belong together from then on.
+         * @description Changes the mail address a customer's answers go to. Requests that came from the new address belong to theirs from then on. When an answer came back because of a typo, sendAnswer with the right address in to keeps it and sends again, with one yes.
          */
         post: operations["changeAddress"];
         delete?: never;
@@ -215,7 +215,7 @@ export interface paths {
         put?: never;
         /**
          * Give customers a notice
-         * @description Tells customers what holds for a while: closed for holidays, a delay, something broken. Customers hear of it from now on wherever it matters to them, with the days it holds, and the page where they ask shows it from a week before. It goes before what topics say, and ends by itself after its last day. Use it whenever someone names something with an end. Is there one on it already (listNotices)? Then change that one by its number.
+         * @description Tells customers what holds for a while: closed days, a delay, something broken. It goes before what topics say, stands on the page where they ask from a week before, and ends by itself after its last day. Use it whenever something has an end; what stays goes into changeTopic. When there is one on it already (listNotices), change that one by its number.
          */
         post: operations["changeNotice"];
         delete?: never;
@@ -255,7 +255,7 @@ export interface paths {
         put?: never;
         /**
          * Keep something in mind
-         * @description Keeps something for all answers to come: writes a new topic, or changes one. Facts for customers go into tell (one sentence: add), how colleagues handle it into how, what is always sent along into files. With released the person confirms the new sentences with a yes, and until then the old ones hold. While released is false in the answer, someone still has to confirm it on the topic's page: say so, with the link (next). Until then a person reads each answer that uses it.
+         * @description Keeps a fact or a rule for all answers to come, in a new topic or one there is. Facts for customers go into tell (one new sentence: add), how colleagues handle it into how, what is always sent along into files. With released the person confirms the new sentences with a yes, and until then the old ones hold. While released is false in the answer, a person reads each answer that uses it, and someone still has to confirm it: say so, with the link (next).
          */
         post: operations["changeTopic"];
         delete?: never;
@@ -275,7 +275,7 @@ export interface paths {
         put?: never;
         /**
          * Check an answer
-         * @description Looks up where each fact of a text would come from, before it is sent.
+         * @description Looks up where each fact of a text comes from and what stands nowhere, without sending anything. sendAnswer and prepareAnswer do that too.
          */
         post: operations["checkAnswer"];
         delete?: never;
@@ -295,7 +295,7 @@ export interface paths {
         put?: never;
         /**
          * Close a request
-         * @description Closes a request without another answer: it is settled, or (aside) it was no request at all, such as an advertisement. A new mail from the customer opens it again.
+         * @description Closes a request without another answer: it is settled, or (aside) it was none at all, such as an advertisement. A new mail from the customer opens it again.
          */
         post: operations["closeRequest"];
         delete?: never;
@@ -375,7 +375,7 @@ export interface paths {
         put?: never;
         /**
          * Take down a request
-         * @description Puts in a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. The answer goes to the customer's mail address; without one it is ready to be told by phone.
+         * @description Takes down a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. It goes to the customer's mail address; without one it is ready to be told by phone.
          */
         post: operations["createRequest"];
         delete?: never;
@@ -535,7 +535,7 @@ export interface paths {
         put?: never;
         /**
          * Look for customers
-         * @description Finds customers by name, mail address, phone number or company, with their number, their address and what is still open with them. Use it before writeFirst.
+         * @description Finds customers by name, mail address, phone number or company, with what is still open with them. When nobody is called that, it names who is called nearly that (near): ask which one is meant.
          */
         post: operations["findCustomers"];
         delete?: never;
@@ -575,7 +575,7 @@ export interface paths {
         put?: never;
         /**
          * Set when old requests are deleted
-         * @description Sets after how many months settled requests are deleted for good, with their files and, once nothing else is left, the customer; what was no request at all goes after 30 days. What was learned from them stays in the topics. Zero months: nothing is deleted by itself. From the start it is 36, as long as someone may claim something from it in Germany.
+         * @description Sets after how many months settled requests are deleted for good, with their files and, once nothing else is left, the customer; what was no request at all goes after 30 days. What was learned stays in the topics. From the start it is 36, as long as someone may claim something from it in Germany.
          */
         post: operations["forgetAfter"];
         delete?: never;
@@ -715,7 +715,7 @@ export interface paths {
         put?: never;
         /**
          * See the numbers
-         * @description How the service went over any days: how many asked and about what, how many answers the agent gave by itself, how fast the first answer was, how many it helped, and the same for the days before. Use it for: how did December go, are we getting faster, what do people ask about most this month. It counts the team as a whole, never one colleague.
+         * @description How the service went over any days, beside the days before: how many asked and about what, how many answers the agent gave by itself, how fast the first answer was, how many it helped. Use it for: how did December go, are we getting faster, what do people ask about most. It counts the team as a whole, never one colleague.
          */
         post: operations["getNumbers"];
         delete?: never;
@@ -755,7 +755,7 @@ export interface paths {
         put?: never;
         /**
          * See a request
-         * @description One request in full: the conversation, the customer, what waits for a decision, where each fact of the prepared answer comes from, and the customer's other requests.
+         * @description One request in full: the conversation, what waits for a decision, where each fact of the prepared answer comes from, and the customer's other requests.
          */
         post: operations["getRequest"];
         delete?: never;
@@ -795,7 +795,7 @@ export interface paths {
         put?: never;
         /**
          * See today
-         * @description What needs a person now, the weightiest first, who waits for an answer, and what the agent did by itself. Use it for: what is there to do, is anyone waiting, what did you do.
+         * @description Start here: what needs a person now, the weightiest first, with what a yes would do and send, who waits, and what the agent answered by itself (lately) with its words. Use it for: what is there to do, is anyone waiting, what did you do, did you write anything wrong. It says more than listWaiting and listProposals.
          */
         post: operations["getToday"];
         delete?: never;
@@ -815,7 +815,7 @@ export interface paths {
         put?: never;
         /**
          * See a topic
-         * @description One topic in full, with how it goes.
+         * @description One topic in full: what customers are told, how we go about it, how it goes, and what was learned lately.
          */
         post: operations["getTopic"];
         delete?: never;
@@ -875,7 +875,7 @@ export interface paths {
         put?: never;
         /**
          * Join requests
-         * @description Puts two requests of the same customer together when they are about the same matter: they wrote twice, or called after their mail. One conversation and one answer stay, and the agent writes it anew from both. What was prepared for either goes. Both numbers lead there from then on.
+         * @description Puts two requests of the same customer about the same matter together: they wrote twice, or called after their mail. One conversation and one answer stay, and the agent writes it anew from both. Both numbers lead there from then on.
          */
         post: operations["joinRequests"];
         delete?: never;
@@ -895,7 +895,7 @@ export interface paths {
         put?: never;
         /**
          * Read an answer over
-         * @description Says for a person whether an answer the agent gave by itself was right. When it was not, the agent asks before each answer on that topic again, learns what the person says, and writes the customer a correction if they want that. Only with the person's own verdict, never your own.
+         * @description Says for a person whether an answer the agent gave by itself was right; the last ones stand in getToday under lately. When it was not, the agent asks before each answer on that topic again, learns what the person says, and writes the customer a correction if they want that. Only with the person's own verdict, never your own.
          */
         post: operations["judgeAnswer"];
         delete?: never;
@@ -1115,7 +1115,7 @@ export interface paths {
         put?: never;
         /**
          * See topics
-         * @description Everything customers ask about, the most asked first: what they are told, how we go about it, whether the agent answers alone, and how it goes. Use it to answer what we tell customers about something.
+         * @description Everything customers ask about, the most asked first: what they are told, whether the agent answers alone, and how it goes. Use it to answer what we tell customers about something.
          */
         post: operations["listTopics"];
         delete?: never;
@@ -1195,7 +1195,7 @@ export interface paths {
         put?: never;
         /**
          * Part requests again
-         * @description Takes a request out of the one it was joined to, by a person or by the agent, because they are two matters after all. Each has its own conversation again, and the agent writes to each what is still open.
+         * @description Takes a joined request out again, because they are two matters after all. Each has its own conversation again, and the agent writes to each what is still open.
          */
         post: operations["partRequests"];
         delete?: never;
@@ -1235,7 +1235,7 @@ export interface paths {
         put?: never;
         /**
          * Write an answer
-         * @description Lays an answer to a customer ready. Every price, date, number and link in it is looked up in the topics named and in the conversation; it says what stands nowhere. A person decides on it, or it leaves by itself where the topic allows that.
+         * @description Lays an answer you wrote ready: a colleague decides on it, or it leaves by itself where its topic allows that. It says which price, date, number or link in it stands nowhere. When the person beside you decides themselves, take sendAnswer.
          */
         post: operations["prepareAnswer"];
         delete?: never;
@@ -1255,7 +1255,7 @@ export interface paths {
         put?: never;
         /**
          * Read a document
-         * @description Reads a document the company has, such as a price list, its terms or a page of questions and answers, and writes topics from it. Takes a minute or two. A person confirms each new topic, and what they confirmed before changes only with their yes. Use it when someone hands over a document to learn from.
+         * @description Writes topics from a document the company has: a price list, its terms, questions and answers. Takes a minute or two. A person confirms each new topic, and what they confirmed before changes only with their yes.
          */
         post: operations["readDocument"];
         delete?: never;
@@ -1455,7 +1455,7 @@ export interface paths {
         put?: never;
         /**
          * Send an answer
-         * @description Sends an answer to the customer, from the address they wrote to.
+         * @description Sends a customer this answer word for word, once the person has seen it and said yes; what in it stands nowhere is said there. Use it when the words are known, or to change a text that lies ready. One that lies ready as it should be: acceptProposal. To have the agent write it: tellAgent.
          */
         post: operations["sendAnswer"];
         delete?: never;
@@ -1475,7 +1475,7 @@ export interface paths {
         put?: never;
         /**
          * Send word in the meantime
-         * @description Writes to a customer at once while a colleague still has to do or find out something: that it is here, who looks at it, what to do until then. It is no answer, the request stays open. A card with a question or a task may hold a text for it (meanwhile).
+         * @description Writes to a customer at once that their request is here and who looks at it, while a colleague still has to do or find out something. It is no answer: the request stays open. A card with a question or a task may hold a text for it (meanwhile).
          */
         post: operations["sendWord"];
         delete?: never;
@@ -1535,7 +1535,7 @@ export interface paths {
         put?: never;
         /**
          * Say what to do
-         * @description Tells the agent of this app something about a request, in plain words: what it asked for, what was done, what should be different. It then writes the answer anew by itself, which takes it a minute, and a person reads that one again. Is it known word for word what the customer should read? Then sendAnswer is quicker. It also learns from it for requests like it.
+         * @description Tells the agent of this app, in plain words, what to answer, what was done, or what should be different. It writes the answer anew, which takes about a minute, and a person reads that one again; it also learns from it for requests like it. When the person gave the wording, sendAnswer is quicker.
          */
         post: operations["tellAgent"];
         delete?: never;
@@ -1575,7 +1575,7 @@ export interface paths {
         put?: never;
         /**
          * Let it answer alone
-         * @description Lets the agent answer a topic by itself from now on. Only when the person says so for this topic: that the facts are right is changeTopic with released. Law, personal data, cancellations, money back and danger still go to a person. askFirst takes it back at once.
+         * @description Lets the agent answer a topic by itself from now on, only when the person says so for this topic. That its facts are right is another thing: changeTopic with released. Law, personal data, cancellations, money back and danger still go to a person. askFirst takes it back at once.
          */
         post: operations["trustTopic"];
         delete?: never;
@@ -1595,7 +1595,7 @@ export interface paths {
         put?: never;
         /**
          * Ask a trial question
-         * @description Shows what the agent would answer to a customer's question, where each fact comes from, and whether it would leave without anyone reading it. Nothing is kept or sent. Use it to check a topic after changing it, or when someone wants to see how answers sound.
+         * @description Shows what the agent would answer to a customer's question, where each fact comes from, and whether it would leave without anyone reading it. Nothing is kept or sent. Use it after changing a topic, or to show how answers sound.
          */
         post: operations["tryQuestion"];
         delete?: never;
@@ -1655,7 +1655,7 @@ export interface paths {
         put?: never;
         /**
          * Begin a message
-         * @description Writes to a customer who did not ask: their repair is ready, an appointment has to move. Say what they should hear; the agent writes the mail in the company's voice, which takes about a minute, and lays it ready as a card. Nothing leaves before a person has read it and said yes. For a customer with an open request about the same matter use tellAgent with that request. Not for advertising.
+         * @description Writes to someone who did not ask: a repair is ready, an appointment has to move, a supplier is late. The agent writes the mail from what you say, in about a minute, and lays it ready; it leaves once a person has read it and said yes. When a request of theirs about it is open, use tellAgent with that. Not for advertising.
          */
         post: operations["writeFirst"];
         delete?: never;
@@ -2623,7 +2623,7 @@ export interface operations {
                     request: number | string;
                     /** @description the whole answer as the customer reads it, from the greeting on, without closing words and name: those are added */
                     text: string;
-                    /** @description another mail address of theirs, where the one we have leads nowhere; it is kept */
+                    /** @description their right address, where the one we have leads nowhere: it is kept from then on */
                     to?: string;
                     /** @description only where we write first (channel us): the mail's subject */
                     subject?: string;
@@ -2631,7 +2631,7 @@ export interface operations {
                     topics?: (number | string)[];
                     /** @description files to send along, by number */
                     files?: number[];
-                    /** @description the day the text was written, set by itself (2026-01-31) */
+                    /** @description the day the text was written; set by itself */
                     written?: string;
                     /** @description for checkAnswer: when it is to leave, if not now (RFC 3339) */
                     leaves?: string;
@@ -2639,9 +2639,9 @@ export interface operations {
                     promise?: string;
                     /** @description by which day */
                     promiseDay?: string;
-                    /** @description what the agent had written; leave it as it is */
+                    /** @description set by itself: what the agent had written */
                     draft?: string;
-                    /** @description what the agent's text says in the company's language, where it is in another one; leave it as it is */
+                    /** @description set by itself: the same in the company's language */
                     ours?: string;
                     /** @description only to the customer, not to those they copied in */
                     private?: boolean;
@@ -2649,11 +2649,11 @@ export interface operations {
                     before?: string;
                     /** @description what a colleague has to do beside this answer; the customer never sees it, and it stays on the list until it is done */
                     besides?: string;
-                    /** @description what the second look found nowhere; leave it as it is */
+                    /** @description set by itself: what stands nowhere */
                     doubts?: string[];
-                    /** @description what the second look says it passes over; leave it as it is */
+                    /** @description set by itself: what it passes over */
                     unasked?: string[];
-                    /** @description the agent wrote it knowing how we go about things; leave it as it is */
+                    /** @description set by itself */
                     inner?: boolean;
                 };
             };
@@ -7664,7 +7664,7 @@ export interface operations {
                     request: number | string;
                     /** @description the whole answer as the customer reads it, from the greeting on, without closing words and name: those are added */
                     text: string;
-                    /** @description another mail address of theirs, where the one we have leads nowhere; it is kept */
+                    /** @description their right address, where the one we have leads nowhere: it is kept from then on */
                     to?: string;
                     /** @description only where we write first (channel us): the mail's subject */
                     subject?: string;
@@ -7672,7 +7672,7 @@ export interface operations {
                     topics?: (number | string)[];
                     /** @description files to send along, by number */
                     files?: number[];
-                    /** @description the day the text was written, set by itself (2026-01-31) */
+                    /** @description the day the text was written; set by itself */
                     written?: string;
                     /** @description for checkAnswer: when it is to leave, if not now (RFC 3339) */
                     leaves?: string;
@@ -7680,9 +7680,9 @@ export interface operations {
                     promise?: string;
                     /** @description by which day */
                     promiseDay?: string;
-                    /** @description what the agent had written; leave it as it is */
+                    /** @description set by itself: what the agent had written */
                     draft?: string;
-                    /** @description what the agent's text says in the company's language, where it is in another one; leave it as it is */
+                    /** @description set by itself: the same in the company's language */
                     ours?: string;
                     /** @description only to the customer, not to those they copied in */
                     private?: boolean;
@@ -7690,11 +7690,11 @@ export interface operations {
                     before?: string;
                     /** @description what a colleague has to do beside this answer; the customer never sees it, and it stays on the list until it is done */
                     besides?: string;
-                    /** @description what the second look found nowhere; leave it as it is */
+                    /** @description set by itself: what stands nowhere */
                     doubts?: string[];
-                    /** @description what the second look says it passes over; leave it as it is */
+                    /** @description set by itself: what it passes over */
                     unasked?: string[];
-                    /** @description the agent wrote it knowing how we go about things; leave it as it is */
+                    /** @description set by itself */
                     inner?: boolean;
                 };
             };

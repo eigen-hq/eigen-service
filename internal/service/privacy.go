@@ -24,7 +24,7 @@ func (s *Service) privacyOps() {
 			return Old{Requests: n}, err
 		})
 	op.Add(s.R, op.Op{Name: "forgetAfter", Kind: op.Final, Admin: true, Rare: true, Does: words.T{De: "Festlegen, wann Altes gelöscht wird", En: "Set when old requests are deleted"}, Title: words.T{De: "Festgelegt, wann Altes gelöscht wird", En: "Set when old requests are deleted"},
-		About: "Sets after how many months settled requests are deleted for good, with their files and, once nothing else is left, the customer; what was no request at all goes after 30 days. What was learned from them stays in the topics. Zero months: nothing is deleted by itself. From the start it is 36, as long as someone may claim something from it in Germany."},
+		About: "Sets after how many months settled requests are deleted for good, with their files and, once nothing else is left, the customer; what was no request at all goes after 30 days. What was learned stays in the topics. From the start it is 36, as long as someone may claim something from it in Germany."},
 		func(ctx context.Context, in keepIn) (House, error) {
 			if in.Months != 0 && (in.Months < 3 || in.Months > 120) {
 				return House{}, fault.Bad("Nach wie vielen Monaten? | | Zwischen 3 und 120, oder 0, damit nichts von selbst gelöscht wird.", "After how many months? | | Between 3 and 120, or 0 so nothing is deleted by itself.")

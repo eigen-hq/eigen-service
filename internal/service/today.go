@@ -105,7 +105,7 @@ type Sent1 struct {
 
 func (s *Service) todayOps() {
 	op.Add(s.R, op.Op{Name: "getToday", Kind: op.Read, Title: words.T{De: "Heute ansehen", En: "See today"},
-		About: "What needs a person now, the weightiest first, who waits for an answer, and what the agent did by itself. Use it for: what is there to do, is anyone waiting, what did you do."},
+		About: "Start here: what needs a person now, the weightiest first, with what a yes would do and send, who waits, and what the agent answered by itself (lately) with its words. Use it for: what is there to do, is anyone waiting, what did you do, did you write anything wrong. It says more than listWaiting and listProposals."},
 		func(ctx context.Context, _ app.None) (Today, error) { return s.today(ctx) })
 }
 

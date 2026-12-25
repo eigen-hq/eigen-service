@@ -26,7 +26,7 @@ type Laid struct {
 	Files   []string      `json:"files,omitempty" jsonschema:"what goes along"`
 	Nowhere []string      `json:"nowhere,omitempty" jsonschema:"facts in it that stand nowhere here: tell the person before they say yes"`
 	Holds   []gate.Reason `json:"holds,omitempty" jsonschema:"what the person should look at first"`
-	Hint    string        `json:"hint,omitempty" jsonschema:"what is still missing"`
+	Hint    string        `json:"hint,omitempty" jsonschema:"tell the person this before they say yes"`
 	Lost    []string      `json:"lost,omitempty" jsonschema:"facts that go with this change: say it, and put back what should have stayed"`
 }
 
@@ -56,7 +56,13 @@ func (s *Service) laying() {
 		var c *Checked
 		switch o.Name {
 		case "trustTopic", "forgetPerson", "changeNotice": // the text itself stands on the card, or in the title
-			w.Why = strings.TrimSpace(s.beside(ctx, o.Name, in) + w.Why)
+			beside := s.beside(ctx, o.Name, in)
+			w.Why = strings.TrimSpace(beside + w.Why)
+			out, err := ask(ctx, o, in, w)
+			if waits, ok := out.(desk.Waiting); ok && err == nil {
+				return Laid{Waiting: waits, Hint: strings.TrimSpace(beside)}, nil
+			}
+			return out, err
 		case "changeTopic":
 			var x TopicChange
 			if err := json.Unmarshal(in, &x); err != nil {
@@ -147,16 +153,27 @@ func (s *Service) beside(ctx context.Context, name string, raw json.RawMessage) 
 	return ""
 }
 
-// weDo finds who does something: we, or I.
-var weDo = regexp.MustCompile(`(?i)\b(wir|ich|we|i)\b`)
+// ourDoing finds who does something: we, or I, or one of us by name.
+func (s *Service) ourDoing(ctx context.Context) *regexp.Regexp {
+	names := "wir|ich|we|i"
+	if ps, err := s.Auth.People(ctx); err == nil {
+		for _, p := range ps {
+			if name := strings.Fields(p.Name); len(name) > 0 {
+				names += "|" + regexp.QuoteMeta(name[0])
+			}
+		}
+	}
+	return regexp.MustCompile(`(?i)\b(` + names + `)\b`)
+}
 
 // unkept says that an answer tells somebody we do something on a day to come, while nobody noted that day.
 func (s *Service) unkept(ctx context.Context, a Answer) string {
 	if a.Promise != "" || a.PromiseDay != "" {
 		return ""
 	}
+	ours := s.ourDoing(ctx)
 	for _, x := range sentences(a.Text) {
-		if !weDo.MatchString(x) || shut.MatchString(x) || open.MatchString(x) {
+		if !ours.MatchString(x) || shut.MatchString(x) || open.MatchString(x) {
 			continue
 		}
 		for _, d := range proof.Named(x, now().In(s.Config.Zone)) {

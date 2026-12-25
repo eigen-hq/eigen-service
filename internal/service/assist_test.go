@@ -122,6 +122,13 @@ func TestAFactIsConfirmedWhereItIsSaid(t *testing.T) {
 	if len(got.Lost) != 2 {
 		t.Fatalf("%+v", got)
 	}
+	// The title alone means the topic there is: no second one of that name, and what it knew stays.
+	got = Topic{}
+	a.do("changeTopic", map[string]any{"title": "durchsicht", "tell": "Auch samstags."}, &got)
+	if got.ID != check.ID || got.Tell != "Bringt das Rad morgens. Auch samstags." || len(got.Lost) != 0 {
+		t.Fatalf("%+v", got)
+	}
+	a.do("askFirst", map[string]any{"title": "Durchsicht"}, nil)
 	a.refuses("not-there", "changeTopic", map[string]any{"topic": check.ID, "replace": "Kosten: 80 €.", "add": "Kosten: 90 €."})
 	a.refuses("nothing-to-tell", "changeTopic", map[string]any{"title": "Garantie", "released": true})
 }
@@ -168,6 +175,9 @@ func TestFreedomIsTakenBackAtOnce(t *testing.T) {
 	if l := do[Today](w, "getToday", app.None{}).Decisions; got.Alone || len(l) != 0 {
 		t.Fatalf("%+v %+v", got, l)
 	}
+	var card Laid
+	a.do("trustTopic", in, &card)
+	tells1(t, card.Hint, "1 habt ihr vorher geändert")
 }
 
 // The answer that lies ready is there again when no new one comes, and says that it is from before.
@@ -315,6 +325,9 @@ func TestAPromiseIsHeard(t *testing.T) {
 	var l Laid
 	a.do("sendAnswer", in, &l)
 	tells1(t, l.Hint, "promiseDay", soon)
+	l = Laid{}
+	a.do("sendAnswer", map[string]any{"request": x.Request.ID, "text": "Jana holt das Rad morgen um neun bei dir ab."}, &l)
+	tells1(t, l.Hint, "promiseDay")
 	in["promise"], in["promiseDay"] = "Ersatz schicken", day(now().In(w.s.Config.Zone).AddDate(0, 0, 3))
 	l = Laid{}
 	if a.do("sendAnswer", in, &l); l.Hint != "" {

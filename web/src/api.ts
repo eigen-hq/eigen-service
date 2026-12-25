@@ -56,13 +56,20 @@ export const many = (n: number, one: string, more: string) => (n === 1 ? one : m
 /** What names a decision, also in an address: /?card=c12. */
 export const keyOf = (d: Decision) => (d.card.id ? `c${d.card.id}` : `r${d.request?.id}`);
 
-/** What happened. The title of a card says what a yes to it does; where that is not what one asks first, the news
-    stands at the head of its reason. */
-export const news = (d: Decision) =>
-  d.card.op && (d.card.kind === "sudden" || d.card.kind === "growing") ? (d.card.why ?? "").split("\n\n")[0]! : d.card.op === "changeTopic" && d.card.kind === d.card.op ? t(`Stimmt das so zu „${d.topic?.title ?? (d.card.input as { title?: string }).title ?? ""}“?`, `Is this right for “${d.topic?.title ?? (d.card.input as { title?: string }).title ?? ""}”?`) : d.card.title;
+/** What happened. The title of a card says what a yes to it does; where one asks for something else first, that stands
+    here: the news, or which topic it is about, for its words stand below. */
+export const news = (d: Decision) => {
+  const { kind, op, title, why } = d.card;
+  const topic = d.topic?.title ?? (d.card.input as { title?: string }).title;
+  if ((kind === "sudden" || kind === "growing") && op) return (why ?? "").split("\n\n")[0]!;
+  if (kind === "changeTopic" && topic) return t(`Stimmt das so zu „${topic}“?`, `Is this right for “${topic}”?`);
+  if (kind === "renew" && topic) return t(`Soll ich „${topic}“ ändern?`, `Shall I change “${topic}”?`);
+  if (kind === "keep") return t("Soll ich mir das merken?", "Shall I keep this in mind?");
+  return title;
+};
 
 /** What a decision is about, on its row. */
-export const called = (d: Decision) => (d.card.kind === "forgetPerson" ? d.card.title : d.request ? d.request.gist || d.request.subject || t("Neue Anfrage", "New request") : d.card.kind === "keep" && d.topic ? t(`Zu „${d.topic.title}“ etwas merken?`, `Keep something on “${d.topic.title}”?`) : news(d));
+export const called = (d: Decision) => (d.request && d.card.kind !== "forgetPerson" ? d.request.gist || d.request.subject || t("Neue Anfrage", "New request") : d.card.kind === "keep" && d.topic ? t(`Zu „${d.topic.title}“ etwas merken?`, `Keep something on “${d.topic.title}”?`) : news(d));
 
 /** What became of a decision while it lay open here, and somebody else took it. */
 export type Passed = { says: string; /** What a colleague wrote to the customer. */ text?: string };

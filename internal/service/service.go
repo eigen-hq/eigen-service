@@ -46,10 +46,11 @@ func App(ui fs.FS, version string) app.App {
 			{Name: words.T{De: "Anfragen", En: "Requests"}, URL: "/requests"},
 		},
 		Prompt: func(ctx context.Context, _ *app.Kit) string { return s.prompt(ctx) },
-		Guide: `- What waits for a yes: getToday. Say each with its reason; the answer itself stands in getRequest.
-- A customer's request: findRequests, then getRequest. What someone says to it ("tell her Friday works", "the refund is booked"): tellAgent with their words, and the answer is written anew. Write the answer yourself only when they give you its wording: sendAnswer.
-- A fact or a rule for all answers to come: changeTopic. Something with an end, such as closed days: changeNotice.
-- A call or a visit: createRequest. Something a customer did not ask about: writeFirst. The same to many who wait: answerMany, never one by one.
+		Guide: `- What waits for a yes: getToday. Say each with its reason and what a yes does.
+- A customer's request: findRequests, then getRequest. What someone says to it ("tell her Friday works", "the refund is booked"): tellAgent with their words, and the answer is written anew. When they give you its wording: sendAnswer.
+- A fact or a rule for all answers to come: changeTopic, with released when they say that it is right. Something with an end, such as closed days: changeNotice.
+- A call or a visit: createRequest. Something nobody asked about: writeFirst. The same to many who wait: answerMany, never one by one.
+- Whether it wrote anything wrong: read them the answers under lately in getToday, then judgeAnswer with what they say.
 - How it went over some days: getNumbers, whose numbers are counted; never add up your own.`,
 		MayFile: func(ctx context.Context, f files.File) error { return s.mayFile(ctx, f) },
 		Short:   func(ctx context.Context, p desk.Proposal) app.Short { return s.short(ctx, p) },

@@ -68,7 +68,7 @@ func (m Message) to(r Request) string {
 
 func (s *Service) outsideOps() {
 	op.Add(s.R, op.Op{Name: "askOutside", Kind: op.Reach, Counter: "recallAnswer", Does: words.T{De: "Außerhalb nachfragen", En: "Ask someone outside"}, Title: words.T{De: "Außerhalb nachgefragt", En: "Asked someone outside"},
-		About: "Asks someone who is neither the customer nor a colleague here about a request, by mail: the parcel service, a supplier. What they answer comes into the same request, and the agent writes the customer's answer with it. Until then the customer goes on waiting for us. To have the agent write the question, tell it with tellAgent whom to ask and at which address."},
+		About: "Asks someone who is neither the customer nor a colleague about a customer's request, by mail: the parcel service, a supplier. What they answer comes into the same request, and the agent writes the customer's answer with it; until then the customer waits for us. To have the agent write the question, tell it with tellAgent whom to ask and at which address. When no customer waits for it: writeFirst."},
 		s.askOutside,
 		op.Card(func(ctx context.Context, in Ask) (string, string) {
 			to := in.To

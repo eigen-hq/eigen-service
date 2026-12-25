@@ -366,7 +366,7 @@ func TestATalkIsNotARelease(t *testing.T) {
 	w.ctx = page
 	do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping})
 	raw, _ := json.Marshal(map[string]any{"topic": ship.ID, "tell": shipping + " Auch nach Basel."})
-	p, err := w.s.Desk.Propose(w.ctx, desk.Proposal{Op: "changeTopic", Input: raw, Kind: "keep", Ref: topicRef(ship.ID), Title: "Soll ich mir das merken?"})
+	p, err := w.s.Desk.Propose(w.ctx, desk.Proposal{Op: "changeTopic", Input: raw, Kind: "keep", Ref: topicRef(ship.ID), Title: "Zu „Versand“ merken: Ab 80 € frei."})
 	w.ok(err)
 	w.ctx = chat
 	do[any](w, "acceptProposal", map[string]any{"id": p.ID, "changes": map[string]any{"tell": shipping + " Rechnung 4711 ist offen."}})
@@ -644,6 +644,10 @@ func TestAnAnswerThatComesBack(t *testing.T) {
 	}
 	if _, err := op.Call[Sent](w.ctx, w.s.R, "sendAnswer", Answer{Request: id, Text: "Ab 80 €."}); err == nil {
 		t.Fatal("it left for an address that does not exist")
+	}
+	// Whoever only puts the address right hears that one yes does both.
+	if f := (aide{w}).refuses("with-the-answer", "changeAddress", addressIn{Customer: x.Customer.ID, Email: "lena@gmail.com"}); f.Op != "acceptProposal" {
+		t.Fatalf("%+v", f)
 	}
 	w.sent(id, "Ab 80 €.", "lena@gmail.com")
 	if x = w.only(); x.Customer.Email != "lena@gmail.com" || x.Request.State != Waiting || len(x.Cards) != 0 {

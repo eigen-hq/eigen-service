@@ -39,7 +39,7 @@ const longestSpan = 3 * 366
 
 func (s *Service) spanOps() {
 	op.Add(s.R, op.Op{Name: "getNumbers", Kind: op.Read, Title: words.T{De: "Zahlen ansehen", En: "See the numbers"},
-		About: "How the service went over any days: how many asked and about what, how many answers the agent gave by itself, how fast the first answer was, how many it helped, and the same for the days before. Use it for: how did December go, are we getting faster, what do people ask about most this month. It counts the team as a whole, never one colleague."},
+		About: "How the service went over any days, beside the days before: how many asked and about what, how many answers the agent gave by itself, how fast the first answer was, how many it helped. Use it for: how did December go, are we getting faster, what do people ask about most. It counts the team as a whole, never one colleague."},
 		func(ctx context.Context, in struct {
 			From op.Day `json:"from,omitempty" jsonschema:"the first day; 30 days up to the last when left out"`
 			To   op.Day `json:"to,omitempty" jsonschema:"the last day; today when left out"`

@@ -21,7 +21,7 @@ const settles = 14 * 24 * time.Hour
 
 // EndIn says what was done about the cause.
 type EndIn struct {
-	Topic int64  `json:"topic"`
+	Topic int64  `json:"topic" also:"title"`
 	What  string `json:"what,omitempty" jsonschema:"what was done, where it is something else than what was recommended, in one sentence and only what they said"`
 	Words string `json:"words,omitempty" jsonschema:"the words on the website, only where they gave them"`
 }

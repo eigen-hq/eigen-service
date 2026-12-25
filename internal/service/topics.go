@@ -73,7 +73,7 @@ type Topics struct {
 }
 
 type topicIn struct {
-	Topic int64 `json:"topic" jsonschema:"the topic's number"`
+	Topic int64 `json:"topic" also:"title" jsonschema:"the topic's number"`
 }
 
 // TopicChange changes what is given; without a topic it makes a new one.
@@ -121,13 +121,13 @@ func mayShow(t Topic) error {
 
 func (s *Service) topicOps() {
 	op.Add(s.R, op.Op{Name: "listTopics", Kind: op.Read, Title: words.T{De: "Themen ansehen", En: "See topics"},
-		About: "Everything customers ask about, the most asked first: what they are told, how we go about it, whether the agent answers alone, and how it goes. Use it to answer what we tell customers about something."},
+		About: "Everything customers ask about, the most asked first: what they are told, whether the agent answers alone, and how it goes. Use it to answer what we tell customers about something."},
 		func(ctx context.Context, _ app.None) (Topics, error) {
 			l, err := s.topics(ctx, 0)
 			return Topics{l}, err
 		})
 	op.Add(s.R, op.Op{Name: "getTopic", Kind: op.Read, Title: words.T{De: "Thema ansehen", En: "See a topic"},
-		About: "One topic in full, with how it goes."},
+		About: "One topic in full: what customers are told, how we go about it, how it goes, and what was learned lately."},
 		func(ctx context.Context, in topicIn) (TopicWhole, error) {
 			l, err := s.topics(ctx, in.Topic)
 			if err != nil || len(l) == 0 {
@@ -138,7 +138,7 @@ func (s *Service) topicOps() {
 			return out, err
 		})
 	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Does: words.T{De: "Etwas merken", En: "Keep something in mind"}, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
-		About: "Keeps something for all answers to come: writes a new topic, or changes one. Facts for customers go into tell (one sentence: add), how colleagues handle it into how, what is always sent along into files. With released the person confirms the new sentences with a yes, and until then the old ones hold. While released is false in the answer, someone still has to confirm it on the topic's page: say so, with the link (next). Until then a person reads each answer that uses it."},
+		About: "Keeps a fact or a rule for all answers to come, in a new topic or one there is. Facts for customers go into tell (one new sentence: add), how colleagues handle it into how, what is always sent along into files. With released the person confirms the new sentences with a yes, and until then the old ones hold. While released is false in the answer, a person reads each answer that uses it, and someone still has to confirm it: say so, with the link (next)."},
 		s.changeTopic, op.Asks("Confirming what customers are told", s.confirms), op.Card(s.confirming), op.Reads(s.confirmed), op.Try(s.confirmable), op.Right(s.woven), carries(s, func(in TopicChange) []int64 {
 			if in.Files == nil {
 				return nil
@@ -147,7 +147,7 @@ func (s *Service) topicOps() {
 		}))
 	// Reach: from then on answers leave the house without anyone reading them.
 	op.Add(s.R, op.Op{Name: "trustTopic", Kind: op.Reach, Counter: "askFirst", Title: words.T{De: "Allein antworten lassen", En: "Let it answer alone"},
-		About: "Lets the agent answer a topic by itself from now on. Only when the person says so for this topic: that the facts are right is changeTopic with released. Law, personal data, cancellations, money back and danger still go to a person. askFirst takes it back at once."},
+		About: "Lets the agent answer a topic by itself from now on, only when the person says so for this topic. That its facts are right is another thing: changeTopic with released. Law, personal data, cancellations, money back and danger still go to a person. askFirst takes it back at once."},
 		func(ctx context.Context, in topicIn) (Topic, error) {
 			t, err := s.topic(ctx, in.Topic)
 			if err != nil {
@@ -191,7 +191,7 @@ func (s *Service) topicOps() {
 			return trustable(t)
 		}))
 	op.Add(s.R, op.Op{Name: "askFirst", Kind: op.Write, Does: words.T{De: "Wieder vorher fragen lassen", En: "Have it ask first again"}, Title: words.T{De: "Vorher fragen lassen", En: "Made it ask first"},
-		About: "Makes the agent ask a person again before each answer on a topic, at once and without another yes. It is how trustTopic is taken back."},
+		About: "Makes the agent ask a person before each answer on a topic again, at once and without a yes. It is how trustTopic is taken back."},
 		func(ctx context.Context, in topicIn) (Topic, error) {
 			t, err := s.topic(ctx, in.Topic)
 			if err != nil {

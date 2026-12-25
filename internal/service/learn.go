@@ -120,7 +120,7 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 	if (t.Alone || t.Released) && c.Tell != nil {
 		// What a person confirmed for customers, only a person changes.
 		return s.act(ctx, "changeTopic", words.T{De: "Vorgeschlagen, etwas zu merken", En: "Suggested to keep something"}, func(ctx context.Context) error {
-			return s.askToChange(ctx, t, c, desk.Proposal{Kind: "keep", Title: words.T{De: "Soll ich mir das merken?", En: "Shall I keep this in mind?"}.Both(), Why: k.What})
+			return s.askToChange(ctx, t, c, desk.Proposal{Kind: "keep", Why: k.What})
 		})
 	}
 	return s.act(ctx, "changeTopic", words.T{De: "Dazugelernt", En: "Learned something"}, func(ctx context.Context) error {

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"sort"
@@ -68,7 +69,7 @@ func (s *Service) requestOps() {
 		func(ctx context.Context, in struct {
 			Text  string   `json:"text,omitempty" also:"q" jsonschema:"words from the conversation, a name or an address"`
 			Email string   `json:"email,omitempty" jsonschema:"only this customer's"`
-			Topic int64    `json:"topic,omitempty"`
+			Topic int64    `json:"topic,omitempty" also:"title"`
 			Owner op.Whose `json:"owner,omitempty" jsonschema:"only what this colleague takes care of: a name or me; nobody: what nobody took"`
 			State State    `json:"state,omitempty"`
 			Open  bool     `json:"open,omitempty" jsonschema:"only what is not finished"`
@@ -151,16 +152,16 @@ func (s *Service) requestOps() {
 			return out, err
 		})
 	op.Add(s.R, op.Op{Name: "getRequest", Kind: op.Read, Title: words.T{De: "Anfrage ansehen", En: "See a request"},
-		About: "One request in full: the conversation, the customer, what waits for a decision, where each fact of the prepared answer comes from, and the customer's other requests."},
+		About: "One request in full: the conversation, what waits for a decision, where each fact of the prepared answer comes from, and the customer's other requests."},
 		func(ctx context.Context, in requestIn) (Whole, error) { return s.whole(ctx, in.Request) })
 	op.Add(s.R, op.Op{Name: "createRequest", Kind: op.Write, Does: words.T{De: "Anfrage aufnehmen", En: "Take down a request"}, Title: words.T{De: "Anfrage aufgenommen", En: "Took down a request"},
-		About: "Puts in a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. The answer goes to the customer's mail address; without one it is ready to be told by phone."},
+		About: "Takes down a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. It goes to the customer's mail address; without one it is ready to be told by phone."},
 		s.createRequest)
 	op.Add(s.R, op.Op{Name: "changeRequest", Kind: op.Write, Does: words.T{De: "Anfrage ändern", En: "Change a request"}, Title: words.T{De: "Anfrage geändert", En: "Changed a request"},
 		About: "Changes who takes care of a request (with a word to that colleague), its topic, how urgent it is, or the day it comes back by itself. With another topic the answer is written anew."},
 		s.changeRequest)
 	op.Add(s.R, op.Op{Name: "closeRequest", Kind: op.Write, Does: words.T{De: "Anfrage abschließen", En: "Close a request"}, Title: words.T{De: "Abgeschlossen", En: "Closed a request"},
-		About: "Closes a request without another answer: it is settled, or (aside) it was no request at all, such as an advertisement. A new mail from the customer opens it again."},
+		About: "Closes a request without another answer: it is settled, or (aside) it was none at all, such as an advertisement. A new mail from the customer opens it again."},
 		func(ctx context.Context, in struct {
 			Request int64  `json:"request"`
 			Aside   bool   `json:"aside,omitempty" jsonschema:"it was no request at all"`
@@ -224,7 +225,7 @@ func (s *Service) requestOps() {
 		})
 	// All we answer from then on goes there, so a person looks at where that is.
 	op.Add(s.R, op.Op{Name: "changeAddress", Kind: op.Reach, Does: words.T{De: "Mailadresse ändern", En: "Change a mail address"}, Title: words.T{De: "Mailadresse geändert", En: "Changed a mail address"},
-		About: "Changes the mail address a customer's answers go to. If someone with that address is known already, the requests of both belong together from then on."},
+		About: "Changes the mail address a customer's answers go to. Requests that came from the new address belong to theirs from then on. When an answer came back because of a typo, sendAnswer with the right address in to keeps it and sends again, with one yes."},
 		func(ctx context.Context, in addressIn) (Customer, error) {
 			c, err := s.customer(ctx, in.Customer)
 			if err != nil {
@@ -243,7 +244,18 @@ func (s *Service) requestOps() {
 				out.De, out.En = out.De+" statt an "+c.Email, out.En+" instead of "+c.Email
 			}
 			return out.In(who.From(ctx).Lang), "customer/" + itoa(c.ID)
-		}))
+		}), op.Try(func(ctx context.Context, in addressIn) error { return s.atOnce(ctx, in) }))
+}
+
+// atOnce: where the answer that came back waits for this very address already, one yes keeps it and sends again.
+func (s *Service) atOnce(ctx context.Context, in addressIn) error {
+	l, err := store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE op='sendAnswer' AND state='open' AND lower(json_extract(input,'$.to'))=lower(?) AND ref IN (SELECT 'request/'||id FROM request WHERE customer=?)`, strings.TrimSpace(in.Email), in.Customer)
+	if err != nil || len(l) == 0 {
+		return err
+	}
+	p := words.Read(l[0].Title, who.From(ctx).Lang)
+	return fault.New(409, "with-the-answer", fmt.Sprintf("Das geht zusammen mit der Antwort. | Sie kam zurück und wartet schon mit dieser Adresse auf ein Ja: Karte %d, „%s“. | Ein Ja dazu merkt die Adresse und schickt die Antwort noch einmal.", l[0].ID, p),
+		fmt.Sprintf("This goes together with the answer. | It came back and waits for a yes with this address already: card %d, “%s”. | A yes to it keeps the address and sends the answer again.", l[0].ID, p)).Then("acceptProposal")
 }
 
 type addressIn struct {
@@ -526,7 +538,7 @@ func (s *Service) reindex(ctx context.Context, id int64) error {
 type RequestChange struct {
 	Request int64    `json:"request"`
 	Owner   *op.Mate `json:"owner,omitempty" jsonschema:"who takes it: a colleague's name, me, or nobody"`
-	Topic   *int64   `json:"topic,omitempty" jsonschema:"the topic it belongs to"`
+	Topic   *int64   `json:"topic,omitempty" also:"title" jsonschema:"the topic it belongs to"`
 	Urgent  *int     `json:"urgent,omitempty" jsonschema:"0 not, 1 soon, 2 now"`
 	Due     *op.Day  `json:"due,omitempty" jsonschema:"the day it comes back by itself; empty: none"`
 	DueWhy  *string  `json:"dueWhy,omitempty" jsonschema:"what is due then, in a few words"`

@@ -115,6 +115,25 @@ func ended(t Topic, end string) words.T {
 	return words.T{De: "Erledigt? " + end, En: "Done? " + end}
 }
 
+// keeps is what a yes to a suggested change of a topic keeps, in its words.
+func keeps(t Topic, c TopicChange) words.T {
+	if c.Tell != nil {
+		if fresh := without(*c.Tell, t.Tell); len(fresh) > 0 {
+			what := first(strings.Join(fresh, " "), inTitle)
+			return words.T{De: "Zu „" + t.Title + "“ merken: " + what, En: "Keep on “" + t.Title + "”: " + what}
+		}
+		if gone := without(t.Tell, *c.Tell); len(gone) > 0 {
+			what := first(strings.Join(gone, " "), inTitle)
+			return words.T{De: "Aus „" + t.Title + "“ streichen: " + what, En: "Take out of “" + t.Title + "”: " + what}
+		}
+	}
+	if c.How != nil {
+		what := first(strings.Join(without(*c.How, t.How), " "), inTitle)
+		return words.T{De: "Zu „" + t.Title + "“ nur für uns merken: " + what, En: "Keep on “" + t.Title + "”, only for us: " + what}
+	}
+	return words.T{De: "„" + t.Title + "“ ändern", En: "Change “" + t.Title + "”"}
+}
+
 // counted keeps the number right in the title of a message to many: whoever writes next because of the same gets
 // it too.
 func (s *Service) counted(ctx context.Context, topic int64) error {
@@ -161,6 +180,8 @@ func (s *Service) yes(ctx context.Context, p desk.Proposal) words.T {
 			return words.T{}
 		}
 		return words.T{De: fmt.Sprintf("Geht an %d Menschen, jeder mit eigenem Namen.", len(ids)), En: fmt.Sprintf("Goes to %d people, each with their own name.", len(ids))}
+	case "keep", "renew", "changeTopic":
+		return words.T{De: "Ein Ja heißt: das stimmt. Ab dann gilt es für alle Antworten dazu.", En: "A yes says that it is right. From then on it holds for all answers on it."}
 	case "forgetPerson":
 		return words.T{De: "Löscht für immer.", En: "Deletes for good."}
 	}

@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/table"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/proof"
@@ -45,6 +47,7 @@ func weave(t Topic, in TopicChange) (TopicChange, error) {
 
 // woven is weave for what an AI hands in, so a card shows the text there will be.
 func (s *Service) woven(ctx context.Context, in TopicChange) TopicChange {
+	in = s.titled(ctx, in)
 	t, err := s.changing(ctx, in)
 	if err != nil {
 		return in
@@ -54,6 +57,28 @@ func (s *Service) woven(ctx context.Context, in TopicChange) TopicChange {
 		return in // the operation says why
 	}
 	return out
+}
+
+// titled finds the topic an AI names only by its title, so that there are never two of one name. What it wrote for a
+// new one comes into the one there is, and nothing in there goes for it.
+func (s *Service) titled(ctx context.Context, in TopicChange) TopicChange {
+	if in.Topic != 0 || in.Title == nil {
+		return in
+	}
+	ids, err := store.All[called](ctx, s.DB, `SELECT id, title AS name, '' AS email, '' AS about FROM topic WHERE gone=0`)
+	if err != nil {
+		return in
+	}
+	is := table.Fold(strings.TrimSpace(*in.Title))
+	i := slices.IndexFunc(ids, func(c called) bool { return table.Fold(c.Name) == is })
+	if i < 0 {
+		return in
+	}
+	in.Topic, in.Title = ids[i].ID, nil
+	if in.Tell != nil && in.Add == "" && in.Replace == "" {
+		in.Add, in.Tell = *in.Tell, nil
+	}
+	return in
 }
 
 // changing is the topic a change is about; a new one is empty.

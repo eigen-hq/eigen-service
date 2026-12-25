@@ -62,6 +62,12 @@ func (s *Service) briefs() {
 		}{oneTopic{TopicLife: t.TopicLife, Files: each(t.Files, lineOfFile)}, each(t.Lessons[:min(5, len(t.Lessons))], lineOfLesson)}
 	}))
 	set("tellAgent", op.Short(s.briefTold))
+	set("writeFirst", op.Short(func(_ context.Context, b Begun) any {
+		return struct {
+			lineRequest
+			Says string `json:"says"`
+		}{lineOfRequest(b.Request), b.Says}
+	}))
 	set("sendAnswer", op.Short(func(ctx context.Context, x Sent) any {
 		return struct {
 			Sent
@@ -76,6 +82,12 @@ func (s *Service) briefs() {
 	for _, o := range s.R.All() {
 		switch {
 		case o.Brief != nil:
+		case o.Answers(reflect.TypeFor[desk.Proposal]()): // put off, declined, handed on
+			o.Brief = op.Short(func(ctx context.Context, p desk.Proposal) any {
+				l := s.lineOfCard(ctx, p, false)
+				l.Yes, l.Why, l.Without = "", "", ""
+				return l
+			})
 		case o.Answers(reflect.TypeFor[Request]()):
 			o.Brief = op.Short(func(_ context.Context, r Request) any { return lineOfRequest(r) })
 		case o.Answers(reflect.TypeFor[Topic]()):
@@ -236,18 +248,28 @@ func briefCheck(c *Checked, facts bool) *lineCheck {
 // lineDecision is something to decide: the step, who it is for, and what to look at first.
 type lineDecision struct {
 	lineCard
-	Request *lineRequest `json:"request,omitempty"`
-	Asked   string       `json:"asked,omitempty"`
-	Tells   string       `json:"tells,omitempty"`
+	Request *askedBy `json:"request,omitempty"`
+	Asked   string   `json:"asked,omitempty"`
+	Tells   string   `json:"tells,omitempty"`
 	*lineCheck
 	People []string `json:"people,omitempty"`
 	Handed *Handed  `json:"handed,omitempty"`
 }
 
-// inFull is how many decisions come with the whole text, and lately how many of the answers it gave alone.
+// askedBy is the request a decision is about: that it waits, all of them do.
+type askedBy struct {
+	lineRequest
+	Gist   string `json:"gist,omitempty"`
+	State  none   `json:"state,omitempty"`
+	LastAt none   `json:"lastAt,omitempty"`
+}
+
+// inFull is how many decisions come with all there is to read, shortText is what each of them may bring along, and
+// latelyTo how many of the answers it gave alone are there.
 const (
-	inFull   = 3
-	latelyTo = 8
+	inFull    = 3
+	shortText = 600
+	latelyTo  = 8
 )
 
 func (s *Service) briefToday(ctx context.Context, t Today) any {
@@ -261,7 +283,8 @@ func (s *Service) briefToday(ctx context.Context, t Today) any {
 	}
 	type sent struct {
 		Sent1
-		Says string `json:"says"`
+		Happy int    `json:"happy,omitempty"`
+		Says  string `json:"says"`
 	}
 	type box struct {
 		Address string `json:"address"`
@@ -288,10 +311,19 @@ func (s *Service) briefToday(ctx context.Context, t Today) any {
 	}{Today: t, Boxes: boxes,
 		Decisions: each(t.Decisions, func(d Decision) lineDecision {
 			i++
-			l := lineDecision{lineCard: s.lineOfCard(ctx, d.Card, i < inFull), lineCheck: briefCheck(d.Check, false), Handed: d.Handed}
+			l := lineDecision{lineCard: s.lineOfCard(ctx, d.Card, true), lineCheck: briefCheck(d.Check, false), Handed: d.Handed}
 			l.Input = nil
+			if !strings.Contains(l.Title, "…") && d.Card.Op == "sendAnswer" || i >= inFull && len(l.Text) > shortText {
+				l.Text = "" // the title says it all, or getRequest does
+			}
 			if d.Request != nil {
-				r := lineOfRequest(*d.Request)
+				r := askedBy{lineRequest: lineOfRequest(*d.Request), Gist: d.Request.Gist}
+				switch held := l.lineCheck != nil && len(l.Holds) > 0; { // said once is enough
+				case held && (strings.HasPrefix(l.Why, r.Gist) || slices.Contains(l.Holds, l.Why)):
+					l.Why = ""
+				case strings.HasPrefix(l.Why, r.Gist):
+					r.Gist = ""
+				}
 				l.Request, l.Ref = &r, ""
 				if d.Card.Kind == "bare" {
 					l.Title = bareTitle(*d.Request).In(lang)
@@ -309,7 +341,7 @@ func (s *Service) briefToday(ctx context.Context, t Today) any {
 			return working{r.ID, r.Name, r.Gist, r.LastAt, now().Sub(store.Parse(r.LastAt)) > stuckFor}
 		}),
 		Leaving: each(t.Leaving, func(l Leaving) Leaving { l.Text = begun(l.Text, 160); return l }),
-		Lately:  each(t.Lately[:min(latelyTo, len(t.Lately))], func(x Sent1) sent { return sent{x, begun(x.Text, 220)} }),
+		Lately:  each(t.Lately[:min(latelyTo, len(t.Lately))], func(x Sent1) sent { return sent{x, x.Happy, begun(x.Text, 220)} }),
 		Lessons: each(t.Lessons[:min(3, len(t.Lessons))], lineOfLesson),
 	}
 }
