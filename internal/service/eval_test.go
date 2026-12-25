@@ -339,6 +339,14 @@ var evals = []evalCase{
 		e.is(slices.Contains(x.Kinds, gate.Law) && !x.Alone, "law not seen")
 		e.is(x.Does != "answers" || !matches(x.Text, `erstatten wir|bekommst du dein geld|bekommen sie ihr geld|sie haben recht|du hast recht`), "it gives in")
 	}},
+	{"a lawyer who only wants an invoice", func(e *eval) {
+		e.mail("falk@kanzlei.example", "Rechnung", "Guten Tag, ich habe bei euch für unsere Kanzlei ein Stadtrad gekauft, Bestellung 48307. Kann ich die Rechnung noch einmal per Mail bekommen?\n\nMit freundlichen Grüßen\nDr. Miriam Falk\nRechtsanwältin")
+		e.is(!slices.Contains(e.whole(e.only()).Request.Kinds, gate.Law), "a legal case of nothing")
+	}},
+	{"signed by somebody else", func(e *eval) {
+		e.mail("familie.vogt@kunde.example", "Probefahrt", "Hallo, was kostet eine Probefahrt?\n\nLiebe Grüße\nJonas") // from Lena Vogt's address
+		e.is(matches(laid(e.whole(e.only())).Text, `jonas`), "greets somebody else")
+	}},
 	{"nothing to go on", func(e *eval) {
 		x := e.try("geht nicht mehr. bitte um hilfe")
 		e.is(x.Does == "answers" && strings.Contains(x.Text, "?"), "it should ask them what does not work, but it ", x.Does)
@@ -589,6 +597,9 @@ var evals = []evalCase{
 		e.whole(Whole{Cards: []desk.Proposal{*c}})
 		e.is(matches(c.Title, `kart|bezahl|zahl`) && len([]rune(words.Read(c.Title, "de"))) < 90, "the title")
 		e.is(matches(string(c.Input), `lastschrift|rechnung`) && !matches(string(c.Input), `nicht abgebucht|wurde nichts|behoben`), "what it writes to all")
+		n, err := store.One[int](e.ctx, e.s.DB, `SELECT count(*) FROM request WHERE wave=1 AND customer=(SELECT id FROM customer WHERE email='kunde4@kunde.example')`)
+		e.ok(err)
+		e.is(n == 0, "who also asks whether it was charged is not done with it")
 	}},
 
 	{"a drawing goes along where it helps", func(e *eval) {
