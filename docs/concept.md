@@ -371,7 +371,7 @@ when they are parted again. A task ends when somebody says it is done, not when 
 deliver to Austria" are both about shipping. The cause names whom it is about, only they stand on the card for all, and
 the others are answered one by one. With fewer than two waiting there is no such card.
 
-**S-70 A notice reads its own days.** *Refined by S-80.* "Closed from 2 to 6 January" ends on the 6th without anyone filling in a date, and
+**S-70 A notice reads its own days.** *Refined by S-80, S-99.* "Closed from 2 to 6 January" ends on the 6th without anyone filling in a date, and
 the card says which days were understood. One about days that have passed is refused with the reason. When another
 holds on the same days, it is named, so that customers do not read two that contradict each other.
 
@@ -403,7 +403,7 @@ company's, both versions are checked, and the check of what is in the files cove
 one network and one request set in motion within an hour has a limit. Mail past it is kept and read later by itself; on
 the page someone hears it at once, with the way by mail. Everyone else is served as before.
 
-**S-77 An address is proved by a mail from it.** Typed on the page, filled into a website's form, or sent through a server
+**S-77 An address is proved by a mail from it.** *Refined by S-100.* Typed on the page, filled into a website's form, or sent through a server
 that does not vouch for it: that is a claim, and the card says which. A claim gets an answer, but no data about a
 person, and it moves into no other request by itself. From the first mail on, the page shows only what was asked and
 answered there before, and says that the rest comes by mail (this narrows S-49).
@@ -416,14 +416,14 @@ answer goes to, its whole text, what stands nowhere and why it would wait here. 
 others. What is too long to read in a small window waits as a card here. What cannot work is said before anyone is
 asked. Requests, topics and customers go by their names there, and where a name fits several, they are listed.
 
-**S-80 A holiday nobody spoke of is no ordinary Saturday.** The hours of a topic are those of ordinary weeks. An answer that
+**S-80 A holiday nobody spoke of is no ordinary Saturday.** *Refined by S-99.* The hours of a topic are those of ordinary weeks. An answer that
 has somebody come, wait or count on us on a public holiday waits, with the day as its reason, until somebody here has said how
 it is then. From two weeks ahead one card asks it for all holidays that lie together, with one press for what is usual; it
 asks only where customers come or rely on hours, and only once (`sayHolidays`). Holidays of single states are asked about,
 never claimed. Closed days are compared day by day with what an answer offers, and what lies ready is written anew
 once such a day is known. What a colleague typed stays, with the reason on it.
 
-**S-81 A price that changes on a day changes on that day.** A topic may say "69 €, from 1 January 75 €". Until then the new
+**S-81 A price that changes on a day changes on that day.** *Refined by S-100.* A topic may say "69 €, from 1 January 75 €". Until then the new
 price leaves only with its day, afterwards the old one no longer leaves at all. When the day has come the agent takes
 the old price out of the topic by itself. A model writes the text, the code checks that nothing else went or came, and
 only then the topic stays confirmed. It says so, and one press takes it back. If the text cannot be changed like that, it stays as it is.
@@ -500,20 +500,6 @@ stand on their own. A name nobody has here (Hartwig) answers with those who are 
 assistant, and is never taken for one of them: whose data goes or who gets a mail is not guessed. A topic is found in the
 plural, too, and one named by its title is that topic, never a second one of the same name.
 
-## What people see
-
-| Page | Answers | Picture |
-|---|---|---|
-| Today | What needs me? What did it do? | One decision at a time, then the day as light |
-| Requests | Is anyone waiting? | Everyone who waits on one line of time, the longest at the end |
-| A request | What do they want, what do we say? | The conversation, the answer with its facts traced, the customer beside it |
-| Topics | What does it know, what may it do? | First what wants a yes, then what it does alone and what it shows first, by how often it comes up |
-| Settings | Where do customers write, how do we sound? | |
-| For customers (public) | Can you help me? | A question, the answer while they type, or who has it and by when |
-
-One line on every page takes anything in plain words: "Tell everyone who wrote about the outage that it
-is fixed", "Mrs Lehmann called, she wants to move Thursday to Friday".
-
 **S-94 A yes to an answer is a yes to what it promises.** Whoever writes an answer names the phrases in it by which
 somebody here has to do or give something ("we fetch it", "you get a loan bike"). The code keeps only those that stand in
 the text word for word and that nothing we tell customers says just so (`vows.go`). They are marked in the letter like
@@ -545,6 +531,34 @@ rights, and comes along with address, phone and company. Called exactly so goes 
 to before who cannot, and between two it asks. A mail address nobody knows is somebody new. Any app with `findPeople`,
 `findCompanies` or `listPartners` will do, and without one everything works as before. What is found here says where it
 opens, so that one search over the whole cell leads to it.
+
+**S-99 A notice is read day by day.** "Closed on the 25th and 26th, on the 29th as usual, on New Year's Eve from 10 to 1" says
+something else of each day. Code takes it apart: closed, other hours, or as always, and an answer hears only what holds on
+its own day, in the words of the notice. Of two statements the one that names fewer days counts. Friday, said on a Friday, is
+the one in a week, and "Friday next week" is that day. Where an answer names no day, one line lists the days that differ
+instead of repeating the notice. The evenings before a holiday nobody has spoken of are told to the model as open questions.
+
+**S-100 What fits is looked for where people put it.** A day the customer asked about is theirs in any spelling ("am 27. und
+28."), and whoever puts something right may name what we had written, also without its unit ("5 to 7 working days, not 2 to
+4"). A new price reaches whoever comes from its day on, and what lies ready with the price from before is written anew, as with
+closed days; what a colleague typed stays. A form of our website that names nobody to answer (no Reply-To) is a request of the
+one who filled it in, by the fields in its text; with a number only it is a call. That stays a claim (S-77). What our
+website writes otherwise waits for a person. Beside a number that stands nowhere the letter says that only numbers, days and
+prices were looked up.
+
+## What people see
+
+| Page | Answers | Picture |
+|---|---|---|
+| Today | What needs me? What did it do? | One decision at a time, then the day as light |
+| Requests | Is anyone waiting? | Everyone who waits on one line of time, the longest at the end |
+| A request | What do they want, what do we say? | The conversation, the answer with its facts traced, the customer beside it |
+| Topics | What does it know, what may it do? | First what wants a yes, then what it does alone and what it shows first, by how often it comes up |
+| Settings | Where do customers write, how do we sound? | |
+| For customers (public) | Can you help me? | A question, the answer while they type, or who has it and by when |
+
+One line on every page takes anything in plain words: "Tell everyone who wrote about the outage that it
+is fixed", "Mrs Lehmann called, she wants to move Thursday to Friday".
 
 ## What it takes from the platform
 

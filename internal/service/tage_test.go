@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/store"
 )
 
@@ -143,5 +144,31 @@ func TestTheNewPriceReachesWhomItIsFor(t *testing.T) {
 	w.idle()
 	if written["claudia"] != 2 || written["lena"] != 1 {
 		t.Errorf("%v", written)
+	}
+}
+
+// A form of our website that names nobody to answer: the answer goes to whoever filled it in, never to the website (S-100).
+func TestAFormThatComesAsAMail(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	_, domain, _ := strings.Cut(w.box.Address, "@")
+	take := func(n, text string) Request {
+		w.ok(w.s.mailCame(w.ctx, w.box, mail.Mail{ID: n + "@web.example", From: mail.Who{Name: "Website", Address: "web@" + domain}, To: []mail.Who{{Address: w.box.Address}}, At: now(), Subject: "Neue Nachricht", Text: text, Header: map[string][]string{}}, false))
+		w.idle()
+		id, err := store.One[int64](w.ctx, w.s.DB, `SELECT max(id) FROM request`)
+		w.ok(err)
+		r, err := w.s.request(w.ctx, id)
+		w.ok(err)
+		return r
+	}
+	if r := take("1", "Name: Mara Lindholm\nE-Mail: mara@tanzwerk.example\nNachricht: Was kostet das?"); r.Email != "mara@tanzwerk.example" || r.Name != "Mara Lindholm" {
+		t.Errorf("%+v", r)
+	}
+	if r := take("2", "Name: Udo Lenz\nTelefon: 040 1234567\nNachricht: Bitte um Rückruf"); r.Email != "" || r.Phone != "040 1234567" || !r.Call {
+		t.Errorf("%+v", r)
+	}
+	r := take("3", "Jemand hat etwas geschrieben.")
+	if k := do[Checked](w, "checkAnswer", Answer{Request: r.ID, Text: "Hallo!"}); len(reasons(k, "doubtful")) != 1 {
+		t.Errorf("%+v", k.Holds)
 	}
 }

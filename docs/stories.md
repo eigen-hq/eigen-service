@@ -53,6 +53,8 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T44 | have whoever wants to be deleted hear it from us first, with only what is true | |
 | T45 | be asked on the first day who our mail is with, not for its servers; hear while nobody can reach us, and open the page for customers with our name on it | |
 | T46 | find what we tell people about something by any word of it, also with somebody on the phone; look at the example as each of its people | |
+| T47 | say in one sentence how we are open around the holidays, and have each answer checked by its own day | Go: `tage_test.go` |
+| T48 | get what people write into the form of our website as a request of theirs, whatever sends it | Go: `form_test.go`, `tage_test.go` |
 
 ## With one's own assistant
 

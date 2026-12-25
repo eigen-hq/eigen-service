@@ -35,7 +35,7 @@ func Sort(m mail.Mail, ours []string, answers bool) Kind {
 	switch {
 	case strings.HasPrefix(kind, "multipart/report") && strings.Contains(kind, "delivery-status"), local == "mailer-daemon":
 		return Bounce
-	case has(ours, from) && !speaksForSomeone(m, ours):
+	case has(ours, from) && !Form(m, ours):
 		return Own
 	case auto == "auto-replied", head(m, "x-autoreply") != "", head(m, "x-autorespond") != "", head(m, "x-autoresponder") != "",
 		strings.EqualFold(head(m, "precedence"), "auto_reply"),
@@ -44,8 +44,8 @@ func Sort(m mail.Mail, ours []string, answers bool) Kind {
 		return AutoReply
 	case answers:
 		return Request
-	// A website's form is sent by a machine for a person: who wants the answer stands in Reply-To.
-	case speaksForSomeone(m, ours):
+	// A website's form is sent by a machine for a person.
+	case Form(m, ours):
 		return Request
 	case head(m, "list-unsubscribe") != "", head(m, "list-id") != "", bulk.MatchString(head(m, "precedence")):
 		return Newsletter
@@ -59,10 +59,10 @@ var (
 	machine = regexp.MustCompile(`(?i)^(no-?reply|do-?not-?reply|wordpress|form(s|ular|submission)?|kontaktformular|contact-?form|www-data|website|web|mailer|notifications?)([-+._].*)?$`)
 )
 
-// Customer is who wants the answer.
+// Customer is who wants the answer. After a form without an address it is nobody we could write to.
 func Customer(m mail.Mail, ours []string) mail.Who {
-	if speaksForSomeone(m, ours) {
-		return replyTo(m)
+	if f, ok := filled(m, ours); ok {
+		return f.who
 	}
 	return mail.Who{Name: m.From.Name, Address: strings.ToLower(m.From.Address)}
 }
@@ -77,19 +77,19 @@ func speaksForSomeone(m mail.Mail, ours []string) bool {
 	return has(ours, from) || machine.MatchString(local)
 }
 
-// Doubtful: a machine wrote it for nobody, so an answer would go to a machine (RFC 3834), or our own mail
+// Doubtful: a machine wrote it for nobody, our own website too, so an answer would go to a machine (RFC 3834), or our own mail
 // server does not say that it comes from where it says. A person looks before anything leaves for that address.
 func Doubtful(m mail.Mail, ours []string) bool {
 	auto, _, _ := strings.Cut(strings.ToLower(head(m, "auto-submitted")), ";")
-	if auto = strings.TrimSpace(auto); (auto != "" && auto != "no" || head(m, "return-path") == "<>") && !speaksForSomeone(m, ours) {
+	if auto = strings.TrimSpace(auto); (auto != "" && auto != "no" || head(m, "return-path") == "<>" || OfSite(m, ours)) && !Form(m, ours) {
 		return true
 	}
 	return m.Forged || !believed(strings.ToLower(head(m, "authentication-results")), m.From.Address) // the first one: our server's, what stands below anyone can write
 }
 
-// Form: a machine wrote it for the person in Reply-To, as a website's form does. Anyone types anyone's address
+// Form: a machine wrote it for a person, as a website's form does. Anyone types anyone's address
 // there, and anyone's own server can send such a mail and pass every check.
-func Form(m mail.Mail, ours []string) bool { return speaksForSomeone(m, ours) }
+func Form(m mail.Mail, ours []string) bool { _, ok := filled(m, ours); return ok }
 
 var (
 	verdict = regexp.MustCompile(`\b(dmarc|dkim|spf)\s*=\s*(\w+)([^;]*)`)
