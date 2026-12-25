@@ -720,9 +720,17 @@ func TestSentOnceMore(t *testing.T) {
 	if a, b := w.web(srv, "POST", "/ask/api/new", ask, &one), w.web(srv, "POST", "/ask/api/new", ask, &two); a != 200 || b != 200 || one["token"] != two["token"] {
 		t.Fatal(a, b, one, two)
 	}
-	w.idle()
+	// Once more with a photo they added since: that comes along, and nothing comes twice.
 	at := "/ask/api/at/" + one["token"]
+	late, _ := w.upload(srv, "kette.png", png)
+	ask["files"] = []any{up["key"], late["key"]}
+	w.web(srv, "POST", "/ask/api/new", ask, &two)
+	w.web(srv, "POST", "/ask/api/new", ask, &two)
+	w.idle()
 	x := w.only()
+	if n := len(x.Messages); two["token"] != one["token"] || n != 2 || len(x.Messages[0].Files) != 1 || len(x.Messages[1].Files) != 1 {
+		t.Fatalf("%+v", x.Messages)
+	}
 	do[Sent](w, "sendAnswer", map[string]any{"request": x.Request.ID, "text": "Eine Bremse."})
 	w.idle()
 	x = w.only()
@@ -739,7 +747,7 @@ func TestSentOnceMore(t *testing.T) {
 	more := map[string]any{"text": "Und was kostet sie?", "key": "a-key-of-the-page-2"}
 	w.web(srv, "POST", at, more, nil)
 	a = Asked{}
-	if w.web(srv, "POST", at, more, &a); len(a.Turns) != 3 || a.Happy != 0 {
+	if w.web(srv, "POST", at, more, &a); len(a.Turns) != 4 || a.Happy != 0 {
 		t.Fatalf("%+v", a)
 	}
 	w.idle()

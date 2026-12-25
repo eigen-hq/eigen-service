@@ -321,7 +321,10 @@ func (s *Service) askNew(ctx context.Context, r *http.Request) (any, error) {
 func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 	if x := s.arrived(ctx, in.Key); x != 0 { // it is here already, only our word about it got lost
 		if r, err := s.itself(ctx, x); err == nil {
-			return map[string]string{"token": r.Token}, nil
+			if l := s.left(ctx, in.Files); len(l) > 0 { // a photo they put there since
+				_, err = s.more(ctx, r, moreIn{Files: l})
+			}
+			return map[string]string{"token": r.Token}, err
 		}
 	}
 	in.Text = strings.TrimSpace(in.Text)
@@ -454,6 +457,9 @@ func (s *Service) askMore(ctx context.Context, r *http.Request) (any, error) {
 }
 
 func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
+	if s.arrived(ctx, in.Key) != 0 { // as in ask: only a photo they put there since is new
+		in = moreIn{Files: s.left(ctx, in.Files)}
+	}
 	in.Text = strings.TrimSpace(in.Text)
 	a, err := s.asked(ctx, x)
 	if n := len(a.Turns); a.Rang || n > 0 && !a.Turns[n-1].Mine && !a.Turns[n-1].AI {

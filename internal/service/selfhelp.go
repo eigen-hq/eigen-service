@@ -323,6 +323,16 @@ func (s *Service) claim(ctx context.Context, keys []string) ([]int64, error) {
 	return out, nil
 }
 
+// left are those of the files that went into no message yet.
+func (s *Service) left(ctx context.Context, keys []string) (out []string) {
+	for _, k := range keys {
+		if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM x_upload WHERE key=? AND used=0`, k); err == nil && n > 0 {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // sweep deletes files whose question never came, or that were made for an answer and went into none.
 func (s *Service) sweep(ctx context.Context) error {
 	if _, _, err := s.DB.Exec(ctx, `DELETE FROM x_asked WHERE at<?`, store.Time(now().Add(-24*time.Hour))); err != nil {
