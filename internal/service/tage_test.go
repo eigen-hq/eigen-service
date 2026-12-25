@@ -14,13 +14,13 @@ func TestANoticeIsReadDayByDay(t *testing.T) {
 	w.on(2026, 12, 22)
 	for text, want := range map[string]string{
 		"Am 25. und 26. Dezember haben wir geschlossen, am 29. und 30. Dezember normal offen (die Werkstatt am 29. nur bis 14 Uhr) und an Silvester, 31. Dezember, von 10 bis 13 Uhr. Am 1. und 2. Januar ist zu, ab Dienstag, den 5. Januar, gelten wieder die gewohnten Zeiten.": "25 shut 26 shut 27 28 29 open 30 open 31 short 1 shut 2 shut 3 4 5",
-		"Vom 24. Dezember bis 3. Januar haben wir zu, nur am 29. Dezember ist von 10 bis 14 Uhr offen.":                                                                        "24 shut 25 shut 26 shut 27 shut 28 shut 29 short 30 shut 31 shut 1 shut 2 shut 3 shut 4 5",
-		"Unsere Öffnungszeiten an den Feiertagen: Am 24. und 31. Dezember von 10 bis 13 Uhr, vom 25. bis 27. und am 1. Januar geschlossen, sonst wie immer.":                   "24 short 25 shut 26 shut 27 shut 28 29 30 31 short 1 shut 2 3 4 5",
-		"Geschlossen ist am 1. Januar, am 2. haben wir wie gewohnt offen.":                                                                                                     "28 29 30 31 1 shut 2 open 3 4 5",
-		"We are closed on 25 and 26 December and on 1 January. On 24 and 31 December we are open from 10 am to 1 pm, on the 29th and 30th as usual.":                            "24 short 25 shut 26 shut 27 28 29 open 30 open 31 short 1 shut 2 3 4 5",
-		"Zwischen den Jahren ist zu. Ab 4. Januar sind wir wieder da.":                                                                                                         "24 shut 25 shut 26 shut 27 shut 28 shut 29 shut 30 shut 31 shut 1 shut 2 shut 3 shut 4 5",
-		"Am 24. und 31. Dezember schließen wir um 14 Uhr.":                                                                                                                     "24 short 25 26 27 28 29 30 31 short 1 2 3 4 5",
-		"Closed from 24 December to 1 January, back on 2 January.":                                                                                                             "24 shut 25 shut 26 shut 27 shut 28 shut 29 shut 30 shut 31 shut 1 shut 2 3 4 5",
+		"Vom 24. Dezember bis 3. Januar haben wir zu, nur am 29. Dezember ist von 10 bis 14 Uhr offen.":                                                      "24 shut 25 shut 26 shut 27 shut 28 shut 29 short 30 shut 31 shut 1 shut 2 shut 3 shut 4 5",
+		"Unsere Öffnungszeiten an den Feiertagen: Am 24. und 31. Dezember von 10 bis 13 Uhr, vom 25. bis 27. und am 1. Januar geschlossen, sonst wie immer.": "24 short 25 shut 26 shut 27 shut 28 29 30 31 short 1 shut 2 3 4 5",
+		"Geschlossen ist am 1. Januar, am 2. haben wir wie gewohnt offen.":                                                                                   "28 29 30 31 1 shut 2 open 3 4 5",
+		"We are closed on 25 and 26 December and on 1 January. On 24 and 31 December we are open from 10 am to 1 pm, on the 29th and 30th as usual.":         "24 short 25 shut 26 shut 27 28 29 open 30 open 31 short 1 shut 2 3 4 5",
+		"Zwischen den Jahren ist zu. Ab 4. Januar sind wir wieder da.":                                                                                       "24 shut 25 shut 26 shut 27 shut 28 shut 29 shut 30 shut 31 shut 1 shut 2 shut 3 shut 4 5",
+		"Am 24. und 31. Dezember schließen wir um 14 Uhr.":                                                                                                   "24 short 25 26 27 28 29 30 31 short 1 2 3 4 5",
+		"Closed from 24 December to 1 January, back on 2 January.":                                                                                           "24 shut 25 shut 26 shut 27 shut 28 shut 29 shut 30 shut 31 shut 1 shut 2 3 4 5",
 	} {
 		n := do[NoticeKept](w, "changeNotice", map[string]any{"text": text}).Notice
 		first := map[bool]int{true: 24, false: 28}[!strings.HasPrefix(want, "25") && !strings.HasPrefix(want, "28")]

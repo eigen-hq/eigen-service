@@ -33,10 +33,10 @@ const (
 
 var (
 	// usual, less and upFront are how a notice speaks of a day beside "open" and "closed".
-	usual    = regexp.MustCompile(`(?i)\b(normal\w*|wie (immer|sonst|gewohnt|üblich)|regulär\w*|gewohnt\w*|as (usual|always)|regular|usual)\b`)
-	less     = regexp.MustCompile(`(?i)\b(nur|kürzer|früher|eher|(andere|geänderte|verkürzte)\w* (öffnungs)?zeiten|only|shorter|early|earlier|(other|different|reduced) (opening )?hours|(vor|nach)?mittags?)\b`)
-	upFront  = regexp.MustCompile(`(?i)^[^:]*\b(zu|geschlossen|offen|closed|shut|open)\b[^:]*$|^[^:]*geöffnet[^:]*$`)
-	parts    = regexp.MustCompile(`[,;:()–—]|\s-\s|\s(?:aber|doch|sonst|danach|dann|but|then|after that)\s`)
+	usual   = regexp.MustCompile(`(?i)\b(normal\w*|wie (immer|sonst|gewohnt|üblich)|regulär\w*|gewohnt\w*|as (usual|always)|regular|usual)\b`)
+	less    = regexp.MustCompile(`(?i)\b(nur|kürzer|früher|eher|(andere|geänderte|verkürzte)\w* (öffnungs)?zeiten|only|shorter|early|earlier|(other|different|reduced) (opening )?hours|(vor|nach)?mittags?)\b`)
+	upFront = regexp.MustCompile(`(?i)^[^:]*\b(zu|geschlossen|offen|closed|shut|open)\b[^:]*$|^[^:]*geöffnet[^:]*$`)
+	parts   = regexp.MustCompile(`[,;:()–—]|\s-\s|\s(?:aber|doch|sonst|danach|dann|but|then|after that)\s`)
 )
 
 // standsIn is what one part of a sentence says of the day beside it.
