@@ -88,7 +88,10 @@ mail, web page, phone note, assistant
 every fact has an origin in the topic's released text, the conversation or what the platform knows; the
 request is of none of the kinds that always go to a person (law, data protection, cancellation of a
 contract, money back, a complaint about a person, danger); the customer did not ask for a person; it
-is not the third answer in a row to someone still asking; no attachment is unread.
+is not the third answer in a row to someone still asking; no attachment is unread; no colleague told
+it something internally since our last answer; our mail server believes the sender, and it is no machine;
+and that address got fewer than five such answers today. Where it answers alone, it does not get to
+know how we go about it at all, and its answer quotes nothing: a sender is no proof of who asked.
 
 **S-10 What always goes to a person** is a list in the code with the reason a person reads. Requests
 for one's own data (GDPR, article 15 to 17) get their legal date of one month. People go on writing
@@ -141,7 +144,7 @@ and the same gate, and keeps and sends nothing.
 
 **S-19 People's data has three steps, and each is one tap.** Everything about someone in one readable file
 to send them, everything about someone deleted for good, and everything settled deleted after a time the
-company sets. What was learned stays: topics hold no one's data. The mailbox is the company's own and is
+company sets (S-24). What was learned stays: topics hold no one's data. The mailbox is the company's own and is
 left alone.
 
 **S-20 Who else reads along is shown.** Whoever stood in copy stands in copy of the answer, and the one who
@@ -150,6 +153,24 @@ to the one who asked: anyone can copy anyone in.
 
 **S-21 Whom people set aside twice stays aside.** A sender from whom people here set aside two mails, and
 never kept one, is no request the third time either. No model is asked, and one tap brings it back.
+
+**S-22 A sender is a claim, and we say how good it is.** Anyone can type anyone's address on the page, and a
+mail says what its sender wrote. The card names the address an answer goes to, what it was before, whether it
+was only typed, who gets a copy and what goes along: the yes counts for exactly that. A page's link shows only
+what was asked and answered there. A mail from someone else in a conversation is a request of its own. Changing
+the address of a customer is a step of its own (`changeAddress`), and an AI that does it waits for a yes.
+
+**S-23 No mail stops the mailbox.** Mails are read one by one. Which one is being opened is written down first,
+so one that brings the reading down is tried twice, then stepped over, and a person gets a card that says who
+wrote and where the mail lies. An attachment that is too big or one too many is named, and an answer waits.
+
+**S-24 Data goes by itself.** What is settled is deleted after three years, because claims end then by law; what
+was no request after 30 days. The company can change the first, and the settings say why it is what it is. A
+collected file about a person (S-19) that nobody sends is gone after a day.
+
+**S-25 The page says what happens to a question.** In plain words, before anyone sends it: who reads it, that an
+AI does, how long it is kept, where the company's own privacy text and imprint are. The links are found on the
+company's website and can be set by hand.
 
 ## What people see
 

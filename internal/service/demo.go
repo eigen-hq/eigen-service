@@ -105,7 +105,7 @@ func (s *Service) demo(ctx context.Context) error {
 		if err := s.DB.SetSetting(ctx, "company", "Radwerk Lindner"); err != nil {
 			return err
 		}
-		if err := s.DB.Update(ctx, "house", 1, store.Set{"about": "Radwerk Lindner ist ein Fahrradladen mit Werkstatt und Onlineshop in Leipzig, seit 1998.", "voice": "Wir sagen du, schreiben kurz und freundlich und beginnen mit „Hallo“ und dem Vornamen. Kein Fachwort ohne Erklärung.", "website": "https://radwerk.example", "page": true}); err != nil {
+		if err := s.DB.Update(ctx, "house", 1, store.Set{"about": "Radwerk Lindner ist ein Fahrradladen mit Werkstatt und Onlineshop in Leipzig, seit 1998.", "voice": "Wir sagen du, schreiben kurz und freundlich und beginnen mit „Hallo“ und dem Vornamen. Kein Fachwort ohne Erklärung.", "website": "https://radwerk.example", "privacy": "https://radwerk.example/datenschutz", "imprint": "https://radwerk.example/impressum", "page": true}); err != nil {
 			return err
 		}
 		if _, err := s.DB.Insert(ctx, "box", store.Set{"address": "hallo@radwerk.example", "name": "Radwerk Lindner", "place": "cell", "at": store.Now()}); err != nil {

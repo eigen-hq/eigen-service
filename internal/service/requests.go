@@ -129,11 +129,10 @@ func (s *Service) requestOps() {
 			return s.request(ctx, r.ID)
 		})
 	op.Add(s.R, op.Op{Name: "changeCustomer", Kind: op.Write, Title: words.T{De: "Kontakt geändert", En: "Changed a contact"},
-		About: "Changes a customer's name, address, phone, company, or the note about them that only colleagues see."},
+		About: "Changes a customer's name, phone, company, or the note about them that only colleagues see. Their mail address is changed with changeAddress."},
 		func(ctx context.Context, in struct {
 			Customer int64   `json:"customer"`
 			Name     *string `json:"name,omitempty"`
-			Email    *string `json:"email,omitempty"`
 			Phone    *string `json:"phone,omitempty"`
 			Company  *string `json:"company,omitempty"`
 			Note     *string `json:"note,omitempty"`
@@ -143,16 +142,10 @@ func (s *Service) requestOps() {
 				return c, err
 			}
 			set := store.Set{}
-			for k, v := range map[string]*string{"name": in.Name, "email": in.Email, "phone": in.Phone, "company": in.Company, "note": in.Note} {
+			for k, v := range map[string]*string{"name": in.Name, "phone": in.Phone, "company": in.Company, "note": in.Note} {
 				if v != nil {
 					set[k] = strings.TrimSpace(*v)
 				}
-			}
-			if e, ok := set["email"].(string); ok && e != "" {
-				if c, err = s.address(ctx, c, e); err != nil {
-					return c, err
-				}
-				delete(set, "email")
 			}
 			store.Note(ctx, "customer/"+itoa(c.ID), c.Called())
 			if err := s.DB.Update(ctx, "customer", c.ID, set); err != nil {
@@ -160,6 +153,33 @@ func (s *Service) requestOps() {
 			}
 			return s.customer(ctx, c.ID)
 		})
+	// All we answer from then on goes there, so a person looks at where that is.
+	op.Add(s.R, op.Op{Name: "changeAddress", Kind: op.Reach, Title: words.T{De: "Mailadresse geändert", En: "Changed a mail address"},
+		About: "Changes the mail address a customer's answers go to. If someone with that address is known already, the requests of both belong together from then on."},
+		func(ctx context.Context, in addressIn) (Customer, error) {
+			c, err := s.customer(ctx, in.Customer)
+			if err != nil {
+				return c, err
+			}
+			store.Note(ctx, "customer/"+itoa(c.ID), c.Called())
+			return s.address(ctx, c, in.Email)
+		},
+		op.Card(func(ctx context.Context, in addressIn) (string, string) {
+			c, err := s.customer(ctx, in.Customer)
+			if err != nil {
+				return "", ""
+			}
+			out := words.T{De: "Antworten an " + c.Called() + " gehen künftig an " + in.Email, En: "Answers to " + c.Called() + " go to " + in.Email + " from now on"}
+			if c.Email != "" {
+				out.De, out.En = out.De+" statt an "+c.Email, out.En+" instead of "+c.Email
+			}
+			return out.In(who.From(ctx).Lang), "customer/" + itoa(c.ID)
+		}))
+}
+
+type addressIn struct {
+	Customer int64  `json:"customer"`
+	Email    string `json:"email"`
 }
 
 func numbers(ids []int64) string {
@@ -236,7 +256,7 @@ func (s *Service) createRequest(ctx context.Context, in NewRequest) (Request, er
 	if in.Channel == "" {
 		in.Channel = ByPhone
 	}
-	return s.open(ctx, came{who: mail.Who{Name: in.Name, Address: in.Email}, phone: in.Phone, company: in.Company, channel: in.Channel, subject: in.Subject, text: in.Text, at: now()})
+	return s.open(ctx, came{who: mail.Who{Name: in.Name, Address: in.Email}, phone: in.Phone, company: in.Company, channel: in.Channel, subject: in.Subject, text: in.Text, at: now(), relayed: who.From(ctx).Via != who.Page})
 }
 
 // came is something from a customer on its way in.
@@ -252,9 +272,14 @@ type came struct {
 	id               string
 	refs             []string
 	at               time.Time
-	request          int64  // the one it belongs to, 0: a new one
-	aside            string // why it is no request; empty: it is one
-	quiet            bool   // from long ago: nobody waits for an answer
+	request          int64    // the one it belongs to, 0: a new one
+	aside            string   // why it is no request; empty: it is one
+	never            bool     // set aside as people here did with this sender before
+	quiet            bool     // from long ago: nobody waits for an answer
+	relayed          bool     // an AI wrote it down: what comes of it waits for a person (S-12)
+	doubtful         bool     // see letter.Doubtful
+	shut             bool     // nobody here can open it: a person looks into the mailbox
+	lost             []string // attachments that are not here
 }
 
 // person finds or makes the customer.
@@ -305,7 +330,10 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 				set["box"] = c.box
 			}
 			if c.aside != "" {
-				set["state"], set["why"], set["waits_since"] = Aside, c.aside, ""
+				set["state"], set["why"], set["waits_since"], set["done_at"] = Aside, c.aside, "", at
+			}
+			if c.never {
+				set["no_by"] = who.Rule // so it is still known when the old ones are deleted
 			}
 			if c.request, err = s.DB.Insert(ctx, "request", set); err != nil {
 				return err
@@ -333,11 +361,20 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 		if c.refs == nil {
 			c.refs = []string{}
 		}
+		via := string(c.channel)
+		if c.relayed {
+			via = relayed
+		} else if c.doubtful {
+			via = doubtful
+		}
 		if c.cc == nil {
 			c.cc = []mail.Who{}
 		}
-		if _, err := s.DB.Insert(ctx, "message", store.Set{"request": c.request, "dir": "in", "author": "customer", "by_name": p.Called(), "via": c.channel, "text": c.text, "signature": c.signature, "quote": c.quote,
-			"subject": c.subject, "files": c.files, "cc": c.cc, "mail_id": c.id, "refs": c.refs, "at": at}); err != nil {
+		if c.lost == nil {
+			c.lost = []string{}
+		}
+		if _, err := s.DB.Insert(ctx, "message", store.Set{"request": c.request, "dir": "in", "author": "customer", "by_name": p.Called(), "via": via, "text": c.text, "signature": c.signature, "quote": c.quote,
+			"subject": c.subject, "files": c.files, "lost": c.lost, "cc": c.cc, "mail_id": c.id, "refs": c.refs, "at": at}); err != nil {
 			return err
 		}
 		if err := s.reindex(ctx, c.request); err != nil {
@@ -347,6 +384,10 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 			return err
 		}
 		note(ctx, r)
+		if c.shut {
+			return s.lay(ctx, r, "handover", words.T{De: "Lies diese Mail bitte im Postfach", En: "Please read this mail in the mailbox"}.In(s.Lang()),
+				words.T{De: "Ich kann sie nicht öffnen: Sie ist zu groß oder kaputt. Sag mir in einem Satz, was darin steht, dann schreibe ich die Antwort.", En: "I cannot open it: it is too big or broken. Tell me in a sentence what it says, and I write the answer."}.In(s.Lang()))
+		}
 		if r.State == Working {
 			return s.look(ctx, r.ID)
 		}

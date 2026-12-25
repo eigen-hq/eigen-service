@@ -79,6 +79,10 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 	if !k.Keep || k.What == "" || k.Tell == "" && k.How == "" {
 		return nil
 	}
+	// Who asked goes into no topic: it speaks to everyone who comes after them.
+	if p, err := s.customer(ctx, r.Customer); err != nil || names(k.What+"\n"+k.Tell+"\n"+k.How, p) {
+		return err
+	}
 	if k.Topic != 0 && k.Topic != t.ID {
 		if t, err = s.topic(ctx, k.Topic); err != nil {
 			return nil
@@ -121,6 +125,17 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 			return err
 		})
 	})
+}
+
+// names says whether a text names this customer.
+func names(text string, c Customer) bool {
+	text = strings.ToLower(text)
+	for _, x := range []string{c.Name, c.Email, c.Phone} {
+		if x = strings.ToLower(strings.TrimSpace(x)); len(x) > 3 && strings.Contains(text, x) {
+			return true
+		}
+	}
+	return false
 }
 
 // trust asks whether the agent may answer a topic alone, once enough answers in a row were right.

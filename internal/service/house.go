@@ -3,11 +3,14 @@ package service
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/eigen-hq/eigen-kit/app"
+	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 )
 
@@ -18,19 +21,28 @@ type HouseIn struct {
 	Website *string `json:"website,omitempty"`
 	Page    *bool   `json:"page,omitempty" jsonschema:"switch the public page where customers ask on or off"`
 	Hello   *string `json:"hello,omitempty" jsonschema:"what that page says at the top"`
+	Imprint *string `json:"imprint,omitempty" jsonschema:"the address of the website's imprint; that page links it"`
+	Privacy *string `json:"privacy,omitempty" jsonschema:"the address of the website's privacy notice; that page links it"`
 }
 
 func (s *Service) houseOps() {
 	op.Add(s.R, op.Op{Name: "getHouse", Kind: op.Read, Title: words.T{De: "Wie wir antworten", En: "How we answer"},
 		About: "How the company writes to customers, what it does, and whether the public page where customers ask is on."},
 		func(ctx context.Context, _ app.None) (House, error) { return s.house(ctx) })
-	op.Add(s.R, op.Op{Name: "changeHouse", Kind: op.Write, Title: words.T{De: "Geändert, wie wir antworten", En: "Changed how we answer"},
+	op.Add(s.R, op.Op{Name: "changeHouse", Kind: op.Reach, Title: words.T{De: "Geändert, wie wir antworten", En: "Changed how we answer"},
 		About: "Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page. Only the given fields change. Use it when someone says how answers should sound."},
 		func(ctx context.Context, in HouseIn) (House, error) {
 			set := store.Set{}
-			for k, v := range map[string]*string{"about": in.About, "voice": in.Voice, "website": in.Website, "hello": in.Hello} {
+			for k, v := range map[string]*string{"about": in.About, "voice": in.Voice, "website": in.Website, "hello": in.Hello, "imprint": in.Imprint, "privacy": in.Privacy} {
 				if v != nil {
 					set[k] = strings.TrimSpace(*v)
+				}
+			}
+			for _, k := range []string{"imprint", "privacy"} {
+				if v, _ := set[k].(string); v != "" {
+					if set[k] = webAddress(v); set[k] == "" {
+						return House{}, notASite()
+					}
 				}
 			}
 			if in.Page != nil {
@@ -40,7 +52,27 @@ func (s *Service) houseOps() {
 				return House{}, err
 			}
 			return s.house(ctx)
-		})
+		},
+		// What the company does proves facts in answers nobody reads, and the rest stands on the public page.
+		op.Card(func(ctx context.Context, _ HouseIn) (string, string) {
+			return words.T{De: "Ändern, wie wir antworten", En: "Change how we answer"}.In(who.From(ctx).Lang), ""
+		}))
+}
+
+// webAddress is a website's address in full; empty when it is none.
+func webAddress(a string) string {
+	if a = strings.TrimSpace(a); !strings.Contains(a, "://") {
+		a = "https://" + a
+	}
+	u, err := url.Parse(a)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || !strings.Contains(u.Host, ".") {
+		return ""
+	}
+	return u.String()
+}
+
+func notASite() error {
+	return fault.Bad("Das ist keine Adresse einer Website. | | Zum Beispiel: beispiel.de", "This is not a website's address. | | For example: example.com")
 }
 
 // prompt is what the agent in a talk knows about this app.

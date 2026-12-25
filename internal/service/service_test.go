@@ -28,6 +28,8 @@ type world struct {
 	ctx   context.Context
 	think func(q thought) (string, any, string)
 	box   Box
+	// patience is how long idle waits at most, where a real model thinks.
+	patience time.Duration
 }
 
 // start is an app with one mailbox, a person at the page, and a model that does what think says.
@@ -72,7 +74,7 @@ func (w *world) ok(err error) {
 // idle waits until the agent is through with what is due.
 func (w *world) idle() {
 	w.Helper()
-	ctx, stop := context.WithTimeout(w.ctx, 20*time.Second)
+	ctx, stop := context.WithTimeout(w.ctx, max(20*time.Second, w.patience))
 	defer stop()
 	time.Sleep(40 * time.Millisecond)
 	w.ok(w.s.Jobs.Idle(ctx))

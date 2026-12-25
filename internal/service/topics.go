@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"time"
 
@@ -262,6 +263,8 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 		set["released"] = *in.Released && read
 	case told:
 		set["released"] = me.Sub != "" && read
+	case len(set) > 1 && t.Alone && !read: // the rest steers the same answers
+		set["released"] = false
 	}
 	if r, _ := set["released"].(bool); r {
 		set["released_by"] = me.Name
@@ -378,6 +381,9 @@ func (s *Service) past(ctx context.Context, topic int64) ([]gate.Past, error) {
 	return out, err
 }
 
+// turns: words that turn a sentence into its opposite.
+var turns = regexp.MustCompile(`(?i)^\P{L}*(nicht|kein\pL*|nie|ohne|nur|erst|ja|nein|doch|not|no|never|without|only|yes|n't|cannot|can't|don't)\P{L}*$`)
+
 // changed: more than a word or two differ, so the person knew better.
 func changed(draft, sent string) bool {
 	a, b := strings.Fields(strings.ToLower(draft)), strings.Fields(strings.ToLower(sent))
@@ -390,8 +396,8 @@ func changed(draft, sent string) bool {
 	}
 	d := 0
 	for w, k := range n {
-		if k != 0 && strings.ContainsAny(w, "0123456789") {
-			return true // a number is never a matter of taste
+		if k != 0 && (strings.ContainsAny(w, "0123456789") || turns.MatchString(w)) {
+			return true // a number is never a matter of taste, and neither is a yes or a no
 		}
 		d += max(k, -k)
 	}

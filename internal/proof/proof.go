@@ -50,8 +50,29 @@ type Fact struct {
 
 // Holds says whether this fact may leave without a person: it is proved, or it is something about
 // themselves that the customer knows better than we do.
+//
+// An account, a phone number or a mail address only they named never does: anyone types anyone's address on
+// the page, and the answer would name it to a stranger in our name.
 func (f Fact) Holds() bool {
-	return f.State == Proved || f.State == Said && (f.Kind == "code" || f.Kind == "mail" || f.Kind == "phone")
+	return f.State == Proved || f.State == Said && f.Kind == "code" && !account.MatchString(code(f.Text))
+}
+
+// account: an IBAN, or a number long enough to be one.
+var account = regexp.MustCompile(`^([a-z]{2}\d{2}[a-z0-9]{10,}|\d{15,})$`)
+
+// longest is how much of a text counts. Nobody writes more, and looking up a megabyte takes seconds and
+// hundreds of megabytes.
+const longest = 64 << 10
+
+func cut(s string) string {
+	if len(s) <= longest {
+		return s
+	}
+	n := longest
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // Check finds the facts of an answer and where each comes from.
@@ -62,6 +83,7 @@ func Check(answer string, sources []Source) []Fact {
 	}
 	var idx []index
 	for _, s := range sources {
+		s.Text = cut(s.Text)
 		at := map[string]span{}
 		for _, c := range claims(s.Text) {
 			for _, k := range c.also {
@@ -208,28 +230,31 @@ func rx(s string) *regexp.Regexp {
 }
 
 var (
-	reMail    = rx(`[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+`)
-	reLink    = rx(`https?://[^\s<>"')\]]+|(?:www\.)?(?:[a-z0-9äöü](?:[a-z0-9äöü-]*[a-z0-9äöü])?\.)+(?:de|com|org|net|eu|at|ch|io|app|shop|info|co|fr|nl|it|es|pl|uk|dev|ai|berlin|example|localhost)(?:/[^\s<>"')\]]*)?`)
-	reISO     = rx(`(\d{4})-(\d{2})-(\d{2})`)
-	reDot     = rx(`(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4}|\d{2}))?`)
-	reSlash   = rx(`(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})`)
-	reDayMon  = rx(`(\d{1,2})(?:\.|st|nd|rd|th)?(?: of)?\s+(` + months + `)\.?(?:,?\s+(\d{4}))?`)
-	reMonDay  = rx(`(` + months + `)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?`)
-	reTimes   = rx(`(\d{1,2})(?:[:.](\d{2}))?\s*(uhr|a\.?m\.?|p\.?m\.?)?` + dash + `(\d{1,2})(?:[:.](\d{2}))?\s*(uhr|a\.?m\.?|p\.?m\.?)`)
-	reClocks  = rx(`(\d{1,2}):(\d{2})` + dash + `(\d{1,2}):(\d{2})`)
-	reTime    = rx(`(\d{1,2})(?:[:.](\d{2}))?\s*(uhr|a\.?m\.?|p\.?m\.?)`)
-	reClock   = rx(`(\d{1,2}):(\d{2})`)
-	rePhone   = rx(`(?:\+|00|\(?0)[1-9][\d\s/().-]{4,}\d`)
-	reMoneyB  = rx(`(` + curr + `)\s?(` + num + `)(?:,-|,–|\.-)?`)
-	reMoneyR  = rx(`(` + num + `)(?:,-|,–)?\s?(?:` + curr + `)?` + dash + `(` + num + `)(?:,-|,–)?\s?(` + curr + `)`)
-	reMoneyA  = rx(`(` + num + `)(?:,-|,–|\.-)?\s?(` + curr + `)`)
+	reMail   = rx(`[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+`)
+	reLink   = rx(`https?://[^\s<>"')\]]+|(?:www\.)?(?:[a-z0-9äöü](?:[a-z0-9äöü-]*[a-z0-9äöü])?\.)+(?:de|com|org|net|eu|at|ch|io|app|shop|info|co|fr|nl|it|es|pl|uk|dev|ai|berlin|example|localhost)(?:/[^\s<>"')\]]*)?|www\.[^\s<>"')\]]+\.[^\s<>"')\]]+|(?:[a-z0-9-]+\.)+[a-z]{2,}/[^\s<>"')\]]*`)
+	reISO    = rx(`(\d{4})-(\d{2})-(\d{2})`)
+	reDot    = rx(`(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4}|\d{2}))?`)
+	reSlash  = rx(`(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})`)
+	reDayMon = rx(`(\d{1,2})(?:\.|st|nd|rd|th)?(?: of)?\s+(` + months + `)\.?(?:,?\s+(\d{4}))?`)
+	reMonDay = rx(`(` + months + `)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?`)
+	reTimes  = rx(`(\d{1,2})(?:[:.](\d{2}))?\s*(uhr|a\.?m\.?|p\.?m\.?)?` + dash + `(\d{1,2})(?:[:.](\d{2}))?\s*(uhr|a\.?m\.?|p\.?m\.?)`)
+	reClocks = rx(`(\d{1,2}):(\d{2})` + dash + `(\d{1,2}):(\d{2})`)
+	reTime   = rx(`(\d{1,2})(?:[:.](\d{2}))?\s*(uhr|a\.?m\.?|p\.?m\.?)`)
+	reClock  = rx(`(\d{1,2}):(\d{2})`)
+	rePhone  = rx(`(?:\+|00|\(?0)[1-9][\d\s/().-]{4,}\d`)
+	reMoneyB = rx(`(` + curr + `)\s?(` + num + `)(?:,-|,–|\.-)?`)
+	reMoneyR = rx(`(` + num + `)(?:,-|,–)?\s?(?:` + curr + `)?` + dash + `(` + num + `)(?:,-|,–)?\s?(` + curr + `)`)
+	reMoneyA = rx(`(` + num + `)(?:,-|,–|\.-)?\s?(` + curr + `)`)
+	// A price in words. One that is no number we read stands nowhere, so it waits.
+	reMoneyW  = rx(`(\pL+)\s(` + curr + `)`)
+	rePctW    = rx(`(\pL+)\s(?:prozent|percent)`)
 	rePercent = rx(`(` + num + `)\s?(?:%|prozent|percent)`)
 	reSpanR   = rx(`(` + num + `|` + words1 + `|` + one + `)` + dash + `(` + num + `|` + words1 + `)[\s-]?(` + units1 + `)`)
 	reSpan    = rx(`(` + num + `|` + words1 + `|` + one + `)[\s-]?(` + units1 + `)`)
 	reDays    = rx(`(` + days1 + `)\.?` + dash + `(` + days1 + `)\.?`)
 	reDay     = rx(days1)
 	reDaySets = rx(`werktags|wochentags|(?:am )?wochenende|täglich|jeden tag|weekdays?|weekends?|daily|every day`)
-	reFree    = rx(`kostenlose?[nrsm]?|kostenfreie?[nrsm]?|gratis|umsonst|(?:versandkosten|porto|gebühren)freie?[nrsm]?|ohne (?:aufpreis|zusatzkosten|mehrkosten)|free of charge|for free|free (?:shipping|delivery|returns?|of cost)|at no (?:extra |additional )?(?:cost|charge)|no extra (?:cost|charge)`)
+	reFree    = rx(`kostenlose?[nrsm]?|kostenfreie?[nrsm]?|gratis|umsonst|auf unsere kosten|aufs haus|schenken wir|geschenkt|on the house|(?:versandkosten|porto|gebühren)freie?[nrsm]?|ohne (?:aufpreis|zusatzkosten|mehrkosten)|free of charge|for free|free (?:shipping|delivery|returns?|of cost)|at no (?:extra |additional )?(?:cost|charge)|no extra (?:cost|charge)`)
 	reSoon    = rx(`übermorgen|morgen|day after tomorrow|tomorrow`)
 	reCode    = rx(`#?\b[a-z]{1,6}[-_ ]?\d[\d-]{2,}[a-z0-9]*\b|\b\d{5,}\b|#\d+`)
 	reNum     = rx(num)
@@ -238,6 +263,9 @@ var (
 	reStop    = regexp.MustCompile(`\pL\.$`)
 	reHalf    = rx(`[ap]\.m\.$`)
 )
+
+// amount: a word that counts more than twelve.
+var amount = regexp.MustCompile(`(zehn|zwanzig|ßig|zig|hundert|tausend|teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)$`)
 
 var free = map[string][]string{
 	"ship":   {"versand", "liefer", "porto", "zustell", "shipping", "delivery", "postage"},
@@ -363,6 +391,31 @@ func claims(text string) []claim {
 	take(reMoneyR, true, func(m []string) *claim { return money(m[3], m[1], m[2]) })
 	take(reMoneyA, true, func(m []string) *claim { return money(m[2], m[1]) })
 	take(reMoneyB, true, func(m []string) *claim { return money(m[1], m[2]) })
+	take(reMoneyW, true, func(m []string) *claim {
+		if len(m[2]) < 3 && m[2] != "€" { // "ct", "$" after a word are no price
+			return nil
+		}
+		if _, ok := value(m[1]); ok {
+			return money(m[2], m[1])
+		}
+		if !amount.MatchString(m[1]) {
+			return nil
+		}
+		c := &claim{kind: "money"}
+		c.need("money:words:" + m[1])
+		return c
+	})
+	take(rePctW, true, func(m []string) *claim {
+		c := &claim{kind: "percent"}
+		if v, ok := value(m[1]); ok {
+			c.need(fmt.Sprintf("pct:%g", v))
+		} else if amount.MatchString(m[1]) {
+			c.need("pct:words:" + m[1])
+		} else {
+			return nil
+		}
+		return c
+	})
 	take(rePercent, true, func(m []string) *claim {
 		v, ok := value(m[1])
 		if !ok {
@@ -434,11 +487,11 @@ func claims(text string) []claim {
 		c.need(wd(d))
 		return c
 	})
-	low := strings.ToLower(text)
+	low := lower(text)
 	take(reFree, true, func(m []string) *claim {
 		// Free delivery is not a free return: what is free stands in the same sentence, or ("it is
 		// free") was named last before it.
-		c, around, keys := &claim{kind: "free"}, strings.ToLower(passage(text, here)), []string{}
+		c, around, keys := &claim{kind: "free"}, lower(passage(text, here)), []string{}
 		before, last, named := low[max(0, here.from-260):here.from], -1, ""
 		for key, names := range free {
 			for _, n := range names {
@@ -499,6 +552,16 @@ func claims(text string) []claim {
 	})
 	sort.SliceStable(out, func(i, j int) bool { return out[i].from < out[j].from })
 	return out
+}
+
+// lower keeps every place where it is: "ẞ" and "K" (Kelvin) have a small letter of another length.
+func lower(s string) string {
+	return strings.Map(func(r rune) rune {
+		if l := unicode.ToLower(r); utf8.RuneLen(l) == utf8.RuneLen(r) {
+			return l
+		}
+		return r
+	}, s)
 }
 
 // edge: no letter or digit goes on where a match ends.

@@ -13,13 +13,15 @@ metadata:
 spec:
   title: Eigen Service
   usedFor: Customer service
-  version: '0.1.6'
+  version: '0.2.0'
   autoUpdate: true
   architectures: [amd64, arm64]
   source:
     image:
       repository: ghcr.io/eigen-hq/eigen-service
       env:
+        # The program keeps below its limit (resources, below) by itself, also while it reads a big mail.
+        - { name: GOMEMLIMIT, value: 320MiB }
         - { name: APP_URL, value: '{{ .access.url }}' }
         - { name: COMPANY_NAME, value: '{{ .cell.company }}' }
         # What locks the passwords of outside mailboxes and people's sign-ins on the disk.

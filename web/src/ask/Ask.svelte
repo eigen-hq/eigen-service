@@ -9,6 +9,7 @@
   import { lang, t } from "@cell/app/words";
   import Icon from "@cell/ui/Icon.svelte";
   import Asked from "./Asked.svelte";
+  import Legal from "./Legal.svelte";
   import { get, inside, kept, parts, shut, type House } from "./net.ts";
   import New from "./New.svelte";
 
@@ -41,9 +42,10 @@
   {#if token}{#key token}<Asked {token} bind:company={named} anew={() => show("")} />{/key}
   {:else if house && !house.open}
     <h1>{t("Hier kann man gerade nicht fragen.", "Nobody can ask here right now.")}</h1>
-    <p class="lead">{t("Per Mail sind wir erreichbar.", "You can reach us by mail.")}</p>
+    <p class="lead">{t("Per Mail sind wir erreichbar", "You can reach us by mail")}{#if house.mail}: <a href="mailto:{house.mail}">{house.mail}</a>{:else}.{/if}</p>
   {:else if house}<New {house} asked={show} />
   {:else if fault}<section class="card" data-seen><Fault {fault} again={() => location.reload()} /></section>{/if}
+  {#if house}<Legal {house} />{/if}
 </main>
 
 <style>

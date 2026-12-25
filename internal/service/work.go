@@ -83,7 +83,7 @@ func (s *Service) workOn(ctx context.Context, in workJob) error {
 		return nil // closed or answered since
 	}
 	if s.AI.Ready() {
-		err = s.workWith(s.auto(ctx), r)
+		err = s.tryWith(s.auto(ctx), r)
 	} else {
 		err = ai.None()
 	}
@@ -104,6 +104,16 @@ func (s *Service) workOn(ctx context.Context, in workJob) error {
 		return nil // catchUp comes back to it
 	}
 	return err
+}
+
+// tryWith keeps what goes wrong with one request there: a person takes over.
+func (s *Service) tryWith(ctx context.Context, r Request) (err error) {
+	defer func() {
+		if e := recover(); e != nil {
+			err = fmt.Errorf("a request nobody can work on: %v", e)
+		}
+	}()
+	return s.workWith(ctx, r)
 }
 
 func (s *Service) workWith(ctx context.Context, r Request) error {
@@ -174,6 +184,9 @@ func (s *Service) known(ctx context.Context) (string, []Topic, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "The company: %s\nWhat it does: %s\nThe company's language: %s\n\nTopics customers ask about:\n", s.Company(ctx), orElse(h.About, "not written down"), langName(s.Lang()))
 	for _, t := range ts {
+		if t.Origin == "mail" && !t.Released { // a stranger's words so far: they are no part of what we tell a model
+			t.Covers = "nobody has confirmed it yet"
+		}
 		fmt.Fprintf(&b, "%d. %s: %s\n", t.ID, t.Title, t.Covers)
 	}
 	if len(ts) == 0 {
@@ -224,6 +237,9 @@ func (s *Service) talkOf(r Request, ms []Message) string {
 		for _, f := range m.Files {
 			fmt.Fprintf(&b, "[attached: %s]\n", f.Name)
 		}
+		for _, f := range m.Lost {
+			fmt.Fprintf(&b, "[attached, but it did not get through to you: %s]\n", f)
+		}
 		b.WriteString("\n")
 	}
 	return b.String()
@@ -239,15 +255,19 @@ func (s *Service) sort(ctx context.Context, r Request, ms []Message, last int64)
 			return false, err
 		}
 	}
-	x, ts, err := s.reading(ctx, r, ms, others)
+	files, err := s.attached(ctx, slices.DeleteFunc(slices.Clone(ms), func(m Message) bool { return m.ID <= r.ReadTo }))
 	if err != nil {
 		return false, err
 	}
-	return s.sorted(ctx, r, ms, last, x, ts, others)
+	x, ts, err := s.reading(ctx, r, ms, files, others)
+	if err != nil {
+		return false, err
+	}
+	return s.sorted(ctx, r, ms, files, last, x, ts, others)
 }
 
 // reading has the model say what came: what it is, what it is about, how grave. It changes nothing.
-func (s *Service) reading(ctx context.Context, r Request, ms []Message, others []Request) (Sorted, []Topic, error) {
+func (s *Service) reading(ctx context.Context, r Request, ms []Message, files []ai.File, others []Request) (Sorted, []Topic, error) {
 	known, ts, err := s.known(ctx)
 	if err != nil {
 		return Sorted{}, nil, err
@@ -261,15 +281,24 @@ func (s *Service) reading(ctx context.Context, r Request, ms []Message, others [
 		fmt.Fprintf(&b, "So far its topic is %d.\n", r.Topic)
 	}
 	b.WriteString("\n" + s.talkOf(r, ms))
-	x, err := ai.Ask[Sorted](ctx, s.AI, ai.Req{What: "sort", Model: s.AI.Fast, Max: 3000, Msgs: []ai.Msg{
+	model := s.AI.Fast
+	if len(files) > 0 {
+		model = "" // the one that reads files
+	}
+	x, err := ai.Ask[Sorted](ctx, s.AI, ai.Req{What: "sort", Model: model, Max: 3000, Msgs: []ai.Msg{
 		{Role: "system", Text: "You read what customers write to a company and say what it is, so the right thing happens with it. Judge by the newest message of the customer; what came before is its context. " + warning + "\n\n" + known},
-		{Role: "user", Text: b.String()}}})
+		{Role: "user", Text: b.String(), Files: files}}})
 	x.Lang = strings.ToLower(x.Lang[:min(2, len(x.Lang))])
 	return x, ts, err
 }
 
-func (s *Service) sorted(ctx context.Context, r Request, ms []Message, last int64, x Sorted, ts []Topic, others []Request) (goOn bool, err error) {
+func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []ai.File, last int64, x Sorted, ts []Topic, others []Request) (goOn bool, err error) {
 	var text strings.Builder
+	for _, f := range files {
+		if strings.HasPrefix(f.Mime, "text/") {
+			text.WriteString(first2(string(f.Data), 100000) + "\n")
+		}
+	}
 	var below []gate.Kind
 	answered := false
 	old := r.Kinds
@@ -285,7 +314,7 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, last int6
 			}
 		}
 	}
-	found := slices.Concat(gate.Signs(text.String()), below, x.Kinds)
+	found := slices.Concat(gate.Signs(text.String()), gate.Signs(x.Ours), below, x.Kinds)
 	if answered && x.Helped == "no" {
 		found = append(found, gate.Unhappy)
 	}
@@ -322,6 +351,7 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, last int6
 			if t := s.fits(ts, x); t != 0 {
 				set["topic"] = t
 			} else if x.NewTopic != "" && x.Topic == 0 && r.Topic == 0 {
+				x.NewTopic, x.NewCovers = first(x.NewTopic, 60), first(x.NewCovers, 200)
 				t, err := s.changeTopic(from(ctx, "mail"), TopicChange{Title: &x.NewTopic, Covers: &x.NewCovers})
 				if err != nil {
 					return err
@@ -341,7 +371,8 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, last int6
 				return err
 			}
 			for k, v := range map[string][2]string{"name": {p.Name, x.Name}, "phone": {p.Phone, x.Phone}, "company": {p.Company, x.Company}} {
-				if v[0] == "" && v[1] != "" {
+				// On the page anyone types anyone's address: that is no reason to change what we know of them.
+				if v[0] == "" && v[1] != "" && r.Channel != ByPage {
 					c[k] = first(v[1], 120)
 				}
 			}
@@ -409,7 +440,7 @@ func (s *Service) unhappy(ctx context.Context, r Request) error {
 	if err != nil || n == 0 {
 		return err
 	}
-	return s.askAgain(ctx, r.Topic, words.T{De: r.Name + " war mit meiner Antwort nicht geholfen. Seitdem zeige ich dir wieder jede.", En: "My answer did not help " + r.Name + ". Since then I show you each one again."})
+	return s.askAgain(ctx, r.Topic, words.T{De: "In #" + itoa(r.ID) + " hat meine Antwort nicht geholfen. Seitdem zeige ich dir wieder jede.", En: "My answer in #" + itoa(r.ID) + " did not help. Since then I show you each one again."})
 }
 
 // askAgain ends answering alone on a topic, and says so with the way back.
@@ -520,10 +551,15 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 			near, seen[id] = append(near, t), true
 		}
 	}
-	for _, t := range near {
-		b.WriteString(sheet(t))
-	}
+	// Where it answers alone, nobody would see what of our own ways it lets slip: it does not get to know them.
 	alone := own.Alone && own.Released
+	for _, t := range near {
+		if !alone {
+			b.WriteString(sheet(t))
+		} else if t.Released {
+			b.WriteString(told(t))
+		}
+	}
 	if !alone {
 		// How colleagues answered before helps a draft someone reads. It never goes into an answer that
 		// leaves by itself: it speaks of other customers.
@@ -542,16 +578,8 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 	}
 	fmt.Fprintf(&b, ". Now it is %s.\n\n%s", now().In(s.Config.Zone).Format("Monday, 2 January 2006, 15:04"), s.talkOf(r, ms))
 	user := ai.Msg{Role: "user", Text: b.String()}
-	for i := len(ms) - 1; i >= 0 && len(user.Files) < 6; i-- {
-		for _, f := range ms[i].Files {
-			if ms[i].Dir != "out" && readable(f.Mime, f.Size) && len(user.Files) < 6 {
-				_, data, err := s.Files.Read(ctx, f.ID)
-				if err != nil {
-					return false, err
-				}
-				user.Files = append(user.Files, ai.File{ID: f.ID, Name: f.Name, Mime: f.Mime, Data: data})
-			}
-		}
+	if user.Files, err = s.attached(ctx, ms); err != nil {
+		return false, err
 	}
 	tools := []ai.Tool{
 		tool[writeIn]("write", "Lays your answer to the customer ready."),
@@ -647,6 +675,12 @@ func (s *Service) step(at, ctx context.Context, r Request, c ai.Call) (say strin
 			return "", false, bad(err)
 		}
 		t, err := s.topic(ctx, in.Topic)
+		if own, e := s.topic(ctx, r.Topic); e == nil && own.Alone && own.Released {
+			if !t.Released {
+				return "Nobody has confirmed this topic yet.", false, err
+			}
+			return told(t), false, err
+		}
 		return sheet(t), false, err
 	}
 	return "", false, fault.Bad("", "There is no such tool.").With(errors.New(c.Name))
@@ -665,6 +699,9 @@ func (s *Service) lay(ctx context.Context, r Request, kind, title, why string) e
 			return err
 		}
 		note(ctx, r)
+		if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
+			return err
+		}
 		if _, err := s.Desk.Propose(ctx, desk.Proposal{Op: "tellAgent", Input: raw, Kind: kind, Ref: ref(r.ID), For: r.Owner, Rank: rank(r), Title: first(title, 300), Why: why}); err != nil {
 			return err
 		}
@@ -678,6 +715,11 @@ func sheet(t Topic) string {
 		return ""
 	}
 	return fmt.Sprintf("<topic %d: %s>\nWhat we tell customers:\n%s\nHow we go about it:\n%s\n</topic>\n\n", t.ID, t.Title, orElse(t.Tell, "nothing written down yet"), orElse(t.How, "nothing written down yet"))
+}
+
+// told is a topic without how we go about it.
+func told(t Topic) string {
+	return fmt.Sprintf("<topic %d: %s>\nWhat we tell customers:\n%s\n</topic>\n\n", t.ID, t.Title, orElse(t.Tell, "nothing written down yet"))
 }
 
 // similar are answers people here sent to questions like this one.

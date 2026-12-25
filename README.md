@@ -20,8 +20,9 @@ People decide what it may say alone, and look at what it is unsure of.
 - **Every language.** Customers write in theirs and get their answer in it. You read both in yours.
 - **Ask it yourself.** Try any question as a customer would and see the answer, its sources, and whether it
   would leave alone.
-- **People's data stays theirs.** Everything about someone as a file or deleted in one step, and settled
-  requests deleted after the time you set.
+- **People's data stays theirs.** Everything about someone as a file or deleted in one step. Settled
+  requests go by themselves, after three years or the time you set, and what was no request after 30 days.
+  Your page for customers says in plain words what happens with what they write.
 
 Part of [Eigen](https://github.com/eigen-hq/eigen-platform), and a program of its own. German and
 English. AGPL-3.0.
@@ -50,7 +51,7 @@ come from the cell. The first screen asks which address customers write to and c
 |---|---|
 | `APP_URL` | its address, such as `https://service.example.com` |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | sign-in, with the callback `/auth/callback` |
-| `ADMIN_GROUP` | whose members connect mailboxes and decide what it may do alone (`cell-admins`) |
+| `ADMIN_GROUP` | whose members connect mailboxes and set how long requests are kept (`cell-admins`) |
 | `MODEL_URL`, `MODEL_KEY`, `MODEL_DEFAULT`, `MODEL_FAST` | the model, OpenAI-compatible |
 | `COMPANY_NAME`, `COMPANY_LANG`, `TZ` | the company, `de` or `en`, its time zone |
 

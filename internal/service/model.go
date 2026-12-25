@@ -136,6 +136,7 @@ type Message struct {
 	Subject   string       `json:"subject,omitempty"`
 	FileIDs   []int64      `json:"-" db:"files,json"`
 	Files     []files.File `json:"files" db:"-"`
+	Lost      []string     `json:"lost,omitempty" db:"lost,json" jsonschema:"attachments that came and are not here; they lie in the mailbox"`
 	MailID    string       `json:"-" db:"mail_id"`
 	Refs      []string     `json:"-" db:"refs,json"`
 	Draft     string       `json:"draft,omitempty" jsonschema:"what the agent had written, where a person changed it before sending"`
@@ -174,13 +175,15 @@ type House struct {
 	Hello   string `json:"hello,omitempty" jsonschema:"what that page says at the top; empty: the usual words"`
 	Soon    int    `json:"soon" jsonschema:"after how many hours whoever still waits hears that a person is on it; 0: never"`
 	Keep    int    `json:"keep" jsonschema:"how many months after it was settled a request is deleted for good; 0: never"`
+	Imprint string `json:"imprint,omitempty" jsonschema:"the address of the website's imprint; the public page links it"`
+	Privacy string `json:"privacy,omitempty" jsonschema:"the address of the website's privacy notice; the public page links it"`
 }
 
 // between is the word a rule sends while someone waits: we are on it. It answers nothing.
 const between = "between"
 
 func (s *Service) house(ctx context.Context) (House, error) {
-	return store.One[House](ctx, s.DB, `SELECT about, voice, website, page, hello, soon, keep FROM house`)
+	return store.One[House](ctx, s.DB, `SELECT about, voice, website, page, hello, soon, keep, imprint, privacy FROM house`)
 }
 
 func ref(id int64) string { return fmt.Sprintf("request/%d", id) }

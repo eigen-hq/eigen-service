@@ -10,6 +10,7 @@
   import { api, since, tongue, type Checked, type Decision, type Message } from "./api.ts";
   import Attached from "./Attached.svelte";
   import { looks } from "./cards.ts";
+import Goes from "./Goes.svelte";
   import Letter from "./Letter.svelte";
   import Quote from "./Quote.svelte";
 
@@ -37,7 +38,11 @@
     if (l.length) void putting.do(async () => { for (const f of l) along.push(await upload(f)); }, true);
   };
   let live = $state.raw<Checked>();
-  const copies = $derived((live ?? d.check)?.copies ?? []);
+  // Where it goes: with an answer that came back, the field above says so.
+  const goes = $derived.by(() => {
+    const c = live ?? d.check;
+    return c && back ? { ...c, to: undefined } : c;
+  });
   // The people here read another language than the customer.
   const foreign = $derived(!!r?.lang && (!!d.ours || !!input.ours) ? r.lang : "");
   const translate = () => said(t(`Antworte genau das, in der Sprache, in der angefragt wurde: ${text}`, `Answer exactly this, in the language of the request: ${text}`));
@@ -117,13 +122,8 @@
     {#if back}
       <label class="field to"><span>{back.why === "gone" ? t("Richtige Adresse", "The right address") : t("Noch einmal an", "Once more to")}</span><input type="email" autocomplete="off" bind:value={to} placeholder={t("name@beispiel.de", "name@example.com")} /></label>
     {/if}
-    <Letter request={r.id} {text} topics={input.topics ?? []} check={d.check} change={(x) => (text = x)} bind:unsure seen={(c) => (live = c)} ending={!!r.email} place={r.email ? "" : t("Was hast du gesagt?", "What did you tell them?")} beside={input.ours ? ours : undefined}>
-      {#if along.length || copies.length}
-        <ul class="with">
-          {#each along as f, i (f.id)}<li><Icon name="clip" size={14} /><span class="cut">{f.name}</span><button type="button" aria-label={t(`${f.name} weglassen`, `Leave out ${f.name}`)} onclick={() => along.splice(i, 1)}><Icon name="x" size={12} /></button></li>{/each}
-          {#if copies.length}<li class="cc" class:off={only}><Icon name="team" size={14} /><span>{only ? t(`Nur an ${first(r.name)}`, `Only to ${first(r.name)}`) : t(`Kopie an ${copies.map((c) => c.name || c.address).join(", ")}`, `Copy to ${copies.map((c) => c.name || c.address).join(", ")}`)}</span><button type="button" class="lk" onclick={() => (only = !only)}>{only ? t("Doch mit Kopie", "With the copy after all") : t(`Nur an ${first(r.name)}`, `Only to ${first(r.name)}`)}</button></li>{/if}
-        </ul>
-      {/if}
+    <Letter request={r.id} {text} topics={input.topics ?? []} more={{ to: input.to, files: input.files, private: input.private }} check={d.check} change={(x) => (text = x)} bind:unsure seen={(c) => (live = c)} ending={!!r.email} place={r.email ? "" : t("Was hast du gesagt?", "What did you tell them?")} beside={input.ours ? ours : undefined}>
+      <Goes check={goes} name={r.name} files={along} drop={(i) => along.splice(i, 1)} {only} flip={() => (only = !only)} />
       {#snippet tools()}<button type="button" class="b sm" disabled={putting.now} onclick={() => picker?.click()}><Icon name="clip" size={14} />{t("Anhängen", "Attach")}</button><input type="file" multiple hidden bind:this={picker} onchange={(e) => (attach(e.currentTarget.files), (e.currentTarget.value = ""))} />{/snippet}
     </Letter>
     {#if putting.fault}<Fault fault={asFault(putting.fault)} small />{/if}
@@ -250,38 +250,6 @@
       border-top: 0;
       border-left: 1px solid var(--hl);
     }
-  }
-  .with {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 0 18px 14px;
-    font-size: var(--t-sm);
-  }
-  .with li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    max-width: 100%;
-    min-height: 32px;
-    padding: 4px 6px 4px 12px;
-    border-radius: 16px;
-    background: var(--tint2);
-  }
-  .with li > button:not(.lk) {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: none;
-    color: inherit;
-  }
-  .with .cc {
-    padding-right: 14px;
   }
   .offer {
     display: flex;
@@ -481,9 +449,6 @@
   @media (max-width: 720px) {
     .ours {
       padding: 14px;
-    }
-    .with {
-      padding: 0 14px 12px;
     }
     .acts {
       gap: 6px;

@@ -11,11 +11,11 @@
   let { me }: { me: Me } = $props();
   const house = data(() => api.getHouse(), ["house"]);
   const h = $derived(house.value);
-  let about = $state(""), voice = $state(""), site = $state(""), hello = $state(""), was = "";
+  let about = $state(""), voice = $state(""), site = $state(""), hello = $state(""), privacy = $state(""), imprint = $state(""), was = "";
   $effect(() => {
     const now = h && JSON.stringify(h);
     if (!now || now === was) return;
-    untrack(() => ((was = now), (about = h!.about), (voice = h!.voice), (site = h!.website), (hello = h!.hello ?? "")));
+    untrack(() => ((was = now), (about = h!.about), (voice = h!.voice), (site = h!.website), (hello = h!.hello ?? ""), (privacy = h!.privacy ?? ""), (imprint = h!.imprint ?? "")));
   });
   const doing = new Doing(), reading = new Doing();
   const save = (x: Parameters<typeof api.changeHouse>[0], did = t("Gemerkt.", "Kept in mind.")) => doing.do(async () => (await api.changeHouse(x), tell(did, { undo: true }), await house.again()), true);
@@ -72,12 +72,14 @@
         <div class="way"><p class="b1">{t("Als Knopf auf eurer Website", "As a button on your website")}</p><p class="small t2">{t("Diese Zeile kommt in die Website, am besten kurz vor </body>. Dann steht unten rechts ein Knopf, der diese Seite öffnet. Er setzt keine Cookies und lädt nichts, bevor jemand ihn drückt.", "This line goes into the website, best right before </body>. Then a button at the bottom right opens this page. It sets no cookies and loads nothing before someone presses it.")}</p>{@render line(embed)}</div>
         <div class="way"><p class="b1">{t("Für die KI-Assistenten eurer Kunden", "For your customers' AI assistants")}</p><p class="small t2">{t("Über diese Adresse (MCP) finden sie eure Antworten und fragen für ihre Menschen nach. Sie sehen nur, was auch auf der Seite steht.", "Over this address (MCP) they find your answers and ask on behalf of their people. They see only what the page shows too.")}</p>{@render line(link + "/mcp")}</div>
         <label class="field"><span>{t("Begrüßung", "Greeting")}</span><input bind:value={hello} placeholder={t("Wie können wir helfen?", "How can we help?")} onchange={() => save({ hello })} /></label>
+        <div class="two"><label class="field"><span>{t("Eure Datenschutzerklärung", "Your privacy notice")}</span><input bind:value={privacy} inputmode="url" placeholder="example.com/privacy" onchange={() => save({ privacy })} /></label><label class="field"><span>{t("Euer Impressum", "Your imprint")}</span><input bind:value={imprint} inputmode="url" placeholder="example.com/imprint" onchange={() => save({ imprint })} /></label></div>
+        <p class="small t2">{t("Beides verlinke ich unten auf der Seite. Wenn ich eure Website lese, finde ich es meist selbst. Was mit den Angaben der Kunden geschieht, steht dort schon in einfachen Worten.", "I link both at the bottom of the page. When I read your website I usually find them myself. What happens with customers' data stands there already, in plain words.")}</p>
       {/if}
     </section>
     <section class="card form">
       <h2 class="ct"><Icon name="clock" />{t("Warten und Aufbewahren", "Waiting and keeping")}</h2>
       <div class="opt"><div><p class="b1">{t("Bescheid geben, wenn es dauert", "Say so when it takes longer")}</p><p class="small t2">{t("Wer so lange auf einen von euch wartet, bekommt einmal ein kurzes Wort: Die Nachricht ist da und liegt bei einem von euch. Nie nachts.", "Whoever waits this long for one of you gets one short word: the message is here and lies with one of you. Never at night.")}</p></div><div class="seg" role="radiogroup" aria-label={t("Nach wie vielen Stunden", "After how many hours")}>{#each [0, 4, 8, 24] as n (n)}<button role="radio" aria-checked={h.soon === n} disabled={doing.now} onclick={() => soon(n)}>{n ? t(`${n} Std.`, `${n} h`) : t("Nie", "Never")}</button>{/each}{#if ![0, 4, 8, 24].includes(h.soon)}<button role="radio" aria-checked={true}>{t(`${h.soon} Std.`, `${h.soon} h`)}</button>{/if}</div></div>
-      <div class="opt"><div><p class="b1">{t("Erledigtes löschen", "Delete what is settled")}</p><p class="small t2">{t("Personenbezogenes soll nicht länger liegen als nötig. Was ich gelernt habe, bleibt.", "Personal data should not lie around longer than needed. What I learned stays.")}</p></div><label class="field sel"><span class="hide">{t("Nach wie langer Zeit", "After how long")}</span><select value={keeping} disabled={!me.person.admin} onchange={(e) => (choose(Number(e.currentTarget.value)), (e.currentTarget.value = String(keeping)))}>{#each [0, 6, 12, 24, 36, 72] as n (n)}<option value={n}>{n === 0 ? t("Nie", "Never") : n === 6 ? t("Nach 6 Monaten", "After 6 months") : n === 12 ? t("Nach einem Jahr", "After a year") : t(`Nach ${n / 12} Jahren`, `After ${n / 12} years`)}</option>{/each}{#if ![0, 6, 12, 24, 36, 72].includes(keeping)}<option value={keeping}>{t(`Nach ${keeping} Monaten`, `After ${keeping} months`)}</option>{/if}</select></label></div>
+      <div class="opt"><div><p class="b1">{t("Erledigtes löschen", "Delete what is settled")}</p><p class="small t2">{t("Drei Jahre lang kann noch jemand Ansprüche haben, danach braucht es meist niemand mehr. Was gar keine Anfrage war, etwa Werbung, geht nach 30 Tagen. Was ich gelernt habe, bleibt.", "For three years someone may still have a claim, after that hardly anyone needs it. What was no request at all, such as advertising, goes after 30 days. What I learned stays.")}</p></div><label class="field sel"><span class="hide">{t("Nach wie langer Zeit", "After how long")}</span><select value={keeping} disabled={!me.person.admin} onchange={(e) => (choose(Number(e.currentTarget.value)), (e.currentTarget.value = String(keeping)))}>{#each [0, 6, 12, 24, 36, 72] as n (n)}<option value={n}>{n === 0 ? t("Nie", "Never") : n === 6 ? t("Nach 6 Monaten", "After 6 months") : n === 12 ? t("Nach einem Jahr", "After a year") : t(`Nach ${n / 12} Jahren`, `After ${n / 12} years`)}</option>{/each}{#if ![0, 6, 12, 24, 36, 72].includes(keeping)}<option value={keeping}>{t(`Nach ${keeping} Monaten`, `After ${keeping} months`)}</option>{/if}</select></label></div>
     </section>
     {#if doing.fault}<Fault fault={doing.fault} small />{/if}
   {/if}
@@ -100,7 +102,7 @@
   .ct {
     margin-bottom: 0;
   }
-  section:first-of-type .ct {
+  .page > section:first-of-type .ct {
     margin-bottom: 12px;
   }
   .tones {
@@ -119,6 +121,11 @@
   }
   .site .field {
     flex: 1;
+  }
+  .two {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: 14px;
   }
   .way {
     display: grid;

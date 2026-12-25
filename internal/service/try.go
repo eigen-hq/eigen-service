@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/eigen-hq/eigen-kit/ai"
@@ -55,11 +56,11 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 	lang := who.From(ctx).Lang
 	r := Request{Name: orElse(in.Name, words.T{De: "Alex Beispiel", En: "Alex Example"}.In(s.Lang())), Email: "alex@example.com", Channel: ByPage, State: Working, Kinds: []gate.Kind{}, At: store.Now(), LastAt: store.Now()}
 	ms := []Message{{Dir: "in", Author: "customer", ByName: r.Name, Via: string(ByPage), Text: first2(in.Text, 8000), At: store.Now()}}
-	x, ts, err := s.reading(ctx, r, ms, nil)
+	x, ts, err := s.reading(ctx, r, ms, nil, nil)
 	if err != nil {
 		return out, err
 	}
-	r.Kinds = kindsOf(gate.Signs(in.Text), x.Kinds)
+	r.Kinds = kindsOf(slices.Concat(gate.Signs(in.Text), gate.Signs(x.Ours)), x.Kinds)
 	r.Lang, r.Gist, r.Topic, out.Kinds = x.Lang, x.Gist, s.fits(ts, x), r.Kinds
 	if !x.Request && len(r.Kinds) == 0 {
 		out.Does, out.Text = "aside", orElse(x.What, words.T{De: "Keine Anfrage", En: "No request"}.In(lang))

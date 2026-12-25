@@ -18,6 +18,8 @@
   const people = data(() => call<{ people: { sub: string; name: string }[] }>("listPeople"), ["kit_person"]);
   const topics = data(() => api.listTopics(), ["topic"]);
   const w = $derived(whole.value), r = $derived(w?.request), c = $derived(w?.customer);
+  // Anyone can type anyone's address there. A mail from it settles that.
+  const typed = $derived(r?.channel === "page" && !w?.messages.some((m) => m.dir === "in" && m.via === "mail"));
   const newest = $derived(w?.messages.findLast((m) => m.dir === "in"));
   let own = $state(false);
   const cards = $derived.by<Decision[]>(() => {
@@ -39,6 +41,8 @@
       await whole.again();
     });
   const cust = (x: Omit<Parameters<typeof api.changeCustomer>[0], "customer">) => api.changeCustomer({ customer: c!.id, ...x }).then(whole.again, wrong);
+  let moving = $state(false);
+  const address = (email: string) => email.trim() && doing.do(async () => (await api.changeAddress({ customer: c!.id, email: email.trim() }), (moving = false), tell(t("Antworten gehen jetzt dorthin.", "Answers go there now."), { undo: true }), await whole.again()));
   const recall = (m: Message) => doing.do(async () => (await api.recallAnswer({ message: m.id }), tell(t("Zurückgeholt.", "Recalled.")), await whole.again()));
   const close = (aside: boolean) => doing.do(async () => (await api.closeRequest({ request: id, aside }), tell(aside ? t("Beiseitegelegt.", "Set aside.") : t("Abgeschlossen.", "Closed."), { undo: true }), await whole.again()));
   const open = () => doing.do(async () => (await api.reopenRequest({ request: id }), await whole.again()));
@@ -98,6 +102,7 @@
                 <div class="bub">
                   <Quote text={m.text} ours={m.ours} lang={r.lang} />
                   <Attached files={m.files ?? []} />
+                  {#if m.lost?.length}<p class="small gone"><Icon name="info" size={14} />{t(`Nicht hier, liegt nur im Postfach: ${m.lost.join(", ")}`, `Not here, only in the mailbox: ${m.lost.join(", ")}`)}</p>{/if}
                   {#if quoted.includes(m.id)}<p class="quote">{[m.signature, m.quote, m.draft && t("Vorher stand da: ", "Before, it said: ") + m.draft, m.back?.raw && t("Der Mailserver sagt: ", "The mail server says: ") + m.back.raw].filter(Boolean).join("\n\n")}</p>{/if}
                 </div>
                 <p class="under small mute">
@@ -127,7 +132,7 @@
           <div class="p"><Avatar name={c.name || c.email || "?"} company={!c.name && !!c.company} size={52} /><div><h2 class="t-title">{c.name || c.email || c.phone}</h2>{#if c.company}<p class="t2 small">{c.company}</p>{/if}</div></div>
           <dl>
             {#if c.lang && c.lang !== me.more.lang}<div><dt>{t("Schreibt", "Writes")}</dt><dd>{tongue(c.lang)}</dd></div>{/if}
-            {#if c.email}<div><dt>{t("E-Mail", "Email")}</dt><dd><a class="lk" href="mailto:{c.email}">{c.email}</a></dd></div>{/if}
+            <div><dt>{t("E-Mail", "Email")}</dt><dd>{#if c.email && !moving}<a class="lk" href="mailto:{c.email}">{c.email}</a> <button class="lk edit" onclick={() => (moving = true)}>{t("Ändern", "Change")}</button>{#if typed}<small class="t2 typed">{t("Auf eurer Seite eingetippt, nicht bestätigt. Schreib nichts Persönliches, bevor du sicher bist.", "Typed on your page, not confirmed. Write nothing personal before you are sure.")}</small>{/if}{:else}<input class="bare" type="email" value={c.email ?? ""} placeholder={t("Noch keine", "None yet")} aria-label={t("Mailadresse, an die Antworten gehen", "Mail address answers go to")} onchange={(e) => address(e.currentTarget.value)} onkeydown={(e) => e.key === "Escape" && (moving = false)} {@attach (n: HTMLInputElement) => void (moving && n.focus())} />{/if}</dd></div>
             <div><dt>{t("Telefon", "Phone")}</dt><dd>{#if c.phone}<a class="lk" href="tel:{c.phone}">{c.phone}</a>{:else}<input class="bare" placeholder={t("Noch keins", "None yet")} aria-label={t("Telefon", "Phone")} onchange={(e) => cust({ phone: e.currentTarget.value })} />{/if}</dd></div>
           </dl>
           <label class="field"><span>{t("Gut zu wissen (sieht nur ihr)", "Good to know (only you see it)")}</span><textarea value={c.note ?? ""} placeholder={t("Mag es kurz, kommt seit Jahren", "Likes it short, has come for years")} onchange={(e) => cust({ note: e.currentTarget.value })}></textarea></label>
@@ -235,6 +240,16 @@
     padding: 0;
     background: none;
   }
+  .gone {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+    opacity: 0.75;
+  }
+  .gone :global(svg) {
+    flex: none;
+    margin-top: 3px;
+  }
   .quote {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -308,6 +323,16 @@
   }
   dd {
     overflow-wrap: anywhere;
+  }
+  .edit {
+    margin-left: 6px;
+    color: var(--mute);
+    font-size: var(--t-sm);
+  }
+  .typed {
+    display: block;
+    margin-top: 2px;
+    line-height: 1.4;
   }
   .bare {
     width: 100%;

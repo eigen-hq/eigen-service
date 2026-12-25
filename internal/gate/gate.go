@@ -4,8 +4,12 @@ package gate
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/proof"
@@ -44,18 +48,43 @@ var Why = map[Kind]words.T{
 
 func rx(s string) *regexp.Regexp { return regexp.MustCompile(`(?i)` + s) }
 
+// plain writes a text the way the signs below are written: an "ü" of two characters is one, what nobody sees
+// is gone, look-alikes of other alphabets are our letters, and a line that wraps goes on.
+func plain(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) { // soft hyphens, zero width spaces, marks of direction
+			return -1
+		}
+		if x, ok := looks[r]; ok {
+			return x
+		}
+		return r
+	}, norm.NFKC.String(s))
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// looks are Cyrillic and Greek letters one cannot tell from ours.
+var looks = func() map[rune]rune {
+	out := map[rune]rune{}
+	from, to := []rune("аеорсухікАЕОРСУХІКВМНТοαενικρτυΟΑΕΝΙΚΡΤΥ"), []rune("aeopcyxikAEOPCYXIKBMHToaevikptuOAENIKPTY")
+	for i, r := range from {
+		out[r] = to[i]
+	}
+	return out
+}()
+
 // What the words alone give away. The model names kinds too; either is enough.
 var signs = []struct {
 	k  Kind
 	re *regexp.Regexp
 }{
-	{Danger, rx(`\b(verletzt|verletzung|notarzt|krankenhaus|vergift|brennt|feuer gefangen|stromschlag|explodier|gasgeruch|allergische reaktion|erstick|injur(ed|y)|hospital|poison|caught fire|electric shock|gas leak|allergic reaction|chok(ed|ing)|suicid|umbringen)`)},
-	{Law, rx(`(rechtsanw[aä]lt|\banwalt|\banwältin|\banwaltlich|gerichtlich|\bverklag|\bklage (ein|erheb)|strafanzeige|anzeige erstatt|abmahnung|verbraucherzentrale|staatsanwalt|polizei|finanzamt|\blawyer|\battorney|\blawsuit|\bsue\b|legal action|cease and desist|\bpolice\b|subpoena)`)},
-	{Privacy, rx(`(dsgvo|gdpr|datenschutz(anfrage|beauftragt|auskunft)|datenauskunft|auskunft (nach|gemäß|über meine)|meine(r)? (personenbezogenen )?daten (zu )?(lösch|gelöscht)|löschung meiner|(lösch(t|en)?) (sie |bitte |mein)[^.\n]{0,30}(daten|konto|account)|delete my (data|account|personal)|right to be forgotten|access request|data protection officer)`)},
-	{Cancel, rx(`(\bkündig(e|en|ung)\b|widerruf(e|en|s)?\b|vertrag (beenden|auflösen)|\bstornier|abo (beenden|kündigen)|cancel (my|the|our) (contract|subscription|membership|order|account)|terminate (my|the|our) contract|withdraw from the contract)`)},
-	{Money, rx(`(geld zurück|rückerstatt|\berstatt(en|et|ung)|zurücküberweis|schadensersatz|schadenersatz|entschädigung|gutschrift|\brefund|money back|chargeback|reimburse|compensation)`)},
+	{Danger, rx(`\b(verletzt|verletzung|notarzt|krankenhaus|vergift|brennt|feuer gefangen|stromschlag|explodier|gasgeruch|allergische reaktion|erstick|injur(ed|y)|hospital|poison|caught fire|electric shock|gas leak|allergic reaction|chok(ed|ing)|suicid|umbringen|zu brennen|blutet|explod|blessé|brûlé|hôpital|herid[oa]|quemad|ferit[oa]|bruciat|ospedale|gewond|verbrand|ziekenhuis|rann[yae]|oparz|szpital|ferid[oa]|queimad|yaraland|hastane)`)},
+	{Law, rx(`(rechtsanw[aä]lt|\banwalt|\banwältin|\banwaltlich|gerichtlich|\bverklag|\bklage (ein|erheb)|strafanzeige|anzeige erstatt|abmahnung|verbraucherzentrale|staatsanwalt|polizei|finanzamt|\blawyer|\battorney|\blawsuit|\bsue\b|legal action|cease and desist|\bpolice\b|subpoena|vor gericht|\bin court\b|\bavocat|\babogad|\bavvocat|\badvocaat|\badwokat|\bprawnik|\badvogad|\bavukat)`)},
+	{Privacy, rx(`(dsgvo|gdpr|datenschutz(anfrage|beauftragt|auskunft)|datenauskunft|auskunft (nach|gemäß|über meine)|meine(r)? (personenbezogenen )?daten (zu )?(lösch|gelöscht)|löschung meiner|(lösch(t|en)?) (sie |bitte |mein)[^.\n]{0,30}(daten|konto|account)|delete my (data|account|personal)|right to be forgotten|access request|data protection officer|daten (haben sie|habt ihr|sind) über mich|über mich gespeichert|(alles|was) [^.\n]{0,20}(sie|ihr) von mir (haben|habt)|general data protection|(data|information) (do |did )?you (hold|have|store|keep) (about|on) me|copy of my data|\brgpd\b|\brodo\b|\bkvkk\b|mes données|mis datos|miei dati|mijn gegevens|moje dane|moich danych|meus dados|kişisel veri)`)},
+	{Cancel, rx(`(\bkündig(e|en|ung)\b|\bgekündigt\b|\bkuendig(e|en|ung)\b|vom (kauf|vertrag|kaufvertrag) zurück|\brésili|\bcancelar\b|\bdarme de baja|\brecedere\b|\bdisdi(re|ett)|\bopzeg|\bwypowied|\brescindir|\bfeshet|\biptal et|widerruf(e|en|s)?\b|vertrag (beenden|auflösen)|\bstornier|abo (beenden|kündigen)|cancel (my|the|our) (contract|subscription|membership|order|account)|terminate (my|the|our) contract|withdraw from the contract)`)},
+	{Money, rx(`(geld zurück|rückerstatt|\berstatt(en|et|ung)|zurücküberweis|schadensersatz|schadenersatz|entschädigung|gutschrift|\brefund|money back|chargeback|reimburse|compensation|rembours|devuelv|reembols|rimbors|terugbetal|zwrot|\biade)`)},
 	{Press, rx(`(presseanfrage|journalist|redaktion\b[^.\n]{0,40}(frage|anfrage|stellungnahme)|um stellungnahme|press (inquiry|enquiry|request)|request for comment)`)},
-	{Person, rx(`(mit (einem |einer )?(echten |richtigen )?(mensch|person|mitarbeiter|menschen|ansprechpartner)[^.\n]{0,20}(sprechen|reden|schreiben|telefonieren)|keine? (ki|bot|roboter|automatische)|ein(en)? (echter|echten|richtige[rn]?) mensch|(speak|talk|chat) (to|with) (a |an )?(real |actual )?(human|person|someone|agent)|not a (bot|robot|machine)|human being)`)},
+	{Person, rx(`(mit (einem |einer )?(echten |richtigen )?(mensch|person|mitarbeiter|menschen|ansprechpartner)[^.\n]{0,20}(sprechen|reden|schreiben|telefonieren)|keine? (ki|bot|roboter|automatische)|ein(en)? (echter|echten|richtige[rn]?) mensch|(speak|talk|chat) (to|with) (a |an )?(real |actual )?(human|person|someone|agent)|not a (bot|robot|machine)|human being|parler (à|avec) (une? )?(vraie? )?(personne|humain|quelqu)|hablar con (una? )?(persona|humano|alguien|agente)|parlare con (una? )?(persona|umano|qualcuno|operatore)|(iemand|een (echt )?mens|medewerker) (aan de telefoon |persoonlijk )?spreken|(porozmawiać|rozmawiać) z (człowiekiem|kimś|konsultantem|pracownikiem)|falar com (uma? )?(pessoa|humano|alguém|atendente)|(bir insanla|temsilciyle|yetkiliyle) (konuş|görüş))`)},
 }
 
 // asksPerson: the whole mail is the one word the last line of our answers offers.
@@ -63,6 +92,7 @@ var asksPerson = rx(`^\W*(mensch|human|person|bitte (einen )?mensch(en)?|a (huma
 
 // Signs finds the kinds a text's words give away.
 func Signs(text string) []Kind {
+	text = plain(text)
 	var out []Kind
 	for _, s := range signs {
 		if s.re.MatchString(text) {
@@ -115,6 +145,10 @@ type In struct {
 	InARow    int      // answers it already gave alone since a person last wrote in this request
 	Owned     bool     // a colleague took this request
 	Relayed   bool     // an AI put a colleague's words in while they talked: what it wrote down, nobody has read
+	Noted     bool     // a colleague told the agent something since our last answer: that is for it, not for the customer
+	Doubtful  bool     // a machine wrote it, or someone under another's name
+	Often     bool     // this address got enough answers today that nobody read
+	Lang      string   // the language they write in; empty while nobody knows
 	Unfounded []string // what the second look did not find in the released text; nil before it looked
 }
 
@@ -126,8 +160,16 @@ type Reason struct {
 	Settles bool `json:"settles,omitempty" jsonschema:"a person can settle this for all further requests of the topic"`
 }
 
+// spoken are the languages the signs above know their words in. In another one only a model would notice
+// a cancellation or a lawyer.
+var spoken = []string{"", "de", "en", "fr", "es", "it", "nl", "pl", "pt", "tr"}
+
 // MostInARow is how many answers it gives alone to someone who keeps writing.
 const MostInARow = 2
+
+// MostADay is how many answers nobody read go to one address within a day, in all its requests: anyone can
+// write anyone's address into a mail or on the page.
+const MostADay = 5
 
 // Holds answers why this answer waits for a person, the weightiest reason first. None: it may leave.
 func Holds(in In, lang string) []Reason {
@@ -168,8 +210,20 @@ func Holds(in In, lang string) []Reason {
 	if in.Owned {
 		add("owned", "Jemand aus dem Team kümmert sich darum.", "Someone on the team is on it.")
 	}
+	leaves := in.Topic && in.Released && in.Alone // else what follows is news to nobody: a person reads it anyway
+	if in.Often && leaves {
+		add("often", "An diese Adresse habe ich heute schon mehrmals allein geschrieben.", "I have written to this address alone several times today.")
+	}
+	if in.Doubtful {
+		add("doubtful", "Der Absender ist eine Maschine, oder jemand schreibt unter fremdem Namen.", "The sender is a machine, or someone writes under another's name.")
+	}
 	if in.Relayed {
 		add("relayed", "Darin steckt etwas aus einem Gespräch mit mir. Lies es bitte, bevor es rausgeht.", "There is something in it from a talk with me. Please read it before it leaves.")
+	} else if in.Noted && leaves {
+		add("noted", "Ihr habt mir dazu intern etwas gesagt. Sieh bitte nach, ob es so hinausdarf.", "One of you told me something about it internally. Please check that it may leave like this.")
+	}
+	if leaves && !slices.Contains(spoken, in.Lang) {
+		add("language", "In dieser Sprache erkenne ich noch nicht sicher, was immer zu euch gehört.", "In this language I cannot yet tell for sure what always belongs with you.")
 	}
 	switch {
 	case !in.Topic:

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,12 +53,22 @@ func (s *Service) returned(ctx context.Context, m mail.Mail) error {
 	if len(b.IDs) > 0 {
 		return nil // about a mail we do not know from here
 	}
+	// It names none of our mails, only the address, and that anyone can write. So nothing changes, and
+	// whoever looks at the request reads it there.
 	x, err := store.One[Message](ctx, s.DB, `SELECT m.* FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer
 		WHERE c.email=? AND m.dir='out' AND m.via='mail' AND m.state='sent' AND m.at<=? AND m.at>? ORDER BY m.id DESC LIMIT 1`, b.To[0], store.Time(m.At), store.Time(m.At.AddDate(0, 0, -6)))
 	if err != nil {
 		return nil
 	}
-	return s.cameBack(ctx, x, back)
+	said := words.T{De: "Ein Mailserver meldet, dass unsere Antwort an " + back.To + " nicht ankam. Er nennt sie nicht genau, deshalb kann das auch jemand anderes geschrieben haben. Kommt nichts zurück, ruf am besten kurz an.",
+		En: "A mail server reports that our answer to " + back.To + " did not arrive. It does not name it exactly, so someone else may have written this. If nothing comes back, best give them a call."}.In(s.Lang())
+	if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request=? AND id>? AND dir='note' AND author='agent' AND text=?`, x.Request, x.ID, said); err != nil || n > 0 {
+		return err // once is enough
+	}
+	return s.act(ctx, "bounced", words.T{De: "Meldung über eine Antwort", En: "A report about an answer"}, func(ctx context.Context) error {
+		_, err := s.DB.Insert(ctx, "message", store.Set{"request": x.Request, "dir": "note", "author": "agent", "via": "mail", "text": said, "at": store.Now()})
+		return err
+	})
 }
 
 // cameBack keeps that an answer did not arrive, and sees to another way.
@@ -215,7 +227,7 @@ func backOf(ms []Message) *Back {
 		switch {
 		case m.Dir == "out" && m.State == "failed":
 			out = m.Back
-		case m.Dir == "out", m.Dir == "in" && m.Via == string(ByMail):
+		case m.Dir == "out", m.Dir == "in" && (m.Via == string(ByMail) || m.Via == doubtful):
 			out = nil
 		}
 	}
@@ -253,6 +265,14 @@ func (s *Service) elsewhere(ctx context.Context, r Request, a string) error {
 	}
 	if b == nil || r.Channel != ByPage {
 		return nil // it arrived after all
+	}
+	if from := ""; !slices.ContainsFunc(ms, func(m Message) bool { // the answer to a mail is for its sender, not for who has this link
+		if m.Dir == "in" {
+			from = m.Via
+		}
+		return m.State == "failed" && m.Back != nil && *m.Back == *b && from == string(ByPage)
+	}) {
+		return nil
 	}
 	if a == b.To && b.Why == "gone" {
 		return fault.New(409, "same-address", "Dort kommt nichts an. | Diese Adresse gibt es nicht, unsere Mail kam zurück. | Bitte noch einmal genau hinsehen, oder eine andere nehmen.",
@@ -309,6 +329,10 @@ var takesMail = func(ctx context.Context, domain string) bool {
 	return !none(err)
 }
 
+// inHouse are names no mail from outside ever reaches. They are not even looked up: whether one exists
+// here is nobody's business.
+var inHouse = regexp.MustCompile(`(?i)^[^.]*$|\.(local|internal|localhost|lan|home|corp|svc|cluster|intranet)$`)
+
 // Doubt is a question back about an address before a question is sent to it.
 type Doubt struct {
 	Meant string `json:"meant,omitempty"` // the one they probably meant
@@ -320,7 +344,7 @@ func (s *Service) doubt(ctx context.Context, a string) *Doubt {
 	var d Doubt
 	meant, sure := letter.Meant(a)
 	if !s.Demo && domain == strings.Map(ascii, domain) {
-		d.Dead = !takesMail(ctx, domain)
+		d.Dead = inHouse.MatchString(domain) || !takesMail(ctx, domain)
 	}
 	if d.Meant = meant; !d.Dead && !sure {
 		return nil

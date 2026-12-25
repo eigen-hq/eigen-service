@@ -319,14 +319,14 @@ func (s *Service) claim(ctx context.Context, keys []string) ([]int64, error) {
 	return out, nil
 }
 
-// sweep deletes files whose question never came.
+// sweep deletes files whose question never came, or that were made for an answer and went into none.
 func (s *Service) sweep(ctx context.Context) error {
 	type up struct {
 		Key  string `json:"key"`
 		File int64  `json:"file"`
 		Used bool   `json:"used"`
 	}
-	l, err := store.All[up](ctx, s.DB, `SELECT key, file, used FROM x_upload WHERE at<?`, store.Time(now().Add(-24*time.Hour)))
+	l, err := store.All[up](ctx, s.DB, `SELECT key, file, used OR EXISTS (SELECT 1 FROM message m, json_each(m.files) WHERE value=file) AS used FROM x_upload WHERE at<?`, store.Time(now().Add(-24*time.Hour)))
 	if err != nil {
 		return err
 	}

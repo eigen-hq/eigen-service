@@ -64,6 +64,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/changeAddress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Changed a mail address
+         * @description Changes the mail address a customer's answers go to. If someone with that address is known already, the requests of both belong together from then on.
+         */
+        post: operations["changeAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/changeBox": {
         parameters: {
             query?: never;
@@ -95,7 +115,7 @@ export interface paths {
         put?: never;
         /**
          * Changed a contact
-         * @description Changes a customer's name, address, phone, company, or the note about them that only colleagues see.
+         * @description Changes a customer's name, phone, company, or the note about them that only colleagues see. Their mail address is changed with changeAddress.
          */
         post: operations["changeCustomer"];
         delete?: never;
@@ -415,7 +435,7 @@ export interface paths {
         put?: never;
         /**
          * Set when old requests are deleted
-         * @description Sets after how many months settled requests are deleted for good, with their files and, once nothing else is left, the customer. What was learned from them stays in the topics. Zero months: nothing is deleted by itself.
+         * @description Sets after how many months settled requests are deleted for good, with their files and, once nothing else is left, the customer; what was no request at all goes after 30 days. What was learned from them stays in the topics. Zero months: nothing is deleted by itself. From the start it is 36, as long as someone may claim something from it in Germany.
          */
         post: operations["forgetAfter"];
         delete?: never;
@@ -1294,6 +1314,52 @@ export interface operations {
             };
         };
     };
+    changeAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    customer: number;
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        name: string;
+                        email?: string;
+                        phone?: string;
+                        company?: string;
+                        lang?: string;
+                        /** @description what is good to know about them; never told to them */
+                        note?: string;
+                        at: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     changeBox: {
         parameters: {
             query?: never;
@@ -1372,7 +1438,6 @@ export interface operations {
                 "application/json": {
                     customer: number;
                     name?: null | string;
-                    email?: null | string;
                     phone?: null | string;
                     company?: null | string;
                     note?: null | string;
@@ -1429,6 +1494,10 @@ export interface operations {
                     page?: null | boolean;
                     /** @description what that page says at the top */
                     hello?: null | string;
+                    /** @description the address of the website's imprint; that page links it */
+                    imprint?: null | string;
+                    /** @description the address of the website's privacy notice; that page links it */
+                    privacy?: null | string;
                 };
             };
         };
@@ -1453,6 +1522,10 @@ export interface operations {
                         soon: number;
                         /** @description how many months after it was settled a request is deleted for good; 0: never */
                         keep: number;
+                        /** @description the address of the website's imprint; the public page links it */
+                        imprint?: string;
+                        /** @description the address of the website's privacy notice; the public page links it */
+                        privacy?: string;
                     };
                 };
             };
@@ -1759,6 +1832,12 @@ export interface operations {
                         };
                         /** @description what is added below the text when it leaves */
                         ending: string;
+                        /** @description the address it goes to */
+                        to?: string;
+                        /** @description their address so far, where this answer goes to another one */
+                        was?: string;
+                        /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
+                        typed?: boolean;
                         /** @description what goes along */
                         files?: {
                             id: number;
@@ -2501,6 +2580,10 @@ export interface operations {
                         soon: number;
                         /** @description how many months after it was settled a request is deleted for good; 0: never */
                         keep: number;
+                        /** @description the address of the website's imprint; the public page links it */
+                        imprint?: string;
+                        /** @description the address of the website's privacy notice; the public page links it */
+                        privacy?: string;
                     };
                 };
             };
@@ -2675,6 +2758,10 @@ export interface operations {
                         soon: number;
                         /** @description how many months after it was settled a request is deleted for good; 0: never */
                         keep: number;
+                        /** @description the address of the website's imprint; the public page links it */
+                        imprint?: string;
+                        /** @description the address of the website's privacy notice; the public page links it */
+                        privacy?: string;
                     };
                 };
             };
@@ -2938,6 +3025,8 @@ export interface operations {
                                 size: number;
                                 at: string;
                             }[];
+                            /** @description attachments that came and are not here; they lie in the mailbox */
+                            lost?: string[];
                             /** @description what the agent had written, where a person changed it before sending */
                             draft?: string;
                             /** @description of an answer: leaving (it can still be recalled), sent or failed */
@@ -3042,6 +3131,12 @@ export interface operations {
                             };
                             /** @description what is added below the text when it leaves */
                             ending: string;
+                            /** @description the address it goes to */
+                            to?: string;
+                            /** @description their address so far, where this answer goes to another one */
+                            was?: string;
+                            /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
+                            typed?: boolean;
                             /** @description what goes along */
                             files?: {
                                 id: number;
@@ -3367,6 +3462,12 @@ export interface operations {
                                 };
                                 /** @description what is added below the text when it leaves */
                                 ending: string;
+                                /** @description the address it goes to */
+                                to?: string;
+                                /** @description their address so far, where this answer goes to another one */
+                                was?: string;
+                                /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
+                                typed?: boolean;
                                 /** @description what goes along */
                                 files?: {
                                     id: number;
@@ -4441,6 +4542,10 @@ export interface operations {
                         soon: number;
                         /** @description how many months after it was settled a request is deleted for good; 0: never */
                         keep: number;
+                        /** @description the address of the website's imprint; the public page links it */
+                        imprint?: string;
+                        /** @description the address of the website's privacy notice; the public page links it */
+                        privacy?: string;
                     };
                 };
             };
@@ -5016,6 +5121,10 @@ export interface operations {
                         soon: number;
                         /** @description how many months after it was settled a request is deleted for good; 0: never */
                         keep: number;
+                        /** @description the address of the website's imprint; the public page links it */
+                        imprint?: string;
+                        /** @description the address of the website's privacy notice; the public page links it */
+                        privacy?: string;
                     };
                 };
             };
@@ -5195,6 +5304,12 @@ export interface operations {
                             };
                             /** @description what is added below the text when it leaves */
                             ending: string;
+                            /** @description the address it goes to */
+                            to?: string;
+                            /** @description their address so far, where this answer goes to another one */
+                            was?: string;
+                            /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
+                            typed?: boolean;
                             /** @description what goes along */
                             files?: {
                                 id: number;

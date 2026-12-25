@@ -380,12 +380,19 @@ func TestTheirData(t *testing.T) {
 	if s := string(raw); err != nil || !strings.Contains(s, "lena@kunde.example") || !strings.Contains(s, "umsonst?") || !strings.Contains(s, "Ruft gern an.") {
 		t.Fatal(s, err)
 	}
+	// What went into no answer does not stay.
+	_, _, err = w.s.DB.Exec(w.ctx, `UPDATE x_upload SET at='2020-01-01T00:00:00.000Z'`)
+	w.ok(err)
+	w.ok(w.s.sweep(w.s.rule(w.ctx)))
+	if _, err := w.s.Files.Get(w.ctx, c.File.ID); err == nil {
+		t.Fatal("it lies here for good")
+	}
 	w.ok(w.s.DB.Update(w.ctx, "request", x.Request.ID, store.Set{"state": Done, "waits_since": "", "done_at": store.Now()}))
 	// An AI does not decide what is deleted for good.
 	if _, err := w.s.R.Run(w.s.auto(w.ctx), "forgetAfter", json.RawMessage(`{"months":3}`)); err != nil {
 		t.Fatal(err)
 	}
-	if h := do[House](w, "getHouse", app.None{}); h.Keep != 0 {
+	if h := do[House](w, "getHouse", app.None{}); h.Keep != 36 {
 		t.Fatal("it did")
 	}
 	do[House](w, "forgetAfter", map[string]any{"months": 6})
@@ -436,5 +443,46 @@ func TestNeverARequest(t *testing.T) {
 	w.mail("lena@kunde.example", "Frage 3", "Was kostet das?")
 	if asked == was {
 		t.Fatal("shut out")
+	}
+}
+
+// Where an answer goes is said before the yes: an address someone typed on the page may be anyone's.
+func TestWhereItGoes(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	w.ok(w.s.DB.Update(w.ctx, "house", 1, store.Set{"page": true}))
+	srv := httptest.NewServer(w.s.Handler())
+	t.Cleanup(srv.Close)
+	if code := w.web(srv, "POST", "/ask/api/new", map[string]any{"text": "Ab wann ist der Versand umsonst?", "email": "lena@kunde.example", "name": "Lena"}, nil); code != 200 {
+		t.Fatal(code)
+	}
+	w.idle()
+	x := w.only()
+	do[Prepared](w, "prepareAnswer", map[string]any{"request": x.Request.ID, "text": "Ab 80 €."})
+	if x = w.only(); len(x.Cards) != 1 || x.Check.To != "lena@kunde.example" || !x.Check.Typed {
+		t.Fatalf("%+v", x.Check)
+	}
+	do[Customer](w, "changeAddress", map[string]any{"customer": x.Customer.ID, "email": "lena.vogt@kunde.example"})
+	if x = w.only(); x.Check.To != "lena.vogt@kunde.example" {
+		t.Fatalf("%+v", x.Check)
+	}
+	w.mail("lena.vogt@kunde.example", "Versand", "Bin ich hier richtig?", x.Messages[0].MailID)
+	if x = w.only(); x.Check != nil && x.Check.Typed {
+		t.Fatalf("a mail came from there: %+v", x.Check)
+	}
+}
+
+// The page for customers links the company's own privacy text and imprint, found on its website.
+func TestLegalLinks(t *testing.T) {
+	w := start(t)
+	w.ok(w.s.linkLegal(w.ctx, []string{"javascript:alert(1)//impressum", "https://radwerk.example/raeder", "https://radwerk.example/impressum", "https://radwerk.example/datenschutz"}))
+	h, err := w.s.house(w.ctx)
+	w.ok(err)
+	if h.Imprint != "https://radwerk.example/impressum" || h.Privacy != "https://radwerk.example/datenschutz" {
+		t.Fatalf("%+v", h)
+	}
+	w.ok(w.s.linkLegal(w.ctx, []string{"https://radwerk.example/imprint"}))
+	if h, _ = w.s.house(w.ctx); h.Imprint != "https://radwerk.example/impressum" {
+		t.Fatal("what stands there stays", h.Imprint)
 	}
 }

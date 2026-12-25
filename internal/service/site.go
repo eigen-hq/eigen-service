@@ -13,6 +13,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/site"
 	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 )
 
@@ -21,7 +22,7 @@ type siteIn struct {
 }
 
 func (s *Service) siteOps() {
-	op.Add(s.R, op.Op{Name: "readWebsite", Kind: op.Write, Title: words.T{De: "Website gelesen", En: "Read the website"},
+	op.Add(s.R, op.Op{Name: "readWebsite", Kind: op.Reach, Title: words.T{De: "Website gelesen", En: "Read the website"},
 		About: "Reads the company's own website and writes topics from it: shipping, prices, opening hours, returns. Takes a minute; the topics appear one after another, and a person confirms them."},
 		func(ctx context.Context, in siteIn) (House, error) {
 			u := strings.TrimSpace(in.URL)
@@ -31,7 +32,7 @@ func (s *Service) siteOps() {
 			}
 			p, err := url.Parse(u)
 			if err != nil || p.Scheme != "https" && p.Scheme != "http" || !strings.Contains(p.Host, ".") {
-				return House{}, fault.Bad("Das ist keine Adresse einer Website. | | Zum Beispiel: beispiel.de", "This is not a website's address. | | For example: example.com")
+				return House{}, notASite()
 			}
 			// Look at once whether it opens, so nobody waits for nothing.
 			if !s.Demo {
@@ -52,7 +53,11 @@ func (s *Service) siteOps() {
 				return House{}, err
 			}
 			return s.house(ctx)
-		})
+		},
+		// Opening an address tells its owner what stands in it.
+		op.Card(func(ctx context.Context, in siteIn) (string, string) {
+			return words.T{De: "Die Website " + in.URL + " lesen", En: "Read the website " + in.URL}.In(who.From(ctx).Lang), ""
+		}))
 }
 
 // learnSite reads the front page and those that sound like answers.
@@ -67,6 +72,9 @@ func (s *Service) learnSite(ctx context.Context, in siteIn) error {
 	web := s.website(in.URL)
 	front, err := web.Read(ctx, in.URL)
 	if err != nil {
+		return err
+	}
+	if err := s.linkLegal(ctx, front.Links); err != nil {
 		return err
 	}
 	var b strings.Builder
@@ -88,6 +96,39 @@ func (s *Service) learnSite(ctx context.Context, in siteIn) error {
 	}
 	_, err = s.gather(ctx, "website", b.String())
 	return err
+}
+
+var (
+	imprints = regexp.MustCompile(`(?i)(impressum|imprint|legal-?notice|anbieterkennzeichnung|mentions-?legales|aviso-?legal|note-?legali)`)
+	privacys = regexp.MustCompile(`(?i)(datenschutz|privacy|confidentialite|privacidad|privacybeleid)`)
+)
+
+// linkLegal takes over where the website has its imprint and its privacy notice: the page for customers
+// links both. What someone put in here stays.
+func (s *Service) linkLegal(ctx context.Context, links []string) error {
+	h, err := s.house(ctx)
+	if err != nil {
+		return err
+	}
+	set := store.Set{}
+	for _, l := range links {
+		u, err := url.Parse(l)
+		if err != nil || u.Scheme != "https" && u.Scheme != "http" {
+			continue
+		}
+		for k, x := range map[string]struct {
+			has string
+			re  *regexp.Regexp
+		}{"imprint": {h.Imprint, imprints}, "privacy": {h.Privacy, privacys}} {
+			if set[k] == nil && x.has == "" && x.re.MatchString(u.Path+u.Fragment) {
+				set[k] = l
+			}
+		}
+	}
+	if len(set) == 0 {
+		return nil
+	}
+	return s.DB.Update(ctx, "house", 1, set)
 }
 
 // website reads the company's own website, which may run in the same cell. What it finds becomes

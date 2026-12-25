@@ -338,9 +338,18 @@ func (s *Service) readBox(ctx context.Context, in boxJob) error {
 
 // watch reads a mailbox and notes how it went; stay: it waits for more until ctx ends.
 func (s *Service) watch(ctx context.Context, b Box, stay bool) {
-	err := s.read(ctx, b, stay)
+	got, err := s.read(ctx, b, stay)
 	if ctx.Err() != nil {
-		err = nil // the round is over
+		switch {
+		case got.all:
+			err = nil // the round is over, and nothing was left
+		case got.mails > 0 || !errors.Is(ctx.Err(), context.DeadlineExceeded):
+			return // there is more, and the next round goes on where this one was
+		default:
+			err = fault.New(504, "box-slow",
+				"Aus dem Postfach "+b.Address+" kommt gerade nichts an. | Der Mailserver antwortet sehr langsam, oder eine einzelne Mail hält mich auf. Es geht nichts verloren. | Ich versuche es jede Minute wieder und gehe über die Mail hinweg, wenn sie mich noch einmal aufhält.",
+				"Nothing is coming in from the mailbox "+b.Address+" right now. | The mail server answers very slowly, or a single mail is holding me up. Nothing gets lost. | I try again every minute, and step over the mail if it holds me up once more.")
+		}
 	}
 	keep := context.WithoutCancel(ctx)
 	was, said := "", ""
@@ -366,89 +375,164 @@ func (s *Service) watch(ctx context.Context, b Box, stay bool) {
 	}
 }
 
-func (s *Service) read(ctx context.Context, b Box, stay bool) error {
+// round is how far reading a mailbox came.
+type round struct {
+	mails int  // taken in, or stepped over
+	all   bool // everything there was
+}
+
+func (s *Service) read(ctx context.Context, b Box, stay bool) (got round, err error) {
 	x, err := s.mailbox(b)
 	if err != nil {
-		return err
+		return got, err
 	}
 	c, err := x.Open(ctx)
 	if err != nil {
-		return err
+		return got, err
 	}
 	defer c.Close()
 	fs, err := c.Folders()
 	if err != nil {
-		return err
+		return got, err
 	}
 	inbox, sent := mail.Role(fs, "inbox"), mail.Role(fs, "sent")
 	if inbox == "" {
-		return fault.New(404, "no-inbox",
+		return got, fault.New(404, "no-inbox",
 			"Ich sehe das Postfach "+b.Address+" nicht mehr. | Die App darf es in der Zelle nicht mehr lesen, oder es wurde entfernt. | Verbinde es neu.",
 			"I no longer see the mailbox "+b.Address+". | The app may no longer read it in the cell, or it was removed. | Connect it again.").Then("connectCellBox")
 	}
 	for {
+		got.all = false
 		for _, f := range []string{sent, inbox} { // ours first: an answer a colleague wrote elsewhere settles the question
 			if f == "" {
 				continue
 			}
-			if err := s.folder(ctx, b, c, f, f == sent); err != nil {
-				return err
+			n, err := s.folder(ctx, b, c, f, f == sent)
+			if got.mails += n; err != nil {
+				return got, err
 			}
 		}
-		if !stay {
-			return nil
+		if got.all = true; !stay {
+			return got, nil
 		}
 		if err := c.Wait(ctx, inbox, 50*time.Second); err != nil {
-			return err
+			return got, err
 		}
 	}
 }
 
-func (s *Service) folder(ctx context.Context, b Box, c *mail.Conn, folder string, sent bool) error {
-	p, err := store.One[mail.Place](ctx, s.DB, `SELECT valid, next FROM x_place WHERE box=? AND folder=?`, b.ID, folder)
-	begin := errors.Is(err, store.ErrNone)
-	if err != nil && !begin {
-		return err
+// place is how far a folder is read, and the mail being read right now.
+type place struct {
+	mail.Place
+	UID   uint32 `json:"uid"`
+	Tries int    `json:"tries"` // how often reading it was begun
+}
+
+// mostBegun is how often one mail may end the reading, by its size or by what stands in it.
+const mostBegun = 2
+
+// folder takes in what came to a folder, and says how many that were. One after another: a mail can have
+// many megabytes, and what was taken in stays so.
+func (s *Service) folder(ctx context.Context, b Box, c *mail.Conn, folder string, sent bool) (n int, err error) {
+	p, err := store.One[place](ctx, s.DB, `SELECT valid, next, uid, tries FROM x_place WHERE box=? AND folder=?`, b.ID, folder)
+	if err != nil && !errors.Is(err, store.ErrNone) {
+		return 0, err
 	}
 	// What came in the last days before we were here may still be open; older mail is only learned from.
-	heads, at, err := c.Since(folder, p, now().AddDate(0, 0, -3))
+	heads, at, err := c.Since(folder, p.Place, now().AddDate(0, 0, -3))
 	if err != nil {
-		return err
+		return 0, err
 	}
-	for len(heads) > 0 {
-		n := min(len(heads), 20)
-		var uids []uint32
-		seen := map[uint32]bool{}
-		for _, h := range heads[:n] {
-			uids, seen[h.UID] = append(uids, h.UID), h.Seen
+	for _, h := range heads {
+		tries := 0
+		if h.UID == p.UID && at.Valid == p.Valid {
+			tries = p.Tries
 		}
-		raws, err := c.Read(uids)
+		// Noted before it is opened: whatever happens next, even the end of this program, is on record.
+		here := place{Place: mail.Place{Valid: at.Valid, Next: h.UID}, UID: h.UID, Tries: tries + 1}
+		if err := s.place(ctx, b, folder, here); err != nil {
+			return n, err
+		}
+		if tries >= mostBegun {
+			s.Log.Warn("a mail that stops the reading", "address", b.Address, "uid", h.UID)
+			err = s.unread(ctx, b, h, sent || tries > mostBegun) // the third time not even its head is looked at
+		} else {
+			err = s.readOne(ctx, b, c, h, sent)
+			if errors.Is(err, errHungUp) && ctx.Err() == nil {
+				here.Tries-- // the line broke, that says nothing about the mail
+				return n, errors.Join(err, s.place(ctx, b, folder, here))
+			}
+		}
 		if err != nil {
-			return err
+			return n, err
 		}
-		for _, r := range raws {
-			m, err := mail.Parse(r.Body)
-			if err != nil {
-				s.Log.Warn("a mail nobody can read", "address", b.Address, "uid", r.UID, "error", err)
-				continue
-			}
-			if m.At.IsZero() || m.At.After(now()) {
-				m.At = r.At
-			}
-			if err := s.mailCame(ctx, b, m, sent); err != nil {
-				return err
-			}
+		if err := s.place(ctx, b, folder, place{Place: mail.Place{Valid: at.Valid, Next: h.UID + 1}}); err != nil {
+			return n, err
 		}
-		if err := s.place(ctx, b, folder, mail.Place{Valid: at.Valid, Next: uids[n-1] + 1}); err != nil {
-			return err
-		}
-		heads = heads[n:]
+		n++
 	}
-	return s.place(ctx, b, folder, at)
+	return n, s.place(ctx, b, folder, place{Place: at})
 }
 
-func (s *Service) place(ctx context.Context, b Box, folder string, p mail.Place) error {
-	_, _, err := s.DB.Exec(ctx, `INSERT INTO x_place VALUES (?,?,?,?) ON CONFLICT(box,folder) DO UPDATE SET valid=excluded.valid, next=excluded.next`, b.ID, folder, p.Valid, p.Next)
+var errHungUp = errors.New("the mail server hung up")
+
+var parse = mail.Parse // a test has one that never ends
+
+func (s *Service) readOne(ctx context.Context, b Box, c *mail.Conn, h mail.Raw, sent bool) error {
+	raws, err := c.Read([]uint32{h.UID})
+	if err != nil {
+		return errors.Join(errHungUp, fault.New(502, "box-broke",
+			"Die Verbindung zum Postfach "+b.Address+" ist abgebrochen. | | Ich versuche es jede Minute wieder, du musst nichts tun.",
+			"The connection to the mailbox "+b.Address+" broke off. | | I try again every minute, there is nothing for you to do.").With(err))
+	}
+	for _, r := range raws {
+		m, err := parse(r.Body)
+		if err != nil {
+			s.Log.Warn("a mail nobody can read", "address", b.Address, "uid", r.UID, "error", err)
+			return s.unread(ctx, b, h, sent)
+		}
+		m.At = when(m.At, r.At)
+		if err := s.mailCame(ctx, b, m, sent); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// when is the time a mail counts from. Its sender writes the date into it: within a week of the day our mail
+// server got it that is right, else someone's clock is wrong, or they want to stand first in line.
+func when(says, got time.Time) time.Time {
+	if says.IsZero() || says.After(now()) || !got.IsZero() && says.Before(got.AddDate(0, 0, -7)) {
+		return got
+	}
+	return says
+}
+
+// unread steps over a mail nobody here can open, and tells a person that it lies in the mailbox. blind:
+// without a word, since there is nothing in it for anyone, or its head alone does harm.
+func (s *Service) unread(ctx context.Context, b Box, h mail.Raw, blind bool) error {
+	if blind {
+		return nil
+	}
+	m, err := mail.Parse(h.Body)
+	ours := s.ours(ctx)
+	if err != nil || m.Returned != nil || letter.Sort(m, ours, false) != letter.Request || s.knows(ctx, m) {
+		return nil
+	}
+	m.At = when(m.At, h.At)
+	c := came{who: letter.Customer(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, id: m.ID, at: m.At, doubtful: letter.Doubtful(m, ours), shut: true,
+		lost: []string{words.T{De: "der ganze Inhalt", En: "all of it"}.In(s.Lang())}}
+	if c.who.Address == "" {
+		return nil
+	}
+	return s.act(ctx, "receive", words.T{De: "Mail bekommen", En: "Got a mail"}, func(ctx context.Context) error {
+		_, err := s.open(ctx, c)
+		return err
+	})
+}
+
+func (s *Service) place(ctx context.Context, b Box, folder string, p place) error {
+	_, _, err := s.DB.Exec(ctx, `INSERT INTO x_place (box,folder,valid,next,uid,tries) VALUES (?,?,?,?,?,?) ON CONFLICT(box,folder) DO UPDATE SET valid=excluded.valid, next=excluded.next, uid=excluded.uid, tries=excluded.tries`, b.ID, folder, p.Valid, p.Next, p.UID, p.Tries)
 	return err
 }
 
@@ -496,9 +580,18 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 	case letter.AutoReply:
 		return nil // nobody is asking
 	case letter.Bounce:
+		if !answers { // only our own mail servers and whoever got the answer know what it answers
+			return nil
+		}
 		return s.bounced(ctx, belongs, m)
 	}
-	c := came{who: letter.Customer(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, text: m.Text, signature: m.Signature, quote: m.Quote, id: m.ID, refs: append(append([]string{}, m.References...), m.InReplyTo...), at: m.At, request: belongs}
+	// Someone else answers a mail that was sent on to them: the answer is for them, in a request of their own.
+	if belongs != 0 {
+		if r, err := s.request(ctx, belongs); err == nil && r.Email != "" && !strings.EqualFold(r.Email, letter.Customer(m, ours).Address) {
+			belongs = 0
+		}
+	}
+	c := came{who: letter.Customer(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, text: m.Text, signature: m.Signature, quote: m.Quote, id: m.ID, refs: append(append([]string{}, m.References...), m.InReplyTo...), at: m.At, request: belongs, doubtful: letter.Doubtful(m, ours)}
 	if c.who.Address == "" {
 		return nil
 	}
@@ -511,15 +604,20 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 	case kind == letter.Newsletter:
 		c.aside = words.T{De: "Ein Rundschreiben", En: "Sent to many"}.In(s.Lang())
 	case belongs == 0 && s.never(ctx, c.who.Address):
-		c.aside = words.T{De: "Von hier kam noch nie eine Anfrage", En: "Never a request from here"}.In(s.Lang())
+		c.aside, c.never = words.T{De: "Von hier kam noch nie eine Anfrage", En: "Never a request from here"}.In(s.Lang()), true
 	}
 	for _, f := range m.Files {
-		if len(f.Data) == 0 || len(c.files) == 20 {
+		if len(f.Data) == 0 {
+			continue
+		}
+		if len(c.files) == 20 {
+			c.lost = append(c.lost, first(f.Name, 120))
 			continue
 		}
 		x, err := s.Files.Put(ctx, f.Name, strings.NewReader(string(f.Data)))
 		if err != nil {
 			s.Log.Warn("an attachment was not kept", "name", f.Name, "error", err)
+			c.lost = append(c.lost, first(f.Name, 120))
 			continue
 		}
 		c.files = append(c.files, x.ID)
@@ -556,6 +654,9 @@ func (s *Service) belongs(ctx context.Context, m mail.Mail, ours []string) (id i
 		if !errors.Is(err, store.ErrNone) {
 			return 0, false, err
 		}
+	}
+	if letter.Doubtful(m, ours) {
+		return 0, false, nil // its sender proves nothing, and a number is easily guessed
 	}
 	from := letter.Customer(m, ours).Address
 	for _, n := range letter.Numbers(m.Subject) {

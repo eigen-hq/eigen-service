@@ -31,6 +31,9 @@ func TestHolds(t *testing.T) {
 		"owned":        func(i *In) { i.Owned = true },
 		"relayed":      func(i *In) { i.Relayed = true },
 		"law":          func(i *In) { i.Kinds = []Kind{Law} },
+		"noted":        func(i *In) { i.Noted = true },
+		"often":        func(i *In) { i.Often = true },
+		"language":     func(i *In) { i.Lang = "ja" },
 	} {
 		in := good
 		in.Facts = slices.Clone(good.Facts)
@@ -56,10 +59,13 @@ func TestSigns(t *testing.T) {
 		"Please refund my order.":                            {Money},
 		"Der Akku ist explodiert, mein Sohn ist verletzt.":   {Danger},
 		"Kann ich bitte mit einem echten Menschen sprechen?": {Person},
-		"Mensch": {Person},
-		"Mensch, das ging ja schnell! Wann habt ihr auf?":                            nil,
-		"Wann kommt meine Bestellung?":                                               nil,
-		"Habt ihr das Garn in Feuerrot?":                                             nil,
+		"Mensch":                                          {Person},
+		"Je vais en parler à mon avocat.":                 {Law},
+		"Quiero cancelar mi contrato.":                    {Cancel},
+		"Ich  m\u00adöchte mein Abo k\u200bündigen.":      {Cancel},
+		"Mensch, das ging ja schnell! Wann habt ihr auf?": nil,
+		"Wann kommt meine Bestellung?":                    nil,
+		"Habt ihr das Garn in Feuerrot?":                  nil,
 		"Ich habe die Anleitung nicht verstanden, wie viele Maschen schlage ich an?": nil,
 	} {
 		if got := Signs(text); !slices.Equal(got, want) {

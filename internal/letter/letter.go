@@ -77,6 +77,18 @@ func speaksForSomeone(m mail.Mail, ours []string) bool {
 	return has(ours, from) || machine.MatchString(local)
 }
 
+// Doubtful: a machine wrote it for nobody, so an answer would go to a machine (RFC 3834), or our own mail
+// server says that the sender is not who it says. A person looks before anything leaves for that address.
+func Doubtful(m mail.Mail, ours []string) bool {
+	auto, _, _ := strings.Cut(strings.ToLower(head(m, "auto-submitted")), ";")
+	if auto = strings.TrimSpace(auto); (auto != "" && auto != "no" || head(m, "return-path") == "<>") && !speaksForSomeone(m, ours) {
+		return true
+	}
+	return forged.MatchString(head(m, "authentication-results")) // the first one: our server's, what stands below anyone can write
+}
+
+var forged = regexp.MustCompile(`(?i)\bdmarc\s*=\s*(fail|permerror)\b`)
+
 func replyTo(m mail.Mail) mail.Who {
 	h := head(m, "reply-to")
 	if d, err := new(mime.WordDecoder).DecodeHeader(h); err == nil {

@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/eigen-hq/eigen-kit/ai"
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/files"
@@ -58,6 +60,9 @@ type Checked struct {
 	Doubts []string      `json:"doubts" jsonschema:"what the second look found nowhere"`
 	Back   *Back         `json:"back,omitempty" jsonschema:"the last answer did not arrive: nobody has read it"`
 	Ending string        `json:"ending" jsonschema:"what is added below the text when it leaves"`
+	To     string        `json:"to,omitempty" jsonschema:"the address it goes to"`
+	Was    string        `json:"was,omitempty" jsonschema:"their address so far, where this answer goes to another one"`
+	Typed  bool          `json:"typed,omitempty" jsonschema:"someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs"`
 	Files  []files.File  `json:"files,omitempty" jsonschema:"what goes along"`
 	Copies []mail.Who    `json:"copies,omitempty" jsonschema:"who gets a copy, because the customer copied them in"`
 }
@@ -74,7 +79,21 @@ func (s *Service) answerOps() {
 			if err != nil {
 				return "", ""
 			}
-			return words.T{De: "Antwort an " + r.Name, En: "Answer to " + r.Name}.In(who.From(ctx).Lang), ref(r.ID)
+			// A yes sends it there, with these: whoever says it has to read that first.
+			to := words.T{De: "Antwort an " + r.Name, En: "Answer to " + r.Name}
+			if in.To != "" && !strings.EqualFold(in.To, r.Email) {
+				to.De, to.En = to.De+" an die neue Adresse "+in.To, to.En+" at the new address "+in.To
+			}
+			var with []string
+			for _, id := range in.Files {
+				if f, err := s.Files.Get(ctx, id); err == nil {
+					with = append(with, f.Name)
+				}
+			}
+			if len(with) > 0 {
+				to.De, to.En = to.De+", mit "+strings.Join(with, ", "), to.En+", with "+strings.Join(with, ", ")
+			}
+			return to.In(who.From(ctx).Lang), ref(r.ID)
 		}))
 	op.Add(s.R, op.Op{Name: "recallAnswer", Kind: op.Write, Title: words.T{De: "Antwort zurückgeholt", En: "Recalled an answer"},
 		About: "Takes back an answer that has not left yet. It lies ready again as it was."},
@@ -180,7 +199,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		return nil, err
 	}
 	facts := proof.Check(a.Text, src)
-	in := gate.In{Kinds: r.Kinds, Facts: facts, Owned: r.Owner != "", Unfounded: a.Doubts}
+	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: facts, Owned: r.Owner != "", Unfounded: a.Doubts}
 	if t, err := s.topic(ctx, r.Topic); err == nil {
 		in.Topic, in.Released, in.Alone = true, t.Released, t.Alone
 	}
@@ -191,12 +210,14 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		}
 	}
 	for _, m := range ms {
-		in.Relayed = in.Relayed || m.Via == relayed
+		in.Relayed, in.Doubtful = in.Relayed || m.Via == relayed, in.Doubtful || m.Via == doubtful
 		switch {
 		case m.Dir == "out" && m.Author == "agent":
 			in.InARow++
-		case m.Dir == "out", m.Dir == "note" && m.Author == "person":
-			in.InARow = 0
+		case m.Dir == "out":
+			in.InARow, in.Noted = 0, false
+		case m.Dir == "note" && m.Author == "person":
+			in.InARow, in.Noted = 0, true
 		case m.Dir == "in":
 			for _, f := range m.Files {
 				if !readable(f.Mime, f.Size) {
@@ -205,8 +226,25 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 			}
 		}
 	}
+	for _, m := range ms {
+		in.Unread += len(m.Lost)
+	}
+	if n := readables(ms); n > mostFiles {
+		in.Unread += n - mostFiles
+	}
+	if r.Email != "" {
+		n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer WHERE c.email=? AND m.dir='out' AND m.author='agent' AND m.at>?`, r.Email, store.Time(now().AddDate(0, 0, -1)))
+		if err != nil {
+			return nil, err
+		}
+		in.Often = n >= gate.MostADay
+	}
 	lang := who.From(ctx).Lang
 	out := &Checked{Facts: facts, Holds: gate.Holds(in, lang), Doubts: a.Doubts, Ending: s.ending(ctx, r, who.From(ctx), false), Copies: s.copies(ctx, ms, r, a)}
+	out.To, out.Typed = r.Email, r.Email != "" && r.Channel == ByPage && !slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "in" && m.Via == string(ByMail) })
+	if a.To != "" && !strings.EqualFold(a.To, r.Email) {
+		out.To, out.Was, out.Typed = a.To, r.Email, false
+	}
 	for _, id := range a.Files {
 		if f, err := s.Files.Get(ctx, id); err == nil {
 			out.Files = append(out.Files, f)
@@ -249,6 +287,38 @@ func (s *Service) copies(ctx context.Context, ms []Message, r Request, a Answer)
 // readable: a model can read it.
 func readable(mime string, size int64) bool {
 	return size < 5<<20 && (strings.HasPrefix(mime, "image/") && !strings.Contains(mime, "svg") || mime == "application/pdf" || strings.HasPrefix(mime, "text/"))
+}
+
+// mostFiles is how many attachments a model gets with a request.
+const mostFiles = 6
+
+// readables counts the attachments a model could read.
+func readables(ms []Message) (n int) {
+	for _, m := range ms {
+		for _, f := range m.Files {
+			if m.Dir != "out" && readable(f.Mime, f.Size) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// attached are the newest attachments a model can read.
+func (s *Service) attached(ctx context.Context, ms []Message) ([]ai.File, error) {
+	var out []ai.File
+	for i := len(ms) - 1; i >= 0; i-- {
+		for _, f := range ms[i].Files {
+			if ms[i].Dir != "out" && readable(f.Mime, f.Size) && len(out) < mostFiles {
+				_, data, err := s.Files.Read(ctx, f.ID)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, ai.File{ID: f.ID, Name: f.Name, Mime: f.Mime, Data: data})
+			}
+		}
+	}
+	return out, nil
 }
 
 // Prepared says what became of a written answer.
@@ -346,6 +416,10 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 	if err != nil {
 		return out, err
 	}
+	// One request, one thing to decide: an answer settles what was asked about it.
+	if err = s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
+		return out, err
+	}
 	lang := s.Lang()
 	p, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r),
 		Title: words.T{De: "Antwort an " + r.Name, En: "Answer to " + r.Name}.In(lang), Why: out.Holds[0].Says})
@@ -403,7 +477,7 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 	}
 	for _, m := range ms {
 		if m.Dir == "out" && m.State == "leaving" {
-			return Sent{}, fault.New(409, "one-leaves", "Es geht gerade schon eine Antwort hinaus. | | Warte einen Moment, oder hol sie zurück.", "An answer is on its way out already. | | Wait a moment, or recall it.").Then("recallAnswer")
+			return Sent{}, oneLeaves()
 		}
 		if m.Dir == "in" {
 			last = m
@@ -412,7 +486,7 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 	if b := backOf(ms); b != nil && b.Why == "gone" && b.To == r.Email {
 		return Sent{}, fault.New(409, "address-gone",
 			"An "+b.To+" kommt nichts an. | Diese Adresse gibt es nicht, die letzte Antwort kam zurück. | Trag die richtige ein, oder ruf kurz an.",
-			"Nothing arrives at "+b.To+". | There is no such address, the last answer came back. | Put in the right one, or give them a call.").Then("changeCustomer")
+			"Nothing arrives at "+b.To+". | There is no such address, the last answer came back. | Put in the right one, or give them a call.").Then("changeAddress")
 	}
 	at, author, name := now().Add(personWait), "person", me.Name
 	if byItself {
@@ -451,6 +525,13 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		law = law || k == gate.Privacy
 	}
 	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+		// Two may have said yes in the same moment.
+		if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request=? AND dir='out' AND state='leaving'`, r.ID); err != nil || n > 0 {
+			if err == nil {
+				err = oneLeaves()
+			}
+			return err
+		}
 		if out.Message, err = s.DB.Insert(ctx, "message", set); err != nil {
 			return err
 		}
@@ -493,6 +574,10 @@ func orNone(l []int64) []int64 {
 		return []int64{}
 	}
 	return l
+}
+
+func oneLeaves() error {
+	return fault.New(409, "one-leaves", "Es geht gerade schon eine Antwort hinaus. | | Warte einen Moment, oder hol sie zurück.", "An answer is on its way out already. | | Wait a moment, or recall it.").Then("recallAnswer")
 }
 
 type sendJob struct {
@@ -566,7 +651,8 @@ func (s *Service) deliver(ctx context.Context, in sendJob) error {
 	}
 	// What came from the public page is not quoted: anyone can type anyone's address there, and we
 	// would carry their words to a stranger.
-	if last, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='in' AND via='mail' AND id<? ORDER BY id DESC LIMIT 1`, r.ID, m.ID); err == nil {
+	// A mail's sender proves no more, so an answer nobody read quotes nothing.
+	if last, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='in' AND via IN ('mail','doubt') AND id<? ORDER BY id DESC LIMIT 1`, r.ID, m.ID); err == nil && m.Author != "agent" {
 		out.Text += "\n\n" + s.quote(last, r)
 	}
 	for _, id := range m.FileIDs {
@@ -657,6 +743,9 @@ type TellIn struct {
 // relayed marks a colleague's word that an AI wrote down in a talk with them. It may have read a stranger's
 // mail or another app right before, so what it wrote reaches a customer only once a person has seen it (S-12).
 const relayed = "talk"
+
+// doubtful marks a mail of a machine, or one whose sender our mail server does not believe.
+const doubtful = "doubt"
 
 func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 	r, err := s.request(ctx, in.Request)

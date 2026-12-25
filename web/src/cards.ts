@@ -7,6 +7,9 @@ type Look = Parameters<typeof cards>[0][string];
 export const looks: Record<string, Look> = {
   sendAnswer: { card: Said, yes: { de: "Senden", en: "Send" }, did: { de: "Geht raus.", en: "On its way." } },
   answerMany: { card: Said, yes: { de: "An alle senden", en: "Send to all" }, did: { de: "Alle haben Bescheid.", en: "Everyone knows." } },
+  changeHouse: { card: Words, yes: { de: "Ja, so machen", en: "Yes, do that" }, did: { de: "Gemerkt.", en: "Kept in mind." } },
+  changeAddress: { card: Words, yes: { de: "Ja, dorthin", en: "Yes, there" }, did: { de: "Gut, Antworten gehen jetzt dorthin.", en: "Good, answers go there now." } },
+  readWebsite: { card: Words, yes: { de: "Ja, lies sie", en: "Yes, read it" }, did: { de: "Ich lese sie. Was ich finde, steht gleich unter Themen.", en: "I am reading it. What I find will stand under Topics." } },
   changeNotice: { card: Words, yes: { de: "So sagen", en: "Tell them" }, did: { de: "Kunden erfahren es ab jetzt.", en: "Customers hear it from now on." } },
   showTopic: { card: Words, yes: { de: "Auf die Seite stellen", en: "Put it on the page" }, did: { de: "Steht auf eurer Seite.", en: "It is on your page." } },
   trustTopic: { card: Words, yes: { de: "Ja, mach das allein", en: "Yes, do it by yourself" }, did: { de: "Gut, das beantworte ich ab jetzt allein.", en: "Good, I answer that by myself from now on." } },

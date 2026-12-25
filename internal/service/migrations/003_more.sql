@@ -19,9 +19,17 @@ CREATE TABLE notice (
 );
 
 ALTER TABLE house ADD COLUMN soon INTEGER NOT NULL DEFAULT 0; -- hours until whoever waits hears that someone is on it
-ALTER TABLE house ADD COLUMN keep INTEGER NOT NULL DEFAULT 0; -- months a settled request stays
+ALTER TABLE house ADD COLUMN keep INTEGER NOT NULL DEFAULT 36; -- months a settled request stays: as long as someone may claim something from it (BGB, section 195)
+ALTER TABLE house ADD COLUMN imprint TEXT NOT NULL DEFAULT ''; -- where the website says who runs it
+ALTER TABLE house ADD COLUMN privacy TEXT NOT NULL DEFAULT ''; -- and what it does with people's data
 ALTER TABLE request ADD COLUMN no_by TEXT NOT NULL DEFAULT ''; -- who said it is no request
 ALTER TABLE request ADD COLUMN heard_at TEXT NOT NULL DEFAULT ''; -- when they heard it
+
+-- The mail being read right now, and how often that was begun: one that stops the reading is stepped over.
+ALTER TABLE x_place ADD COLUMN uid INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE x_place ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+-- Attachments that came and are not here: too many, or too big.
+ALTER TABLE message ADD COLUMN lost TEXT NOT NULL DEFAULT '[]';
 
 -- Files someone put on the public page, for a day: until their question comes, and to count how much came.
 CREATE TABLE x_upload (

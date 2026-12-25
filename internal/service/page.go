@@ -74,7 +74,10 @@ func (s *Service) public(mux *http.ServeMux) {
 		if err != nil {
 			return nil, err
 		}
-		out := map[string]any{"company": s.Company(ctx), "hello": h.Hello, "open": h.Page, "website": h.Website}
+		out := map[string]any{"company": s.Company(ctx), "hello": h.Hello, "open": h.Page, "website": h.Website, "imprint": h.Imprint, "privacy": h.Privacy, "keep": h.Keep}
+		if b, err := s.boxFor(ctx, Request{}); err == nil {
+			out["mail"] = b.Address
+		}
 		if h.Page {
 			if out["often"], err = s.often(ctx, 6); err != nil {
 				return nil, err
@@ -154,8 +157,13 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 	}
 	ms, err := s.messages(ctx, r.ID)
 	b := backOf(ms)
+	here := true // whoever wrote last did so on this page. What we answer to a mail is for its sender, not for who has this link.
 	for _, m := range ms {
+		if m.Dir == "in" {
+			here = m.Via == string(ByPage)
+		}
 		switch {
+		case m.Dir == "out" && !here:
 		case m.Dir == "in" && m.Via == string(ByPage):
 			out.Turns = append(out.Turns, Spoken{Mine: true, Text: m.Text, At: m.At, Files: spokenFiles(m)})
 		case m.Dir == "out" && m.State == "failed" && (r.Channel != ByPage || m.Back == nil || m.Back.Why == "here" || b == nil):
