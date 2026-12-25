@@ -5,6 +5,12 @@ test("C1 the answer stands there before one has asked", async ({ page }) => {
   await page.goto("/ask");
   await page.getByRole("textbox").first().fill("Was kostet der Versand nach Österreich?");
   await expect(page.getByText("9,90 €").first()).toBeVisible();
+  // A drawing says it better than words: it stands beside the answer.
+  await page.getByRole("textbox").first().fill("Wo finde ich die Rahmennummer?");
+  const paper = page.getByRole("link", { name: /So findest du die Rahmennummer/ });
+  await expect(paper).toBeVisible();
+  const got = await page.request.get((await paper.getAttribute("href"))!);
+  expect(got.headers()["content-type"]).toBe("application/pdf");
 });
 
 test("C2 a question is answered while one waits, and says that an AI wrote it", async ({ page }) => {

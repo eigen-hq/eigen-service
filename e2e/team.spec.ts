@@ -250,3 +250,46 @@ test("T15 the customers' page wears the company's logo and color, and any other 
   await face.getByRole("button", { name: "Logo der Website" }).click();
   await expect(face.getByText("Logo und Farbe habe ich von eurer Website.")).toBeVisible();
 });
+
+test("T17 what we always send along goes along by itself, and a forgotten attachment is noticed", async ({ page, context }) => {
+  // A customer asks where to find something a drawing shows best.
+  const ask = await context.newPage();
+  await ask.goto("/ask");
+  await ask.getByRole("textbox").first().fill("Hallo, wo finde ich die Rahmennummer an meinem Rad?");
+  await ask.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
+  await ask.locator("input[type=email]").fill("rita.moll@mail.example");
+  await ask.getByRole("button", { name: "Fragen", exact: true }).click();
+  await expect(ask).toHaveURL(/\/ask\/.{20,}/);
+  await open(page, "rita.moll");
+  const card = page.getByRole("article", { name: /Antwort an rita/ });
+  await expect(card).toContainText("siehst du im Anhang", { timeout: 15_000 });
+  await card.getByRole("button", { name: "So findest du die Rahmennummer.pdf weglassen" }).click();
+  await card.getByRole("button", { name: "Senden", exact: true }).click();
+  await expect(card.getByRole("alert")).toContainText("Darin steht „im Anhang“, es hängt aber nichts an.");
+  await card.locator("input[type=file]").setInputFiles({ name: "Skizze.txt", mimeType: "text/plain", buffer: Buffer.from("Unter dem Tretlager") });
+  await expect(card.getByRole("alert")).toBeHidden();
+  await card.getByRole("button", { name: "Senden", exact: true }).click();
+  await expect(said(page)).toContainText("Geht an rita");
+  // Something else that goes along from now on is given to the topic.
+  await page.goto("/topics");
+  await page.getByRole("link", { name: /Rückgabe/ }).first().click();
+  const choose = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Datei geben" }).click();
+  await (await choose).setFiles({ name: "Rücksendung.txt", mimeType: "text/plain", buffer: Buffer.from("Was geht zurück?") });
+  await expect(page.getByRole("button", { name: "Rücksendung.txt", exact: true })).toBeVisible();
+});
+
+test("T18 more and more ask the same: the words that end it lie ready, and it looks whether they did", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/");
+  await row(page, /Immer mehr fragen/).click();
+  const card = page.getByRole("article", { name: /Immer mehr fragen nach „Ersatzteile“/ });
+  await card.getByRole("button", { name: "Kopieren" }).click();
+  await expect(card.getByRole("button", { name: "Kopiert" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Schick uns deine Rahmennummer");
+  await card.getByRole("button", { name: "Ist gemacht" }).click();
+  await expect(said(page)).toContainText("In zwei Wochen sage ich dir, ob weniger fragen.");
+  await page.goto("/topics");
+  await page.getByRole("link", { name: /Ersatzteile/ }).first().click();
+  await expect(page.getByText(/Seit heute erledigt/)).toBeVisible();
+});

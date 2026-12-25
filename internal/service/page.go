@@ -52,6 +52,7 @@ type SpokenFile struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 	Mime string `json:"mime"`
+	URL  string `json:"url,omitempty"` // where it lies, of what goes with an answer on the page
 }
 
 func (s *Service) public(mux *http.ServeMux) {
@@ -103,6 +104,7 @@ func (s *Service) public(mux *http.ServeMux) {
 	}))))
 	mux.HandleFunc("POST /ask/api/helped", s.Limit(12, s.speak(s.whileOpen(s.served))))
 	mux.HandleFunc("POST /ask/api/file", s.Limit(10, s.takeFile))
+	mux.HandleFunc("GET /ask/api/topic/{topic}/file/{id}", s.Limit(60, s.giveAlong))
 	mux.HandleFunc("GET /ask/api/at/{token}/file/{id}", s.Limit(60, s.giveFile))
 	mux.HandleFunc("GET /ask.md", s.Limit(60, s.answersAsText))
 	assistants := s.Limit(60, s.forAssistants())

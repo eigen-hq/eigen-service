@@ -29,20 +29,25 @@ import (
 
 // Shown is a topic as customers read it.
 type Shown struct {
-	Topic int64  `json:"topic"`
-	Title string `json:"title"`
-	Text  string `json:"text"`
-	Best  string `json:"best,omitempty"` // the sentence in it that fits what was asked
+	Topic   int64        `json:"topic"`
+	Title   string       `json:"title"`
+	Text    string       `json:"text"`
+	Best    string       `json:"best,omitempty"` // the sentence in it that fits what was asked
+	FileIDs []int64      `json:"-" db:"files,json"`
+	Files   []SpokenFile `json:"files,omitempty" db:"-"` // what goes with it, to take along
 }
 
 const showable = `t.gone=0 AND t.shown=1 AND t.released=1 AND t.tell<>''`
 
 // often are the topics on the page, the most asked first.
 func (s *Service) often(ctx context.Context, limit int) ([]Shown, error) {
-	l, err := store.All[Shown](ctx, s.DB, `SELECT t.id AS topic, t.title, t.tell AS text FROM topic t WHERE `+showable+`
+	l, err := store.All[Shown](ctx, s.DB, `SELECT t.id AS topic, t.title, t.tell AS text, t.files FROM topic t WHERE `+showable+`
 		ORDER BY (SELECT count(*) FROM request r WHERE r.topic=t.id AND r.at>=?) DESC, t.id LIMIT ?`, store.Time(now().AddDate(0, 0, -90)), limit)
 	if l == nil {
 		l = []Shown{}
+	}
+	for i := range l {
+		l[i].Files = s.links(ctx, l[i])
 	}
 	return l, err
 }
@@ -62,7 +67,7 @@ func (s *Service) fitting(ctx context.Context, text string, limit int) ([]Shown,
 		Covers string `json:"covers"`
 		Asked  string `json:"asked"`
 	}
-	l, err := store.All[doc](ctx, s.DB, `SELECT t.id AS topic, t.title, t.tell AS text, t.covers,
+	l, err := store.All[doc](ctx, s.DB, `SELECT t.id AS topic, t.title, t.tell AS text, t.files, t.covers,
 		coalesce((SELECT group_concat(gist||' '||subject, char(10)) FROM (SELECT gist, subject FROM request WHERE topic=t.id AND state<>'aside' ORDER BY id DESC LIMIT 25)),'') AS asked
 		FROM topic t WHERE `+showable)
 	if err != nil {
@@ -93,7 +98,7 @@ func (s *Service) fitting(ctx context.Context, text string, limit int) ([]Shown,
 	sort.SliceStable(l, func(i, j int) bool { return score[l[i].Topic] > score[l[j].Topic] })
 	for _, d := range l {
 		if n := score[d.Topic]; n >= 0.45 && n >= 0.7*score[l[0].Topic] && len(out) < limit {
-			d.Best = best(d.Text, asked)
+			d.Best, d.Files = best(d.Text, asked), s.links(ctx, d.Shown)
 			out = append(out, d.Shown)
 		}
 	}
@@ -231,6 +236,12 @@ func (s *Service) answersAsText(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, x := range l {
 		fmt.Fprintf(&b, "## %s\n\n%s\n\n", x.Title, x.Text)
+		for _, f := range x.Files {
+			fmt.Fprintf(&b, "- [%s](%s)\n", f.Name, f.URL)
+		}
+		if len(x.Files) > 0 {
+			b.WriteString("\n")
+		}
 	}
 	fmt.Fprintf(&b, "## %s\n\n%s\n", t("Etwas anderes fragen", "Ask something else"), t("Auf ", "On ")+s.Config.URL+"/ask"+t(", oder ein Assistent über MCP: ", ", or an assistant over MCP: ")+s.Config.URL+"/ask/mcp")
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
@@ -349,7 +360,7 @@ func (s *Service) sweep(ctx context.Context) error {
 func spokenFiles(m Message) []SpokenFile {
 	var out []SpokenFile
 	for _, f := range m.Files {
-		out = append(out, SpokenFile{f.ID, f.Name, f.Mime})
+		out = append(out, SpokenFile{ID: f.ID, Name: f.Name, Mime: f.Mime})
 	}
 	return out
 }

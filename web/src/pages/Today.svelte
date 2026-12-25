@@ -197,7 +197,7 @@
           {/if}
           {#if v.lessons.length}
             <section class="card">
-              <h2 class="ct"><Icon name="book" />{t("Von euch gelernt", "Learned from you")}</h2>
+              <h2 class="ct"><Icon name="book" />{t("Dazugelernt", "Learned")}</h2>
               <ul class="learn">
                 {#each v.lessons.slice(0, 4) as l (l.id)}
                   <li><div><p>{l.what}</p><small class="mute">{l.byName ? t(`Von ${first(l.byName)}, `, `From ${first(l.byName)}, `) : ""}{ago(l.at)}, <a class="lk" href="/topics/{l.topic}">{t("ansehen", "see it")}</a></small></div>{#if l.act}<button class="b sm" onclick={() => undo(l.act!).then(() => today.again())}>{t("Vergessen", "Forget")}</button>{/if}</li>

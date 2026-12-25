@@ -3,11 +3,13 @@ package service
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/files"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
@@ -17,22 +19,27 @@ import (
 
 // Topic is something customers ask about.
 type Topic struct {
-	ID         int64  `json:"id"`
-	Title      string `json:"title"`
-	Covers     string `json:"covers" jsonschema:"which questions belong to it, in one sentence"`
-	Tell       string `json:"tell" jsonschema:"what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here"`
-	How        string `json:"how,omitempty" jsonschema:"how we go about it here; never reaches a customer"`
-	Released   bool   `json:"released" jsonschema:"a person here confirmed what it tells customers"`
-	ReleasedBy string `json:"releasedBy,omitempty" db:"released_by"`
-	Alone      bool   `json:"alone" jsonschema:"the agent answers it without asking"`
-	AloneAt    string `json:"aloneAt,omitempty" db:"alone_at"`
-	Shown      bool   `json:"shown" jsonschema:"customers find what it tells on the page where they ask, before they write"`
-	AskedAt    string `json:"-" db:"asked_at"`
-	Origin     string `json:"origin,omitempty" jsonschema:"where it comes from: mail, website, document, answer or person"`
-	Cause      string `json:"cause,omitempty" jsonschema:"what makes people ask this, and what would end it"`
-	Gone       bool   `json:"-" db:"gone"`
-	At         string `json:"at"`
-	ChangedAt  string `json:"changedAt" db:"changed_at"`
+	ID         int64        `json:"id"`
+	Title      string       `json:"title"`
+	Covers     string       `json:"covers" jsonschema:"which questions belong to it, in one sentence"`
+	Tell       string       `json:"tell" jsonschema:"what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here"`
+	How        string       `json:"how,omitempty" jsonschema:"how we go about it here; never reaches a customer"`
+	Released   bool         `json:"released" jsonschema:"a person here confirmed what it tells customers"`
+	ReleasedBy string       `json:"releasedBy,omitempty" db:"released_by"`
+	Alone      bool         `json:"alone" jsonschema:"the agent answers it without asking"`
+	AloneAt    string       `json:"aloneAt,omitempty" db:"alone_at"`
+	Shown      bool         `json:"shown" jsonschema:"customers find what it tells on the page where they ask, before they write"`
+	AskedAt    string       `json:"-" db:"asked_at"`
+	Origin     string       `json:"origin,omitempty" jsonschema:"where it comes from: mail, website, document, answer or person"`
+	Cause      string       `json:"cause,omitempty" jsonschema:"what makes people ask this, and what would end it"`
+	Ended      string       `json:"ended,omitempty" jsonschema:"what people did about the cause, and after an empty line the words they put on the website"`
+	EndedAt    string       `json:"endedAt,omitempty" db:"ended_at" jsonschema:"when; two weeks later the agent looks whether it helped"`
+	EndedN     int          `json:"endedN,omitempty" db:"ended_n" jsonschema:"how many requests about it came in the week before"`
+	FileIDs    []int64      `json:"-" db:"files,json"`
+	Files      []files.File `json:"files,omitempty" db:"-" jsonschema:"what goes along with answers on it, such as a form or a manual, where a customer needs it"`
+	Gone       bool         `json:"-" db:"gone"`
+	At         string       `json:"at"`
+	ChangedAt  string       `json:"changedAt" db:"changed_at"`
 }
 
 // TopicLife is a topic with how it goes.
@@ -65,14 +72,15 @@ type topicIn struct {
 
 // TopicChange changes what is given; without a topic it makes a new one.
 type TopicChange struct {
-	Topic    int64   `json:"topic,omitempty" jsonschema:"the topic's number; left out, a new one is made"`
-	Title    *string `json:"title,omitempty" jsonschema:"two or three words"`
-	Covers   *string `json:"covers,omitempty" jsonschema:"which questions belong to it, in one sentence"`
-	Tell     *string `json:"tell,omitempty" jsonschema:"all of what customers may be told, not only the new part"`
-	How      *string `json:"how,omitempty" jsonschema:"all of how we go about it here; never reaches a customer"`
-	Cause    *string `json:"cause,omitempty" jsonschema:"what makes people ask this, and what would end it"`
-	Released *bool   `json:"released,omitempty" jsonschema:"a person here confirms what it tells customers"`
-	Learned  []News  `json:"learned,omitempty" jsonschema:"what is new in it and where that is from, when it was learned; usually left out"`
+	Topic    int64    `json:"topic,omitempty" jsonschema:"the topic's number; left out, a new one is made"`
+	Title    *string  `json:"title,omitempty" jsonschema:"two or three words"`
+	Covers   *string  `json:"covers,omitempty" jsonschema:"which questions belong to it, in one sentence"`
+	Tell     *string  `json:"tell,omitempty" jsonschema:"all of what customers may be told, not only the new part"`
+	How      *string  `json:"how,omitempty" jsonschema:"all of how we go about it here; never reaches a customer"`
+	Cause    *string  `json:"cause,omitempty" jsonschema:"what makes people ask this, and what would end it"`
+	Files    *[]int64 `json:"files,omitempty" jsonschema:"all files that go along with answers on it from now on, by number, not only the new one: a form, a manual, a size chart. They reach every customer who needs them, so nothing that belongs to one of them"`
+	Released *bool    `json:"released,omitempty" jsonschema:"a person here confirms what it tells customers"`
+	Learned  []News   `json:"learned,omitempty" jsonschema:"what is new in it and where that is from, when it was learned; usually left out"`
 }
 
 // News is one thing a topic learned.
@@ -90,7 +98,7 @@ func (s *Service) topic(ctx context.Context, id int64) (Topic, error) {
 	if err != nil {
 		return t, fault.Missing("Dieses Thema", "This topic").With(err)
 	}
-	return t, nil
+	return s.filled(ctx, t), nil
 }
 
 func (s *Service) topicOps() {
@@ -112,7 +120,7 @@ func (s *Service) topicOps() {
 			return out, err
 		})
 	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
-		About: "Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how. On a topic the agent answers alone, your change counts once a person confirms it on the topic's page: then released is false, and you say so with a link to the topic."},
+		About: "Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. On a topic the agent answers alone, your change counts once a person confirms it on the topic's page: then released is false, and you say so with a link to the topic."},
 		s.changeTopic)
 	// Reach: from then on answers leave the house without anyone reading them.
 	op.Add(s.R, op.Op{Name: "trustTopic", Kind: op.Reach, Title: words.T{De: "Allein antworten lassen", En: "Let it answer alone"},
@@ -201,6 +209,11 @@ func (s *Service) topicOps() {
 						return err
 					}
 				}
+				if all := union(b.FileIDs, a.FileIDs); len(all) > len(b.FileIDs) && len(all) <= alongMost {
+					if err := s.DB.Update(ctx, "topic", b.ID, store.Set{"files": all}); err != nil {
+						return err
+					}
+				}
 				return s.dropTopic(ctx, a)
 			})
 			return b, err
@@ -264,15 +277,28 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 			set[k] = *v.now
 		}
 	}
+	if in.Files != nil {
+		ids, err := s.carried(ctx, *in.Files)
+		if err != nil {
+			return t, err
+		}
+		if !slices.Equal(ids, t.FileIDs) {
+			set["files"] = ids
+			if err := s.Desk.Drop(ctx, topicRef(t.ID), "along"); err != nil { // it named the files as they were
+				return t, err
+			}
+		}
+	}
 	// What a person writes is released by writing it. What an AI writes while a person talks to it is that
 	// person's word too, as long as they read each answer that comes of it: where answers leave alone, they
 	// read the text first (S-12). By itself an agent can only suggest: Auto reaches this through a card.
 	read := me.Via == who.Page || me.Via != who.Auto && !t.Alone
 	_, told := set["tell"]
+	_, gives := set["files"]
 	switch {
 	case in.Released != nil:
 		set["released"] = *in.Released && read
-	case told:
+	case told || gives && (t.Released || !read):
 		set["released"] = me.Sub != "" && read
 	case len(set) > 1 && t.Alone && !read: // the rest steers the same answers
 		set["released"] = false
@@ -334,7 +360,7 @@ func (s *Service) topics(ctx context.Context, id int64) ([]TopicLife, error) {
 	out := make([]TopicLife, len(ts))
 	at := map[int64]*TopicLife{}
 	for i, t := range ts {
-		out[i] = TopicLife{Topic: t, Weeks: make([]int, 12), Needed: gate.Streak}
+		out[i] = TopicLife{Topic: s.filled(ctx, t), Weeks: make([]int, 12), Needed: gate.Streak}
 		if t.AskedAt != "" {
 			out[i].Needed = gate.Longer
 		}

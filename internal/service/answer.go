@@ -72,6 +72,7 @@ type Checked struct {
 	Was    string        `json:"was,omitempty" jsonschema:"their address so far, where this answer goes to another one"`
 	Typed  bool          `json:"typed,omitempty" jsonschema:"someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs"`
 	Files  []files.File  `json:"files,omitempty" jsonschema:"what goes along"`
+	Speaks string        `json:"speaks,omitempty" jsonschema:"the words that say something is attached; without a file it was forgotten"`
 	Copies []mail.Who    `json:"copies,omitempty" jsonschema:"who gets a copy, because the customer copied them in"`
 }
 
@@ -224,15 +225,18 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 	}
 	facts := s.calendar(a, proof.Check(a.Text, src))
 	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: facts, Owned: r.Owner != "", Unfounded: a.Doubts, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang)}
+	var ts []Topic
 	if t, err := s.topic(ctx, r.Topic); err == nil {
-		in.Topic, in.Released, in.Alone = true, t.Released, t.Alone
+		in.Topic, in.Released, in.Alone, ts = true, t.Released, t.Alone, append(ts, t)
 	}
 	// What the other topics tell counts only once a person confirmed it, too.
 	for _, id := range a.Topics {
-		if t, err := s.topic(ctx, id); err == nil && !t.Released {
-			in.Released = false
+		if t, err := s.topic(ctx, id); err == nil {
+			in.Released, ts = in.Released && t.Released, append(ts, t)
 		}
 	}
+	in.Stray = len(strays(a.Files, ts)) > 0
+	speaks := letter.Attached(a.Text)
 	for _, m := range ms {
 		in.Relayed, in.Doubtful = in.Relayed || m.Via == relayed, in.Doubtful || m.Via == doubtful
 		switch {
@@ -243,6 +247,9 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		case m.Dir == "note" && m.Author == "person":
 			in.InARow, in.Noted = 0, true
 		case m.Dir == "in":
+			if len(m.Files)+len(m.Lost) > 0 {
+				speaks = "" // it may speak of theirs
+			}
 			for _, f := range m.Files {
 				if !readable(f.Mime, f.Size) {
 					in.Unread++
@@ -263,8 +270,11 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		}
 		in.Often = n >= gate.MostADay
 	}
+	if len(a.Files) == 0 {
+		in.Bare = speaks
+	}
 	lang := who.From(ctx).Lang
-	out := &Checked{Facts: facts, Holds: gate.Holds(in, lang), Doubts: a.Doubts, Ending: s.ending(ctx, r, who.From(ctx), false), Copies: s.copies(ctx, ms, r, a)}
+	out := &Checked{Speaks: speaks, Facts: facts, Holds: gate.Holds(in, lang), Doubts: a.Doubts, Ending: s.ending(ctx, r, who.From(ctx), false), Copies: s.copies(ctx, ms, r, a)}
 	out.To, out.Typed = r.Email, r.Email != "" && r.Channel == ByPage && !slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "in" && m.Via == string(ByMail) })
 	if a.To != "" && !strings.EqualFold(a.To, r.Email) {
 		out.To, out.Was, out.Typed = a.To, r.Email, false
@@ -414,6 +424,8 @@ func (s *Service) first(ctx context.Context, r Request, a Answer, c *Checked) er
 		return once(fault.New(409, "two-languages", "Ein Satz ist in einer anderen Sprache: "+q+". | | Schreib alles in der Sprache des Kunden, oder lass den Satz weg, wenn er nicht für ihn ist.", "One sentence is in another language: "+q+". | | Write all of it in the customer's language, or leave the sentence out when it is not meant for them."))
 	case len(open) > 0:
 		return once(nowhere(open))
+	case c.Speaks != "" && len(a.Files) == 0:
+		return once(fault.New(409, "nothing-attached", "Im Text steht „"+c.Speaks+"“, es hängt aber nichts an. | | Nenn die Datei des Themas in files, oder nimm den Satz heraus.", "The text says \""+c.Speaks+"\", and nothing is attached. | | Name the topic's file in files, or take the sentence out."))
 	case a.Ours == "" && s.foreign(r):
 		return once(needsOurs())
 	case len(said) > 0 && len(c.Holds) == 1 && c.Holds[0].Code == "open-facts": // all that keeps it here
@@ -662,6 +674,9 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		}
 		return s.Jobs.Add(ctx, "send", itoa(out.Message), sendJob{out.Message}, at)
 	})
+	if err == nil && len(a.Files) > 0 && !byItself && !law {
+		err = s.Jobs.Add(ctx, "along", itoa(out.Message), sendJob{out.Message}, at.Add(time.Second))
+	}
 	if err == nil && a.Draft != "" && !byItself && !opening { // what we tell one customer unasked is no rule for others
 		err = s.Jobs.Add(ctx, "learn", itoa(out.Message), sendJob{out.Message}, at.Add(time.Second))
 	}
@@ -799,7 +814,7 @@ func (s *Service) takeBack(ctx context.Context, r Request, m Message) (store.Set
 	if err := s.Desk.Drop(ctx, todoRef(m.ID), ""); err != nil {
 		return nil, err
 	}
-	for _, k := range []string{"send", "learn"} {
+	for _, k := range []string{"send", "learn", "along"} {
 		if _, err := s.Jobs.Drop(ctx, k, itoa(m.ID)); err != nil {
 			return nil, err
 		}

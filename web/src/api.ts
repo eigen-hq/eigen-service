@@ -60,11 +60,12 @@ export const needs = (d: Decision): string =>
     trustTopic: t("Darf ich das allein?", "May I do this alone?"),
     keep: t("Soll ich mir das merken?", "Shall I keep this?"),
     renew: t("Stimmt das jetzt so?", "Is that right now?"),
+    along: t("Soll das immer mit?", "Shall this always go along?"),
     soon: t("Soll ich Bescheid geben?", "Shall I tell them?"),
     todo: t("Steht noch aus", "Still to be done"),
   })[d.card.kind] ?? t("Ein Vorschlag", "A suggestion");
 
-export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", soon: "clock", todo: "todo" };
+export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", along: "clip", soon: "clock", todo: "todo" };
 
 /** What people found who read over what left alone. */
 export const over = (read: number, wrong: number) =>

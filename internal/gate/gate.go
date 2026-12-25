@@ -150,6 +150,8 @@ type In struct {
 	Before    bool     // a colleague should look at something before it leaves
 	Besides   bool     // a colleague has something to do beside the answer: who would tell them otherwise
 	Strange   string   // a sentence in another language than the rest
+	Stray     bool     // a file goes along that no topic has as a person confirmed it
+	Bare      string   // the words that say something is attached, where nothing is
 	Often     bool     // this address got enough answers today that nobody read
 	Lang      string   // the language they write in; empty while nobody knows
 	Unfounded []string // what the second look did not find in the released text; nil before it looked
@@ -215,6 +217,9 @@ func Holds(in In, lang string) []Reason {
 	if in.Strange != "" {
 		add("strange", "„"+in.Strange+"“ ist in einer anderen Sprache als der Rest.", "“"+in.Strange+"” is in another language than the rest.")
 	}
+	if in.Bare != "" {
+		add("nothing-attached", "Darin steht „"+in.Bare+"“, es hängt aber nichts an.", "It says “"+in.Bare+"”, but nothing is attached.")
+	}
 	if in.Before {
 		add("before", "Bevor sie rausgeht, sollte jemand von euch etwas ansehen.", "One of you should look at something before it leaves.")
 	}
@@ -230,6 +235,9 @@ func Holds(in In, lang string) []Reason {
 	leaves := in.Topic && in.Released && in.Alone // else what follows is news to nobody: a person reads it anyway
 	if in.Often && leaves {
 		add("often", "An diese Adresse habe ich heute schon mehrmals allein geschrieben.", "I have written to this address alone several times today.")
+	}
+	if in.Stray && leaves {
+		add("stray-file", "Es geht eine Datei mit, die zu keinem Thema gehört.", "A file goes along that belongs to no topic.")
 	}
 	if in.Doubtful {
 		add("doubtful", "Der Absender ist eine Maschine, oder jemand schreibt unter fremdem Namen.", "The sender is a machine, or someone writes under another's name.")

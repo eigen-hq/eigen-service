@@ -23,6 +23,8 @@ in place of a model. How good the words of a real model are, `TestModel` shows (
 | T14 | tell a customer who did not ask something in one sentence, and read the mail before it leaves | |
 | T15 | have the page for customers look like us without a designer, and choose another logo or color | |
 | T16 | find what an answer promised on my list until it is done | |
+| T17 | give a form or a drawing once and have it go along wherever it helps; be told when I forgot to attach something | |
+| T18 | learn what would end a question for good, get the words for it, and hear later whether it helped | |
 
 ## Their customers
 

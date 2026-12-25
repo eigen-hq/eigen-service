@@ -139,8 +139,8 @@ func (s *Service) forget(ctx context.Context, rs []Request, customers ...int64) 
 			for _, m := range ms {
 				rows["message"] = append(rows["message"], m.ID)
 				for _, f := range m.FileIDs {
-					// A price list went to others, too.
-					n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message m WHERE m.request NOT IN (`+numbers(ids)+`) AND EXISTS (SELECT 1 FROM json_each(m.files) WHERE value=?)`, f)
+					// A price list went to others, too, or goes along with every answer on its topic.
+					n, err := store.One[int](ctx, s.DB, `SELECT (SELECT count(*) FROM message m WHERE m.request NOT IN (`+numbers(ids)+`) AND EXISTS (SELECT 1 FROM json_each(m.files) WHERE value=?1)) + (SELECT count(*) FROM topic t, json_each(t.files) WHERE value=?1)`, f)
 					if err != nil {
 						return err
 					}
@@ -151,7 +151,7 @@ func (s *Service) forget(ctx context.Context, rs []Request, customers ...int64) 
 						return err
 					}
 				}
-				for _, k := range []string{"send", "learn", "again"} {
+				for _, k := range []string{"send", "learn", "along", "again"} {
 					if _, err := s.Jobs.Drop(ctx, k, itoa(m.ID)); err != nil {
 						return err
 					}

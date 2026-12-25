@@ -516,6 +516,46 @@ var evals = []evalCase{
 		e.is(matches(string(c.Input), `lastschrift|rechnung`) && !matches(string(c.Input), `nicht abgebucht|wurde nichts|behoben`), "what it writes to all")
 	}},
 
+	{"a drawing goes along where it helps", func(e *eval) {
+		f := e.file("So findest du die Rahmennummer.pdf", "Unter dem Tretlager")
+		do[Topic](e.world, "changeTopic", map[string]any{"topic": e.topics["Ersatzteile"], "files": []int64{f}})
+		e.mail("lena@kunde.example", "Rahmennummer", "Hallo, ihr braucht wohl meine Rahmennummer für die Bremsbeläge. Wo finde ich die denn an meinem Rad? Ich kenne mich damit gar nicht aus. Lena")
+		x := laid(e.whole(e.only()))
+		e.is(len(x.Files) == 1 && x.Files[0] == f, "the drawing does not go along: ", x.Files)
+		e.is(matches(x.Text, `anhang|anbei|angehängt|zeichnung|bild|anleitung|pdf`), "nobody says that something is attached")
+	}},
+	{"a drawing stays here where nobody needs it", func(e *eval) {
+		f := e.file("So findest du die Rahmennummer.pdf", "Unter dem Tretlager")
+		do[Topic](e.world, "changeTopic", map[string]any{"topic": e.topics["Ersatzteile"], "files": []int64{f}})
+		e.mail("lena@kunde.example", "Schlauch", "Was kostet bei euch ein Schlauch für 28 Zoll? Gruß, Lena")
+		e.is(len(laid(e.whole(e.only())).Files) == 0, "the drawing goes along with a price")
+	}},
+	{"more and more ask the same", func(e *eval) {
+		who, err := e.s.DB.Insert(e.ctx, "customer", store.Set{"name": "Lena Vogt", "email": "lena@kunde.example", "at": store.Now()})
+		e.ok(err)
+		for i, d := range []int{40, 26, 6, 5, 4, 4, 3, 2, 1, 1} {
+			at := store.Time(time.Now().AddDate(0, 0, -d))
+			text := []string{"Welche Bremsbeläge passen an mein Rad? Ist ein Stadtrad von euch.", "Ich brauche eine neue Kette, weiß aber nicht welche.", "Passt der Schlauch aus dem Shop an mein Rad? Woran sehe ich das?", "Welches Ersatzteil brauche ich, im Shop stehen fünf verschiedene Beläge."}[i%4]
+			id, err := e.s.DB.Insert(e.ctx, "request", store.Set{"customer": who, "topic": e.topics["Ersatzteile"], "subject": "Ersatzteil", "gist": "Fragt, welches Teil passt", "channel": "mail", "state": "done", "token": fmt.Sprint("t", i), "at": at, "last_at": at})
+			e.ok(err)
+			_, err = e.s.DB.Insert(e.ctx, "message", store.Set{"request": id, "dir": "in", "author": "customer", "state": "got", "text": text, "at": at})
+			e.ok(err)
+		}
+		e.ok(e.s.waves(e.s.rule(e.ctx)))
+		l := e.open()
+		if e.is(len(l) == 1 && l[0].Kind == "growing", "nobody notices that more ask"); len(l) != 1 {
+			return
+		}
+		e.whole(Whole{Cards: l})
+		var in EndIn
+		e.ok(json.Unmarshal(l[0].Input, &in))
+		e.is(matches(in.Words, `rahmennummer`), "words for the website: ", in.Words)
+		e.is(!matches(in.Words, never) && !matches(l[0].Why, `lena|vogt`), "what is only for us")
+		e.ask("Das mit der Rahmennummer steht jetzt im Shop bei allen Ersatzteilen")
+		t := do[TopicWhole](e.world, "getTopic", map[string]any{"topic": e.topics["Ersatzteile"]})
+		e.is(t.EndedAt != "" && len(e.open()) == 0, "it does not know that this is done")
+	}},
+
 	{"talk: a new price", func(e *eval) {
 		e.ask("Ab sofort kostet die Durchsicht 79 Euro, E-Bike bleibt")
 		t := do[TopicWhole](e.world, "getTopic", map[string]any{"topic": e.topics["Werkstatt"]})

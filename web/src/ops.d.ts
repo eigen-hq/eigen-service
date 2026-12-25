@@ -195,7 +195,7 @@ export interface paths {
         put?: never;
         /**
          * Kept in mind
-         * @description Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how. On a topic the agent answers alone, your change counts once a person confirms it on the topic's page: then released is false, and you say so with a link to the topic.
+         * @description Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. On a topic the agent answers alone, your change counts once a person confirms it on the topic's page: then released is false, and you say so with a link to the topic.
          */
         post: operations["changeTopic"];
         delete?: never;
@@ -378,6 +378,26 @@ export interface paths {
          * @description Stops reading a mailbox. The mail in it and the requests here stay.
          */
         post: operations["disconnectBox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/endCause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Took care of the cause
+         * @description Keeps that what made so many people ask about a topic is taken care of: it stands on the website now, it is repaired, they hear of it beforehand. After two weeks the agent looks whether fewer ask, and says so. It writes to nobody and changes no answer.
+         */
+        post: operations["endCause"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1502,6 +1522,21 @@ export interface operations {
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
+                        /** @description what people did about the cause, and after an empty line the words they put on the website */
+                        ended?: string;
+                        /** @description when; two weeks later the agent looks whether it helped */
+                        endedAt?: string;
+                        /** @description how many requests about it came in the week before */
+                        endedN?: number;
+                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                        files?: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        }[];
                         at: string;
                         changedAt: string;
                     };
@@ -1923,6 +1958,8 @@ export interface operations {
                     how?: null | string;
                     /** @description what makes people ask this, and what would end it */
                     cause?: null | string;
+                    /** @description all files that go along with answers on it from now on, by number, not only the new one: a form, a manual, a size chart. They reach every customer who needs them, so nothing that belongs to one of them */
+                    files?: number[];
                     /** @description a person here confirms what it tells customers */
                     released?: null | boolean;
                     /** @description what is new in it and where that is from, when it was learned; usually left out */
@@ -1967,6 +2004,21 @@ export interface operations {
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
+                        /** @description what people did about the cause, and after an empty line the words they put on the website */
+                        ended?: string;
+                        /** @description when; two weeks later the agent looks whether it helped */
+                        endedAt?: string;
+                        /** @description how many requests about it came in the week before */
+                        endedN?: number;
+                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                        files?: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        }[];
                         at: string;
                         changedAt: string;
                     };
@@ -2095,6 +2147,8 @@ export interface operations {
                             size: number;
                             at: string;
                         }[];
+                        /** @description the words that say something is attached; without a file it was forgotten */
+                        speaks?: string;
                         /** @description who gets a copy, because the customer copied them in */
                         copies?: {
                             name?: string;
@@ -2641,6 +2695,83 @@ export interface operations {
                             topics: number;
                             at: string;
                         };
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    endCause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    topic: number;
+                    /** @description what was done, where it is something else than what was recommended, in one sentence and only what they said */
+                    what?: string;
+                    /** @description the words on the website, only where they gave them */
+                    words?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        title: string;
+                        /** @description which questions belong to it, in one sentence */
+                        covers: string;
+                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
+                        tell: string;
+                        /** @description how we go about it here; never reaches a customer */
+                        how?: string;
+                        /** @description a person here confirmed what it tells customers */
+                        released: boolean;
+                        releasedBy?: string;
+                        /** @description the agent answers it without asking */
+                        alone: boolean;
+                        aloneAt?: string;
+                        /** @description customers find what it tells on the page where they ask, before they write */
+                        shown: boolean;
+                        /** @description where it comes from: mail, website, document, answer or person */
+                        origin?: string;
+                        /** @description what makes people ask this, and what would end it */
+                        cause?: string;
+                        /** @description what people did about the cause, and after an empty line the words they put on the website */
+                        ended?: string;
+                        /** @description when; two weeks later the agent looks whether it helped */
+                        endedAt?: string;
+                        /** @description how many requests about it came in the week before */
+                        endedN?: number;
+                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                        files?: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        }[];
+                        at: string;
+                        changedAt: string;
                     };
                 };
             };
@@ -3544,6 +3675,8 @@ export interface operations {
                                 size: number;
                                 at: string;
                             }[];
+                            /** @description the words that say something is attached; without a file it was forgotten */
+                            speaks?: string;
                             /** @description who gets a copy, because the customer copied them in */
                             copies?: {
                                 name?: string;
@@ -3571,6 +3704,21 @@ export interface operations {
                             origin?: string;
                             /** @description what makes people ask this, and what would end it */
                             cause?: string;
+                            /** @description what people did about the cause, and after an empty line the words they put on the website */
+                            ended?: string;
+                            /** @description when; two weeks later the agent looks whether it helped */
+                            endedAt?: string;
+                            /** @description how many requests about it came in the week before */
+                            endedN?: number;
+                            /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                            files?: {
+                                id: number;
+                                sha256: string;
+                                name: string;
+                                mime: string;
+                                size: number;
+                                at: string;
+                            }[];
                             at: string;
                             changedAt: string;
                         };
@@ -3881,6 +4029,8 @@ export interface operations {
                                     size: number;
                                     at: string;
                                 }[];
+                                /** @description the words that say something is attached; without a file it was forgotten */
+                                speaks?: string;
                                 /** @description who gets a copy, because the customer copied them in */
                                 copies?: {
                                     name?: string;
@@ -3908,6 +4058,21 @@ export interface operations {
                                 origin?: string;
                                 /** @description what makes people ask this, and what would end it */
                                 cause?: string;
+                                /** @description what people did about the cause, and after an empty line the words they put on the website */
+                                ended?: string;
+                                /** @description when; two weeks later the agent looks whether it helped */
+                                endedAt?: string;
+                                /** @description how many requests about it came in the week before */
+                                endedN?: number;
+                                /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                                files?: {
+                                    id: number;
+                                    sha256: string;
+                                    name: string;
+                                    mime: string;
+                                    size: number;
+                                    at: string;
+                                }[];
                                 at: string;
                                 changedAt: string;
                             };
@@ -4235,6 +4400,21 @@ export interface operations {
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
+                        /** @description what people did about the cause, and after an empty line the words they put on the website */
+                        ended?: string;
+                        /** @description when; two weeks later the agent looks whether it helped */
+                        endedAt?: string;
+                        /** @description how many requests about it came in the week before */
+                        endedN?: number;
+                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                        files?: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        }[];
                         at: string;
                         changedAt: string;
                         /** @description requests in the last 90 days */
@@ -4403,6 +4583,21 @@ export interface operations {
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
+                        /** @description what people did about the cause, and after an empty line the words they put on the website */
+                        ended?: string;
+                        /** @description when; two weeks later the agent looks whether it helped */
+                        endedAt?: string;
+                        /** @description how many requests about it came in the week before */
+                        endedN?: number;
+                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                        files?: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        }[];
                         at: string;
                         changedAt: string;
                     };
@@ -4946,6 +5141,21 @@ export interface operations {
                             origin?: string;
                             /** @description what makes people ask this, and what would end it */
                             cause?: string;
+                            /** @description what people did about the cause, and after an empty line the words they put on the website */
+                            ended?: string;
+                            /** @description when; two weeks later the agent looks whether it helped */
+                            endedAt?: string;
+                            /** @description how many requests about it came in the week before */
+                            endedN?: number;
+                            /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                            files?: {
+                                id: number;
+                                sha256: string;
+                                name: string;
+                                mime: string;
+                                size: number;
+                                at: string;
+                            }[];
                             at: string;
                             changedAt: string;
                             /** @description requests in the last 90 days */
@@ -5088,6 +5298,21 @@ export interface operations {
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
+                        /** @description what people did about the cause, and after an empty line the words they put on the website */
+                        ended?: string;
+                        /** @description when; two weeks later the agent looks whether it helped */
+                        endedAt?: string;
+                        /** @description how many requests about it came in the week before */
+                        endedN?: number;
+                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                        files?: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        }[];
                         at: string;
                         changedAt: string;
                     };
@@ -5534,6 +5759,21 @@ export interface operations {
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
+                        /** @description what people did about the cause, and after an empty line the words they put on the website */
+                        ended?: string;
+                        /** @description when; two weeks later the agent looks whether it helped */
+                        endedAt?: string;
+                        /** @description how many requests about it came in the week before */
+                        endedN?: number;
+                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                        files?: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        }[];
                         at: string;
                         changedAt: string;
                     };
@@ -5900,6 +6140,21 @@ export interface operations {
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
+                        /** @description what people did about the cause, and after an empty line the words they put on the website */
+                        ended?: string;
+                        /** @description when; two weeks later the agent looks whether it helped */
+                        endedAt?: string;
+                        /** @description how many requests about it came in the week before */
+                        endedN?: number;
+                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                        files?: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        }[];
                         at: string;
                         changedAt: string;
                     };
@@ -6146,6 +6401,21 @@ export interface operations {
                         origin?: string;
                         /** @description what makes people ask this, and what would end it */
                         cause?: string;
+                        /** @description what people did about the cause, and after an empty line the words they put on the website */
+                        ended?: string;
+                        /** @description when; two weeks later the agent looks whether it helped */
+                        endedAt?: string;
+                        /** @description how many requests about it came in the week before */
+                        endedN?: number;
+                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                        files?: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        }[];
                         at: string;
                         changedAt: string;
                     };
@@ -6224,6 +6494,21 @@ export interface operations {
                             origin?: string;
                             /** @description what makes people ask this, and what would end it */
                             cause?: string;
+                            /** @description what people did about the cause, and after an empty line the words they put on the website */
+                            ended?: string;
+                            /** @description when; two weeks later the agent looks whether it helped */
+                            endedAt?: string;
+                            /** @description how many requests about it came in the week before */
+                            endedN?: number;
+                            /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                            files?: {
+                                id: number;
+                                sha256: string;
+                                name: string;
+                                mime: string;
+                                size: number;
+                                at: string;
+                            }[];
                             at: string;
                             changedAt: string;
                         };
@@ -6295,6 +6580,8 @@ export interface operations {
                                 size: number;
                                 at: string;
                             }[];
+                            /** @description the words that say something is attached; without a file it was forgotten */
+                            speaks?: string;
                             /** @description who gets a copy, because the customer copied them in */
                             copies?: {
                                 name?: string;

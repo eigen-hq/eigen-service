@@ -244,6 +244,17 @@ is taken in once. A photo that did not make it is said before the words go witho
 **S-41 One yes to many can be taken back like any other.** Until the mails leave, one press brings all of them back as
 one thing to decide. What had left already is said.
 
+**S-42 What we always send along goes along by itself.** A form, a manual, a drawing belong to a topic like its
+facts. The agent attaches them where a customer needs them, and customers find them beside the answer on their page.
+Someone attaches the same file by hand a second time: it asks once whether it should do that from now on. The code
+sees to the rest: no other file ever leaves without a person, and nothing leaves that says "attached" with nothing
+attached. Who writes "attached" themselves and forgets the file hears it before the mail is gone.
+
+**S-43 It stays until fewer ask.** Where words on the website would end a question (S-06), they lie ready to be
+copied, and every fact in them stands in the topic, or they are not shown. "It is done" is the yes. Two weeks later
+the agent looks: a third fewer or better, and it says that it helped; else it thinks again, knows what was tried, and
+recommends something else.
+
 ## What people see
 
 | Page | Answers | Picture |

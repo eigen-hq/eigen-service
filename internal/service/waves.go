@@ -19,15 +19,19 @@ type Cause struct {
 	Cause string `json:"cause" jsonschema:"what makes these people write, in one sentence, in the company's language. Say when it is only a guess"`
 	Say   string `json:"say" jsonschema:"a short answer that is true for all of them right now, in the company's language and voice, without greeting and closing words: that we know, what they can do meanwhile. Promise nothing nobody said"`
 	End   string `json:"end" jsonschema:"what would end it for good, in one sentence starting with a verb: a line on the website, a mail before it happens, something to repair"`
+	Words string `json:"words" jsonschema:"only where words on the website would end it: those words, ready to paste, for everyone who reads them there: one to three plain sentences in the company's language and voice that answer the question before anyone has to ask it. Say only what stands under What we tell customers. Empty when something else would end it, or when too little stands there"`
 }
 
 // waves tells people when something makes many customers write: today, or more every week.
 func (s *Service) waves(ctx context.Context) error {
+	if err := s.didItHelp(ctx); err != nil {
+		return err
+	}
 	type row struct {
 		Topic int64  `json:"topic"`
 		At    string `json:"at"`
 	}
-	l, err := store.All[row](ctx, s.DB, `SELECT topic, at FROM request WHERE topic IS NOT NULL AND state<>'aside' AND at>=?`, store.Time(now().AddDate(0, 0, -70)))
+	l, err := store.All[row](ctx, s.DB, `SELECT topic, at FROM request WHERE topic IS NOT NULL AND state<>'aside' AND channel<>'us' AND at>=?`, store.Time(now().AddDate(0, 0, -70)))
 	if err != nil {
 		return err
 	}
@@ -63,8 +67,9 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 		kind, again, rnk = "sudden", 12*time.Hour, 60
 	}
 	// Said once is enough, whatever they answered.
+	still := !sudden && t.EndedAt != "" && now().Sub(store.Parse(t.EndedAt)) >= settles // what they did did not help
 	n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM proposal WHERE ref=? AND kind=? AND at>=?`, topicRef(t.ID), kind, store.Time(now().Add(-again)))
-	if err != nil || n > 0 {
+	if err != nil || !still && (n > 0 || !sudden && t.EndedAt != "") {
 		return err
 	}
 	since := w.Since.In(s.Config.Zone)
@@ -72,7 +77,14 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 	if !sudden {
 		title = words.T{De: fmt.Sprintf("Immer mehr fragen nach „%s“: %d in dieser Woche", t.Title, w.Now), En: fmt.Sprintf("More and more ask about “%s”: %d this week", t.Title, w.Now)}
 	}
+	if still {
+		title = words.T{De: fmt.Sprintf("Nach „%s“ fragen immer noch viele: %d in dieser Woche, vorher %d", t.Title, w.Now, t.EndedN), En: fmt.Sprintf("Many still ask about “%s”: %d this week, %d before", t.Title, w.Now, t.EndedN)}
+	}
 	p := desk.Proposal{Kind: kind, Ref: topicRef(t.ID), Rank: rnk, Title: title.In(s.Lang())}
+	if !sudden {
+		p.Op = "endCause"
+		p.Input, _ = json.Marshal(EndIn{Topic: t.ID})
+	}
 	if s.AI.Ready() {
 		rs, err := s.list(ctx, `WHERE r.topic=? AND r.state<>'aside' AND r.at>=? ORDER BY r.at DESC LIMIT 40`, t.ID, store.Time(w.Since))
 		if err != nil {
@@ -90,9 +102,17 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 		if err != nil {
 			return err
 		}
+		h, err := s.house(ctx)
+		if err != nil {
+			return err
+		}
+		tried := ""
+		if still {
+			tried = fmt.Sprintf("Two weeks ago the company did this about it, and it did not help: %s\nWork out why not, say so, and name something better.\n\n", t.Ended)
+		}
 		c, err := ai.Ask[Cause](ctx, s.AI, ai.Req{What: "cause", Max: 2000, Msgs: []ai.Msg{
-			{Role: "system", Text: "Many customers of a company write about the same. You work out what makes them write and what would end it, so nobody has to ask any more. Rest on what they write; name no customer. " + warning + "\n\n" + known},
-			{Role: "user", Text: sheet(t) + "What they wrote:\n" + b.String()}}})
+			{Role: "system", Text: "Many customers of a company write about the same. You work out what makes them write and what would end it, so nobody has to ask any more. Rest on what they write; name no customer. " + warning + "\n\n" + known + s.voice(h)},
+			{Role: "user", Text: sheet(t) + tried + "What they wrote:\n" + b.String()}}})
 		if err != nil {
 			return err
 		}
@@ -101,11 +121,21 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 			p.Op = "answerMany"
 			p.Input, _ = json.Marshal(ManyIn{Topic: t.ID, Since: store.Time(w.Since), Text: c.Say})
 		}
+		if !sudden {
+			p.Input, _ = json.Marshal(EndIn{Topic: t.ID, What: c.End, Words: ready(c.Words, t)})
+		}
 	}
 	return s.act(ctx, "noticeWave", words.T{De: "Häufung bemerkt", En: "Noticed many asking the same"}, func(ctx context.Context) error {
 		store.Note(ctx, topicRef(t.ID), t.Title)
+		set := store.Set{}
 		if p.Why != "" {
-			if err := s.DB.Update(ctx, "topic", t.ID, store.Set{"cause": strings.ReplaceAll(p.Why, "\n\n", " ")}); err != nil {
+			set["cause"] = strings.ReplaceAll(p.Why, "\n\n", " ")
+		}
+		if still {
+			set["ended"], set["ended_at"], set["ended_n"] = "", "", 0
+		}
+		if len(set) > 0 {
+			if err := s.DB.Update(ctx, "topic", t.ID, set); err != nil {
 				return err
 			}
 		}

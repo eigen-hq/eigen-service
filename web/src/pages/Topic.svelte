@@ -11,6 +11,7 @@
   import { untrack } from "svelte";
   import { api, live, over } from "../api.ts";
   import { unsent } from "../kept.ts";
+  import Along from "../Along.svelte";
   import Try from "../Try.svelte";
 
   let { id }: { id: number } = $props();
@@ -56,6 +57,8 @@
   let merging = $state(false), into = $state(0);
   const merge = () => doing.do(async () => (await api.mergeTopics({ from: id, into }), tell(t("Zusammengelegt.", "Merged."), { undo: true }), go(`/topics/${into}`, true)), true);
   const remove = () => doing.do(async () => (await api.removeTopic({ topic: id }), tell(t("Thema entfernt.", "Topic removed."), { undo: true }), go("/topics", true)));
+  const ended = () => doing.do(async () => (await api.endCause({ topic: id }), tell(t("Gut. In zwei Wochen sage ich dir, ob weniger fragen.", "Good. In two weeks I'll tell you whether fewer people ask."), { undo: true }), await topic.again()), true);
+  const ahead = (at: string) => new Date(+new Date(at) + 14 * 864e5).toISOString();
   const top = $derived(Math.max(1, ...(x?.weeks ?? [])));
   const from = $derived(!x ? "" : ({ mail: t("Aus euren alten Antworten gelesen", "Read in your old answers"), website: t("Von eurer Website gelesen", "Read on your website"), document: t("Aus einem Dokument gelesen", "Read in a document"), answer: t("Aus einer Antwort gelernt", "Learned from an answer"), person: t("Von euch geschrieben", "Written by you") } as Record<string, string>)[x.origin ?? ""] ?? "");
 </script>
@@ -91,6 +94,7 @@
           <label class="field gap"><span>{t("So machen wir es (sehen Kunden nie)", "How we do it (customers never see this)")}</span><textarea bind:value={how} placeholder={t("Bei Stammkunden sind wir großzügig, ab 200 Euro entscheidet Tom", "We are generous with regulars, above 200 euros Tom decides")}></textarea></label>
           {#if dirty}<div class="acts save"><button class="b p l" disabled={doing.now} onclick={save}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => ((says = x.tell), (how = x.how ?? ""))}>{t("Verwerfen", "Discard")}</button></div>
           {:else}<p class="small mute save">{from}{#if x.releasedBy}{from ? ", " : ""}{t(`bestätigt von ${first(x.releasedBy)}`, `confirmed by ${first(x.releasedBy)}`)}{/if}. {t("Du kannst es mir auch einfach unten sagen.", "You can also just tell me below.")}</p>{/if}
+          <Along topic={id} files={x.files ?? []} shown={!!house.value?.page && x.released && x.shown} done={topic.again} />
           {#if house.value?.page && x.released && x.tell}<div class="page-too"><div><p class="b1">{t("Auf eurer Seite für Kunden", "On your page for customers")}</p><p class="small t2">{x.shown ? t("Wer dort danach sucht, findet es sofort und muss nicht erst schreiben.", "Whoever looks for it there finds it at once and need not write.") : t("Stell es dorthin, dann finden Kunden es, bevor sie schreiben.", "Put it there, and customers find it before they write.")}</p></div><button class="sw" role="switch" aria-checked={x.shown} aria-label={t("Auf der Seite für Kunden zeigen", "Show it on the page for customers")} disabled={doing.now || dirty} onclick={() => show(!x.shown)}></button></div>{/if}
         </section>
         <Try hint={t(`Etwas zu „${x.title}“ fragen`, `Ask something about “${x.title}”`)} />
@@ -108,7 +112,16 @@
           <p class="t2 small under">{t("Anfragen in 90 Tagen.", "requests in 90 days.")} {x.byAgent ? t(`${num(x.byAgent)} Antworten gab ich allein, ${num(x.byUs)} gingen über euch.`, `I gave ${num(x.byAgent)} answers alone, ${num(x.byUs)} went through you.`) : x.byUs ? t(`${num(x.byUs)} Antworten gingen über euch.`, `${num(x.byUs)} answers went through you.`) : ""}{x.changed ? " " + t(`${num(x.changed)} davon habt ihr vorher geändert.`, `You changed ${num(x.changed)} of them first.`) : ""}</p>
           {#if x.read}<p class="t2 small under">{over(x.read, x.wrong)}</p>{/if}
           <div class="weeks" role="img" aria-label={t(`Anfragen je Woche: ${x.weeks.join(", ")}`, `Requests per week: ${x.weeks.join(", ")}`)}>{#each x.weeks as n, i (i)}<span title={String(n)}><i class:no={!n} style:height="{Math.max(3, (n / top) * 100)}%"></i></span>{/each}</div>
-          {#if x.cause}<div class="cause"><Icon name="spark" size={16} /><p>{x.cause}</p></div>{/if}
+          {#if x.cause}
+            <div class="cause">
+              <Icon name="spark" size={16} />
+              <div>
+                <p>{x.cause}</p>
+                {#if x.endedAt}<p class="small t2 looks"><Icon name="check" size={14} />{t(`Seit ${day(x.endedAt)} erledigt. Am ${day(ahead(x.endedAt))} sehe ich nach, ob weniger fragen.`, `Done ${day(x.endedAt)}. On ${day(ahead(x.endedAt))} I'll look whether fewer people ask.`)}</p>
+                {:else}<button class="b sm" disabled={doing.now} onclick={ended}><Icon name="check" size={14} />{t("Ist behoben", "It is fixed")}</button>{/if}
+              </div>
+            </div>
+          {/if}
         </section>
         {#if lately.value?.requests.length}
           <section class="card">
@@ -241,7 +254,21 @@
     background: var(--field);
     line-height: 1.45;
   }
-  .cause :global(svg) {
+  .cause > :global(svg) {
+    flex: none;
+    margin-top: 2px;
+  }
+  .cause > div {
+    display: grid;
+    justify-items: start;
+    gap: 10px;
+  }
+  .looks {
+    display: flex;
+    gap: 8px;
+  }
+  .looks :global(svg) {
+    flex: none;
     margin-top: 2px;
   }
   .b1 {

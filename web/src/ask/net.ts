@@ -3,7 +3,7 @@ import { Fault } from "@cell/app/api";
 import { lang, t } from "@cell/app/words";
 
 export type Notice = { id: number; text: string; ends?: string };
-export type Shown = { topic: number; title: string; text: string; best?: string };
+export type Shown = { topic: number; title: string; text: string; best?: string; /** What one can take along. */ files?: { id: number; name: string; mime: string }[] };
 export type House = { company: string; hello: string; open: boolean; website: string; imprint?: string; privacy?: string; keep?: number; mail?: string; logo?: string; pale?: boolean; often?: Shown[]; notices?: Notice[]; /** What the company writes in. */ lang?: string };
 export type Turn = { mine: boolean; by?: string; ai?: boolean; text: string; at: string; files?: { id: number; name: string; mime: string }[] };
 export type Asked = { number: number; state: "working" | "people" | "answered" | "done"; turns: Turn[]; mail?: string; lost?: boolean; happy: number; company: string; usually?: number; byMail?: boolean };

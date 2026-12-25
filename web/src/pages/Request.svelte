@@ -143,7 +143,7 @@
       </div>
       <aside class="stack">
         <section class="card who">
-          <div class="p"><Avatar name={c.name || c.email || "?"} company={!c.name && !!c.company} size={52} /><div><h2 class="t-title">{c.name || c.email || c.phone}</h2>{#if c.company}<p class="t2 small">{c.company}</p>{/if}</div></div>
+          <div class="p"><Avatar name={c.name || c.email || "?"} company={!c.name && !!c.company} size={52} /><div><h2 class="t-title">{#each (c.name || c.email || c.phone || "").split("@") as x, i (i)}{#if i}@<wbr />{/if}{x}{/each}</h2>{#if c.company}<p class="t2 small">{c.company}</p>{/if}</div></div>
           <dl>
             {#if c.lang && c.lang !== me.more.lang}<div><dt>{t("Schreibt", "Writes")}</dt><dd>{tongue(c.lang)}</dd></div>{/if}
             <div><dt>{t("E-Mail", "Email")}</dt><dd>{#if c.email && !moving}<a class="lk" href="mailto:{c.email}">{c.email}</a> <button class="lk edit" onclick={() => (moving = true)}>{t("Ändern", "Change")}</button>{#if typed}<small class="t2 typed">{t("Auf eurer Seite eingetippt, nicht bestätigt. Schreib nichts Persönliches, bevor du sicher bist.", "Typed on your page, not confirmed. Write nothing personal before you are sure.")}</small>{/if}{:else}<input class="bare" type="email" value={c.email ?? ""} placeholder={t("Noch keine", "None yet")} aria-label={t("Mailadresse, an die Antworten gehen", "Mail address answers go to")} onchange={(e) => address(e.currentTarget.value)} onkeydown={(e) => e.key === "Escape" && (moving = false)} {@attach (n: HTMLInputElement) => void (moving && n.focus())} />{/if}</dd></div>

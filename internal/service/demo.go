@@ -10,8 +10,10 @@ import (
 	"math/rand/v2"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/mail"
@@ -24,6 +26,9 @@ import (
 
 //go:embed demofiles/bremse.jpg
 var demoPhoto []byte
+
+//go:embed demofiles/rahmennummer.pdf
+var demoPaper []byte
 
 // The example is a bicycle shop with a workshop and an online shop. Everything in it is made up.
 
@@ -137,6 +142,13 @@ type demoWorld struct {
 func (d *demoWorld) found() error {
 	for _, t := range demoTopics {
 		set := store.Set{"title": t.title, "covers": t.covers, "tell": t.tell, "how": t.how, "released": t.released, "alone": t.alone, "shown": t.released && t.title != "Bezahlen im Shop", "origin": "mail", "at": ago(70 * 24 * time.Hour), "changed_at": ago(time.Duration(d.r.IntN(30*24)) * time.Hour)}
+		if t.title == "Ersatzteile" {
+			f, err := d.s.Files.Put(d.jana, "So findest du die Rahmennummer.pdf", bytes.NewReader(demoPaper))
+			if err != nil {
+				return err
+			}
+			set["files"] = []int64{f.ID}
+		}
 		if t.released {
 			set["released_by"] = "Jana Lindner"
 		}
@@ -467,11 +479,12 @@ func (d *demoWorld) now() error {
 		return err
 	}
 	parts := d.topics["Ersatzteile"]
-	why, end = "Die meisten möchten wissen, welches Teil passt. Im Shop steht nicht, wo man die Rahmennummer findet.", "Auf jede Seite mit Ersatzteilen ein Bild setzen, das zeigt, wo die Rahmennummer steht."
+	why, end = "Die meisten möchten wissen, welches Teil passt. Im Shop steht nicht, dass wir das über die Rahmennummer herausfinden.", "Auf die Seiten mit Ersatzteilen schreiben, dass wir das passende Teil über die Rahmennummer finden."
 	if err = s.DB.Update(d.jana, "topic", parts, store.Set{"cause": why + " " + end}); err != nil {
 		return err
 	}
-	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Kind: "growing", Ref: topicRef(parts), Rank: 20, Title: "Immer mehr fragen nach „Ersatzteile“: 11 in dieser Woche statt 2", Why: why + "\n\n" + end}); err != nil {
+	ended, _ := json.Marshal(EndIn{Topic: parts, What: end, Words: "Du weißt nicht, welches Teil an dein Rad passt? Schick uns deine Rahmennummer, sie steht unter dem Tretlager. Wir suchen dir das passende Teil heraus."})
+	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Op: "endCause", Input: ended, Kind: "growing", Ref: topicRef(parts), Rank: 20, Title: "Immer mehr fragen nach „Ersatzteile“: 11 in dieser Woche statt 2", Why: why + "\n\n" + end}); err != nil {
 		return err
 	}
 	raw, _ := json.Marshal(map[string]any{"topic": d.topics["Werkstatt"]})
@@ -482,7 +495,7 @@ func (d *demoWorld) now() error {
 
 var (
 	topicLine  = regexp.MustCompile(`(?m)^(\d+)\. ([^:\n]+): `)
-	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\n(?:\([^\n]*\)\n)?What we tell customers:\n(.*?)\n(?:How we go about it:|</topic>)`)
+	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\n(?:\([^\n]*\)\n)?What we tell customers:\n(.*?)\n(?:Files that can go along, by number: ([^\n]*)\n)?(?:How we go about it:|</topic>)`)
 	demoTurn   = regexp.MustCompile(`(?s)<(The customer|We answered|A colleague[^|>]*)[^>]*>\n(.*?)(?:\n<|\z)`)
 	demoClause = regexp.MustCompile(`^[^,.!?:]+`)
 	demoFrom   = regexp.MustCompile(`number \d+, (?:by \w+, from|with) ([^,.\n]+)`)
@@ -548,8 +561,10 @@ func demoThink(q thought) (string, any, string) {
 		}
 		var say []string
 		var id int64
+		var along string
 		if m := demoSheet.FindStringSubmatch(q.text); m != nil {
 			_, _ = fmt.Sscan(m[1], &id)
+			along = m[4]
 			for _, one := range demoEnds.FindAllString(m[3], -1) {
 				l, fits := strings.ToLower(one), 0
 				for _, w := range word.FindAllString(low, -1) {
@@ -565,7 +580,16 @@ func demoThink(q thought) (string, any, string) {
 		if len(say) == 0 {
 			return "ask", askIn{Question: orElse(demoGist(newest), "Was antworten wir hier") + "?", Why: name + " wartet auf die Antwort, und in keinem Thema steht etwas dazu."}, ""
 		}
-		return "write", writeIn{Text: "Hallo " + name + ",\n\n" + strings.Join(say, " "), Topics: []int64{id}}, ""
+		out := writeIn{Text: "Hallo " + name + ",\n\n" + strings.Join(say, " "), Topics: []int64{id}}
+		for _, f := range strings.Split(along, "; ") { // one whose name says what they ask about
+			n, title, _ := strings.Cut(f, ": ")
+			for _, w := range strings.FieldsFunc(strings.ToLower(title), func(r rune) bool { return !unicode.IsLetter(r) }) {
+				if x, err := strconv.ParseInt(n, 10, 64); err == nil && len(w) > 7 && strings.Contains(low, w) && len(out.Files) == 0 {
+					out.Files, out.Text = []int64{x}, out.Text+" Wie es geht, siehst du im Anhang."
+				}
+			}
+		}
+		return "write", out, ""
 	case "second-look":
 		return "answer", Doubts{Statements: []string{}}, ""
 	case "learn":

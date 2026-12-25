@@ -27,6 +27,7 @@
       {#if open === x.topic}
         <div class="text">
           <p {lang}>{#each cut(x) as [s, on], n (n)}<span class:on>{#each parts(s) as p, k (k)}{#if k % 2}<a href={p} rel="noreferrer" target="_blank">{p}</a>{:else}{p}{/if}{/each}</span>{/each}</p>
+          {#if x.files?.length}<ul class="files">{#each x.files as f (f.id)}<li><a href="/ask/api/topic/{x.topic}/file/{f.id}" target="_blank" rel="noreferrer"><Icon name="clip" size={14} /><span>{f.name}</span></a></li>{/each}</ul>{/if}
           <button type="button" class="b" onclick={() => enough(x)}><Icon name="check" size={14} />{t("Damit ist alles klar", "That answers it")}</button>
         </div>
       {/if}
@@ -40,6 +41,33 @@
   }
   li + li {
     border-top: 1px solid var(--hl);
+  }
+  .files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: 100%;
+  }
+  .files li {
+    min-width: 0;
+    max-width: 100%;
+    border: 0;
+  }
+  .files a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 6px 14px 6px 12px;
+    border-radius: 18px;
+    background: var(--tint2);
+    font-size: var(--t-sm);
+    font-weight: 500;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .files :global(svg) {
+    flex: none;
   }
   h3 {
     font: inherit;
@@ -83,7 +111,7 @@
   .text .on {
     color: var(--ink);
   }
-  .text a {
+  .text p a {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
