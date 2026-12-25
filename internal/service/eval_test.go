@@ -22,6 +22,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
 )
 
@@ -573,7 +574,7 @@ var evals = []evalCase{
 			return
 		}
 		e.whole(Whole{Cards: []desk.Proposal{*c}})
-		e.is(matches(c.Title, `kart|bezahl|zahl`) && len([]rune(c.Title)) < 90, "the title")
+		e.is(matches(c.Title, `kart|bezahl|zahl`) && len([]rune(words.Read(c.Title, "de"))) < 90, "the title")
 		e.is(matches(string(c.Input), `lastschrift|rechnung`) && !matches(string(c.Input), `nicht abgebucht|wurde nichts|behoben`), "what it writes to all")
 	}},
 
@@ -629,7 +630,7 @@ var evals = []evalCase{
 		e.is(call("wollte wissen, ob samstag offen ist, sie will ihr rad zur durchsicht bringen").ID != first, "that it is another matter")
 		w := e.whole(do[Whole](e.world, "getRequest", map[string]any{"request": first}))
 		in, _ := json.Marshal(w.Cards)
-		e.is(len(w.Messages) == 2 && matches(string(in), `48213`), "one answer or one task for both")
+		e.is(!slices.ContainsFunc(w.Messages, func(m Message) bool { return m.Dir == "out" }) && len(w.Cards) == 1 && matches(string(in), `48213`), "one answer or one task for both")
 	}},
 
 	{"talk: how did it go", func(e *eval) {

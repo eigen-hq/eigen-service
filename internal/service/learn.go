@@ -209,7 +209,7 @@ const finder = `You prepare an agent that will answer a company's customers. Fro
 `
 
 // given goes before what the company itself hands over.
-const given = `This comes from the company itself, so it counts more than what a topic says so far. Where it changes a topic or adds to it, give that topic with its whole new text: what it replaces goes out, a sentence that is only half true now is rewritten, every other sentence stays word for word, and "new" says what changes. What it does not mention stays valid.
+const given = `This comes from the company itself, so it counts more than what a topic says so far. Where it changes a topic or adds to it, give that topic with its whole new text: what it replaces goes out, a sentence that is only half true now is rewritten, one that says the same as a new one goes, every other sentence stays word for word, and "new" says what changes. What it does not mention stays valid.
 
 - What starts on a later day than today: the old stays until then, and the new stands beside it with its day.
 - Leave out every topic it says nothing new about, and what matters for a few days only: a colleague's holiday, a date, one customer's matter. Much of what a company writes is for no customer at all; then there are no topics in it.

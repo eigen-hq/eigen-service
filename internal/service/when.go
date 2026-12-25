@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/eigen-hq/eigen-kit/store"
@@ -178,6 +179,20 @@ func festive(d time.Time) bool {
 		}
 	}
 	return false
+}
+
+// free names the holidays of the next days to a model: a Friday looks like any other in a date.
+func (s *Service) free() string {
+	var l []string
+	for i, t := 0, now().In(s.Config.Zone); i < 9; i++ {
+		if d := t.AddDate(0, 0, i); festive(d) {
+			l = append(l, d.Format("Monday, 2 January"))
+		}
+	}
+	if len(l) == 0 {
+		return ""
+	}
+	return ". Public holidays in many places: " + strings.Join(l, "; ")
 }
 
 // byWhen says a time as one tells someone who waits: never to the minute.

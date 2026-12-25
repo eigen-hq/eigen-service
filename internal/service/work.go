@@ -160,7 +160,7 @@ type Sorted struct {
 	Gist    string `json:"gist" jsonschema:"what they want, in one short sentence in the company's language, as one colleague tells another, over the whole conversation: an order number from an earlier message stays in it. No name"`
 	Lang    string `json:"lang" jsonschema:"the language they write in: de, en, fr ..."`
 	Ours    string `json:"ours,omitempty" jsonschema:"only when that is another language than the company's: their newest message in full, in the company's language, without comments. A dialect of it is no other language. Colleagues read it in place of the original"`
-	Name    string `json:"name,omitempty" jsonschema:"their name as they sign, or as a colleague's note names them; else leave it out"`
+	Name    string `json:"name,omitempty" jsonschema:"their name as they sign, or as a colleague's note names them. Do they sign with less than stands in From (Lena for Lena Vogt)? Then that of From. Else leave it out"`
 	Phone   string `json:"phone,omitempty" jsonschema:"their phone number, when they give one"`
 	Company string `json:"company,omitempty" jsonschema:"the company they write for, when they say so"`
 	Topic   int64  `json:"topic,omitempty" jsonschema:"the number of the topic that fits; when several do, that of what they mainly need, not of what they demand for it; of equal ones the first asked. Leave it out when none does"`
@@ -168,9 +168,9 @@ type Sorted struct {
 	// A new kind of question founds its topic by itself.
 	NewTopic  string      `json:"newTopic,omitempty" jsonschema:"only when no topic fits and others will ask this too: a name for a new one, two or three words, in the company's language, wide enough for questions like it"`
 	NewCovers string      `json:"newCovers,omitempty" jsonschema:"which questions the new topic covers, in one sentence"`
-	Urgent    int         `json:"urgent" jsonschema:"how soon someone has to be at it. 0: as usual. 1: they need an answer or something done within the next three days, or it costs them something, or something of ours is broken, or they ask about something long overdue. 2: today, because tomorrow is too late or they need something done by tomorrow (an order to stop before it ships), someone may get hurt, or something of ours is broken and leaves them, by what they write, no other way to order or pay"`
+	Urgent    int         `json:"urgent" jsonschema:"how soon someone has to be at it. 0: as usual. 1: they need an answer or something done within the next three days, or it costs them something, or our shop, website or phone is broken, or something we sold or repaired cannot be used, or they ask about something long overdue. 2: today, because tomorrow is too late or they need something done by tomorrow (an order to stop before it ships), someone may get hurt, or our shop is broken and leaves them, by what they write, no other way to order or pay"`
 	UrgentWhy string      `json:"urgentWhy,omitempty" jsonschema:"what makes it urgent, in a few words, in the company's language"`
-	Kinds     []gate.Kind `json:"kinds,omitempty" jsonschema:"only those that clearly apply. danger: someone is or may get hurt. law: a lawyer, an authority, a threat to sue. privacy: rights over their own data. cancel: wants out of a contract or an order; sending something back is not that. money: wants money back or damages, or was charged too much; asking how returns work is not that. complaint: complains about us or what we sold, or says it is faulty and wants us to stand in for it; only asking about something late is not that. staff: complains about a person here. press: a journalist. person: asks for a human, or to be called"`
+	Kinds     []gate.Kind `json:"kinds,omitempty" jsonschema:"only those that clearly apply. danger: someone is or may get hurt. law: a lawyer, an authority, a threat to sue. privacy: rights over their own data. cancel: wants out of a contract or an order; sending something back is not that. money: wants money back or damages, or was charged too much; asking how returns work is not that. complaint: complains about us or what we sold, or is angry with us, or says that what we sold or repaired is faulty; only asking about something late is not that. staff: complains about a person here. press: a journalist. person: asks for a human, or to be called"`
 }
 
 // foreign: they write in another language than the people here.
@@ -494,7 +494,7 @@ type writeIn struct {
 
 // hold is what a customer hears while a colleague is still at it.
 type hold struct {
-	Meanwhile     string `json:"meanwhile,omitempty" jsonschema:"only when silence would worry or harm them, or they would do the wrong thing until then (danger, a parcel that is lost, an order to stop, a payment that hangs, a demand with a deadline, a day within the next three they count on): what they hear right now, before the answer. One to three sentences in their language, from the greeting on: that we are on it, what to do or leave until then, and what we need from them for it, such as a phone number. That someone calls or looks into it may stand there when that is what you hand over. No result, no day by which we do it, nothing that stands nowhere. A colleague sends it with one press"`
+	Meanwhile     string `json:"meanwhile,omitempty" jsonschema:"only when one half of what they asked can be answered now, or silence would worry or harm them, or they would do the wrong thing until then (danger, a parcel that is lost, an order to stop, a payment that hangs, a demand with a deadline, a day within the next three they count on): what they hear right now, before the answer. One to three sentences in their language, from the greeting on: the half that is known, else that we are on it, what to do or leave until then, and what we need from them for it, such as a phone number. That someone calls or looks into it may stand there when that is what you hand over. No result, no day by which we do it, nothing that stands nowhere. A colleague sends it with one press"`
 	MeanwhileOurs string `json:"meanwhileOurs,omitempty" jsonschema:"only when that is another language than the company's: the same in the company's language"`
 }
 
@@ -647,16 +647,17 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 		b.WriteString(". Your answer is in that language, and its ours says the same in the company's")
 	}
 	about := rights(r, ms)
+	if about != "" && guessed(r, ms) {
+		about = ""
+		b.WriteString(". They want something about their data. But their address was only typed on our page, so anyone may have asked in their name: your answer only asks them to reply to this mail once, so we know it is them, and says that we go on then. It says nothing of what we hold, not even whether there is anything")
+	}
 	if about == "copy" || about == "both" {
 		b.WriteString(". They ask which data we have. A colleague attaches the file with all we hold here, so your answer may say that it is attached")
 	}
 	if about == "erase" || about == "both" {
 		b.WriteString(". They want their data deleted. A colleague deletes all we hold here right after your answer has left, so it may say that we do it now; what the law has us keep, such as invoices, stays that long")
 	}
-	if lawful(r) && guessed(r, ms) {
-		b.WriteString(". But that address was only typed on our page, so anyone may have asked in their name: your answer only asks them to reply to this mail once, so we know it is them, and says that we go on then. It says nothing of what we hold, not even whether there is anything, and attaches nothing")
-	}
-	fmt.Fprintf(&b, ". Now it is %s.\n\n%s", now().In(s.Config.Zone).Format("Monday, 2 January 2006, 15:04"), s.talkOf(r, ms))
+	fmt.Fprintf(&b, ". Now it is %s%s.\n\n%s", now().In(s.Config.Zone).Format("Monday, 2 January 2006, 15:04"), s.free(), s.talkOf(r, ms))
 	user := ai.Msg{Role: "user", Text: b.String()}
 	if user.Files, err = s.attached(ctx, ms); err != nil {
 		return false, err

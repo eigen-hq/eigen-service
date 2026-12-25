@@ -224,7 +224,7 @@ type outsideIn struct {
 	Subject   string  `json:"subject" jsonschema:"what it is about, in three to eight words"`
 	Text      string  `json:"text" jsonschema:"the whole mail to them from the greeting on, without closing words and name: those are added below it"`
 	Files     []int64 `json:"files,omitempty" jsonschema:"files the customer sent that they need to see, by the number in the conversation"`
-	Meanwhile string  `json:"meanwhile,omitempty" jsonschema:"what the customer hears at the same time, since this takes days: one to three sentences in their language, from the greeting on: that we are asking, and that we write as soon as we know. No day, no result, nothing that stands nowhere. The post or a parcel service may be named, a supplier is our supplier. Leave it out where they have heard that from us already"`
+	Meanwhile string  `json:"meanwhile,omitempty" jsonschema:"what the customer hears at the same time, since this takes days: one to three sentences in their language, from the greeting on: that we are asking, and that we write as soon as we know. What we need from them for it may be asked there. No day, no result, nothing that stands nowhere. The post or a parcel service may be named, a supplier is our supplier. Leave it out where they have heard that from us already"`
 	Ours      string  `json:"meanwhileOurs,omitempty" jsonschema:"only when that is another language than the company's: the same in the company's language"`
 }
 
@@ -530,7 +530,7 @@ func (s *Service) outside(ctx context.Context, r Request, ms []Message) (string,
 	var b strings.Builder
 	b.WriteString(askingOutside + "\nWhom we asked before:\n")
 	for _, o := range before {
-		fmt.Fprintf(&b, "- %s <%s>, on %s: %s\n", o.Name, o.Address, o.At[:10], o.About)
+		fmt.Fprintf(&b, "- %s, on %s: %s\n", strings.TrimSpace(o.Name+" <"+o.Address+">"), o.At[:10], o.About)
 	}
 	return b.String() + "\n", nil
 }
