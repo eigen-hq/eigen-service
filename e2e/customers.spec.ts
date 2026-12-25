@@ -22,7 +22,7 @@ test("C2 a question is answered while one waits, and says that an AI wrote it", 
   await page.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
   await page.locator("input[type=email]").fill("mia@kunde.example");
   await page.locator("input[autocomplete=name]").fill("Mia Berg");
-  await page.getByRole("button", { name: "Fragen", exact: true }).click();
+  await page.getByRole("button", { name: "Abschicken", exact: true }).click();
   await expect(page).toHaveURL(/\/ask\/.{20,}/);
   await expect(page.getByText(/Hallo Mia/)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/KI/).first()).toBeVisible();
@@ -43,7 +43,7 @@ test("C3 one can ask for a person, and no answer comes by itself", async ({ page
   await page.getByRole("textbox").first().fill("Ich möchte mit einem Menschen sprechen, es geht um mein Rad.");
   await page.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
   await page.locator("input[type=email]").fill("jo@kunde.example");
-  await page.getByRole("button", { name: "Fragen", exact: true }).click();
+  await page.getByRole("button", { name: "Abschicken", exact: true }).click();
   await expect(page.getByText(/Mensch|jemand/).first()).toBeVisible();
 });
 
@@ -52,17 +52,17 @@ test("C4 a wrong address is said at once", async ({ page }) => {
   await page.getByRole("textbox").first().fill("Habt ihr Kindersitze zum Leihen?");
   await page.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
   await page.locator("input[type=email]").fill("jo.kunde.example");
-  await page.getByRole("button", { name: "Fragen", exact: true }).click();
+  await page.getByRole("button", { name: "Abschicken", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Da fehlt noch etwas.");
   await expect(page).toHaveURL(/\/ask$/);
   await page.locator("input[type=email]").fill("jo@gmail");
-  await page.getByRole("button", { name: "Fragen", exact: true }).click();
+  await page.getByRole("button", { name: "Abschicken", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Ist jo@gmail.com gemeint?");
-  await page.getByRole("button", { name: "Ja, genau" }).click();
+  await page.getByRole("button", { name: "Ja, gmail.com" }).click();
   await expect(page).toHaveURL(/\/ask\/.{20,}/);
   // Noticed only now: as long as nothing left, it is put right in the same place.
   await page.getByRole("button", { name: "Adresse ändern" }).click();
-  await page.getByRole("textbox", { name: "Richtige Mailadresse" }).fill("jo@kunde.example");
+  await page.getByRole("textbox", { name: "Mailadresse oder Telefonnummer" }).fill("jo@kunde.example");
   await page.getByRole("button", { name: "Ändern", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Danke." })).toContainText("@kunde.example");
 });
@@ -88,7 +88,7 @@ const ask = async (page: Page, text: string, email: string) => {
 test("C5 the connection breaks: the question leaves once it is back, and only once", async ({ page, context }) => {
   await ask(page, "Verleiht ihr Anhänger für Hunde?", "ole@kunde.example");
   await context.setOffline(true);
-  await page.getByRole("button", { name: "Fragen", exact: true }).click();
+  await page.getByRole("button", { name: "Abschicken", exact: true }).click();
   await expect(page.getByText("geht die Nachricht von selbst raus")).toBeVisible();
   await page.locator("input[type=file]").first().setInputFiles(photo("Hund.png")); // put there only now, it goes along
   await expect(page.getByText("Wartet auf das Internet.", { exact: true })).toBeVisible();
@@ -125,10 +125,10 @@ test("C6 what one types while asking for a person goes along, and a photo that c
   await ask(page, "Wo kann ich bei euch parken?", "tim@kunde.example"); // a day may be a holiday, and then it asks a person
   await page.locator("input[type=file]").first().setInputFiles({ name: "Film.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(11 << 20) });
   await expect(page.getByText(/Zu groß: 11 MB, bis 10 MB gehen/).first()).toBeVisible();
-  await page.getByRole("button", { name: "Fragen", exact: true }).click();
+  await page.getByRole("button", { name: "Abschicken", exact: true }).click();
   await expect(page.getByText("Film.mp4 ist noch nicht dabei.")).toBeVisible();
   await page.getByRole("button", { name: "Erst einmal ohne senden" }).click();
-  const person = page.getByRole("button", { name: "Lieber mit einem Menschen" });
+  const person = page.getByRole("button", { name: "Lieber ein Mensch" });
   await expect(person).toBeVisible({ timeout: 15_000 });
   await page.getByRole("textbox", { name: "Noch etwas dazu schreiben" }).fill("Die Schaltung rattert auch.");
   await person.click();
@@ -159,7 +159,7 @@ test("C7 in the corner of the website, the phone's back button closes it and sta
 test("C9 a person who writes is no machine, and what they wrote stands where one looks", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await ask(page, "Ich möchte mit einem Menschen sprechen: Mein Rad steht seit Dienstag bei euch, und ich brauche es am Montag für den Weg zur Arbeit.", "ole.w@kunde.example");
-  await page.getByRole("button", { name: "Fragen", exact: true }).click();
+  await page.getByRole("button", { name: "Abschicken", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Das beantwortet ein Mensch." })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/Meist kommt sie (bis|in der)/)).toBeVisible();
   // What they add does not take it away from the person again.
@@ -188,12 +188,14 @@ test("C10 a person from the start, by phone if they like", async ({ page }) => {
   await page.getByRole("button", { name: "Weiter" }).click(); // nothing there yet: that is said, not greyed out
   await expect(page.getByRole("alert")).toContainText("Worum geht es? Ein Satz genügt.");
   await page.getByRole("textbox").first().fill("Mein Rad quietscht beim Bremsen.");
-  await page.getByRole("button", { name: "Lieber gleich mit einem Menschen" }).click();
+  await page.getByRole("button", { name: "Lieber ein Mensch" }).click();
   await page.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
   await page.getByLabel("E-Mail oder Telefonnummer").fill("0341 555 123");
-  await page.getByRole("button", { name: "Fragen", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Das beantwortet ein Mensch." })).toBeVisible();
-  await expect(page.getByText("Wir rufen an: … 123.")).toBeVisible();
+  await page.getByRole("button", { name: "Abschicken", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Ein Mensch ruft an." })).toBeVisible();
+  await expect(page.getByRole("main").getByText(/^Wir rufen unter 0341\s555\s123 an/)).toBeVisible(); // as they typed it, so they see whether it is right
+  await page.reload();
+  await expect(page.getByRole("main").getByText(/^Wir rufen unter …\s123 an/)).toBeVisible();
 });
 
 test("C11 what one typed is still there, and so is the last question", async ({ page }) => {
@@ -208,7 +210,7 @@ test("C11 what one typed is still there, and so is the last question", async ({ 
   await expect(page.locator("input[type=email]")).toHaveCount(0);
   await expect(page.getByRole("textbox").first()).toHaveValue("Repariert ihr auch Kinderwagen?");
   await page.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
-  await page.getByRole("button", { name: "Fragen", exact: true }).click();
+  await page.getByRole("button", { name: "Abschicken", exact: true }).click();
   await expect(page.getByAltText("Wagen.png")).toBeVisible();
   // Days later, on the same phone.
   await page.goto("/ask");
@@ -217,7 +219,7 @@ test("C11 what one typed is still there, and so is the last question", async ({ 
   await expect(page.locator("li.mine")).toContainText("Repariert ihr auch Kinderwagen?");
   // Or not, if they do not want that kept.
   await page.getByText("Was mit den Angaben hier geschieht").click();
-  await page.getByRole("button", { name: "Den Link hier vergessen" }).click();
+  await page.getByRole("button", { name: "Die Links hier vergessen" }).click();
   await page.goto("/ask");
   await expect(page.getByRole("heading", { name: /helfen/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Zur letzten Frage/ })).toHaveCount(0);
@@ -235,7 +237,7 @@ test("C12 the button on the website says when the answer is there", async ({ pag
   await page.goBack(); // one step back in there, and the corner stays
   await expect(corner.locator("input[type=email]")).toHaveCount(0);
   await corner.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
-  await corner.getByRole("button", { name: "Fragen", exact: true }).click();
+  await corner.getByRole("button", { name: "Abschicken", exact: true }).click();
   await expect(corner.locator("li.mine")).toBeVisible();
   const request = Number(/Anfrage (\d+)/.exec(await corner.locator("p.foot").innerText())![1]);
   await page.goBack();

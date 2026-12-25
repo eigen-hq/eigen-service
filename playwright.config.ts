@@ -16,7 +16,8 @@ export default defineConfig({
     { name: "team", testMatch: "team.spec.ts" },
     { name: "customers", testMatch: "customers.spec.ts", use: { ...devices["Pixel 7"], locale: "de-DE", baseURL: `http://localhost:${port + 1}` } },
     { name: "first", testMatch: "first.spec.ts", use: { baseURL: `http://localhost:${port + 2}` } },
+    { name: "kunde", testMatch: "kunde.spec.ts", use: { ...devices["Pixel 7"], locale: "de-DE", baseURL: `http://localhost:${port + 6}` } },
     { name: "look", testMatch: "look.spec.ts", use: { baseURL: `http://localhost:${port + 3}` } },
   ],
-  webServer: ["", "", "-empty", ""].map((flag, i) => ({ command: `go run . demo ${flag} -port ${port + i}`, url: `http://localhost:${port + i}/ask`, reuseExistingServer: false, timeout: 120_000 })),
+  webServer: [[0, ""], [1, ""], [2, "-empty"], [3, ""], [6, ""]].map(([i, flag]) => ({ command: `go run . demo ${flag} -port ${port + Number(i)}`, url: `http://localhost:${port + Number(i)}/ask`, reuseExistingServer: false, timeout: 120_000 })),
 });
