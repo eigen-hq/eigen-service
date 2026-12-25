@@ -132,3 +132,35 @@ func TestATopicIsFoundByItsWords(t *testing.T) {
 		t.Errorf("%+v", l)
 	}
 }
+
+// The first day: nobody is heard yet, and a mailbox that is not found by itself is reached by naming who it is with.
+func TestTheFirstDay(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	for _, c := range []struct{ id, account, imap, code string }{
+		{"ionos", "", "imap.ionos.de", ""},
+		{"all-inkl", " W0123456 ", "w0123456.kasserver.com", ""},
+		{"all-inkl", "", "", "input"},
+		{"all-inkl", "evil.example/", "", "input"},
+		{"microsoft", "", "", "mailbox-no-passwords"},
+		{"nobody", "", "", "input"},
+	} {
+		in, out, err := serversOf(c.id, c.account)
+		if (err == nil) != (c.code == "") || err != nil && fault.Of(err).Code != c.code || err == nil && (in.Host != c.imap || in.Port != 993 || out.Port != 465 || out.TLS != "tls") {
+			t.Errorf("%s %q: %+v %+v %v", c.id, c.account, in, out, err)
+		}
+	}
+	do[House](w, "changeHouse", map[string]any{"name": "Blumen Ida", "page": false})
+	if d := do[Today](w, "getToday", map[string]any{}); d.Page || d.Week.Upset != 0 {
+		t.Fatalf("%+v", d)
+	}
+	w.mail("lena@kunde.example", "Paket", "Mein Paket ist kaputt angekommen, ich bin enttäuscht.")
+	_, _, err := w.s.DB.Exec(w.ctx, `UPDATE request SET kinds='["complaint"]'`)
+	w.ok(err)
+	if d := do[Today](w, "getToday", map[string]any{}); d.Week.Upset != 1 {
+		t.Fatalf("%+v", d.Week)
+	}
+	if l := do[Requests](w, "findRequests", map[string]any{"upset": true}).Requests; len(l) != 1 {
+		t.Fatalf("%+v", l)
+	}
+}

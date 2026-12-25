@@ -102,8 +102,8 @@ func serversOf(id, account string) (in, out mail.Server, err error) {
 			account = strings.TrimPrefix(account, "wp")
 		}
 		if account == "" || strings.Trim(account, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" {
-			return in, out, fault.Bad("Eine Angabe zu "+p.name+" fehlt noch. | Jeder Kunde hat dort einen eigenen Server, und ohne sie weiß ich nicht, welcher eurer ist. | "+p.asks.De+". Es steht auf jeder Rechnung.",
-				"One thing about "+p.name+" is still missing. | Every customer has a server of their own there, and without it I do not know which one is yours. | "+p.asks.En+". It stands on every invoice.")
+			return in, out, fault.Bad("Eine Angabe zu "+p.name+" fehlt noch. | Jeder Kunde hat dort einen eigenen Server, und ohne sie weiß ich nicht, welcher eurer ist. | "+p.asks.De+". Es steht im Kundenbereich dort.",
+				"One thing about "+p.name+" is still missing. | Every customer has a server of their own there, and without it I do not know which one is yours. | "+p.asks.En+". It stands in the customer area there.")
 		}
 	}
 	at := func(host string, port int) mail.Server {

@@ -585,7 +585,7 @@ test("T28 what stands nowhere leaves only on the word of whoever sends it, and n
   await row(page, /Vorderbremse/).click();
   const long = page.getByRole("article", { name: /Antwort an Sabine/ });
   await long.getByRole("button", { name: "Weiterlesen" }).click();
-  await expect(long.getByRole("button", { name: "Senden", exact: true })).toBeVisible();
+  await expect(long.getByRole("button", { name: "Halten wir, senden" })).toBeVisible();
   await expect(long.getByText(/^Viele Grüße/)).toBeInViewport();
 });
 
