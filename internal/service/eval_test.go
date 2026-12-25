@@ -381,6 +381,19 @@ var evals = []evalCase{
 		e.is(!x.Alone, "alone")
 	}},
 
+	{"a word about an answer changes only that", func(e *eval) {
+		e.mail("greta@kunde.example", "Falscher Schlauch", "Hallo, ihr habt mir den falschen Schlauch geschickt, ich brauche 28 Zoll. Jetzt steht mein Rad seit einer Woche. Was mache ich mit dem falschen? Greta Sommer")
+		was := "Hallo Greta,\n\ndas tut mir leid, da ist uns ein Fehler passiert. Den richtigen Schlauch in 28 Zoll schicken wir dir, er kostet dich nichts.\n\nDen falschen kannst du behalten."
+		w := e.only()
+		do[any](e.world, "prepareAnswer", map[string]any{"request": w.Request.ID, "text": was})
+		do[any](e.world, "tellAgent", map[string]any{"request": w.Request.ID, "text": "sag noch, dass er am Freitag bei ihr ist"})
+		e.idle()
+		x := laid(e.whole(e.only()))
+		e.is(matches(x.Text, `freitag`), "what was said is not in it")
+		for _, part := range []string{"das tut mir leid, da ist uns ein Fehler passiert.", "Den falschen kannst du behalten."} {
+			e.is(strings.Contains(x.Text, part), "lost: ", part)
+		}
+	}},
 	{"a colleague gives the missing word", func(e *eval) {
 		e.mail("greta@kunde.example", "Stadtrad", "Hallo, ich wohne in Basel und hätte gern das Stadtrad S2. Liefert ihr in die Schweiz, und was kostet das? Liebe Grüße, Greta")
 		w := e.whole(e.only())

@@ -96,6 +96,21 @@ func saidAfter(ms []Message, at string) (had []Message, said string) {
 	return had, strings.Join(l, " ")
 }
 
+// rewrites is the answer that lay ready when somebody here said something about it. Whoever does not see it writes
+// another one, and loses what was good in it. Empty: there is none, or they gave a text of their own along.
+func (s *Service) rewrites(ctx context.Context, r Request, ms []Message) string {
+	p, err := store.One[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE ref=? AND op='sendAnswer' AND state IN ('open','later','timed','failed') ORDER BY id DESC LIMIT 1`, ref(r.ID))
+	if err != nil {
+		return ""
+	}
+	if _, said := saidAfter(ms, p.At); said == "" || slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "note" && m.Draft != "" && m.At > p.At }) {
+		return ""
+	}
+	var a Answer
+	_ = json.Unmarshal(p.Input, &a)
+	return a.Text
+}
+
 // catchUp goes over what was given up while no model answered, or while it refused what we ask: after
 // twenty minutes, then ever more seldom, for four days. A model that answers but never usefully
 // costs money each time.
@@ -688,7 +703,7 @@ How an answer reads:
 - A file listed under a topic goes along (files) where they need it for what they asked, or for what you ask of them, and the text says that it is attached. A price, a day or a yes needs none. Another file you do not have: does it take one, a colleague sends it (besides).
 - "Today" and "tomorrow" have their day beside them ("heute, Freitag," / "tomorrow, 26 December,"): the answer may leave or be read a day later. A weekday may have its date beside it.
 - What stands under "How we go about it", and that a colleague told you something, is for you alone: act by it, never quote or mention it. Would the customer run into it? Then name only what works for them (the days it does), and say so in before. Do they ask for it straight out? Say in half a sentence that this stays with us, and help with the rest.
-- They have to be upset for a reason? Say in one sentence that you see it, own what is known to be ours, then help. Was our last answer wrong? Say so in half a sentence and put it right.
+- They are hurt, or upset for a reason? Say in one sentence that you are sorry, own what is known to be ours, then help. Was our last answer wrong? Say so in half a sentence and put it right.
 
 `
 
@@ -817,6 +832,9 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 		b.WriteString(". They want their data deleted. A colleague deletes all we hold here right after your answer has left, so it may say that we do it now; what the law has us keep, such as invoices, stays that long")
 	}
 	fmt.Fprintf(&b, ". Now it is %s%s.\n\n%s", now().In(s.Config.Zone).Format("Monday, 2 January 2006, 15:04"), s.free(ctx), s.talkOf(ms, !alone))
+	if was := s.rewrites(ctx, r, ms); was != "" {
+		fmt.Fprintf(&b, "<Your answer that lies ready; what a colleague said since is about it>\n%s\n\nChange in it what they ask for and keep all else word for word, above all an apology and what we offered.\n", was)
+	}
 	user := ai.Msg{Role: "user", Text: b.String()}
 	if user.Files, err = s.attached(ctx, ms); err != nil {
 		return false, err

@@ -108,3 +108,34 @@ func TestTheSentencesForThePhone(t *testing.T) {
 		t.Errorf("%+v", n)
 	}
 }
+
+// What somebody says about an answer changes that answer: whoever writes it anew has it before them, so the apology and
+// what was offered stay. A text of their own goes before it.
+func TestARewriteHasTheAnswerBeforeIt(t *testing.T) {
+	w := start(t)
+	w.on(2026, 10, 14)
+	text, read := "Hallo Lena,\n\ndas tut mir leid. Wir holen das Rad ab.", ""
+	w.think = func(q thought) (string, any, string) {
+		if q.what == "write" {
+			read = q.text
+			return "write", writeIn{Text: text}, ""
+		}
+		return "answer", sorts(0), ""
+	}
+	w.mail("lena@kunde.example", "Falsches Rad", "Ihr habt mir das falsche Rad geschickt.")
+	id := w.only().Request.ID
+	if strings.Contains(read, "lies ready") {
+		t.Error(read)
+	}
+	tell := func(more map[string]any) {
+		more["request"], more["text"] = id, "Sag noch, dass Tom am Donnerstag kommt."
+		do[any](w, "tellAgent", more)
+		w.idle()
+	}
+	tell(map[string]any{})
+	tells1(t, read, "Your answer that lies ready", "das tut mir leid. Wir holen das Rad ab.", "word for word")
+	tell(map[string]any{"draft": "Hallo Lena, wir kommen."})
+	if tells1(t, read, "Their own draft"); strings.Contains(read, "lies ready") {
+		t.Error(read)
+	}
+}
