@@ -64,10 +64,10 @@ func (s *Service) somebody(ctx context.Context, at string) (app.Somebody, error)
 	if n > 0 {
 		out.Parts = append(out.Parts,
 			app.Part{What: words.T{De: "Anfragen", En: "Requests"}, Count: n, Rows: map[string][]int64{"request": g.rows["request"], "lesson": g.rows["lesson"], "proposal": g.rows["proposal"]},
-				Head:  []words.T{{De: "Nummer", En: "Number"}, {De: "Betreff", En: "Subject"}, {De: "Kurz", En: "In short"}, {De: "Eilig, weil", En: "Urgent because"}, {De: "Vom", En: "From"}, {De: "Erledigt", En: "Settled"}},
+				Head:  []words.T{{De: "Nummer", En: "Number"}, {De: "Betreff", En: "Subject"}, {De: "Kurz", En: "In short"}, {De: "Eilig, weil", En: "Urgent because"}, {De: "Vom", En: "From"}, {De: "Erledigt", En: "Settled"}, {De: "Warum abgeschlossen", En: "Why it was closed"}},
 				Lines: func(ctx context.Context) ([][]any, error) { return s.matters(ctx, g.rows["request"]) }},
 			app.Part{What: words.T{De: "Nachrichten", En: "Messages"}, Count: len(g.rows["message"]), Rows: map[string][]int64{"message": g.rows["message"]}, Files: g.files,
-				Head:  []words.T{{De: "Wann", En: "When"}, {De: "Anfrage", En: "Request"}, {De: "Von", En: "From"}, {De: "Text", En: "Text"}},
+				Head:  []words.T{{De: "Wann", En: "When"}, {De: "Anfrage", En: "Request"}, {De: "Von", En: "From"}, {De: "Text", En: "Text"}, {De: "In Kopie", En: "Copied in"}, {De: "Darunter zitiert", En: "Quoted below it"}},
 				Lines: func(ctx context.Context) ([][]any, error) { return s.everyWord(ctx, c, g.rows["request"]) }})
 	}
 	if out.First, err = s.beforehand(ctx, c, rs); err != nil {
@@ -104,7 +104,7 @@ func (s *Service) contacts(ctx context.Context, ids []int64) (out [][]any, err e
 func (s *Service) matters(ctx context.Context, ids []int64) (out [][]any, err error) {
 	rs, err := s.list(ctx, `WHERE r.joined=0 AND r.id IN (`+numbers(ids)+`) ORDER BY r.id`)
 	for _, r := range rs {
-		out = append(out, []any{r.ID, r.Subject, r.Gist, r.UrgentWhy, r.At, r.DoneAt})
+		out = append(out, []any{r.ID, r.Subject, r.Gist, r.UrgentWhy, r.At, r.DoneAt, r.Why})
 	}
 	return out, err
 }
@@ -145,7 +145,11 @@ func (s *Service) everyWord(ctx context.Context, c Customer, ids []int64) (out [
 			if m.Dir == "in" || m.Dir == told {
 				text = strings.TrimSpace(text + "\n" + m.Signature)
 			}
-			out = append(out, []any{m.At, m.Request, by, text})
+			var also []string
+			for _, w := range m.Cc {
+				also = append(also, strings.TrimSpace(w.Name+" "+w.Address))
+			}
+			out = append(out, []any{m.At, m.Request, by, text, strings.Join(also, ", "), m.Quote})
 		}
 	}
 	return out, nil
@@ -232,10 +236,11 @@ func (s *Service) hangs(ctx context.Context, rs []Request, customers []int64) (h
 		q  string
 	}{
 		{&messages, `SELECT id FROM message WHERE request IN (` + in + `) ORDER BY id`},
-		// A price list went to others, too, or goes along with every answer on its topic.
+		// A price list went to others, too, lies ready for them, or goes along with every answer on its topic.
 		{&h.files, `SELECT DISTINCT f.value FROM message m, json_each(m.files) f JOIN kit_file k ON k.id=f.value WHERE m.request IN (` + in + `) AND m.files<>'[]'
 			AND NOT EXISTS (SELECT 1 FROM message o, json_each(o.files) x WHERE o.files<>'[]' AND x.value=f.value AND o.request NOT IN (` + in + `))
-			AND NOT EXISTS (SELECT 1 FROM topic t, json_each(t.files) x WHERE t.files<>'[]' AND x.value=f.value)`},
+			AND NOT EXISTS (SELECT 1 FROM topic t, json_each(t.files) x WHERE t.files<>'[]' AND x.value=f.value)
+			AND NOT EXISTS (SELECT 1 FROM proposal p, json_each(p.input,'$.files') x WHERE p.state IN ('open','later','timed') AND p.op='sendAnswer' AND x.value=f.value AND p.ref NOT IN (SELECT 'request/'||id FROM request WHERE id IN (` + in + `)))`},
 		{&lessons, `SELECT id FROM lesson WHERE request IN (` + in + `)`},
 		{&customers, `SELECT DISTINCT customer FROM request r WHERE id IN (` + in + `) AND customer NOT IN (` + numbers(customers) + `) AND NOT EXISTS (SELECT 1 FROM request o WHERE o.customer=r.customer AND o.id NOT IN (` + in + `))`},
 	} {
@@ -298,10 +303,10 @@ func (s *Service) loosen(ctx context.Context, h hanging) error {
 	return nil
 }
 
-// forget deletes requests for good with all that hangs on them.
-func (s *Service) forget(ctx context.Context, rs []Request) error {
+// forget deletes requests for good with all that hangs on them, and customers beside those they leave behind.
+func (s *Service) forget(ctx context.Context, rs []Request, customers ...int64) error {
 	return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
-		h, err := s.hangs(ctx, rs, nil)
+		h, err := s.hangs(ctx, rs, customers)
 		if err != nil {
 			return err
 		}

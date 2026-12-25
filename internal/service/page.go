@@ -132,8 +132,11 @@ func (s *Service) public(mux *http.ServeMux) {
 		}
 		return out, nil
 	})))
-	mux.HandleFunc("GET /ask/api/find", s.Limit(90, s.speak(s.whileOpen(func(ctx context.Context, r *http.Request) (any, error) {
-		l, err := s.fittingIn(ctx, who.From(ctx).Lang, first(r.URL.Query().Get("q"), 600), 3)
+	// Sent as a body: what someone types and has not sent yet stands in no server's log.
+	mux.HandleFunc("POST /ask/api/find", s.Limit(90, s.speak(s.whileOpen(func(ctx context.Context, r *http.Request) (any, error) {
+		var in struct{ Text string }
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		l, err := s.fittingIn(ctx, who.From(ctx).Lang, first(in.Text, 600), 3)
 		return map[string]any{"answers": l}, err
 	}))))
 	mux.HandleFunc("POST /ask/api/helped", s.Limit(12, s.speak(s.whileOpen(s.served))))
@@ -159,7 +162,7 @@ func (s *Service) public(mux *http.ServeMux) {
 func (s *Service) speak(f func(ctx context.Context, r *http.Request) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
-		ctx := who.With(r.Context(), who.Person{Via: who.Rule, Lang: words.Pick(r.Header.Get("Accept-Language"))})
+		ctx := visitor(r)
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method == http.MethodPost && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 			http.Error(w, "JSON only", http.StatusUnsupportedMediaType) // no other site's form gets in here
@@ -227,10 +230,16 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 	b := backOf(ms)
 	out.Unsent = !out.Shut && unsent(r, ms)
 	judged := false // whether what they said about our answer still holds
-	here := true    // whoever wrote last did so on this page. What we answer to a mail is for its sender, not for who has this link.
+	// Someone's data goes to the address that is theirs, and not to whoever typed it here.
+	here := !slices.Contains(of.Kinds, gate.Privacy) || r.Email == ""
+	out.ByMail = out.ByMail || !here
 	for _, m := range ms {
 		if m.Dir == "in" {
-			here, out.Rang = m.Via == string(ByPage), false
+			out.Rang = false
+			// From the first mail on, what we answer speaks of what stood in it: that is for its sender, not for who has this link.
+			if m.Via != string(ByPage) {
+				here, out.ByMail = false, out.ByMail || r.Email != ""
+			}
 		}
 		if m.Dir != between && m.Who == nil {
 			judged = m.Dir == "in"
@@ -290,11 +299,45 @@ func (s *Service) whileOpen(f func(ctx context.Context, r *http.Request) (any, e
 	}
 }
 
-// How many questions one address, and all of them together, ask on the page in an hour.
+// How many questions one address, one network with all it adds to them, and all of them together, ask on the page
+// in an hour, and how much goes on in one request.
 const (
 	mostAnHour  = 5
+	mostFromOne = 60
 	mostFromAll = 300
+	mostInOne   = 10
 )
+
+// lately counts the questions on the page within an hour: those of one mailbox or phone, and all of them.
+func (s *Service) lately(ctx context.Context, to string) (one, all int, err error) {
+	type from struct{ Email, Phone string }
+	l, err := store.All[from](ctx, s.DB, `SELECT c.email, c.phone FROM request r JOIN customer c ON c.id=r.customer WHERE r.channel='page' AND r.at>?`, store.Time(now().Add(-time.Hour)))
+	for _, x := range l {
+		if x.Phone == to || letter.Mailbox(x.Email) == letter.Mailbox(to) {
+			one++
+		}
+	}
+	return one, len(l), err
+}
+
+// mayAsk: anyone can type anyone's address or number here, and each question makes a mail to it, or a call. And each
+// costs a model's time, and someone here theirs.
+func (s *Service) mayAsk(ctx context.Context, to string) error {
+	one, all, err := s.lately(ctx, to)
+	switch {
+	case err != nil:
+		return err
+	case one >= mostAnHour:
+		return fault.New(429, "many-questions", "Von dort kamen gerade schon mehrere Fragen. | | In einer davon geht es weiter, oder in einer Stunde hier.", "Several questions have just come from there. | | Go on in one of them, or here in an hour.")
+	case all >= mostFromAll:
+		return veryMany()
+	}
+	return nil
+}
+
+func veryMany() error {
+	return fault.New(429, "very-many", "Gerade fragen hier sehr viele auf einmal. | | Eine Mail an uns geht nicht verloren.", "Very many people are asking here at once. | | A mail to us will not get lost.")
+}
 
 // newQuestion is what someone sends from the page, or their assistant for them.
 type newQuestion struct {
@@ -342,7 +385,7 @@ func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 	}
 	switch {
 	case tel != "":
-		if err := s.mayAsk(ctx, "phone", tel); err != nil {
+		if err := s.mayAsk(ctx, tel); err != nil {
 			return nil, err
 		}
 	case a == "":
@@ -351,13 +394,12 @@ func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 		if d := s.doubt(ctx, a, in.Sure); d != nil {
 			return d, nil
 		}
-		if err := s.mayAsk(ctx, "email", a); err != nil {
+		if err := s.mayAsk(ctx, a); err != nil {
 			return nil, err
 		}
 	}
-	// Each question costs a model's time, and someone here theirs.
-	if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM request WHERE channel='page' AND at>?`, store.Time(now().Add(-time.Hour))); err != nil || n >= mostFromAll {
-		return nil, fault.New(429, "very-many", "Gerade fragen hier sehr viele auf einmal. | | Eine Mail an uns geht nicht verloren.", "Very many people are asking here at once. | | A mail to us will not get lost.").With(err)
+	if !s.spend(ctx, "ask", 1, mostFromOne, time.Hour) {
+		return nil, veryMany()
 	}
 	var out Request
 	err := s.once(ctx, in.Key, func(ctx context.Context) (x int64, err error) {
@@ -375,15 +417,6 @@ func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 		out, err = s.itself(ctx, s.arrived(ctx, in.Key))
 	}
 	return map[string]string{"token": out.Token}, err
-}
-
-// mayAsk: anyone can type anyone's address or number here, and each question makes a mail to it, or a call.
-func (s *Service) mayAsk(ctx context.Context, by, value string) error {
-	n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM request r JOIN customer c ON c.id=r.customer WHERE c.`+by+`=? AND r.channel='page' AND r.at>?`, strings.ToLower(value), store.Time(now().Add(-time.Hour)))
-	if err != nil || n >= mostAnHour {
-		return fault.New(429, "many-questions", "Von dort kamen gerade schon mehrere Fragen. | | In einer davon geht es weiter, oder in einer Stunde hier.", "Several questions have just come from there. | | Go on in one of them, or here in an hour.").With(err)
-	}
-	return nil
 }
 
 // wantsCall puts before what someone wants that they left a number and no address, so whoever has it in
@@ -493,6 +526,19 @@ func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 			return nil
 		})
 	case in.Happy < 0 || in.Person || in.Text != "" || len(in.Files) > 0:
+		ms, bad := s.messages(ctx, x.ID)
+		if bad != nil {
+			return nil, bad
+		}
+		n, hour := 0, store.Time(now().Add(-time.Hour))
+		for _, m := range ms {
+			if m.Dir == "in" && m.Via == string(ByPage) && m.At > hour {
+				n++
+			}
+		}
+		if n >= mostInOne || !s.spend(ctx, "ask", 1, mostFromOne, time.Hour) {
+			return nil, fault.New(429, "much-at-once", "Das war viel auf einmal. | Alles bis hierhin ist angekommen. Was gerade geschrieben wurde, steht noch da. | Weiter geht es in einer Stunde, oder als Antwort auf unsere Mail.", "That was a lot at once. | All of it so far has arrived. What was just written still stands there. | It goes on in an hour, or as a reply to our mail.")
+		}
 		if in.Text == "" && len(in.Files) == 0 {
 			in.Text = words.T{De: "Ich möchte bitte mit einem Menschen schreiben.", En: "I would like to write with a person, please."}.In(who.From(ctx).Lang)
 			if !in.Person {
@@ -513,7 +559,7 @@ func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 			if err != nil {
 				return 0, err
 			}
-			x, err := s.open(ctx, came{who: mail.Who{Name: c.Name, Address: c.Email}, phone: c.Phone, channel: ByPage, text: in.Text, files: files, at: now(), request: x.ID})
+			x, err := s.open(ctx, came{who: mail.Who{Name: asker(x, ms), Address: c.Email}, phone: c.Phone, channel: ByPage, text: in.Text, files: files, at: now(), request: x.ID})
 			if err != nil || !in.Person && in.Happy >= 0 {
 				return x.ID, err
 			}

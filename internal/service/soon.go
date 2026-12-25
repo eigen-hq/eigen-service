@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -74,7 +75,7 @@ func (s *Service) stillOn(ctx context.Context) error {
 	}
 	// Nobody hears late that their question of last week arrived.
 	l, err := s.list(ctx, `WHERE (r.state='you' OR r.state='waiting' AND r.asks<>'') AND r.waits_since<>'' AND r.waits_since<? AND r.waits_since>? AND r.heard_at='' AND c.email<>'' AND r.channel IN ('mail','page')
-		AND NOT EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.dir IN ('out','between') AND m.state='leaving') ORDER BY r.waits_since LIMIT 30`,
+		AND NOT EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND (m.dir IN ('out','between') AND m.state='leaving' OR m.dir='in' AND m.via IN ('doubt','talk'))) ORDER BY r.waits_since LIMIT 30`,
 		store.Time(now().Add(-time.Duration(hours)*time.Hour)), store.Time(now().Add(-time.Duration(hours+24)*time.Hour)))
 	if err != nil || len(l) == 0 {
 		return err
@@ -116,15 +117,20 @@ func (s *Service) sayOnIt(ctx context.Context, r Request) error {
 			lang = s.Lang()
 		}
 	}
+	// Whoever writes ten times hears it once a day. So does someone whose address another one keeps typing.
+	if n, err := s.wroteTo(ctx, r.Email, "rule"); err != nil || n > 0 {
+		return errors.Join(err, s.DB.Update(ctx, "request", r.ID, store.Set{"heard_at": store.Now()}))
+	}
 	return s.act(ctx, "sayOnIt", words.T{De: "Bescheid gegeben, dass jemand dran ist", En: "Said that someone is on it"}, func(ctx context.Context) error {
 		return s.word(ctx, r, store.Set{"author": "rule", "text": fmt.Sprintf(onIt[lang], r.ID), "signature": strings.TrimSpace(s.Company(ctx) + "\n\n" + s.way(ctx, r))}, now())
 	})
 }
 
 // subject is what stands above a mail about their message. Who asked on the page gave none; their words do
-// not go in its place, since the address may be someone else's.
-func (s *Service) subject(ctx context.Context, r Request, m Message) string {
-	if said := orElse(m.Subject, r.Subject); said != "" {
+// not go in its place, since the address may be someone else's. Where nobody read the mail, neither do those
+// of anyone who only says who they are.
+func (s *Service) subject(ctx context.Context, r Request, m Message, unread bool) string {
+	if said := orElse(m.Subject, r.Subject); said != "" && !(unread && m.claimed()) {
 		return letter.WithNumber(said, r.ID)
 	}
 	return letter.Begins(words.T{De: "Antwort von " + s.Company(ctx), En: "An answer from " + s.Company(ctx)}.In(orElse(r.Lang, s.Lang())), r.ID)
@@ -140,11 +146,12 @@ func (s *Service) word(ctx context.Context, r Request, set store.Set, leaves tim
 	if err != nil {
 		return err
 	}
+	unread := set["author"] != "person"
 	maps.Copy(set, store.Set{"request": r.ID, "dir": between, "via": "mail", "mail_id": mail.NewID(box.Address), "topic": 0,
-		"state": "leaving", "send_at": store.Time(leaves), "at": store.Now(), "subject": s.subject(ctx, r, Message{})})
+		"state": "leaving", "send_at": store.Time(leaves), "at": store.Now(), "subject": s.subject(ctx, r, Message{}, unread)})
 	for _, m := range ms {
 		if m.Dir == "in" && m.MailID != "" {
-			set["refs"], set["subject"] = append(append([]string{}, m.Refs...), m.MailID), s.subject(ctx, r, m)
+			set["refs"], set["subject"] = append(append([]string{}, m.Refs...), m.MailID), s.subject(ctx, r, m, unread)
 		}
 	}
 	return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {

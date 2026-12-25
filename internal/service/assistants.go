@@ -11,7 +11,6 @@ import (
 
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/who"
-	"github.com/eigen-hq/eigen-kit/words"
 )
 
 // People have assistants ask for them (S-15). An assistant gets here what the page gives anyone: the
@@ -82,7 +81,7 @@ func (s *Service) forAssistants() http.HandlerFunc {
 		return x
 	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true})
 	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := who.With(r.Context(), who.Person{Via: who.Rule, Lang: words.Pick(r.Header.Get("Accept-Language"))})
+		ctx := visitor(r)
 		if hs, err := s.house(ctx); err != nil || !hs.Page {
 			http.NotFound(w, r)
 			return
@@ -119,7 +118,7 @@ type writeMoreIn struct {
 func give[I any](x *mcp.Server, ctx context.Context, name, about string, reads bool, f func(ctx context.Context, in I) (any, error)) {
 	mcp.AddTool(x, &mcp.Tool{Name: name, Description: about, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: reads, DestructiveHint: new(bool)}},
 		func(c context.Context, _ *mcp.CallToolRequest, in I) (*mcp.CallToolResult, any, error) {
-			out, err := f(who.With(c, who.From(ctx)), in)
+			out, err := f(context.WithValue(who.With(c, who.From(ctx)), networkKey{}, ctx.Value(networkKey{})), in)
 			if err != nil {
 				raw, _ := json.Marshal(fault.Of(err).Say(who.From(ctx).Lang))
 				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: string(raw)}}}, nil, nil

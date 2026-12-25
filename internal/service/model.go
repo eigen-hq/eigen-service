@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -139,7 +140,7 @@ type Message struct {
 	Who       *mail.Who    `json:"who,omitempty" db:"who,json" jsonschema:"of asked and told: whom we asked, or who wrote back"`
 	BySub     string       `json:"-" db:"by_sub"`
 	ByName    string       `json:"byName,omitempty" db:"by_name"`
-	Via       string       `json:"via,omitempty" jsonschema:"mail, page or phone; of a note: talk when an AI wrote it down in a talk with them"`
+	Via       string       `json:"via,omitempty" jsonschema:"mail, page or phone; form: a website's form, or anyone's server, wrote it for them; doubt: the sender is not proved; of a note: talk when an AI wrote it down in a talk with them"`
 	Text      string       `json:"text"`
 	Ours      string       `json:"ours,omitempty" jsonschema:"the same in the company's language, where it was written in another one"`
 	Cc        []mail.Who   `json:"cc,omitempty" db:"cc,json" jsonschema:"who else got it"`
@@ -165,11 +166,43 @@ type Message struct {
 	At        string       `json:"at"`
 }
 
+// claimed: whoever wrote it only says who they are. Anyone types anyone's address on the page and in a website's form,
+// and what an AI took down it may have read in a stranger's mail.
+func (m Message) claimed() bool {
+	return m.Via == string(ByPage) || m.Via == byForm || m.Via == doubtful || m.Via == relayed
+}
+
+// asker is how we name whoever asks where they may read it: on the page as they named themselves there. The name we
+// know for an address is not told to whoever types it.
+func asker(r Request, ms []Message) string {
+	if r.Channel != ByPage || len(ms) == 0 || slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "in" && !m.claimed() }) {
+		return r.Name
+	}
+	return ms[0].ByName
+}
+
+// self is how whoever writes names themselves; empty: they gave no name. What leaves without anyone reading it names
+// them so. The name we keep about them may be the word of an AI that read a stranger's mail.
+func self(ms []Message) (name string) {
+	for _, m := range ms {
+		if m.Dir == "in" && m.Via != relayed {
+			name = m.ByName
+		}
+	}
+	if strings.Contains(name, "@") {
+		return ""
+	}
+	return name
+}
+
 func (s *Service) messages(ctx context.Context, request int64) ([]Message, error) {
 	l, err := store.All[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? ORDER BY id`, request)
 	for i, m := range l {
 		for _, id := range m.FileIDs {
 			f, err := s.Files.Get(ctx, id)
+			if err != nil && fault.Of(err).Status == 404 { // deleted since: that locks nobody out of the conversation
+				f, err = files.File{ID: id, Name: words.T{De: "gelöschte Datei", En: "deleted file"}.In(s.Lang())}, nil
+			}
 			if err != nil {
 				return l, err
 			}

@@ -43,6 +43,10 @@ type Topic struct {
 	Next       string       `json:"next,omitempty" db:"-" jsonschema:"what a person still has to do about what was just changed"`
 }
 
+// out: a person said yes to its text going to customers without anyone reading each answer. Confirmed alone is not
+// enough for that: what an AI wrote in a talk counts as confirmed because someone reads the answers (S-12).
+func (t Topic) out() bool { return t.Released && (t.Alone || t.Shown) }
+
 // TopicLife is a topic with how it goes.
 type TopicLife struct {
 	Topic
@@ -447,11 +451,14 @@ func (s *Service) past(ctx context.Context, topic int64) ([]gate.Past, error) {
 		Draft string `json:"draft"`
 		Happy int    `json:"happy"`
 		At    string `json:"at"`
+		Told  bool   `json:"told"` // a colleague had to tell it something first
 	}
-	l, err := store.All[p](ctx, s.DB, `SELECT m.text, m.draft, r.happy, m.at FROM message m JOIN request r ON r.id=m.request WHERE m.topic=? AND m.dir='out' AND m.draft<>'' ORDER BY m.at DESC, m.id DESC LIMIT 40`, topic)
+	l, err := store.All[p](ctx, s.DB, `SELECT m.text, m.draft, r.happy, m.at,
+		EXISTS (SELECT 1 FROM message n WHERE n.request=m.request AND n.dir='note' AND n.author='person' AND n.id<m.id AND NOT EXISTS (SELECT 1 FROM message o WHERE o.request=m.request AND o.dir='out' AND o.id>n.id AND o.id<m.id)) AS told
+		FROM message m JOIN request r ON r.id=m.request WHERE m.topic=? AND m.dir='out' AND m.draft<>'' ORDER BY m.at DESC, m.id DESC LIMIT 40`, topic)
 	var out []gate.Past
 	for _, x := range l {
-		out = append(out, gate.Past{Changed: changed(x.Draft, x.Text), Unhappy: x.Happy < 0, At: store.Parse(x.At)})
+		out = append(out, gate.Past{Changed: x.Told || changed(x.Draft, x.Text), Unhappy: x.Happy < 0, At: store.Parse(x.At)})
 	}
 	return out, err
 }

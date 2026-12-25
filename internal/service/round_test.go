@@ -38,6 +38,9 @@ func TestAnotherLanguage(t *testing.T) {
 			x.Lang, x.Ours = "fr", "Hallo, was kostet der Versand?"
 			return "answer", x, ""
 		}
+		if q.what == "translate" { // what it says is not left to whoever wrote it
+			return "answer", translated{"Hallo Lena, der Versand kostet 4,90 €."}, ""
+		}
 		a := writeIn{Text: "Bonjour Lena, la livraison coûte 4,90 €.", Topics: []int64{ship.ID}}
 		if asked++; asked > 1 {
 			a.Ours = "Hallo Lena, der Versand kostet 4,90 €."
@@ -181,7 +184,7 @@ func TestTheAnswerBeforeTheQuestion(t *testing.T) {
 	w.topic("Rabatte", "Händler bekommen 20 % Rabatt auf den Versand.", false)
 	srv := httptest.NewServer(w.s.Handler())
 	defer srv.Close()
-	if st := w.web(srv, "GET", "/ask/api/find?q=Versand", nil, nil); st != 404 {
+	if st := w.web(srv, "POST", "/ask/api/find", map[string]any{"text": "Versand"}, nil); st != 404 {
 		t.Fatal("closed page", st)
 	}
 	if _, st := w.upload(srv, "a.png", png); st != 404 {
@@ -190,19 +193,19 @@ func TestTheAnswerBeforeTheQuestion(t *testing.T) {
 	w.ok(w.s.DB.Update(w.ctx, "house", 1, store.Set{"page": true}))
 	var found struct{ Answers []Shown }
 	find := func(q string) []Shown {
-		if st := w.web(srv, "GET", "/ask/api/find?q="+q, nil, &found); st != 200 {
+		if st := w.web(srv, "POST", "/ask/api/find", map[string]any{"text": q}, &found); st != 200 {
 			t.Fatal(st)
 		}
 		return found.Answers
 	}
-	if l := find("Was+kostet+der+Versand"); len(l) != 0 {
+	if l := find("Was kostet der Versand"); len(l) != 0 {
 		t.Fatalf("nobody put it there: %+v", l)
 	}
 	do[Topic](w, "showTopic", map[string]any{"topic": ship.ID})
-	if l := find("Was+kostet+der+Versand"); len(l) != 1 || l[0].Topic != ship.ID || l[0].Text != shipping {
+	if l := find("Was kostet der Versand"); len(l) != 1 || l[0].Topic != ship.ID || l[0].Text != shipping {
 		t.Fatalf("%+v", l)
 	}
-	if l := find("Kann+ich+mein+Rad+versichern"); len(l) != 0 {
+	if l := find("Kann ich mein Rad versichern"); len(l) != 0 {
 		t.Fatalf("that is about something else: %+v", l)
 	}
 	w.web(srv, "POST", "/ask/api/helped", map[string]any{"topic": ship.ID}, nil)
@@ -486,7 +489,7 @@ func TestWhereItGoes(t *testing.T) {
 	w.idle()
 	x := w.only()
 	do[Prepared](w, "prepareAnswer", map[string]any{"request": x.Request.ID, "text": "Ab 80 €."})
-	if x = w.only(); len(x.Cards) != 1 || x.Check.To != "lena@kunde.example" || !x.Check.Typed {
+	if x = w.only(); len(x.Cards) != 1 || x.Check.To != "lena@kunde.example" || x.Check.Typed != "page" {
 		t.Fatalf("%+v", x.Check)
 	}
 	do[Customer](w, "changeAddress", map[string]any{"customer": x.Customer.ID, "email": "lena.vogt@kunde.example"})
@@ -494,7 +497,7 @@ func TestWhereItGoes(t *testing.T) {
 		t.Fatalf("%+v", x.Check)
 	}
 	w.mail("lena.vogt@kunde.example", "Versand", "Bin ich hier richtig?", x.Messages[0].MailID)
-	if x = w.only(); x.Check != nil && x.Check.Typed {
+	if x = w.only(); x.Check != nil && x.Check.Typed != "" {
 		t.Fatalf("a mail came from there: %+v", x.Check)
 	}
 }
@@ -535,7 +538,7 @@ func TestAWordInTheMeantime(t *testing.T) {
 	if x.Request.State != You || x.Request.WaitsSince == "" || len(x.Cards) != 1 || strings.Contains(string(x.Cards[0].Input), "48111") || m.Dir != between || m.Author != "person" || !strings.Contains(m.Text, "48111") {
 		t.Fatalf("they still wait, and the task is still there: %+v %s %+v", x.Request, x.Cards[0].Input, m)
 	}
-	if s := w.s.talkOf(x.Request, x.Messages); !strings.Contains(s, "in the meantime") {
+	if s := w.s.talkOf(x.Messages, true); !strings.Contains(s, "in the meantime") {
 		t.Fatal("the answer does not know what was said", s)
 	}
 	w.ok(w.s.DB.Update(w.ctx, "customer", x.Customer.ID, store.Set{"email": ""}))

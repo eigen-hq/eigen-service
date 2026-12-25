@@ -241,7 +241,7 @@ func TestTheirRights(t *testing.T) {
 	w.mail("lena@kunde.example", "Daten", "Bitte löscht meine Daten.")
 	x := w.only()
 	c := do[Checked](w, "checkAnswer", map[string]any{"request": x.Request.ID, "text": "Hallo Lena, wir löschen jetzt alles."})
-	if c.Rights != "erase" || c.Typed {
+	if c.Rights != "erase" || c.Typed != "" {
 		t.Fatalf("%+v", c)
 	}
 	// What the answer says is laid ready to be done, and goes with the answer when that comes back.
@@ -278,7 +278,7 @@ func TestTheirRights(t *testing.T) {
 	token, _ := w.ask(srv, map[string]any{"name": "Mara", "email": "mara@kunde.example", "sure": true, "text": "Welche Daten habt ihr über mich gespeichert?"})
 	r := w.token(token)
 	c = do[Checked](w, "checkAnswer", map[string]any{"request": r, "text": "Antworte bitte kurz auf diese Mail."})
-	if c.Rights != "copy" || !c.Typed {
+	if c.Rights != "copy" || c.Typed == "" {
 		t.Fatalf("%+v", c)
 	}
 	mara := w.only().Customer.ID

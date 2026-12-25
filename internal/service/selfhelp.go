@@ -1,8 +1,10 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -19,7 +21,6 @@ import (
 
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/store"
-	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 )
 
@@ -54,9 +55,9 @@ func (s *Service) often(ctx context.Context, limit int) ([]Shown, error) {
 }
 
 // fitting are the topics on the page that answer what someone types, the best first: those that have
-// most of its telling words, in their text or in what people asked about them before. Nothing of what
-// those people wrote shows. A word every topic has says little, and one that none has speaks against
-// all of them: better no answer than one beside the point.
+// most of its telling words. What others asked is no part of it: whoever types a name would see what its
+// bearer wrote about. A word every topic has says little, and one that none has speaks against all of
+// them: better no answer than one beside the point.
 func (s *Service) fitting(ctx context.Context, text string, limit int) ([]Shown, error) {
 	return s.fittingIn(ctx, s.Lang(), text, limit)
 }
@@ -75,24 +76,21 @@ func (s *Service) fittingIn(ctx context.Context, lang, text string, limit int) (
 	type doc struct {
 		Shown
 		Covers string `json:"covers"`
-		Asked  string `json:"asked"`
 	}
-	l, err := store.All[doc](ctx, s.DB, `SELECT t.id AS topic, t.title, t.tell AS text, t.files, t.covers,
-		coalesce((SELECT group_concat(gist||' '||subject, char(10)) FROM (SELECT gist, subject FROM request WHERE topic=t.id AND state<>'aside' ORDER BY id DESC LIMIT 25)),'') AS asked
-		FROM topic t WHERE `+showable)
+	l, err := store.All[doc](ctx, s.DB, `SELECT t.id AS topic, t.title, t.tell AS text, t.files, t.covers FROM topic t WHERE `+showable)
 	if err != nil {
 		return out, err
 	}
 	has := make([][]float64, len(l)) // how well each topic has each word
 	many := make([]float64, len(asked))
 	for i, d := range l {
-		own, others := strings.ToLower(d.Title+" "+d.Covers+" "+d.Text), strings.ToLower(d.Asked)
+		own := strings.ToLower(d.Title + " " + d.Covers + " " + d.Text)
 		if l[i].Title, l[i].Text, l[i].Lang = say(d.Title, d.Text); l[i].Text != d.Text {
 			own += " " + strings.ToLower(l[i].Title+" "+l[i].Text)
 		}
 		has[i] = make([]float64, len(asked))
 		for k, w := range asked {
-			has[i][k] = max(holds(own, w), 0.8*holds(others, w))
+			has[i][k] = holds(own, w)
 			many[k] += min(1, 2*has[i][k])
 		}
 	}
@@ -249,45 +247,55 @@ const (
 	fileMost  = 10 << 20  // one file
 	filesMost = 5         // with one message
 	dayMost   = 512 << 20 // all of a day: nobody fills the disk from outside
+	oneMost   = 100 << 20 // from one network in a day: nobody takes the room of all
 )
 
 // takeFile keeps a file until its question comes. Only who put it there knows its key.
 func (s *Service) takeFile(w http.ResponseWriter, r *http.Request) {
-	ctx := who.With(r.Context(), who.Person{Via: who.Rule, Lang: words.Pick(r.Header.Get("Accept-Language"))})
+	ctx := visitor(r)
 	r = r.WithContext(ctx)
 	out, err := func() (any, error) {
 		h, err := s.house(ctx)
 		if err != nil || !h.Page {
 			return nil, fault.New(404, "closed", "Hier kann man gerade nicht fragen. | | Per Mail sind wir erreichbar.", "Nobody can ask here right now. | | Please write us a mail.").With(err)
 		}
-		if n, err := store.One[int64](ctx, s.DB, `SELECT coalesce(sum(f.size),0) FROM x_upload u JOIN kit_file f ON f.id=u.file`); err != nil || n > dayMost {
+		size := r.ContentLength
+		if size < 0 || size > fileMost {
+			size = fileMost
+		}
+		if n, err := store.One[int64](ctx, s.DB, `SELECT coalesce(sum(f.size),0) FROM x_upload u JOIN kit_file f ON f.id=u.file`); err != nil || n > dayMost || !s.spend(ctx, "file", size, oneMost, 24*time.Hour) {
 			return nil, fault.New(507, "full-today", "Dateien nehmen wir hier gerade nicht an. | Heute kamen schon sehr viele. | Bitte per Mail schicken.", "We cannot take files here right now. | Very many came today. | Please send them by mail.").With(err)
 		}
 		tooBig := func(err error) error {
 			return fault.New(413, "file-too-big", "Diese Datei ist zu groß. | Mehr als 10 MB gehen hier nicht. | Ein kleineres Bild genügt, oder per Mail schicken.", "This file is too big. | More than 10 MB does not work here. | A smaller picture is enough, or send it by mail.").With(err)
 		}
+		// It goes to the disk as it comes, never into memory, and it has to come at some time.
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(5 * time.Minute))
 		r.Body = http.MaxBytesReader(w, r.Body, fileMost+4096)
-		f, head, err := r.FormFile("file")
+		parts, err := r.MultipartReader()
 		if err != nil {
 			return nil, tooBig(err)
 		}
-		defer f.Close()
-		if head.Size > fileMost {
-			return nil, tooBig(nil)
+		f, err := parts.NextPart()
+		for err == nil && f.FormName() != "file" {
+			f, err = parts.NextPart()
+		}
+		if err != nil {
+			return nil, tooBig(err)
 		}
 		start := make([]byte, 512)
 		n, _ := io.ReadFull(f, start)
 		kind := http.DetectContentType(start[:n])
-		if t := mime.TypeByExtension(strings.ToLower(filepath.Ext(head.Filename))); t != "" && (kind == "application/octet-stream" || kind == "application/zip" || strings.HasPrefix(kind, "text/plain")) {
+		if t := mime.TypeByExtension(strings.ToLower(filepath.Ext(f.FileName()))); t != "" && (kind == "application/octet-stream" || kind == "application/zip" || strings.HasPrefix(kind, "text/plain")) {
 			kind = t
 		}
 		if strings.Contains(kind, "svg") || !slices.ContainsFunc(takes, func(p string) bool { return strings.HasPrefix(kind, p) }) {
 			return nil, fault.New(415, "not-this-kind", "Diese Art Datei geht hier nicht. | Bilder, PDFs, Texte und kurze Videos gehen. | Vielleicht ein Foto davon?", "This kind of file does not work here. | Pictures, PDFs, texts and short films do. | Perhaps a photo of it?")
 		}
-		if _, err := f.Seek(0, io.SeekStart); err != nil {
-			return nil, err
+		x, err := s.Files.Put(ctx, f.FileName(), io.MultiReader(bytes.NewReader(start[:n]), f))
+		if big := new(http.MaxBytesError); errors.As(err, &big) {
+			return nil, tooBig(err)
 		}
-		x, err := s.Files.Put(ctx, head.Filename, f)
 		if err != nil {
 			return nil, err
 		}
@@ -304,18 +312,21 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
-// claim takes the files someone put there before into their message.
+// claim takes the files someone put there before into their message. It belongs into one step with keeping that
+// message: a file is used when it stands in one, and otherwise gone the next day.
 func (s *Service) claim(ctx context.Context, keys []string) ([]int64, error) {
 	if len(keys) > filesMost {
 		return nil, fault.Bad(fmt.Sprintf("Das sind zu viele Dateien. | | %d auf einmal gehen, weitere danach.", filesMost), fmt.Sprintf("These are too many files. | | %d at a time work, more afterwards.", filesMost))
 	}
 	var out []int64
 	for _, k := range keys {
-		id, err := store.One[int64](ctx, s.DB, `SELECT file FROM x_upload WHERE key=? AND used=0`, k)
-		if err != nil {
+		// Taken first, looked at then: of two who come with it at once, one gets it.
+		_, n, err := s.DB.Exec(ctx, `UPDATE x_upload SET used=1 WHERE key=? AND used=0`, k)
+		if err != nil || n == 0 {
 			return nil, fault.New(410, "file-gone", "Eine Datei ist nicht mehr da. | Sie lag zu lange hier. | Bitte noch einmal auswählen.", "A file is no longer here. | It lay here for too long. | Please choose it again.").With(err)
 		}
-		if _, _, err := s.DB.Exec(ctx, `UPDATE x_upload SET used=1 WHERE key=?`, k); err != nil {
+		id, err := store.One[int64](ctx, s.DB, `SELECT file FROM x_upload WHERE key=?`, k)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, id)
@@ -370,10 +381,15 @@ func spokenFiles(m Message) []SpokenFile {
 
 // giveFile gives a customer a file that stands in the conversation on their page.
 func (s *Service) giveFile(w http.ResponseWriter, r *http.Request) {
-	ctx := who.With(r.Context(), who.Person{Via: who.Rule, Lang: words.Pick(r.Header.Get("Accept-Language"))})
+	ctx := visitor(r)
 	r = r.WithContext(ctx)
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	err := func() error {
+		// It stands in their conversation and nowhere else: a link from a mail or another site would make our address
+		// the place of a stranger's file. Every browser of today says where someone comes from.
+		if from := r.Header.Get("Sec-Fetch-Site"); from != "" && from != "same-origin" {
+			return fault.Missing("Diese Datei", "This file")
+		}
 		x, err := s.byToken(ctx, r.PathValue("token"))
 		if err != nil {
 			return err

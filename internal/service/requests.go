@@ -239,13 +239,14 @@ type addressIn struct {
 	Email    string `json:"email"`
 }
 
+// numbers writes numbers for IN and NOT IN. None is -1: a 0 stands for "none" in some columns, and would find them all.
 func numbers(ids []int64) string {
 	out := make([]string, len(ids))
 	for i, id := range ids {
 		out[i] = itoa(id)
 	}
 	if len(out) == 0 {
-		return "0"
+		return "-1"
 	}
 	return strings.Join(out, ",")
 }
@@ -349,6 +350,7 @@ type came struct {
 	quiet            bool     // from long ago: nobody waits for an answer
 	relayed          bool     // an AI wrote it down: what comes of it waits for a person (S-12)
 	doubtful         bool     // see letter.Doubtful
+	form             bool     // see letter.Form
 	shut             bool     // nobody here can open it: a person looks into the mailbox
 	lost             []string // attachments that are not here
 }
@@ -368,6 +370,9 @@ func (s *Service) person(ctx context.Context, c came) (Customer, error) {
 		x, err = s.customer(ctx, c.known)
 	} else {
 		x, err = store.One[Customer](ctx, s.DB, `SELECT * FROM customer WHERE `+q+` LIMIT 1`, arg)
+	}
+	if err == nil && (c.channel == ByPage || c.form || c.doubtful) {
+		return x, nil // anyone types anyone's address: that is no reason to change what we know of them
 	}
 	if err == nil {
 		set := store.Set{}
@@ -444,11 +449,17 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 		if c.refs == nil {
 			c.refs = []string{}
 		}
-		via := string(c.channel)
-		if c.relayed {
+		via, by := string(c.channel), p.Called()
+		switch {
+		case c.relayed:
 			via = relayed
-		} else if c.doubtful {
+		case c.doubtful:
 			via = doubtful
+		case c.form:
+			via = byForm
+		}
+		if !c.relayed && (c.channel == ByPage || c.channel == ByMail) { // as they name themselves: see asker and self
+			by = orElse(c.who.Name, c.who.Address)
 		}
 		if c.cc == nil {
 			c.cc = []mail.Who{}
@@ -456,7 +467,7 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 		if c.lost == nil {
 			c.lost = []string{}
 		}
-		if _, err := s.DB.Insert(ctx, "message", store.Set{"request": c.request, "dir": "in", "author": "customer", "by_name": p.Called(), "via": via, "text": c.text, "signature": c.signature, "quote": c.quote,
+		if _, err := s.DB.Insert(ctx, "message", store.Set{"request": c.request, "dir": "in", "author": "customer", "by_name": by, "via": via, "text": c.text, "signature": c.signature, "quote": c.quote,
 			"subject": c.subject, "files": c.files, "lost": c.lost, "cc": c.cc, "mail_id": c.id, "refs": c.refs, "at": at}); err != nil {
 			return err
 		}
@@ -489,7 +500,7 @@ func (s *Service) reindex(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	ts, err := store.All[string](ctx, s.DB, `SELECT text||char(10)||ours FROM message WHERE request=? ORDER BY id`, id)
+	ts, err := store.All[string](ctx, s.DB, `SELECT text||char(10)||ours||char(10)||cc FROM message WHERE request=? ORDER BY id`, id)
 	if err != nil {
 		return err
 	}

@@ -196,7 +196,7 @@
     {#each asked.turns as x, i (i)}
       <li class="said" class:mine={x.mine}>
         <p class="by small">{by(x)}, {day(x.at)}, {time(x.at)}</p>
-        <div class="bub">{#each parts(x.text) as p, k (k)}{#if k % 2}<a href={p} rel="noreferrer" target="_blank">{p}</a>{:else}{p}{/if}{/each}{#if x.files?.length}<ul class="files">{#each x.files as f (f.id)}{@const at = `/ask/api/at/${token}/file/${f.id}`}<li>{#if f.mime.startsWith("image/")}<a href={at} target="_blank" rel="noreferrer"><img src={at} alt={f.name} loading="lazy" /></a>{:else}<a class="file" href={at} target="_blank" rel="noreferrer"><Icon name="clip" size={14} />{f.name}</a>{/if}</li>{/each}</ul>{/if}</div>
+        <div class="bub">{#each x.mine ? [x.text] : parts(x.text) as p, k (k)}{#if k % 2}<a href={p} rel="noreferrer" target="_blank">{p}</a>{:else}{p}{/if}{/each}{#if x.files?.length}<ul class="files">{#each x.files as f (f.id)}{@const at = `/ask/api/at/${token}/file/${f.id}`}<li>{#if f.mime.startsWith("image/")}<a href={at} target="_blank" rel="noreferrer"><img src={at} alt={f.name} loading="lazy" /></a>{:else}<a class="file" href={at} target="_blank" rel="noreferrer"><Icon name="clip" size={14} />{f.name}</a>{/if}</li>{/each}</ul>{/if}</div>
       </li>
     {/each}
     {#if wait4 && !asked.shut}

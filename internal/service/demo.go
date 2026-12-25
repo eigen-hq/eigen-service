@@ -658,6 +658,8 @@ func demoThink(q thought) (string, any, string) {
 		return "answer", kept{Keep: true, What: first(what, 160), Tell: strings.TrimSpace(m[3] + " " + what)}, ""
 	case "gather":
 		return "answer", demoFound(q.text), ""
+	case "translate":
+		return "answer", translated{}, ""
 	case "cause":
 		return "answer", Cause{Cause: "Viele fragen dasselbe, der Grund steht in keiner der Anfragen.", End: "Die Antwort sichtbar auf die Website schreiben."}, ""
 	}

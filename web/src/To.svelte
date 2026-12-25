@@ -11,7 +11,7 @@
 {#if check?.to || copies.length}
   <ul>
     {#if check?.to}
-      <li class:new={check.was}><Icon name={check.was ? "warn" : "mail"} size={14} /><span>{#if check.was}{t("An die neue Adresse", "To the new address")} <b>{check.to}</b>{t(`, bisher ${check.was}`, `, so far ${check.was}`)}{:else}{t("An", "To")} {check.to}{/if}{#if check.typed}<span class="t2">{t(", auf eurer Seite eingetippt und nicht bestätigt", ", typed on your page and not confirmed")}</span>{/if}</span></li>
+      <li class:new={check.was}><Icon name={check.was ? "warn" : "mail"} size={14} /><span>{#if check.was}{t("An die neue Adresse", "To the new address")} <b>{check.to}</b>{t(`, bisher ${check.was}`, `, so far ${check.was}`)}{:else}{t("An", "To")} {check.to}{/if}{#if check.typed}<span class="t2">{check.typed === "page" ? t(", auf eurer Seite eingetippt und nicht bestätigt. Wer das war, liest die Antwort dort mit", ", typed on your page and not confirmed. Whoever did that reads the answer there") : t(", in ein Formular eingetippt und nicht bestätigt", ", typed into a form and not confirmed")}</span>{/if}</span></li>
     {/if}
     {#if copies.length}
       <li><Icon name="team" size={14} /><span>{only ? t(`Nur an ${first(name)}`, `Only to ${first(name)}`) : t(`Kopie an ${copies.map((c) => c.name || c.address).join(", ")}`, `Copy to ${copies.map((c) => c.name || c.address).join(", ")}`)}</span>{#if flip}<button type="button" class="lk" onclick={flip}>{only ? t("Doch mit Kopie", "With the copy after all") : t(`Nur an ${first(name)}`, `Only to ${first(name)}`)}</button>{/if}</li>

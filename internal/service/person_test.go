@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/store"
@@ -58,5 +59,35 @@ func TestWhatThereIsAboutSomebody(t *testing.T) {
 	w.forget(x.Customer.ID)
 	if _, err := w.s.Files.Get(w.ctx, file); err == nil {
 		t.Error("what they sent is still there")
+	}
+}
+
+// Whoever has no request any more goes alone: nobody else is taken along, and not before a week, so that an address
+// put right can still be undone.
+func TestWhoHasNoRequestLeft(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	w.mail("lena@alt.example", "Versand", "Ab wann ist der Versand umsonst?")
+	lena := w.only().Customer.ID
+	w.mail("mara@kunde.example", "Versand", "Und wie lange dauert er?")
+	id := do[Request](w, "createRequest", map[string]any{"text": "Hat angerufen", "email": "lena@neu.example"}).ID
+	do[any](w, "changeAddress", map[string]any{"customer": lena, "email": "lena@neu.example"})
+	left := func() int64 {
+		w.Helper()
+		w.ok(w.s.forgetOld(w.s.rule(w.ctx)))
+		n, err := store.One[int64](w.ctx, w.s.DB, `SELECT count(*) FROM customer`)
+		w.ok(err)
+		return n
+	}
+	if n := left(); n != 3 {
+		t.Fatalf("%d customers", n)
+	}
+	defer func(was func() time.Time) { now = was }(now)
+	now = func() time.Time { return time.Now().AddDate(0, 0, 8) }
+	if n := left(); n != 2 {
+		t.Fatalf("%d customers", n)
+	}
+	if rs := do[Requests](w, "findRequests", map[string]any{}).Requests; len(rs) != 3 || id == 0 {
+		t.Fatalf("%d requests are left", len(rs))
 	}
 }

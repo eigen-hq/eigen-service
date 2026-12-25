@@ -2563,7 +2563,7 @@ export interface operations {
                     "application/json": {
                         facts: {
                             text: string;
-                            /** @description money, percent, date, time, weekday, span, number, link, mail, phone, code or free */
+                            /** @description money, percent, date, time, weekday, span, number, link, mail, phone, account, code or free */
                             kind: string;
                             /** @description where it stands in the answer, in UTF-16 units */
                             start: number;
@@ -2610,8 +2610,8 @@ export interface operations {
                         to?: string;
                         /** @description their address so far, where this answer goes to another one */
                         was?: string;
-                        /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
-                        typed?: boolean;
+                        /** @description someone only typed that address, and nothing ever came from it: nobody knows whether it is theirs. page: on our public page, and whoever did reads this answer there; form: into a form on a website */
+                        typed?: string;
                         /** @description they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are */
                         rights?: string;
                         /** @description what goes along */
@@ -4309,7 +4309,7 @@ export interface operations {
                                 address: string;
                             };
                             byName?: string;
-                            /** @description mail, page or phone; of a note: talk when an AI wrote it down in a talk with them */
+                            /** @description mail, page or phone; form: a website's form, or anyone's server, wrote it for them; doubt: the sender is not proved; of a note: talk when an AI wrote it down in a talk with them */
                             via?: string;
                             text: string;
                             /** @description the same in the company's language, where it was written in another one */
@@ -4402,7 +4402,7 @@ export interface operations {
                         check?: {
                             facts: {
                                 text: string;
-                                /** @description money, percent, date, time, weekday, span, number, link, mail, phone, code or free */
+                                /** @description money, percent, date, time, weekday, span, number, link, mail, phone, account, code or free */
                                 kind: string;
                                 /** @description where it stands in the answer, in UTF-16 units */
                                 start: number;
@@ -4449,8 +4449,8 @@ export interface operations {
                             to?: string;
                             /** @description their address so far, where this answer goes to another one */
                             was?: string;
-                            /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
-                            typed?: boolean;
+                            /** @description someone only typed that address, and nothing ever came from it: nobody knows whether it is theirs. page: on our public page, and whoever did reads this answer there; form: into a form on a website */
+                            typed?: string;
                             /** @description they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are */
                             rights?: string;
                             /** @description what goes along */
@@ -4780,7 +4780,7 @@ export interface operations {
                             check?: {
                                 facts: {
                                     text: string;
-                                    /** @description money, percent, date, time, weekday, span, number, link, mail, phone, code or free */
+                                    /** @description money, percent, date, time, weekday, span, number, link, mail, phone, account, code or free */
                                     kind: string;
                                     /** @description where it stands in the answer, in UTF-16 units */
                                     start: number;
@@ -4827,8 +4827,8 @@ export interface operations {
                                 to?: string;
                                 /** @description their address so far, where this answer goes to another one */
                                 was?: string;
-                                /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
-                                typed?: boolean;
+                                /** @description someone only typed that address, and nothing ever came from it: nobody knows whether it is theirs. page: on our public page, and whoever did reads this answer there; form: into a form on a website */
+                                typed?: string;
                                 /** @description they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are */
                                 rights?: string;
                                 /** @description what goes along */
@@ -8043,7 +8043,7 @@ export interface operations {
                         check?: {
                             facts: {
                                 text: string;
-                                /** @description money, percent, date, time, weekday, span, number, link, mail, phone, code or free */
+                                /** @description money, percent, date, time, weekday, span, number, link, mail, phone, account, code or free */
                                 kind: string;
                                 /** @description where it stands in the answer, in UTF-16 units */
                                 start: number;
@@ -8090,8 +8090,8 @@ export interface operations {
                             to?: string;
                             /** @description their address so far, where this answer goes to another one */
                             was?: string;
-                            /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
-                            typed?: boolean;
+                            /** @description someone only typed that address, and nothing ever came from it: nobody knows whether it is theirs. page: on our public page, and whoever did reads this answer there; form: into a form on a website */
+                            typed?: string;
                             /** @description they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are */
                             rights?: string;
                             /** @description what goes along */

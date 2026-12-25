@@ -226,7 +226,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		return out, err
 	}
 	if out.Leaving, err = store.All[Leaving](ctx, s.DB, `SELECT m.id AS message, 0 AS card, m.request, CASE WHEN c.name<>'' THEN c.name ELSE c.email END AS name, r.gist, m.text, m.author='agent' AS by_agent, m.send_at AS at
-		FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer WHERE m.state='leaving' AND m.dir='out'
+		FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer WHERE m.state='leaving' AND m.send_at<>'' AND m.dir='out'
 		UNION ALL SELECT 0, p.id, r.id, CASE WHEN c.name<>'' THEN c.name ELSE c.email END, r.gist, json_extract(p.input,'$.text'), 0, p.until
 		FROM proposal p JOIN request r ON p.ref='request/'||r.id JOIN customer c ON c.id=r.customer WHERE p.state='timed' AND p.op='sendAnswer' ORDER BY 8`); err != nil {
 		return out, err

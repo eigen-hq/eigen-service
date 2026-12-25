@@ -195,9 +195,10 @@ func rights(r Request, ms []Message) string {
 	return "copy"
 }
 
-// guessed: someone typed the address on the public page, and nothing ever came from it.
+// guessed: someone typed the address on the public page or into a form, and nothing ever came from it.
 func guessed(r Request, ms []Message) bool {
-	return r.Email != "" && r.Channel == ByPage && !slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "in" && m.Via == string(ByMail) })
+	return r.Email != "" && slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "in" && (m.Via == string(ByPage) || m.Via == byForm) }) &&
+		!slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "in" && m.Via == string(ByMail) })
 }
 
 // askedUntil is the day a question to someone outside comes back when they stay silent.

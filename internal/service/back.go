@@ -420,13 +420,11 @@ func (s *Service) elsewhere(ctx context.Context, r Request, a string) error {
 	if b == nil || r.Channel != ByPage {
 		return nil // it arrived after all
 	}
-	if from := ""; !slices.ContainsFunc(ms, func(m Message) bool { // the answer to a mail is for its sender, not for who has this link
-		if m.Dir == "in" {
-			from = m.Via
-		}
-		return m.State == "failed" && m.Back != nil && *m.Back == *b && from == string(ByPage)
-	}) {
-		return nil
+	if slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "in" && m.Via != string(ByPage) }) {
+		return nil // whoever wrote by mail wrote about themselves: that is not for someone who only has this link
+	}
+	if err := s.mayAsk(ctx, a); err != nil {
+		return err
 	}
 	if a == b.To && b.Why == "gone" {
 		return fault.New(409, "same-address", "Dort kommt nichts an. | Diese Adresse gibt es nicht, unsere Mail kam zurück. | Bitte noch einmal genau hinsehen, oder eine andere nehmen.",
@@ -434,11 +432,8 @@ func (s *Service) elsewhere(ctx context.Context, r Request, a string) error {
 	}
 	return s.act(ctx, "elsewhere", words.T{De: "Mailadresse berichtigt", En: "Put the mail address right"}, func(ctx context.Context) error {
 		return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
-			c, err := s.customer(ctx, r.Customer)
-			if err != nil {
-				return err
-			}
-			p, err := s.person(ctx, came{who: mail.Who{Name: c.Name, Address: a}, phone: c.Phone, company: c.Company})
+			// What we know of whoever had the address before says nothing about who has this one.
+			p, err := s.person(ctx, came{who: mail.Who{Name: asker(r, ms), Address: a}, channel: ByPage})
 			if err != nil {
 				return err
 			}
@@ -465,7 +460,7 @@ func (s *Service) elsewhere(ctx context.Context, r Request, a string) error {
 
 // correct puts the address right that a question came with, as long as nothing went there.
 func (s *Service) correct(ctx context.Context, r Request, a string) error {
-	if err := s.mayAsk(ctx, "email", a); err != nil {
+	if err := s.mayAsk(ctx, a); err != nil {
 		return err
 	}
 	return s.act(ctx, "elsewhere", words.T{De: "Mailadresse berichtigt", En: "Put the mail address right"}, func(ctx context.Context) error {

@@ -65,7 +65,7 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 		return ai.None()
 	}
 	ctx = s.auto(ctx) // no rule: a model says what is worth keeping
-	known, _, err := s.known(ctx)
+	known, ts, err := s.known(ctx)
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 	}
 	k, err := ai.Ask[kept](ctx, s.AI, ai.Req{What: "learn", Max: 4000, Msgs: []ai.Msg{
 		{Role: "system", Text: "An agent answers customers of a company from topics. A colleague just knew something better. You decide whether that holds for all further customers, and if so work it into the topic. A sentence of its text that is only half true now is rewritten, so that no two sentences disagree; all others stay word for word. Never put a customer's name, number or matter into a topic. Write in the company's language, short sentences, one fact each.\n\n" + known},
-		{Role: "user", Text: fmt.Sprintf("The request (%s): %s\n\n%s%s", orElse(t.Title, "no topic"), r.Gist, sheet(soon[t.ID].on(t)), said)}}})
+		{Role: "user", Text: unconfirmed(ts) + fmt.Sprintf("The request (%s): %s\n\n%s%s", orElse(t.Title, "no topic"), r.Gist, sheet(soon[t.ID].on(t)), said)}}})
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 		return nil
 	}
 	// Who asked goes into no topic: it speaks to everyone who comes after them.
-	if p, err := s.customer(ctx, r.Customer); err != nil || names(k.What+"\n"+k.Tell+"\n"+k.How, p) {
+	if p, err := s.customer(ctx, r.Customer); err != nil || names(k.What+"\n"+k.Tell+"\n"+k.How, known, p) {
 		return err
 	}
 	if k.Topic != 0 && k.Topic != t.ID {
@@ -139,11 +139,17 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 	})
 }
 
-// names says whether a text names this customer.
-func names(text string, c Customer) bool {
-	text = strings.ToLower(text)
+// names says whether a text names this customer, by a part of the name alone, too: "Mrs Vogt". One that stands in what
+// is known already is a word like any other there: Anna Sommer, and what holds "im Sommer".
+func names(text, known string, c Customer) bool {
+	low := strings.ToLower(text)
 	for _, x := range []string{c.Name, c.Email, c.Phone} {
-		if x = strings.ToLower(strings.TrimSpace(x)); len(x) > 3 && strings.Contains(text, x) {
+		if x = strings.ToLower(strings.TrimSpace(x)); len(x) > 3 && strings.Contains(low, x) {
+			return true
+		}
+	}
+	for _, x := range word.FindAllString(c.Name, -1) {
+		if len(x) > 3 && slices.Contains(word.FindAllString(text, -1), x) && !slices.Contains(word.FindAllString(known, -1), x) {
 			return true
 		}
 	}
@@ -288,12 +294,8 @@ func (s *Service) oldAnswers(ctx context.Context, b Box) ([]string, error) {
 	heads = heads[max(0, len(heads)-2*batch*most):]
 	_, house, _ := strings.Cut(b.Address, "@")
 	var out []string
-	for part := range slices.Chunk(heads, 20) {
-		var uids []uint32
-		for _, h := range part {
-			uids = append(uids, h.UID)
-		}
-		raws, err := c.Read(uids)
+	for _, h := range heads { // one after another, as new mail is: one can have many megabytes
+		raws, err := c.Read([]uint32{h.UID})
 		if err != nil {
 			return nil, err
 		}
@@ -338,6 +340,7 @@ func (s *Service) gather(ctx context.Context, origin string, src *Source, text s
 		}
 	}
 	var b strings.Builder
+	b.WriteString(unconfirmed(ts))
 	for _, t := range ts {
 		if t.Tell != "" {
 			b.WriteString(sheet(t))

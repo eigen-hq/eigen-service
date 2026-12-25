@@ -21,6 +21,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
 	"github.com/eigen-hq/eigen-service/internal/letter"
 )
 
@@ -61,13 +62,22 @@ func (s *Service) boxOps() {
 	op.Add(s.R, op.Op{Name: "listBoxes", Kind: op.Read, Title: words.T{De: "Postfächer ansehen", En: "See mailboxes"},
 		About: "The mailboxes customers write to, whether they can be read right now, and which could be connected."},
 		func(ctx context.Context, _ app.None) (Boxes, error) { return s.boxes(ctx) })
-	op.Add(s.R, op.Op{Name: "connectCellBox", Kind: op.Write, Admin: true, Title: words.T{De: "Postfach verbunden", En: "Connected a mailbox"},
+	// Reach: from then on everyone who may open this app reads that mailbox, and answers leave from it.
+	op.Add(s.R, op.Op{Name: "connectCellBox", Kind: op.Reach, Admin: true, Title: words.T{De: "Postfach verbunden", En: "Connected a mailbox"},
 		About: "Connects a shared mailbox of the cell, such as contact@: the app reads what customers write there and answers from it. If there is none with this address, it is made. Needs an admin of the cell."},
-		s.connectCellBox)
+		s.connectCellBox,
+		op.Card(func(ctx context.Context, in cellBoxIn) (string, string) {
+			as := ""
+			if in.Name != "" {
+				as = words.T{De: ", unter dem Namen „" + first(in.Name, 80) + "“", En: ", under the name “" + first(in.Name, 80) + "”"}.In(who.From(ctx).Lang)
+			}
+			return words.T{De: "Postfach „" + first(in.Address, 80) + "“ verbinden: Alle hier lesen es dann, und Antworten gehen von dort raus" + as,
+				En: "Connect the mailbox “" + first(in.Address, 80) + "”: everyone here reads it then, and answers leave from it" + as}.In(who.From(ctx).Lang), ""
+		}))
 	op.Add(s.R, op.Op{Name: "connectBox", Kind: op.Write, Admin: true, Closed: words.T{De: "Ein Passwort gibst nur du selbst ein.", En: "Only you type a password."}.En, Title: words.T{De: "Postfach verbunden", En: "Connected a mailbox"},
 		About: "Connects a mailbox with any other provider, with its address and password. The servers are found by themselves where the provider names them."},
 		s.connectBox)
-	op.Add(s.R, op.Op{Name: "changeBox", Kind: op.Write, Admin: true, Title: words.T{De: "Postfach geändert", En: "Changed a mailbox"},
+	op.Add(s.R, op.Op{Name: "changeBox", Kind: op.Reach, Admin: true, Title: words.T{De: "Postfach geändert", En: "Changed a mailbox"},
 		About: "Changes the sender's name customers see for a mailbox."},
 		func(ctx context.Context, in struct {
 			Box  int64  `json:"box"`
@@ -77,8 +87,16 @@ func (s *Service) boxOps() {
 				return Box{}, err
 			}
 			return s.box(ctx, in.Box)
-		})
-	op.Add(s.R, op.Op{Name: "disconnectBox", Kind: op.Write, Admin: true, Title: words.T{De: "Postfach getrennt", En: "Disconnected a mailbox"},
+		},
+		op.Card(func(ctx context.Context, in struct {
+			Box  int64  `json:"box"`
+			Name string `json:"name"`
+		}) (string, string) {
+			b, _ := s.box(ctx, in.Box)
+			return words.T{De: "Mails von " + b.Address + " tragen den Namen „" + first(in.Name, 80) + "“", En: "Mail from " + b.Address + " carries the name “" + first(in.Name, 80) + "”"}.In(who.From(ctx).Lang), ""
+		}))
+	// Reach: from then on nobody here hears of what customers write there.
+	op.Add(s.R, op.Op{Name: "disconnectBox", Kind: op.Reach, Admin: true, Title: words.T{De: "Postfach getrennt", En: "Disconnected a mailbox"},
 		About: "Stops reading a mailbox. The mail in it and the requests here stay."},
 		func(ctx context.Context, in struct {
 			Box int64 `json:"box"`
@@ -98,7 +116,13 @@ func (s *Service) boxOps() {
 				}
 			}
 			return b, nil
-		})
+		},
+		op.Card(func(ctx context.Context, in struct {
+			Box int64 `json:"box"`
+		}) (string, string) {
+			b, _ := s.box(ctx, in.Box)
+			return words.T{De: "Das Postfach " + b.Address + " nicht mehr lesen", En: "No longer read the mailbox " + b.Address}.In(who.From(ctx).Lang), ""
+		}))
 }
 
 // inCell is the name this app has in the cell: the one of its login there.
@@ -157,11 +181,13 @@ type cellBoxes struct {
 	} `json:"mailApps"`
 }
 
-// connectCellBox has the cell let the app into a shared mailbox, as the admin who asks, and reads it.
-func (s *Service) connectCellBox(ctx context.Context, in struct {
+type cellBoxIn struct {
 	Address string `json:"address" jsonschema:"such as contact@example.com, or only contact"`
 	Name    string `json:"name,omitempty" jsonschema:"the sender's name customers see; the company's when left out"`
-}) (Box, error) {
+}
+
+// connectCellBox has the cell let the app into a shared mailbox, as the admin who asks, and reads it.
+func (s *Service) connectCellBox(ctx context.Context, in cellBoxIn) (Box, error) {
 	local, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(in.Address)), "@")
 	if local == "" {
 		return Box{}, badAddress()
@@ -557,7 +583,7 @@ func (s *Service) unread(ctx context.Context, b Box, h mail.Raw, blind bool) err
 		return nil
 	}
 	m.At = when(m.At, h.At)
-	c := came{who: letter.Customer(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, id: m.ID, at: m.At, doubtful: letter.Doubtful(m, ours), shut: true,
+	c := came{who: letter.Customer(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, id: m.ID, at: m.At, doubtful: letter.Doubtful(m, ours), form: letter.Form(m, ours), shut: true,
 		lost: []string{words.T{De: "der ganze Inhalt", En: "all of it"}.In(s.Lang())}}
 	if c.who.Address == "" {
 		return nil
@@ -631,7 +657,7 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 			belongs = 0
 		}
 	}
-	c := came{who: letter.Customer(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, text: m.Text, signature: m.Signature, quote: m.Quote, id: m.ID, refs: append(append([]string{}, m.References...), m.InReplyTo...), at: m.At, request: belongs, doubtful: letter.Doubtful(m, ours)}
+	c := came{who: letter.Customer(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, text: m.Text, signature: m.Signature, quote: m.Quote, id: m.ID, refs: append(append([]string{}, m.References...), m.InReplyTo...), at: m.At, request: belongs, doubtful: letter.Doubtful(m, ours), form: letter.Form(m, ours)}
 	if c.who.Address == "" {
 		return nil
 	}
@@ -643,7 +669,7 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 	switch {
 	case kind == letter.Newsletter:
 		c.aside = words.T{De: "Ein Rundschreiben", En: "Sent to many"}.Both()
-	case belongs == 0 && s.never(ctx, c.who.Address):
+	case belongs == 0 && len(gate.Signs(m.Subject+"\n"+m.Text)) == 0 && s.never(ctx, c.who.Address):
 		c.aside, c.never = words.T{De: "Von hier kam noch nie eine Anfrage", En: "Never a request from here"}.Both(), true
 	}
 	c.files, c.lost = s.keepFiles(ctx, m)
@@ -655,11 +681,11 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 
 // keepFiles keeps what is attached to a mail, and names what could not be kept.
 func (s *Service) keepFiles(ctx context.Context, m mail.Mail) (kept []int64, lost []string) {
+	for _, i := range m.Invites { // what stands in it reaches neither a model nor the rule that looks for what goes to a person
+		lost = append(lost, first(words.T{De: "Termin: ", En: "Invitation: "}.In(s.Lang())+i.Title, 120))
+	}
 	for _, f := range m.Files {
-		if len(f.Data) == 0 {
-			continue
-		}
-		if len(kept) == 20 {
+		if len(f.Data) == 0 || len(kept) == 20 {
 			lost = append(lost, first(f.Name, 120))
 			continue
 		}
@@ -675,13 +701,13 @@ func (s *Service) keepFiles(ctx context.Context, m mail.Mail) (kept []int64, los
 }
 
 // never: a person here said more than once that what this address sends is no request, and nothing
-// else ever came from it. One look by a person brings any of it back.
+// else ever came from it. One look by a person brings any of it back. What others sent in its name does not count.
 func (s *Service) never(ctx context.Context, address string) bool {
 	type seen struct {
 		Aside int `json:"aside"`
 		Other int `json:"other"`
 	}
-	n, err := store.One[seen](ctx, s.DB, `SELECT count(*) FILTER (WHERE r.state='aside' AND r.no_by<>'') AS aside, count(*) FILTER (WHERE r.state<>'aside') AS other FROM request r JOIN customer c ON c.id=r.customer WHERE c.email=?`, strings.ToLower(address))
+	n, err := store.One[seen](ctx, s.DB, `SELECT count(*) FILTER (WHERE r.state='aside' AND r.no_by<>'' AND NOT EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.via IN ('doubt','form'))) AS aside, count(*) FILTER (WHERE r.state<>'aside') AS other FROM request r JOIN customer c ON c.id=r.customer WHERE c.email=?`, strings.ToLower(address))
 	return err == nil && n.Aside >= 2 && n.Other == 0
 }
 
@@ -701,7 +727,7 @@ func (s *Service) belongs(ctx context.Context, m mail.Mail, ours []string) (id i
 			return 0, false, err
 		}
 	}
-	if letter.Doubtful(m, ours) {
+	if letter.Doubtful(m, ours) || letter.Form(m, ours) {
 		return 0, false, nil // its sender proves nothing, and a number is easily guessed
 	}
 	from := letter.Customer(m, ours).Address

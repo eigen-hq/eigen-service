@@ -94,6 +94,8 @@ func (d *demoModel) RoundTrip(r *http.Request) (*http.Response, error) {
 			q.what = "gather"
 		case has("translation"):
 			q.what = "tongue"
+		case has("text"):
+			q.what = "translate"
 		}
 	}
 	if d.slow > 0 {

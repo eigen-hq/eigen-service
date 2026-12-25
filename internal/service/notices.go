@@ -143,7 +143,7 @@ func (s *Service) noticeOps() {
 			}
 			return words.T{De: "Kunden sagen, " + span.De + ": " + first(in.Text, 160), En: "Tell customers, " + span.En + ": " + first(in.Text, 160)}.In(lang), ""
 		}))
-	op.Add(s.R, op.Op{Name: "endNotice", Kind: op.Write, Title: words.T{De: "Hinweis beendet", En: "Ended a notice"},
+	op.Add(s.R, op.Op{Name: "endNotice", Kind: op.Reach, Title: words.T{De: "Hinweis beendet", En: "Ended a notice"},
 		About: "Ends a notice for customers before its last day."},
 		func(ctx context.Context, in struct {
 			Notice int64 `json:"notice"`
@@ -158,7 +158,13 @@ func (s *Service) noticeOps() {
 			}
 			l, err := s.notices(ctx)
 			return Notices{l}, err
-		})
+		},
+		op.Card(func(ctx context.Context, in struct {
+			Notice int64 `json:"notice"`
+		}) (string, string) {
+			n, _ := s.notice(ctx, in.Notice)
+			return words.T{De: "Kunden nicht mehr sagen: " + first(n.Text, 160), En: "No longer tell customers: " + first(n.Text, 160)}.In(who.From(ctx).Lang), ""
+		}))
 }
 
 type noticeIn struct {
@@ -240,6 +246,7 @@ func (s *Service) shownNotices(ctx context.Context) ([]Notice, error) {
 	out := []Notice{}
 	for _, n := range l {
 		if n.Starts <= soon {
+			n.ByName = "" // who of us wrote it is for us
 			out = append(out, n)
 		}
 	}

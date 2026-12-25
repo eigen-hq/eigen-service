@@ -34,7 +34,7 @@
     }
     let on = true;
     const w = setTimeout(async () => {
-      const r = await get<{ answers: Shown[] }>("find?q=" + encodeURIComponent(q.slice(0, 500))).catch(() => undefined);
+      const r = await get<{ answers: Shown[] }>("find", { text: q.slice(0, 500) }).catch(() => undefined);
       if (on && r) found = r.answers;
     }, 320);
     return () => ((on = false), clearTimeout(w));

@@ -61,8 +61,18 @@ func noRequest() string { return store.Time(now().AddDate(0, 0, -30)) }
 
 func (s *Service) before(months int) string { return store.Time(now().AddDate(0, -months, 0)) }
 
-// forgetOld deletes what is settled for longer than the company keeps it.
+// forgetOld deletes what is settled for longer than the company keeps it, and who has no request here: no list and
+// no search leads to them any more. One whose requests only just went to another address stays a week, so that can
+// still be undone.
 func (s *Service) forgetOld(ctx context.Context) error {
+	nobody, err := store.All[int64](ctx, s.DB, `SELECT id FROM customer c WHERE NOT EXISTS (SELECT 1 FROM request r WHERE r.customer=c.id)
+		AND NOT EXISTS (SELECT 1 FROM kit_change k JOIN kit_act a ON a.id=k.act WHERE a.at>? AND k.tbl='request' AND json_extract(k.before,'$.customer')=c.id)`, store.Time(now().AddDate(0, 0, -7)))
+	if err == nil && len(nobody) > 0 {
+		err = s.act(ctx, "forgetAfter", words.T{De: "Altes gelöscht", En: "Deleted what is old"}, func(ctx context.Context) error { return s.forget(ctx, nil, nobody...) })
+	}
+	if err != nil {
+		return err
+	}
 	h, err := s.house(ctx)
 	if err != nil || h.Keep == 0 {
 		return err

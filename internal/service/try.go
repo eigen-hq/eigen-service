@@ -92,6 +92,12 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 			if err := s.first(at, r, a, k); err != nil {
 				return "", false, err
 			}
+			if s.foreign(r) { // as with a real one: see prepareAnswer
+				a.Ours = orElse(s.inOurs(ctx, a.Text), a.Ours)
+				if k, err = s.checkIn(ctx, r, ms, a); err != nil {
+					return "", false, err
+				}
+			}
 			if len(k.Holds) == 0 { // the last look before one leaves alone
 				d, err := s.secondLook(ctx, r, ms, a)
 				if err != nil {
@@ -131,8 +137,8 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 			if err := json.Unmarshal(c.Args, &t); err != nil {
 				return "", false, bad(err)
 			}
-			x, err := s.topic(ctx, t.Topic)
-			return sheet(x), false, err
+			x, err := s.another(at, t.Topic)
+			return x, false, err
 		}
 		return "", false, bad(nil)
 	})

@@ -143,7 +143,7 @@ func TestAWordToAColleague(t *testing.T) {
 	}
 	ms, err := w.s.messages(w.ctx, r.ID)
 	w.ok(err)
-	if s := w.s.talkOf(r, ms); strings.Contains(s, "180") {
+	if s := w.s.talkOf(ms, true); strings.Contains(s, "180") {
 		t.Fatalf("the agent reads it: %s", s)
 	}
 	if c := do[Checked](w, "checkAnswer", map[string]any{"request": r.ID, "text": "Er kostet 180 €."}); len(c.Facts) != 1 || c.Facts[0].State != proof.Open {
