@@ -1,5 +1,5 @@
-// The page for customers follows the device's tone, wears the company's color, and keeps nothing: no
-// cookie, no storage, so there is nothing to ask consent for.
+// The page for customers follows the device's tone and wears the company's color. It sets no cookie; what
+// it keeps on the device is what someone wrote there themselves (keep.ts), so there is no consent to ask for.
 import { wear } from "../wear.ts";
 
 const dark = matchMedia("(prefers-color-scheme: dark)");
