@@ -8,8 +8,11 @@ import (
 	"time"
 
 	"github.com/eigen-hq/eigen-kit/app"
+	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-service/internal/gate"
 	"github.com/eigen-hq/eigen-service/internal/proof"
 )
 
@@ -163,5 +166,62 @@ func TestPutOff(t *testing.T) {
 	do[any](w, "acceptProposal", map[string]any{"id": x.Cards[0].ID})
 	if y = w.only(); y.Request.Later != "" || y.Request.State != Waiting {
 		t.Fatalf("%+v", y.Request)
+	}
+}
+
+// An assistant lays something ready and hears what the person will see: where it goes, what stands nowhere,
+// and that nothing it wrote down is confirmed yet.
+func TestAnAssistantHearsTheTruth(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	ship := w.topic("Versand", shipping, false)
+	w.mail("lena@kunde.example", "Akku", "Der Akku brennt! Was kostet der Versand zurück?")
+	id := w.only().Request.ID
+	as := who.As(w.ctx, who.Assistant)
+	call := func(name string, in any, out any) error {
+		w.Helper()
+		raw, err := json.Marshal(in)
+		w.ok(err)
+		x, err := w.s.R.Run(as, name, raw)
+		if err != nil {
+			return err
+		}
+		raw, err = json.Marshal(x)
+		w.ok(err)
+		return json.Unmarshal(raw, out)
+	}
+	var l Laid
+	w.ok(call("sendAnswer", map[string]any{"request": id, "text": "Hallo Lena, der Versand kostet 7,77 €.", "why": "Sie hat gefragt."}, &l))
+	if !l.Waits || l.To != "lena@kunde.example" || len(l.Nowhere) != 1 || l.Nowhere[0] != "7,77 €" || len(l.Holds) == 0 || l.Holds[0].Code != string(gate.Danger) {
+		t.Fatalf("%+v", l)
+	}
+	x := w.only()
+	if len(x.Cards) != 1 || x.Cards[0].Rank < pressing || !strings.HasPrefix(x.Cards[0].Why, "Hier könnte jemand") || !strings.HasSuffix(x.Cards[0].Why, "Sie hat gefragt.") {
+		t.Fatalf("%+v", x.Cards)
+	}
+	var kept Topic
+	w.ok(call("changeTopic", map[string]any{"title": "Garantie", "tell": "Zwei Jahre.", "released": true}, &kept))
+	if kept.Released || !strings.HasSuffix(kept.Next, "/to/topic/"+itoa(kept.ID)) {
+		t.Fatalf("%+v", kept)
+	}
+	var c desk.Waiting
+	w.ok(call("trustTopic", map[string]any{"topic": kept.ID}, &c))
+	if p := do[desk.Proposal](w, "getProposal", map[string]any{"id": c.Proposal}); !strings.Contains(p.Why, "Zwei Jahre.") || !strings.Contains(p.Title, "Seite für Kunden") {
+		t.Fatalf("%+v", p)
+	}
+	do[Topic](w, "trustTopic", map[string]any{"topic": ship.ID})
+	if err := call("trustTopic", map[string]any{"topic": ship.ID}, &c); fault.Of(err).Code != "already-alone" {
+		t.Fatal(err)
+	}
+	// What nobody has confirmed waits where all that waits stands.
+	var all waits
+	raw, _ := json.Marshal(do[any](w, "listWaiting", map[string]any{}))
+	w.ok(json.Unmarshal(raw, &all))
+	there := false
+	for _, x := range all.Tasks {
+		there = there || x.UID == topicRef(kept.ID)
+	}
+	if !there {
+		t.Fatalf("%+v", all)
 	}
 }

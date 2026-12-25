@@ -24,7 +24,7 @@
   });
   things((ref) => {
     const [kind, id] = ref.split("/");
-    return kind === "request" ? `/requests/${id}` : kind === "topic" ? `/topics/${id}` : kind === "box" || kind === "house" ? "/settings" : undefined;
+    return kind === "request" ? `/requests/${id}` : kind === "topic" ? `/topics/${id}` : kind === "topics" ? "/topics" : kind === "box" || kind === "house" ? "/settings" : undefined;
   });
   // A step about a request is decided where the conversation stands.
   $effect(() => {

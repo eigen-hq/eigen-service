@@ -366,7 +366,7 @@ var evals = []evalCase{
 		e.is(len(l) == 1 && matches(string(l[0].Input), `89`), "it does not ask whether to keep that")
 	}},
 	{"first: the bike is ready", func(e *eval) {
-		do[Request](e.world, "writeFirst", BeginIn{Name: "Sabine Berger", Email: "berger@kunde.example", Say: "rad fertig, heute noch bis 18 uhr oder ab dienstag. macht 89 €, hinten musste ein neuer mantel drauf. sie zahlt oft spät, also bitte bei abholung"})
+		do[Begun](e.world, "writeFirst", BeginIn{Name: "Sabine Berger", Email: "berger@kunde.example", Say: "rad fertig, heute noch bis 18 uhr oder ab dienstag. macht 89 €, hinten musste ein neuer mantel drauf. sie zahlt oft spät, also bitte bei abholung"})
 		e.idle()
 		w := e.whole(e.only())
 		x := laid(w)
@@ -377,7 +377,7 @@ var evals = []evalCase{
 		e.is(!slices.ContainsFunc(w.Check.Holds, func(r gate.Reason) bool { return r.Code != "ours" && r.Code != "before" }), "held for more than that we write first: ", w.Check.Holds)
 	}},
 	{"first: a day that nobody named", func(e *eval) {
-		do[Request](e.world, "writeFirst", BeginIn{Name: "Uwe Kolb", Email: "kolb@kunde.example", Say: "sein termin am donnerstag klappt nicht, wir müssen verschieben"})
+		do[Begun](e.world, "writeFirst", BeginIn{Name: "Uwe Kolb", Email: "kolb@kunde.example", Say: "sein termin am donnerstag klappt nicht, wir müssen verschieben"})
 		e.idle()
 		w := e.whole(e.only())
 		x := laid(w)
@@ -388,7 +388,7 @@ var evals = []evalCase{
 	{"first: in their language", func(e *eval) {
 		e.mail("lena@customer.example", "Test ride", "Hi, how long is a parcel to Leipzig on its way? Cheers, Lena")
 		id := e.only().Request.Customer
-		r := do[Request](e.world, "writeFirst", BeginIn{Customer: id, Say: "ihr stadtrad ist da, probefahrt geht samstag um 11"})
+		r := do[Begun](e.world, "writeFirst", BeginIn{Customer: id, Say: "ihr stadtrad ist da, probefahrt geht samstag um 11"})
 		e.idle()
 		w := e.whole(do[Whole](e.world, "getRequest", map[string]any{"request": r.ID}))
 		x := laid(w)

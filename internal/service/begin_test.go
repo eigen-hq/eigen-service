@@ -27,11 +27,11 @@ func TestWeWriteFirst(t *testing.T) {
 		return "", nil, "?"
 	}
 	for _, in := range []BeginIn{{Say: "Rad ist fertig"}, {Say: "Rad ist fertig", Email: "mara(at)kunde"}, {Email: "mara@kunde.example"}} {
-		if _, err := op.Call[Request](w.ctx, w.s.R, "writeFirst", in); fault.Of(err).Status != 400 {
+		if _, err := op.Call[Begun](w.ctx, w.s.R, "writeFirst", in); fault.Of(err).Status != 400 {
 			t.Errorf("%+v: %v", in, err)
 		}
 	}
-	do[Request](w, "writeFirst", BeginIn{Name: "Mara Klein", Email: "Mara@kunde.example", Say: "Rad ist fertig, abholen geht heute bis 18 Uhr"})
+	do[Begun](w, "writeFirst", BeginIn{Name: "Mara Klein", Email: "Mara@kunde.example", Say: "Rad ist fertig, abholen geht heute bis 18 Uhr"})
 	w.idle()
 	x := w.only()
 	if x.Request.State != You || x.Request.WaitsSince != "" || x.Request.Subject != "Dein Rad ist fertig" || len(x.Cards) != 1 || !x.Check.First || x.Check.Holds[0].Code != "ours" {
@@ -81,7 +81,7 @@ func TestWeWriteFirst(t *testing.T) {
 
 	// Said in a talk, an AI wrote it down: that stands there, too.
 	talk := who.With(w.ctx, who.Person{Sub: "jana", Name: "Jana Lindner", Via: who.Chat, Lang: "de"})
-	r, err := op.Call[Request](talk, w.s.R, "writeFirst", BeginIn{Customer: found[0].ID, Say: "Sie kann bis 18 Uhr kommen"})
+	r, err := op.Call[Begun](talk, w.s.R, "writeFirst", BeginIn{Customer: found[0].ID, Say: "Sie kann bis 18 Uhr kommen"})
 	w.ok(err)
 	w.idle()
 	x = do[Whole](w, "getRequest", map[string]any{"request": r.ID})

@@ -19,16 +19,27 @@ import (
 
 // BeginIn is what someone wants a customer to hear.
 type BeginIn struct {
-	Customer int64  `json:"customer,omitempty" jsonschema:"the customer's number, when we know them"`
-	Name     string `json:"name,omitempty"`
-	Email    string `json:"email,omitempty" jsonschema:"needed for someone we do not know yet"`
-	Say      string `json:"say" jsonschema:"what they should hear, in plain words, with every fact that belongs in it"`
+	Customer int64   `json:"customer,omitempty" jsonschema:"the customer's number, when we know them"`
+	Name     string  `json:"name,omitempty"`
+	Email    string  `json:"email,omitempty" jsonschema:"needed for someone we do not know yet"`
+	Say      string  `json:"say" jsonschema:"what they should hear, in plain words, with every fact that belongs in it"`
+	Files    []int64 `json:"files,omitempty" jsonschema:"files to send along, by number"`
+}
+
+// Begun is the request a message we write first stands in.
+type Begun struct {
+	Request
+	Says string `json:"says" jsonschema:"where it stands now"`
 }
 
 func (s *Service) beginOps() {
 	op.Add(s.R, op.Op{Name: "writeFirst", Kind: op.Write, Title: words.T{De: "Nachricht begonnen", En: "Began a message"},
-		About: "Writes to a customer who did not ask: their repair is ready, an appointment has to move. Say what they should hear; the agent writes the mail in the company's voice, and a person reads it before it leaves. For a customer with an open request about the same matter use tellAgent with that request. Not for advertising."},
-		s.writeFirst)
+		About: "Writes to a customer who did not ask: their repair is ready, an appointment has to move. Say what they should hear; the agent writes the mail in the company's voice, which takes about a minute, and lays it ready as a card. Nothing leaves before a person has read it and said yes. For a customer with an open request about the same matter use tellAgent with that request. Not for advertising."},
+		func(ctx context.Context, in BeginIn) (Begun, error) {
+			r, err := s.writeFirst(ctx, in)
+			return Begun{r, words.T{De: "Ich schreibe gerade die Mail. Noch ist nichts verschickt: Sie liegt gleich in der Anfrage bereit und geht erst mit einem Ja raus.",
+				En: "I am writing the mail. Nothing has been sent yet: in a moment it lies ready in the request, and it leaves only with a yes."}.In(who.From(ctx).Lang)}, err
+		}, carries(s, func(in BeginIn) []int64 { return in.Files }))
 	op.Add(s.R, op.Op{Name: "findCustomers", Kind: op.Read, Title: words.T{De: "Kunden suchen", En: "Look for customers"},
 		About: "Finds customers by name, mail address, phone number or company, with their number, their address and what is still open with them. Use it before writeFirst."},
 		s.findCustomers)
@@ -96,7 +107,7 @@ func (s *Service) writeFirst(ctx context.Context, in BeginIn) (Request, error) {
 		if me.Via != who.Page {
 			via = relayed
 		}
-		if _, err := s.DB.Insert(ctx, "message", store.Set{"request": id, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "via": via, "text": in.Say, "files": []int64{}, "at": at}); err != nil {
+		if _, err := s.DB.Insert(ctx, "message", store.Set{"request": id, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "via": via, "text": in.Say, "files": orNone(in.Files), "at": at}); err != nil {
 			return err
 		}
 		if err := s.reindex(ctx, id); err != nil {

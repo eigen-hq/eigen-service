@@ -102,7 +102,11 @@ func (s *Service) workOn(ctx context.Context, in workJob) error {
 		// Nobody waits for a model: a person can answer it by hand meanwhile.
 		if e := s.act(ctx, "handOver", words.T{De: "Ohne KI weitergegeben", En: "Passed on without AI"}, func(ctx context.Context) error {
 			note(ctx, r)
-			return s.DB.Update(ctx, "request", r.ID, store.Set{"state": You})
+			set := store.Set{"state": You}
+			if ms, err := s.messages(ctx, r.ID); err == nil { // that something burns, its words say without a model
+				set["kinds"] = kindsOf(byWords(ms, r.ReadTo), r.Kinds)
+			}
+			return s.DB.Update(ctx, "request", r.ID, set)
 		}); e != nil {
 			return e
 		}
@@ -319,6 +323,18 @@ func (s *Service) reading(ctx context.Context, r Request, ms []Message, files []
 	return x, ts, err
 }
 
+// byWords are the kinds what the customer wrote since then gives away by its words alone.
+func byWords(ms []Message, since int64) (out []gate.Kind) {
+	var b strings.Builder
+	for _, m := range ms {
+		if m.Dir == "in" && m.ID > since {
+			b.WriteString(m.Subject + "\n" + m.Text + "\n")
+			out = append(out, gate.SignsBelow(m.Signature)...)
+		}
+	}
+	return append(out, gate.Signs(b.String())...)
+}
+
 func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []ai.File, last int64, x Sorted, ts []Topic, others []Request) (goOn bool, err error) {
 	var text strings.Builder
 	for _, f := range files {
@@ -326,18 +342,8 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 			text.WriteString(first2(string(f.Data), 100000) + "\n")
 		}
 	}
-	var below []gate.Kind
-	answered := false
-	for _, m := range ms {
-		switch {
-		case m.Dir == "in" && m.ID > r.ReadTo:
-			text.WriteString(m.Subject + "\n" + m.Text + "\n")
-			below = append(below, gate.SignsBelow(m.Signature)...)
-		case m.Dir == "out" && m.State != "failed":
-			answered = true
-		}
-	}
-	found := slices.Concat(gate.Signs(text.String()), gate.Signs(x.Ours), below, x.Kinds)
+	answered := slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "out" && m.State != "failed" })
+	found := slices.Concat(gate.Signs(text.String()), gate.Signs(x.Ours), byWords(ms, r.ReadTo), x.Kinds)
 	if answered && x.Helped == "no" {
 		found = append(found, gate.Unhappy)
 	}

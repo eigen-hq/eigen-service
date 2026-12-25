@@ -40,6 +40,7 @@ type Topic struct {
 	Gone       bool         `json:"-" db:"gone"`
 	At         string       `json:"at"`
 	ChangedAt  string       `json:"changedAt" db:"changed_at"`
+	Next       string       `json:"next,omitempty" db:"-" jsonschema:"what a person still has to do about what was just changed"`
 }
 
 // TopicLife is a topic with how it goes.
@@ -120,7 +121,7 @@ func (s *Service) topicOps() {
 			return out, err
 		})
 	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
-		About: "Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. On a topic the agent answers alone, or that stands on the page for customers, your change counts once a person confirms it on the topic's page: then released is false, and you say so with a link to the topic."},
+		About: "Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. While released is false, a person still has to confirm it on the topic's page: say so, with the link to it (next). Until then someone reads each answer that uses it."},
 		s.changeTopic, carries(s, func(in TopicChange) []int64 {
 			if in.Files == nil {
 				return nil
@@ -135,10 +136,8 @@ func (s *Service) topicOps() {
 			if err != nil {
 				return t, err
 			}
-			if strings.TrimSpace(t.Tell) == "" {
-				return t, fault.New(409, "nothing-to-tell",
-					"Zu diesem Thema weiß ich noch nichts. | Was ich Kunden dazu sagen darf, ist leer. | Schreib es mir in einem Satz, dann kann ich allein antworten.",
-					"I know nothing about this topic yet. | What I may tell customers about it is empty. | Tell me in a sentence, then I can answer alone.").Then("changeTopic")
+			if err := trustable(t); err != nil && fault.Of(err).Code != "already-alone" {
+				return t, err
 			}
 			// What it tells everyone who asks, it may show them before they ask.
 			set := store.Set{"alone": true, "alone_at": store.Now(), "shown": true, "changed_at": store.Now()}
@@ -152,7 +151,11 @@ func (s *Service) topicOps() {
 			if err != nil {
 				return "", ""
 			}
-			return words.T{De: "Darf ich „" + t.Title + "“ allein beantworten?", En: "May I answer “" + t.Title + "” by myself?"}.In(who.From(ctx).Lang), topicRef(t.ID)
+			more := words.T{}
+			if !t.Shown {
+				more = words.T{De: " Es steht dann auch auf der Seite für Kunden.", En: " It then also stands on the page for customers."}
+			}
+			return words.T{De: "Darf ich „" + t.Title + "“ allein beantworten?" + more.De, En: "May I answer “" + t.Title + "” by myself?" + more.En}.In(who.From(ctx).Lang), topicRef(t.ID)
 		}))
 	op.Add(s.R, op.Op{Name: "askFirst", Kind: op.Write, Title: words.T{De: "Vorher fragen lassen", En: "Made it ask first"},
 		About: "Makes the agent ask a person again before each answer on a topic."},
@@ -316,7 +319,8 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 	// customers read it on the page, they read the text first (S-12). By itself an agent can only suggest:
 	// Auto reaches this through a card.
 	open := t.Alone || t.Shown
-	read := me.Via == who.Page || me.Via != who.Auto && !open
+	// An assistant of theirs lives elsewhere, and nobody here has seen what it read before it wrote this.
+	read := me.Via == who.Page || me.Via != who.Auto && me.Via != who.Assistant && !open
 	_, told := set["tell"]
 	_, gives := set["files"]
 	switch {
@@ -351,7 +355,10 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 			return t, err
 		}
 	}
-	return s.topic(ctx, t.ID)
+	if t, err = s.topic(ctx, t.ID); err == nil && !t.Released && t.Tell != "" && me.Via != who.Page {
+		t.Next = words.T{De: "Bestätigen, dass es stimmt: ", En: "Confirm that it is right: "}.In(me.Lang) + strings.TrimRight(s.Config.URL, "/") + "/to/" + topicRef(t.ID)
+	}
+	return t, err
 }
 
 type originKey struct{}
