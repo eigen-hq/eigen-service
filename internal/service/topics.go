@@ -121,7 +121,12 @@ func (s *Service) topicOps() {
 		})
 	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
 		About: "Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. On a topic the agent answers alone, or that stands on the page for customers, your change counts once a person confirms it on the topic's page: then released is false, and you say so with a link to the topic."},
-		s.changeTopic)
+		s.changeTopic, carries(s, func(in TopicChange) []int64 {
+			if in.Files == nil {
+				return nil
+			}
+			return *in.Files
+		}))
 	// Reach: from then on answers leave the house without anyone reading them.
 	op.Add(s.R, op.Op{Name: "trustTopic", Kind: op.Reach, Title: words.T{De: "Allein antworten lassen", En: "Let it answer alone"},
 		About: "Lets the agent answer a topic by itself from now on. Only when the person says so for this topic. Some requests always go to a person all the same: law, personal data, cancellations, money back, danger."},

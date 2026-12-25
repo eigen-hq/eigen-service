@@ -104,7 +104,7 @@ func (s *Service) answerOps() {
 				to.De, to.En = to.De+", mit "+strings.Join(with, ", "), to.En+", with "+strings.Join(with, ", ")
 			}
 			return to.In(who.From(ctx).Lang), ref(r.ID)
-		}))
+		}), carries(s, func(in Answer) []int64 { return in.Files }))
 	op.Add(s.R, op.Op{Name: "recallAnswer", Kind: op.Write, Title: words.T{De: "Antwort zurückgeholt", En: "Recalled an answer"},
 		About: "Takes back an answer that has not left yet. It lies ready again as it was."},
 		s.recall)
@@ -129,7 +129,7 @@ func (s *Service) answerOps() {
 		}))
 	op.Add(s.R, op.Op{Name: "tellAgent", Kind: op.Write, Title: words.T{De: "Gesagt, was zu tun ist", En: "Said what to do"},
 		About: "Tells the agent of this app something about a request, in plain words: what to answer, what was done, what it asked for. It writes the answer anew with it, and asks whether the same holds for requests like it."},
-		s.tellAgent)
+		s.tellAgent, carries(s, func(in TellIn) []int64 { return in.Files }))
 	op.Add(s.R, op.Op{Name: "answerMany", Kind: op.Reach, Counter: "recallMany", Title: words.T{De: "Vielen geschrieben", En: "Wrote to many"},
 		About: "Writes the same news to everyone of several open requests, each with their name, in their own request. For an outage that is over or a delay everyone waits on. Find the requests first."},
 		s.answerMany,

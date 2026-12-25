@@ -11,6 +11,7 @@ import (
 
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/files"
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
@@ -43,6 +44,7 @@ func App(ui fs.FS, version string) app.App {
 			{Name: words.T{De: "Anfragen", En: "Requests"}, URL: "/requests"},
 		},
 		Prompt:     func(ctx context.Context, _ *app.Kit) string { return s.prompt(ctx) },
+		MayFile:    func(ctx context.Context, f files.File) error { return s.mayFile(ctx, f) },
 		Short:      func(ctx context.Context, p desk.Proposal) app.Short { return s.short(ctx, p) },
 		Waiting:    func(ctx context.Context, _ *app.Kit) ([]app.Waiting, error) { return s.waiting(ctx) },
 		Features:   func(ctx context.Context, _ *app.Kit) map[string]any { return s.features(ctx) },

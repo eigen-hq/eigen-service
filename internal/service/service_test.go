@@ -15,6 +15,7 @@ import (
 
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
@@ -484,6 +485,75 @@ func TestForgetting(t *testing.T) {
 	if err != nil || n != 0 {
 		t.Fatal("still in the log", n, err)
 	}
+}
+
+// What is deleted by law is gone wherever it stood, and what is said of someone else stays.
+func TestForgettingReachesTheTalks(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	w.mail("lena.berger@kunde.example", "Versand", "Ab wann ist der Versand umsonst?")
+	a := w.only()
+	w.ok(w.s.DB.Update(w.ctx, "customer", a.Customer.ID, store.Set{"name": "Lena Berger", "phone": "0171 2345678"}))
+	turn := func(talk int64, role, text string) {
+		w.Helper()
+		raw, _ := json.Marshal(map[string]string{"text": text, "role": role})
+		_, err := w.s.DB.Insert(w.ctx, "kit_turn", store.Set{"talk": talk, "role": role, "body": string(raw), "at": store.Now()})
+		w.ok(err)
+	}
+	me := who.From(w.ctx).Sub
+	talk, err := w.s.DB.Insert(w.ctx, "kit_talk", store.Set{"sub": me, "title": "Was will Lena Berger?", "ref": "", "at": store.Now(), "last_at": store.Now()})
+	w.ok(err)
+	turn(talk, "user", "Was will Lena Berger?")
+	turn(talk, "assistant", "Sie fragt nach dem Versand, ihre Nummer ist 0171 2345678.")
+	turn(talk, "user", "Und Lena Bergerhoff?")
+	turn(talk, "assistant", "Von ihr ist nichts da.")
+	do[Requests](w, "forgetCustomer", map[string]any{"customer": a.Customer.ID})
+	left, err := store.All[string](w.ctx, w.s.DB, `SELECT body FROM kit_turn ORDER BY id`)
+	w.ok(err)
+	if len(left) != 2 || !strings.Contains(left[0], "Bergerhoff") {
+		t.Fatal(left)
+	}
+	raw, err := os.ReadFile(w.s.DB.Path)
+	w.ok(err)
+	if bytes.Contains(raw, []byte("0171 2345678")) || bytes.Contains(raw, []byte("lena.berger@")) {
+		t.Fatal("still on the disk")
+	}
+
+	// Two of the same name: what was said may be about the other one.
+	w.mail("max@kunde.example", "Eins", "Passt das Licht an mein Rad?")
+	w.mail("max2@kunde.example", "Zwei", "Habt ihr am Samstag offen?")
+	_, _, err = w.s.DB.Exec(w.ctx, `UPDATE customer SET name='Max Kern' WHERE email LIKE 'max%'`)
+	w.ok(err)
+	turn(talk, "user", "Was will Max Kern?")
+	id, err := store.One[int64](w.ctx, w.s.DB, `SELECT id FROM customer WHERE email='max@kunde.example'`)
+	w.ok(err)
+	do[Requests](w, "forgetCustomer", map[string]any{"customer": id})
+	if n, err := store.One[int](w.ctx, w.s.DB, `SELECT count(*) FROM kit_turn WHERE body LIKE '%Max Kern%'`); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}
+
+// A file somebody gave only the agent is theirs until it goes along with something everyone sees.
+func TestWhoseFileItIs(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	w.mail("lena@kunde.example", "Versand", "Ab wann ist der Versand umsonst?")
+	id := w.only().Request.ID
+	mine := w.file("Gehalt.txt", "nur für mich")
+	f, err := w.s.Files.Get(w.ctx, mine)
+	w.ok(err)
+	colleague := who.With(w.ctx, who.Person{Sub: "sub-other", Name: "Paul", Via: who.Page, Lang: "de"})
+	w.ok(w.s.mayFile(w.ctx, f))
+	if err := w.s.mayFile(colleague, f); fault.Of(err).Status != 404 {
+		t.Fatal(err)
+	}
+	for name, in := range map[string]any{"sendAnswer": Answer{Request: id, Text: "Hier.", Files: []int64{mine}}, "tellAgent": TellIn{Request: id, Text: "Schick das mit.", Files: []int64{mine}}, "readDocument": documentIn{File: mine}} {
+		if _, err := op.Call[any](colleague, w.s.R, name, in); fault.Of(err).Status != 404 {
+			t.Fatal(name, err)
+		}
+	}
+	do[Sent](w, "sendAnswer", Answer{Request: id, Text: "Anbei.", Files: []int64{mine}})
+	w.ok(w.s.mayFile(colleague, f))
 }
 
 // report is what a mail server says about a mail of ours.

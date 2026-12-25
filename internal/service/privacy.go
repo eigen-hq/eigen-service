@@ -200,10 +200,29 @@ func (s *Service) forget(ctx context.Context, rs []Request, customers ...int64) 
 			}
 		}
 		rows["request"], rows["customer"] = ids, customers
-		for _, c := range customers {
-			refs = append(refs, "customer/"+itoa(c))
+		var words []string
+		for _, id := range customers {
+			c, err := s.customer(ctx, id)
+			if err != nil {
+				return err
+			}
+			refs = append(refs, "customer/"+itoa(id))
+			// A first name alone is anyone's, and a name or a number another customer has too may mean them.
+			for _, w := range []struct{ col, is string }{{"email", c.Email}, {"phone", c.Phone}, {"name", c.Name}} {
+				if w.col == "name" && !strings.Contains(strings.TrimSpace(w.is), " ") {
+					continue
+				}
+				n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM customer WHERE `+w.col+`=? COLLATE NOCASE AND id NOT IN (`+numbers(customers)+`)`, w.is)
+				if err != nil {
+					return err
+				}
+				if n == 0 {
+					words = append(words, w.is)
+				}
+			}
 		}
-		return s.DB.Forget(ctx, rows, refs...)
+		_, err := s.DB.Erase(ctx, store.Gone{Rows: rows, Refs: refs, Words: words})
+		return err
 	})
 }
 

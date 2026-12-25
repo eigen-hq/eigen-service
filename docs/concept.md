@@ -171,6 +171,9 @@ wrote and where the mail lies. An attachment that is too big or one too many is 
 **S-24 Data goes by itself.** What is settled is deleted after three years, because claims end then by law; what
 was no request after 30 days. The company can change the first, and the settings say why it is what it is. A
 collected file about a person (S-19) that nobody sends is gone after a day.
+Deleted by law means everywhere: also what colleagues said to the agent about this person, prepared answers, what
+still waited to be done, and what the disk keeps of a deleted row. What two people of one name may both be meant by
+stays. A file somebody only gave the agent is theirs; everyone sees it once it goes along with an answer or a topic.
 
 **S-25 The page says what happens to a question.** In plain words, before anyone sends it: who reads it, that an
 AI does, how long it is kept, where the company's own privacy text and imprint are. The links are found on the

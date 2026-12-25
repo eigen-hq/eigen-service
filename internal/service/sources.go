@@ -81,7 +81,7 @@ func (s *Service) sourceOps() {
 		})
 	op.Add(s.R, op.Op{Name: "readDocument", Kind: op.Write, Title: words.T{De: "Dokument gelesen", En: "Read a document"},
 		About: "Reads a document the company has, such as a price list, its terms or a page of questions and answers, and writes topics from it. Takes a minute or two. A person confirms each new topic, and what they confirmed before changes only with their yes. Use it when someone hands over a document to learn from."},
-		s.readDocument)
+		s.readDocument, carries(s, func(in documentIn) []int64 { return some(in.File) }))
 	op.Add(s.R, op.Op{Name: "forgetSource", Kind: op.Final, Title: words.T{De: "Dokument gelöscht", En: "Deleted a document"},
 		About: "Deletes a document that was read, for good. The topics written from it stay."},
 		s.forgetSource,

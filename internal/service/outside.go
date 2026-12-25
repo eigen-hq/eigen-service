@@ -76,7 +76,7 @@ func (s *Service) outsideOps() {
 				to = in.Name + " (" + in.To + ")"
 			}
 			return words.T{De: "Frage an " + to, En: "Question to " + to}.In(who.From(ctx).Lang), ref(in.Request)
-		}))
+		}), carries(s, func(in Ask) []int64 { return in.Files }))
 	op.Add(s.R, op.Op{Name: "listAsked", Kind: op.Read, Title: words.T{De: "Wen wir schon gefragt haben", En: "Whom we asked before"},
 		About: "Names the people outside who were asked about a request before, the last ones first, with their mail address: for askOutside."},
 		func(ctx context.Context, _ app.None) (Outsiders, error) {

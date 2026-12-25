@@ -41,7 +41,7 @@ func (s *Service) alongOps() {
 				return t, err
 			}
 			return s.changeTopic(ctx, TopicChange{Topic: t.ID, Files: new(union(t.FileIDs, []int64{in.File}))})
-		})
+		}, carries(s, func(in AlongIn) []int64 { return some(in.File) }))
 }
 
 // filled is a topic with the files that go along with its answers.
