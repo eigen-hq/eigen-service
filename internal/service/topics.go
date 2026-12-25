@@ -377,7 +377,7 @@ func (s *Service) past(ctx context.Context, topic int64) ([]gate.Past, error) {
 		Happy int    `json:"happy"`
 		At    string `json:"at"`
 	}
-	l, err := store.All[p](ctx, s.DB, `SELECT m.text, m.draft, r.happy, m.at FROM message m JOIN request r ON r.id=m.request WHERE m.topic=? AND m.dir='out' AND m.draft<>'' ORDER BY m.id DESC LIMIT 40`, topic)
+	l, err := store.All[p](ctx, s.DB, `SELECT m.text, m.draft, r.happy, m.at FROM message m JOIN request r ON r.id=m.request WHERE m.topic=? AND m.dir='out' AND m.draft<>'' ORDER BY m.at DESC, m.id DESC LIMIT 40`, topic)
 	var out []gate.Past
 	for _, x := range l {
 		out = append(out, gate.Past{Changed: changed(x.Draft, x.Text), Unhappy: x.Happy < 0, At: store.Parse(x.At)})

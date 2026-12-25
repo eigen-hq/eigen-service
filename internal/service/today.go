@@ -294,7 +294,7 @@ func (s *Service) numbers(ctx context.Context, from, to time.Time) (Numbers, err
 		(SELECT count(*) FROM request WHERE happy=1 AND last_at>=? AND last_at<?) AS helped,
 		(SELECT count(*) FROM request WHERE happy=-1 AND last_at>=? AND last_at<?) AS "not",
 		(SELECT count(*) FROM message WHERE seen<>0 AND seen_at>=? AND seen_at<?) AS read,
-		(SELECT count(*) FROM message WHERE seen=-1 AND seen_at>=? AND seen_at<?) AS wrong,
+		(SELECT count(*) FROM message WHERE seen<>0 AND seen=-1 AND seen_at>=? AND seen_at<?) AS wrong,
 		(SELECT coalesce(sum(n),0) FROM x_served WHERE day>=? AND day<=?) AS served`, a, b, a, b, a, b, a, b, a, b, a, b, a, b, a, b, s.dayOf(from), s.dayOf(to.Add(-time.Second)))
 	if err != nil {
 		return n, err
