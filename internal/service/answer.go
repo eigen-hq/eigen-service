@@ -294,6 +294,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 	if err != nil {
 		return nil, err
 	}
+	days.written = store.Parse(a.Written)
 	facts, away := s.away(ctx, orElse(a.Ours, a.Text), s.leaves(a), days, facts, a.Ours == "")
 	var from []Topic
 	for _, f := range facts {

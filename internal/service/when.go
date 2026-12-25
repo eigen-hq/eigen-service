@@ -142,7 +142,7 @@ func (s *Service) usually(ctx context.Context, since time.Time) (by string, late
 		return "", false, err
 	}
 	at := h.by(since.In(zone), func(d time.Time) bool {
-		return !(here && day(d) == today) && (festive(d) || slices.ContainsFunc(ns, func(n Notice) bool { return closes.MatchString(n.Text) && s.shutOn(n, d) }))
+		return !(here && day(d) == today) && (festive(d) || slices.ContainsFunc(ns, func(n Notice) bool { is, _ := s.on(n, d); return is == isShut }))
 	})
 	switch t := now().In(zone); {
 	case at.IsZero():

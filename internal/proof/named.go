@@ -22,6 +22,9 @@ type Span struct {
 	Back       bool   // the day we are there again: "ab 4. Januar sind wir wieder da"
 	Since      bool   // it begins on that day: "ab 1. Januar"
 	Till       bool   // it ends on that day: "bis Freitag"
+	Before     string // what stands in its sentence before it, from the day before it on
+	After      string // and after it, up to the next day
+	Joined     bool   // the next one goes with it: "am 24. und 25."
 	at         span   // where, in bytes
 }
 
@@ -48,6 +51,8 @@ var (
 	reLed    = regexp.MustCompile(`(?:^|[^\pL])(?:am|vom|ab|ab dem|seit|seit dem|bis|bis zum|den|dem|der|from the|until the|till the|by the|on the|since the)\s$`)
 	reJoined = regexp.MustCompile(`^\s*(?:,|,?\s*(?:und|oder|bis|and|or|to|until|till|through|-|–|—))\s*` + joins + `(?:(?:` + days1 + `),?\s` + joins + `)?$`)
 	reRange  = regexp.MustCompile(`^\s*,?\s*(?:bis|to|until|till|through|-|–|—)\s*` + joins + `(?:(?:` + days1 + `),?\s` + joins + `)?$`)
+	// "on 24, 25 and 26 December": numbers in front of a date that go with it.
+	rePlain  = regexp.MustCompile(`(?:^|[^\pL\d.:,€$£])(\d{1,2})\s*(?:,|,?\s(?:und|oder|bis|and|or|to|until|till|through|-|–|—)|-|–|—)\s*$`)
 	reThing  = regexp.MustCompile(`^\s?(?:floor|place|time|street|avenue|\d)`)
 	reOf     = regexp.MustCompile(`(?:^|[^\pL])(?:vom|von|of|dated)\s$`)
 	reSince  = regexp.MustCompile(`(?:^|[^\pL])(?:ab|seit|von|vom|from|since|starting|as of)\s` + joins + `(?:(?:` + days1 + `),?\s` + joins + `)?$`)
@@ -110,10 +115,19 @@ func Spans(text string, near time.Time) []Span {
 			tail = tail[:n]
 		}
 		head := low[max(0, a.from-14):a.from]
-		s.Back = s.From.Equal(s.To) && (reWieder.MatchString(tail) && !reNoMore.MatchString(tail) || reWieder.MatchString(head) && !strings.ContainsAny(head, ".,;"))
+		head = head[strings.LastIndexAny(head, ".,;")+1:]
+		s.Back = s.From.Equal(s.To) && (reWieder.MatchString(tail) && !reNoMore.MatchString(tail) || reWieder.MatchString(head))
 		s.Since, s.Till = reSince.MatchString(low[:a.from]), s.From.Equal(s.To) && reTill.MatchString(low[:a.from])
 		s.Weekday = a.name
 		s.Listed = a.name && reListed.MatchString(lower(s.Around))
+		from, to := around(text, a.from, b.to)
+		if len(out) > 0 {
+			from = max(from, out[len(out)-1].at.to)
+		}
+		if i+1 < len(l) && l[i+1].from < to {
+			to, s.Joined = l[i+1].from, reJoined.MatchString(low[b.to:l[i+1].from])
+		}
+		s.Before, s.After = text[from:a.from], text[b.to:to]
 		out = append(out, s)
 	}
 	return out
@@ -176,6 +190,13 @@ func spots(text, low string, near time.Time) []spot {
 		}
 		l = append(l, spot{from: at[0], to: at[1], bare: n})
 	}
+	for i := 0; i < len(l); i++ {
+		if at := rePlain.FindStringSubmatchIndex(low[:l[i].from]); at != nil && !l[i].name && !taken(at[2], at[3]) {
+			if n := atoi(low[at[2]:at[3]]); n >= 1 && n <= 31 {
+				l = append(l, spot{from: at[2], to: at[3], bare: n})
+			}
+		}
+	}
 	sort.SliceStable(l, func(i, j int) bool { return l[i].from < l[j].from })
 	// A weekday beside its date says the same.
 	for i := range l {
@@ -225,8 +246,14 @@ func closest(can []time.Time, near time.Time) time.Time {
 	return slices.MinFunc(can, func(a, b time.Time) int { return int(a.Sub(near).Abs() - b.Sub(near).Abs()) })
 }
 
-// sentence is the one around a place in a text. The full stop of a date ends none.
+// sentence is the one around a place in a text.
 func sentence(text string, from, to int) string {
+	from, to = around(text, from, to)
+	return strings.TrimSpace(text[from:to])
+}
+
+// around is where it begins and ends. The full stop of a date ends none.
+func around(text string, from, to int) (int, int) {
 	ends := func(i int) bool {
 		if text[i] == '\n' {
 			return true
@@ -239,5 +266,5 @@ func sentence(text string, from, to int) string {
 	for to < len(text) && !ends(to) {
 		to++
 	}
-	return strings.TrimSpace(text[from:min(len(text), to+1)])
+	return from, min(len(text), to+1)
 }
