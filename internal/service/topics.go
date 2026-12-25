@@ -99,42 +99,42 @@ func (s *Service) topicOps() {
 			return out, err
 		})
 	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
-		About: "Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how."},
+		About: "Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how. On a topic the agent answers alone, your change counts once a person confirms it on the topic's page: then released is false, and you say so with a link to the topic."},
 		s.changeTopic)
-	op.Add(s.R, op.Op{Name: "trustTopic", Kind: op.Write, Title: words.T{De: "Geregelt, wer antwortet", En: "Settled who answers"},
-		About: "Lets the agent answer a topic by itself from now on, or makes it ask again. Only when the person says so for this topic. Some requests always go to a person all the same: law, personal data, cancellations, money back, danger."},
-		func(ctx context.Context, in struct {
-			Topic int64 `json:"topic"`
-			Alone bool  `json:"alone" jsonschema:"true: answer without asking; false: ask each time"`
-		}) (Topic, error) {
-			if who.From(ctx).Via == who.Auto {
-				return Topic{}, fault.New(403, "person-only", "Das entscheidet ein Mensch. | | ", "A person decides this. | | ")
-			}
+	// Reach: from then on answers leave the house without anyone reading them.
+	op.Add(s.R, op.Op{Name: "trustTopic", Kind: op.Reach, Title: words.T{De: "Allein antworten lassen", En: "Let it answer alone"},
+		About: "Lets the agent answer a topic by itself from now on. Only when the person says so for this topic. Some requests always go to a person all the same: law, personal data, cancellations, money back, danger."},
+		func(ctx context.Context, in topicIn) (Topic, error) {
 			t, err := s.topic(ctx, in.Topic)
 			if err != nil {
 				return t, err
 			}
-			set := store.Set{"alone": in.Alone, "changed_at": store.Now()}
-			if in.Alone {
-				if strings.TrimSpace(t.Tell) == "" {
-					return t, fault.New(409, "nothing-to-tell",
-						"Zu diesem Thema weiß ich noch nichts. | Was ich Kunden dazu sagen darf, ist leer. | Schreib es mir in einem Satz, dann kann ich allein antworten.",
-						"I know nothing about this topic yet. | What I may tell customers about it is empty. | Tell me in a sentence, then I can answer alone.").Then("changeTopic")
-				}
-				// Whoever lets it answer alone has said that what it tells is right.
-				set["alone_at"] = store.Now()
-				if !t.Released {
-					set["released"], set["released_by"] = true, who.From(ctx).Name
-				}
+			if strings.TrimSpace(t.Tell) == "" {
+				return t, fault.New(409, "nothing-to-tell",
+					"Zu diesem Thema weiß ich noch nichts. | Was ich Kunden dazu sagen darf, ist leer. | Schreib es mir in einem Satz, dann kann ich allein antworten.",
+					"I know nothing about this topic yet. | What I may tell customers about it is empty. | Tell me in a sentence, then I can answer alone.").Then("changeTopic")
 			}
-			store.Note(ctx, topicRef(t.ID), t.Title)
-			if err := s.DB.Update(ctx, "topic", t.ID, set); err != nil {
+			set := store.Set{"alone": true, "alone_at": store.Now(), "changed_at": store.Now()}
+			if !t.Released { // whoever lets it answer alone has said that what it tells is right
+				set["released"], set["released_by"] = true, who.From(ctx).Name
+			}
+			return s.settleTopic(ctx, t, set)
+		},
+		op.Card(func(ctx context.Context, in topicIn) (string, string) {
+			t, err := s.topic(ctx, in.Topic)
+			if err != nil {
+				return "", ""
+			}
+			return words.T{De: "Darf ich „" + t.Title + "“ allein beantworten?", En: "May I answer “" + t.Title + "” by myself?"}.In(who.From(ctx).Lang), topicRef(t.ID)
+		}))
+	op.Add(s.R, op.Op{Name: "askFirst", Kind: op.Write, Title: words.T{De: "Vorher fragen lassen", En: "Made it ask first"},
+		About: "Makes the agent ask a person again before each answer on a topic."},
+		func(ctx context.Context, in topicIn) (Topic, error) {
+			t, err := s.topic(ctx, in.Topic)
+			if err != nil {
 				return t, err
 			}
-			if err := s.Desk.Drop(ctx, topicRef(t.ID), "trustTopic"); err != nil {
-				return t, err
-			}
-			return s.topic(ctx, t.ID)
+			return s.settleTopic(ctx, t, store.Set{"alone": false, "changed_at": store.Now()})
 		})
 	op.Add(s.R, op.Op{Name: "mergeTopics", Kind: op.Write, Title: words.T{De: "Themen zusammengelegt", En: "Merged topics"},
 		About: "Puts one topic into another when they are about the same: requests move along. Afterwards change the texts of the one that stays, if something of the other is missing there."},
@@ -173,6 +173,18 @@ func (s *Service) topicOps() {
 		})
 }
 
+// settleTopic keeps who answers a topic; the question about it is settled with that.
+func (s *Service) settleTopic(ctx context.Context, t Topic, set store.Set) (Topic, error) {
+	store.Note(ctx, topicRef(t.ID), t.Title)
+	if err := s.DB.Update(ctx, "topic", t.ID, set); err != nil {
+		return t, err
+	}
+	if err := s.Desk.Drop(ctx, topicRef(t.ID), "trustTopic"); err != nil {
+		return t, err
+	}
+	return s.topic(ctx, t.ID)
+}
+
 func topicRef(id int64) string { return "topic/" + itoa(id) }
 
 func (s *Service) dropTopic(ctx context.Context, t Topic) error {
@@ -206,14 +218,16 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 			set[k] = *v.now
 		}
 	}
-	// What a person writes is released by writing it. What an agent writes while a person talks to it
-	// is that person's word too. By itself it can only suggest: Auto reaches this through a card.
+	// What a person writes is released by writing it. What an AI writes while a person talks to it is that
+	// person's word too, as long as they read each answer that comes of it: where answers leave alone, they
+	// read the text first (S-12). By itself an agent can only suggest: Auto reaches this through a card.
+	read := me.Via == who.Page || me.Via != who.Auto && !t.Alone
 	_, told := set["tell"]
 	switch {
 	case in.Released != nil:
-		set["released"] = *in.Released && me.Via != who.Auto
+		set["released"] = *in.Released && read
 	case told:
-		set["released"] = me.Sub != "" && me.Via != who.Auto
+		set["released"] = me.Sub != "" && read
 	}
 	if r, _ := set["released"].(bool); r {
 		set["released_by"] = me.Name

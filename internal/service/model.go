@@ -126,7 +126,7 @@ type Message struct {
 	Author    string       `json:"author" jsonschema:"customer, person or agent"`
 	BySub     string       `json:"-" db:"by_sub"`
 	ByName    string       `json:"byName,omitempty" db:"by_name"`
-	Via       string       `json:"via,omitempty"`
+	Via       string       `json:"via,omitempty" jsonschema:"mail, page or phone; of a note: talk when an AI wrote it down in a talk with them"`
 	Text      string       `json:"text"`
 	Signature string       `json:"signature,omitempty"`
 	Quote     string       `json:"quote,omitempty"`

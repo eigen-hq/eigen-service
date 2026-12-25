@@ -29,6 +29,7 @@ func TestHolds(t *testing.T) {
 		"unread":       func(i *In) { i.Unread = 1 },
 		"again":        func(i *In) { i.InARow = 2 },
 		"owned":        func(i *In) { i.Owned = true },
+		"relayed":      func(i *In) { i.Relayed = true },
 		"law":          func(i *In) { i.Kinds = []Kind{Law} },
 	} {
 		in := good

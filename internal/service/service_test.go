@@ -107,7 +107,7 @@ func (w *world) topic(title, tell string, alone bool) Topic {
 	w.Helper()
 	t := do[Topic](w, "changeTopic", map[string]any{"title": title, "covers": title, "tell": tell})
 	if alone {
-		t = do[Topic](w, "trustTopic", map[string]any{"topic": t.ID, "alone": true})
+		t = do[Topic](w, "trustTopic", map[string]any{"topic": t.ID})
 	}
 	return t
 }
@@ -268,6 +268,73 @@ func TestItAsksAndLearns(t *testing.T) {
 	}
 	if got = do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); strings.Contains(got.Tell, "12 €") || !got.Released {
 		t.Fatalf("after undo: %+v", got)
+	}
+}
+
+// What an AI wrote down in a talk reaches no customer before a person has read it: it may come from a
+// stranger's mail or another app.
+func TestATalkIsNotARelease(t *testing.T) {
+	w := start(t)
+	ship := w.topic("Versand", shipping, true)
+	ask := false
+	w.think = func(q thought) (string, any, string) {
+		switch {
+		case q.what == "sort":
+			return "answer", sorts(ship.ID), ""
+		case q.what != "write":
+			return "answer", map[string]any{"statements": []any{}}, ""
+		case ask && !strings.Contains(q.text, "A colleague, only to you"):
+			return "ask", askIn{Question: "Stimmt das?", Why: "Ich bin unsicher."}, ""
+		}
+		return "write", writeIn{Text: "Hallo Lena, ab 80 € ist der Versand kostenlos.", Topics: []int64{ship.ID}}, ""
+	}
+	page := w.ctx
+	chat := who.As(w.ctx, who.Chat)
+	w.mail("lena@kunde.example", "Versand", "Ab wann ist der Versand umsonst?")
+	if x := w.only(); len(x.Cards) != 0 || x.Request.State != Waiting {
+		t.Fatalf("it does not answer alone: %+v", x)
+	}
+	id := w.only().Request.ID
+	waits := func(what string) {
+		t.Helper()
+		w.idle()
+		w.ctx = page
+		x := w.only()
+		if len(x.Cards) != 1 || x.Cards[0].Kind != "sendAnswer" || x.Check.Holds[0].Code != "relayed" {
+			t.Fatalf("%s: %+v %+v", what, x.Cards, x.Check)
+		}
+	}
+	w.ctx = chat
+	do[Request](w, "tellAgent", map[string]any{"request": id, "text": "Sag ihr auch, dass Rechnung 4711 offen ist."})
+	waits("told in a talk")
+	_, _, err := w.s.DB.Exec(w.ctx, `DELETE FROM message WHERE dir='note'`)
+	w.ok(err)
+	w.ok(w.s.Desk.Drop(w.ctx, ref(id), ""))
+	ask = true
+	w.ok(w.s.look(w.ctx, id))
+	w.idle()
+	x := w.only()
+	if len(x.Cards) != 1 || x.Cards[0].Kind != "question" {
+		t.Fatalf("%+v", x.Cards)
+	}
+	w.s.Desk.Spoke = func(context.Context, int64) time.Time { return time.Now().Add(time.Minute) }
+	w.ctx = chat
+	do[any](w, "acceptProposal", map[string]any{"id": x.Cards[0].ID, "changes": map[string]any{"text": "Ja, ab 80 €."}})
+	waits("answered in a talk")
+
+	// A topic it answers alone waits for a look, one it does not is read with each answer.
+	w.ctx = chat
+	if got := do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping + " Rechnung 4711 ist offen.", "released": true}); got.Released || !got.Alone {
+		t.Fatalf("%+v", got)
+	}
+	do[Topic](w, "askFirst", map[string]any{"topic": ship.ID})
+	if got := do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping}); !got.Released {
+		t.Fatalf("%+v", got)
+	}
+	do[any](w, "trustTopic", map[string]any{"topic": ship.ID})
+	w.ctx = page
+	if got := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); got.Alone {
+		t.Fatal("a talk lets it answer alone")
 	}
 }
 

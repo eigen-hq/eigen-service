@@ -422,7 +422,7 @@ func (d *demoWorld) now() error {
 	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Kind: "growing", Ref: topicRef(parts), Rank: 20, Title: "Immer mehr fragen nach „Ersatzteile“: 11 in dieser Woche statt 2", Why: why, Without: end}); err != nil {
 		return err
 	}
-	raw, _ := json.Marshal(map[string]any{"topic": d.topics["Werkstatt"], "alone": true})
+	raw, _ := json.Marshal(map[string]any{"topic": d.topics["Werkstatt"]})
 	_, err = s.Desk.Propose(d.agent, desk.Proposal{Op: "trustTopic", Input: raw, Kind: "trustTopic", Ref: topicRef(d.topics["Werkstatt"]), Rank: 10,
 		Title: "Darf ich „Werkstatt“ allein beantworten?", Why: "Die letzten 40 Antworten dazu gingen unverändert raus.", Without: "Ich zeige dir weiter jede Antwort."})
 	return err

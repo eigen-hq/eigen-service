@@ -114,6 +114,7 @@ type In struct {
 	Unread    int      // attachments no model could read
 	InARow    int      // answers it already gave alone since a person last wrote in this request
 	Owned     bool     // a colleague took this request
+	Relayed   bool     // an AI put a colleague's words in while they talked: what it wrote down, nobody has read
 	Unfounded []string // what the second look did not find in the released text; nil before it looked
 }
 
@@ -166,6 +167,9 @@ func Holds(in In, lang string) []Reason {
 	}
 	if in.Owned {
 		add("owned", "Jemand aus dem Team kümmert sich darum.", "Someone on the team is on it.")
+	}
+	if in.Relayed {
+		add("relayed", "Darin steckt etwas aus einem Gespräch mit mir. Lies es bitte, bevor es rausgeht.", "There is something in it from a talk with me. Please read it before it leaves.")
 	}
 	switch {
 	case !in.Topic:

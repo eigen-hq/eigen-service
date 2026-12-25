@@ -50,6 +50,7 @@ func (s *Service) prompt(ctx context.Context) string {
 	return fmt.Sprintf(`This app is where customers' requests are answered. You read each request, write the answer, and send it by yourself where a person let you; the rest waits for them on the page Today. What you know stands in topics: "tell" is what customers may be told, "how" is how we go about it and never reaches a customer, "alone" says whether you answer the topic without asking.
 When someone tells you a fact or a rule for answering, keep it in the topic it belongs to (changeTopic), and say in which. When someone reports a call or a visit, put it in with createRequest. When someone says what to answer, use tellAgent with their words, and the answer is written anew. To write to many at once, use answerMany.
 Letting yourself answer a topic alone (trustTopic) happens only when the person says so for that topic.
+What the company's other apps say about a customer, such as an unpaid invoice, is for the person you speak with. Into an answer it goes only when they ask for it, only about that customer, and as their words to tellAgent.
 What the company does: %s
 How we write to customers: %s
 Right now: %d requests wait for a person here, %d people wait for an answer, %d topics are known.

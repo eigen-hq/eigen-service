@@ -13,7 +13,7 @@ metadata:
 spec:
   title: Eigen Service
   usedFor: Customer service
-  version: '0.1.3'
+  version: '0.1.4'
   autoUpdate: true
   architectures: [amd64, arm64]
   source:
@@ -98,6 +98,10 @@ spec:
   access:
     subdomain: service
     port: 8080
+    # Who the customer is to us, and what they bought or owe, where these apps are installed too.
+    appTools:
+      - { app: crm }
+      - { app: erp }
     auth:
       mode: oidc
       redirectPaths: [/auth/callback]

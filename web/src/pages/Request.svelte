@@ -58,7 +58,7 @@
         ]
       : [],
   );
-  const by = (m: Message) => (m.dir === "in" ? (r?.name ?? "") : m.author === "agent" ? t("Von mir, allein beantwortet", "From me, answered alone") : m.byName || t("Jemand von euch", "One of you"));
+  const by = (m: Message) => (m.dir === "in" ? (r?.name ?? "") : m.author === "agent" ? t("Von mir, allein beantwortet", "From me, answered alone") : (m.byName || t("Jemand von euch", "One of you")) + (m.via === "talk" ? t(", im Gespräch mit mir", ", in a talk with me") : ""));
   const status = $derived(
     !r ? "" : r.state === "working" ? t("Ich schreibe gerade die Antwort.", "I am writing the answer.") : r.state === "you" ? t(`Wartet seit ${since(r.waitsSince || r.lastAt)} auf uns.`, `Waiting for us for ${since(r.waitsSince || r.lastAt)}.`) : r.state === "waiting" ? (r.dueAt ? t(`Beantwortet. Ich melde mich ${day(r.dueAt)} wieder: ${r.dueWhy || "Zusage"}.`, `Answered. I come back ${day(r.dueAt)}: ${r.dueWhy || "a promise"}.`) : t(`Beantwortet. ${first(r.name)} ist am Zug.`, `Answered. It is ${first(r.name)}'s turn.`)) : r.state === "done" ? (r.happy > 0 ? t(`Erledigt. ${first(r.name)} sagt, es hat geholfen.`, `Done. ${first(r.name)} says it helped.`) : t("Erledigt.", "Done.")) : t(`Beiseitegelegt${r.why ? `: ${r.why}` : "."}`, `Set aside${r.why ? `: ${r.why}` : "."}`),
   );

@@ -38,7 +38,7 @@
   const confirm = () => doing.do(async () => (await api.changeTopic({ topic: id, released: true }), await topic.again()), true);
   const trust = (alone: boolean) =>
     doing.do(async () => {
-      await api.trustTopic({ topic: id, alone });
+      await (alone ? api.trustTopic : api.askFirst)({ topic: id });
       await topic.again();
     }, true);
   const rename = () => title.trim() && title !== x?.title && doing.do(async () => (await api.changeTopic({ topic: id, title: title.trim() }), await topic.again()));

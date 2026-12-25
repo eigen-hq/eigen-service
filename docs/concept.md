@@ -103,6 +103,14 @@ address they probably meant (one they named themselves, or a provider missed by 
 number. The agent never sends to a guessed address: it may be a stranger's. Better still, it does not
 happen: before a question is sent, the page asks about an address nothing arrives at.
 
+**S-12 The other apps are for the person who asks.** In the talk the agent looks into the CRM and the ERP
+as that person and may do there what it may do here: what leaves the house waits there for a yes. When it
+writes to a customer by itself, it does not look there: nobody would be there to say what of it a customer
+may hear. In a talk it may have read a stranger's mail or an unpaid invoice right before it writes, so
+code, not the prompt, keeps apart what a person wrote and what an AI wrote down for them: an answer with
+something from a talk in it waits for a yes, a changed topic it answers alone waits until someone has read
+the change, and letting it answer a topic alone is always a card.
+
 ## What people see
 
 | Page | Answers | Picture |
@@ -121,7 +129,7 @@ is fixed", "Mrs Lehmann called, she wants to move Thursday to Friday".
 
 Sign-in, the model, mail server and shared mailbox, backups, updates, the company's knowledge (it
 writes solved requests there), other apps' tools as the person who is looking (people and deals from
-the CRM, invoices from the ERP). It builds none of that itself.
+the CRM, quotes and invoices from the ERP). It builds none of that itself.
 
 ## What it leaves out
 

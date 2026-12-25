@@ -44,6 +44,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/askFirst": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Made it ask first
+         * @description Makes the agent ask a person again before each answer on a topic.
+         */
+        post: operations["askFirst"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/changeBox": {
         parameters: {
             query?: never;
@@ -135,7 +155,7 @@ export interface paths {
         put?: never;
         /**
          * Kept in mind
-         * @description Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how.
+         * @description Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how. On a topic the agent answers alone, your change counts once a person confirms it on the topic's page: then released is false, and you say so with a link to the topic.
          */
         post: operations["changeTopic"];
         delete?: never;
@@ -834,8 +854,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Settled who answers
-         * @description Lets the agent answer a topic by itself from now on, or makes it ask again. Only when the person says so for this topic. Some requests always go to a person all the same: law, personal data, cancellations, money back, danger.
+         * Let it answer alone
+         * @description Lets the agent answer a topic by itself from now on. Only when the person says so for this topic. Some requests always go to a person all the same: law, personal data, cancellations, money back, danger.
          */
         post: operations["trustTopic"];
         delete?: never;
@@ -1001,6 +1021,63 @@ export interface operations {
                         sent: number;
                         /** @description who got none, and why */
                         left: string[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    askFirst: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the topic's number */
+                    topic: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        title: string;
+                        /** @description which questions belong to it, in one sentence */
+                        covers: string;
+                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
+                        tell: string;
+                        /** @description how we go about it here; never reaches a customer */
+                        how?: string;
+                        /** @description a person here confirmed what it tells customers */
+                        released: boolean;
+                        releasedBy?: string;
+                        /** @description the agent answers it without asking */
+                        alone: boolean;
+                        aloneAt?: string;
+                        /** @description where it comes from: mail, website, answer or person */
+                        origin?: string;
+                        /** @description what makes people ask this, and what would end it */
+                        cause?: string;
+                        at: string;
+                        changedAt: string;
                     };
                 };
             };
@@ -2179,6 +2256,10 @@ export interface operations {
                             lang: string;
                         };
                         app: string;
+                        /** @description the app's name for people */
+                        title: string;
+                        /** @description where the app is; <url>/to/company/12 opens the thing with this ref */
+                        url: string;
                         version: string;
                         /** @description the company's name; empty: nobody said it yet */
                         company: string;
@@ -2373,6 +2454,7 @@ export interface operations {
                             /** @description customer, person or agent */
                             author: string;
                             byName?: string;
+                            /** @description mail, page or phone; of a note: talk when an AI wrote it down in a talk with them */
                             via?: string;
                             text: string;
                             signature?: string;
@@ -4210,9 +4292,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description the topic's number */
                     topic: number;
-                    /** @description true: answer without asking; false: ask each time */
-                    alone: boolean;
                 };
             };
         };

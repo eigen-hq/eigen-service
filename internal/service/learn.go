@@ -137,7 +137,7 @@ func (s *Service) trust(ctx context.Context, r Request) error {
 	if !ready {
 		return nil
 	}
-	raw, _ := json.Marshal(map[string]any{"topic": t.ID, "alone": true})
+	raw, _ := json.Marshal(map[string]any{"topic": t.ID})
 	return s.act(ctx, "trustTopic", words.T{De: "Um Vertrauen gebeten", En: "Asked to be trusted"}, func(ctx context.Context) error {
 		_, err := s.Desk.Propose(ctx, desk.Proposal{Op: "trustTopic", Input: raw, Kind: "trustTopic", Ref: topicRef(t.ID), Rank: 10,
 			Title:   words.T{De: "Darf ich „" + t.Title + "“ allein beantworten?", En: "May I answer “" + t.Title + "” by myself?"}.In(s.Lang()),

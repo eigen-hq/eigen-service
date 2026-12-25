@@ -137,6 +137,9 @@ func (s *Service) sources(ctx context.Context, r Request, topics []int64) ([]pro
 			continue
 		}
 		// What a colleague wrote, in an answer or a note, is our word.
+		if m.Via == relayed {
+			x.Name = words.T{De: "Gespräch mit " + m.ByName, En: "Talk with " + m.ByName}.In(who.From(ctx).Lang)
+		}
 		out = append(out, x)
 	}
 	return out, nil
@@ -175,6 +178,7 @@ func (s *Service) check(ctx context.Context, a Answer) (*Checked, error) {
 		return nil, err
 	}
 	for _, m := range ms {
+		in.Relayed = in.Relayed || m.Via == relayed
 		switch {
 		case m.Dir == "out" && m.Author == "agent":
 			in.InARow++
@@ -580,6 +584,10 @@ type TellIn struct {
 	Files   []int64 `json:"files,omitempty"`
 }
 
+// relayed marks a colleague's word that an AI wrote down in a talk with them. It may have read a stranger's
+// mail or another app right before, so what it wrote reaches a customer only once a person has seen it (S-12).
+const relayed = "talk"
+
 func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 	r, err := s.request(ctx, in.Request)
 	if err != nil {
@@ -591,7 +599,11 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 	}
 	me := who.From(ctx)
 	note(ctx, r)
-	id, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": in.Text, "files": orNone(in.Files), "topic": r.Topic, "at": store.Now()})
+	via := ""
+	if me.Via != who.Page {
+		via = relayed
+	}
+	id, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "via": via, "text": in.Text, "files": orNone(in.Files), "topic": r.Topic, "at": store.Now()})
 	if err != nil {
 		return r, err
 	}
