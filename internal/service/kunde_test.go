@@ -161,7 +161,7 @@ func TestHowThePageSounds(t *testing.T) {
 		"Ich bin sehr enttäuscht von euch.":                                            "sorry",
 		"Ab wann ist der Versand umsonst?":                                             "",
 	} {
-		if got := grave(text, nil); got != want {
+		if got := tone(text, nil); got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
 		}
 	}
