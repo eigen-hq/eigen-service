@@ -62,6 +62,9 @@ cards({ sendNote: { card: NoteCard, yes: { de: "Senden", en: "Send" }, later: tr
 | `download`, `tableURL` | an operation that answers a table, as Excel or CSV: `download("exportCompanies", { q })` |
 | `Calendar` | a card for the settings: the person's days from here in their own calendar (`App.Calendar`); `about` says what stands in it |
 | `Install` | for the settings: how the app gets onto the home screen; nothing where it is there already |
+| `Forget` | deletes somebody for good, after one look at it: what goes, what stays, why and until when, which papers are still needed, the answer they get, and a copy first: `<Forget ref="person/12" name={p.name} onclose={…} ongone={…} />`. Where an AI prepared it the card shows the same, by itself |
+| `Privacy` | a card for the settings (`#privacy`): everything about oneself to take along, and how long what stays |
+| `copyOf(ref?)` of `@cell/app/person` | puts everything about somebody into one file and downloads it; without a ref about oneself |
 | `signOut()` | signs out, asks first about what still waits here, and clears the device. Never link to `/auth/logout` |
 | `titled(() => company?.name)` | the page's name in the browser's tab, where it is not that of its area or tab |
 | `later`, `net.away` | what waits on this device (`later.inputs`), and whether the server is out of reach |

@@ -1,7 +1,7 @@
 <script lang="ts">
   // One topic: may it answer alone, what it tells, what it learned, and
   // what would make the question go away.
-  import { ago, data, day, Doing, first, go, num, t, talk, tell, undo, view } from "@cell/app";
+  import { ago, data, day, Doing, first, go, num, onDay, sinceDay, t, talk, tell, undo, view } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import Menu from "@cell/app/Menu.svelte";
@@ -83,7 +83,7 @@
         <Mascot mood={x.alone ? "happy" : "listen"} size={52} />
         <div class="grow">
           <h2 class="t-title">{x.alone ? t("Das beantworte ich allein.", "I answer this by myself.") : t("Hier zeige ich dir jede Antwort vorher.", "Here I show you each answer first.")}</h2>
-          <p class="t2">{x.alone ? t(`Seit ${day(x.aloneAt!)}. Unfälle, Beschwerden, Geld zurück, Kündigungen, Rechtliches und was ich nicht belegen kann, kommen trotzdem zu dir.`, `Since ${day(x.aloneAt!)}. Accidents, complaints, money back, cancellations, legal matters and what I cannot trace still come to you.`) : x.inARow ? t(`Gehen noch ${num(x.needed - x.inARow)} Antworten unverändert raus, frage ich dich, ob ich das Thema übernehmen darf.`, `Once ${num(x.needed - x.inARow)} more answers leave unchanged, I ask you whether I may take the topic on.`) : t(`Gehen ${num(x.needed)} Antworten hintereinander unverändert raus, frage ich dich, ob ich das Thema übernehmen darf.`, `Once ${num(x.needed)} answers in a row leave unchanged, I ask you whether I may take the topic on.`)}</p>
+          <p class="t2">{x.alone ? t(`${sinceDay(x.aloneAt!).replace(/^s/, "S")}. Unfälle, Beschwerden, Geld zurück, Kündigungen, Rechtliches und was ich nicht belegen kann, kommen trotzdem zu dir.`, `Since ${day(x.aloneAt!)}. Accidents, complaints, money back, cancellations, legal matters and what I cannot trace still come to you.`) : x.inARow ? t(`Gehen noch ${num(x.needed - x.inARow)} Antworten unverändert raus, frage ich dich, ob ich das Thema übernehmen darf.`, `Once ${num(x.needed - x.inARow)} more answers leave unchanged, I ask you whether I may take the topic on.`) : t(`Gehen ${num(x.needed)} Antworten hintereinander unverändert raus, frage ich dich, ob ich das Thema übernehmen darf.`, `Once ${num(x.needed)} answers in a row leave unchanged, I ask you whether I may take the topic on.`)}</p>
         </div>
         <button class="sw" role="switch" aria-checked={x.alone} aria-label={t("Allein antworten", "Answer alone")} disabled={doing.now} onclick={() => trust(!x.alone)}></button>
       </section>
@@ -120,7 +120,7 @@
               <Icon name="spark" size={16} />
               <div>
                 <p>{x.cause}</p>
-                {#if x.endedAt}<p class="small t2 looks"><Icon name="check" size={14} />{t(`Seit ${day(x.endedAt)} erledigt. Am ${day(ahead(x.endedAt))} sehe ich nach, ob weniger fragen.`, `Done ${day(x.endedAt)}. On ${day(ahead(x.endedAt))} I'll look whether fewer people ask.`)}</p>
+                {#if x.endedAt}<p class="small t2 looks"><Icon name="check" size={14} />{t(`${sinceDay(x.endedAt).replace(/^s/, "S")} erledigt. Ich sehe ${onDay(ahead(x.endedAt))} nach, ob weniger fragen.`, `Done ${onDay(x.endedAt)}. I look again ${onDay(ahead(x.endedAt))} whether fewer people ask.`)}</p>
                 {:else}<button class="b sm" disabled={doing.now} onclick={ended}><Icon name="check" size={14} />{t("Ist behoben", "It is fixed")}</button>{/if}
               </div>
             </div>

@@ -3,6 +3,7 @@
   // about the company, and the page where customers ask.
   import { data, Doing, num, t, tell, type Me } from "@cell/app";
   import Fault from "@cell/app/Fault.svelte";
+  import Privacy from "@cell/app/Privacy.svelte";
   import Routines from "@cell/app/Routines.svelte";
   import Sheet from "@cell/app/Sheet.svelte";
   import Icon from "@cell/ui/Icon.svelte";
@@ -92,6 +93,7 @@
       <div class="opt"><div><p class="b1">{t("Bescheid geben, wenn es dauert", "Say so when it takes longer")}</p><p class="small t2">{t("Wer so lange auf einen von euch wartet, bekommt einmal ein kurzes Wort: Die Nachricht ist da und liegt bei einem von euch. Nie nachts.", "Whoever waits this long for one of you gets one short word: the message is here and lies with one of you. Never at night.")}</p></div><div class="seg" role="radiogroup" aria-label={t("Nach wie vielen Stunden", "After how many hours")}>{#each [0, 4, 8, 24] as n (n)}<button role="radio" aria-checked={h.soon === n} disabled={doing.now} onclick={() => soon(n)}>{n ? t(`${n} Std.`, `${n} h`) : t("Nie", "Never")}</button>{/each}{#if ![0, 4, 8, 24].includes(h.soon)}<button role="radio" aria-checked={true}>{t(`${h.soon} Std.`, `${h.soon} h`)}</button>{/if}</div></div>
       <div class="opt"><div><p class="b1">{t("Erledigtes löschen", "Delete what is settled")}</p><p class="small t2">{t("Drei Jahre lang kann noch jemand Ansprüche haben, danach braucht es meist niemand mehr. Was gar keine Anfrage war, etwa Werbung, geht nach 30 Tagen. Was ich gelernt habe, bleibt.", "For three years someone may still have a claim, after that hardly anyone needs it. What was no request at all, such as advertising, goes after 30 days. What I learned stays.")}</p></div><label class="field sel"><span class="hide">{t("Nach wie langer Zeit", "After how long")}</span><select value={keeping} disabled={!me.person.admin} onchange={(e) => (choose(Number(e.currentTarget.value)), (e.currentTarget.value = String(keeping)))}>{#each [0, 6, 12, 24, 36, 72] as n (n)}<option value={n}>{n === 0 ? t("Nie", "Never") : n === 6 ? t("Nach 6 Monaten", "After 6 months") : n === 12 ? t("Nach einem Jahr", "After a year") : t(`Nach ${n / 12} Jahren`, `After ${n / 12} years`)}</option>{/each}{#if ![0, 6, 12, 24, 36, 72].includes(keeping)}<option value={keeping}>{t(`Nach ${keeping} Monaten`, `After ${keeping} months`)}</option>{/if}</select></label></div>
     </section>
+    <Privacy />
     <section class="card form" id="routines">
       <h2 class="ct"><Icon name="ai" />{t("Feste Aufträge", "Standing orders")}</h2>
       <p class="t2">{t("Das mache ich für dich von selbst, immer wieder. Was ich finde, liegt dann auf Heute, und nur du siehst es.", "I do this for you by myself, again and again. What I find is then on Today, and only you see it.")}</p>

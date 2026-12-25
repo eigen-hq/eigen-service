@@ -1,0 +1,366 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/eigen-hq/eigen-kit/app"
+	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/words"
+)
+
+// What there is about a customer. From it the kit makes what the law gives everybody: a copy of it all
+// (exportPerson), a look at what would go, and the deleting itself (forgetPerson).
+
+const personRef = "customer/12, with the customer's number from getRequest or findRequests"
+
+func customerRef(id int64) string { return "customer/" + itoa(id) }
+
+func (s *Service) somebody(ctx context.Context, at string) (app.Somebody, error) {
+	kind, id := split(at)
+	if kind != "customer" {
+		return app.Somebody{}, store.ErrNone
+	}
+	c, err := s.customer(ctx, id)
+	if err != nil {
+		return app.Somebody{}, err
+	}
+	rs, err := s.list(ctx, `WHERE r.customer=?`, c.ID)
+	if err != nil {
+		return app.Somebody{}, err
+	}
+	// What stayed of them when they got another address: no request leads there any more.
+	left, err := store.All[int64](ctx, s.DB, `SELECT id FROM customer c WHERE id<>? AND NOT EXISTS (SELECT 1 FROM request r WHERE r.customer=c.id) AND (name<>'' AND name=? OR phone<>'' AND phone=?)`, c.ID, c.Name, c.Phone)
+	if err != nil {
+		return app.Somebody{}, err
+	}
+	g, err := s.hangs(ctx, rs, append([]int64{c.ID}, left...))
+	if err != nil {
+		return app.Somebody{}, err
+	}
+	n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM request WHERE joined=0 AND id IN (`+numbers(g.rows["request"])+`)`)
+	if err != nil {
+		return app.Somebody{}, err
+	}
+	h, err := s.house(ctx)
+	if err != nil {
+		return app.Somebody{}, err
+	}
+	out := app.Somebody{Name: c.Called(), Mail: c.Email, Lang: reads(c.Lang), Words: g.words, Refs: g.refs,
+		For:  words.T{De: "Um Anfragen zu beantworten.", En: "To answer requests."},
+		From: words.T{De: "Aus dem, was Sie uns geschrieben oder gesagt haben, und aus dem, was wir dazu notiert haben.", En: "From what you wrote or told us, and from what we noted about it."},
+		Seen: words.T{De: "Alle bei uns, die Anfragen beantworten. Eine KI liest mit und bereitet die Antworten vor.", En: "Everybody here who answers requests. An AI reads along and prepares the answers."},
+		Long: words.T{De: "Bis Sie uns bitten, es zu löschen.", En: "Until you ask us to delete it."},
+		Parts: []app.Part{{What: words.T{De: "Name und Kontaktdaten", En: "Name and contact details"}, Rows: map[string][]int64{"customer": g.rows["customer"]},
+			Head:  []words.T{{De: "Name", En: "Name"}, {De: "E-Mail", En: "Mail"}, {De: "Telefon", En: "Phone"}, {De: "Firma", En: "Company"}, {De: "Sprache", En: "Language"}, {De: "Notiz bei uns", En: "Our note"}, {De: "Bekannt seit", En: "Known since"}},
+			Lines: func(ctx context.Context) ([][]any, error) { return s.contacts(ctx, g.rows["customer"]) }}}}
+	if h.Keep > 0 {
+		out.Long = words.T{De: fmt.Sprintf("Bis %d Monate, nachdem eine Anfrage erledigt ist. Dann geht es von selbst.", h.Keep), En: fmt.Sprintf("Until %d months after a request is settled. Then it goes by itself.", h.Keep)}
+	}
+	if n > 0 {
+		out.Parts = append(out.Parts,
+			app.Part{What: words.T{De: "Anfragen", En: "Requests"}, Count: n, Rows: map[string][]int64{"request": g.rows["request"], "lesson": g.rows["lesson"], "proposal": g.rows["proposal"]},
+				Head:  []words.T{{De: "Nummer", En: "Number"}, {De: "Betreff", En: "Subject"}, {De: "Kurz", En: "In short"}, {De: "Eilig, weil", En: "Urgent because"}, {De: "Vom", En: "From"}, {De: "Erledigt", En: "Settled"}},
+				Lines: func(ctx context.Context) ([][]any, error) { return s.matters(ctx, g.rows["request"]) }},
+			app.Part{What: words.T{De: "Nachrichten", En: "Messages"}, Count: len(g.rows["message"]), Rows: map[string][]int64{"message": g.rows["message"]}, Files: g.files,
+				Head:  []words.T{{De: "Wann", En: "When"}, {De: "Anfrage", En: "Request"}, {De: "Von", En: "From"}, {De: "Text", En: "Text"}},
+				Lines: func(ctx context.Context) ([][]any, error) { return s.everyWord(ctx, c, g.rows["request"]) }})
+	}
+	if out.First, err = s.beforehand(ctx, c, rs); err != nil {
+		return out, err
+	}
+	out.Strip = func(ctx context.Context) error {
+		if err := s.lastWords(ctx, c); err != nil {
+			return err
+		}
+		return s.loosen(ctx, g)
+	}
+	return out, nil
+}
+
+// reads is the language somebody gets what the kit writes in: it knows two.
+func reads(lang string) string {
+	if lang == "" || lang == "de" {
+		return lang
+	}
+	return "en"
+}
+
+func (s *Service) contacts(ctx context.Context, ids []int64) (out [][]any, err error) {
+	for _, id := range ids {
+		c, err := s.customer(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, []any{c.Name, c.Email, c.Phone, c.Company, c.Lang, c.Note, c.At})
+	}
+	return out, nil
+}
+
+func (s *Service) matters(ctx context.Context, ids []int64) (out [][]any, err error) {
+	rs, err := s.list(ctx, `WHERE r.joined=0 AND r.id IN (`+numbers(ids)+`) ORDER BY r.id`)
+	for _, r := range rs {
+		out = append(out, []any{r.ID, r.Subject, r.Gist, r.UrgentWhy, r.At, r.DoneAt})
+	}
+	return out, err
+}
+
+// everyWord is all that was written and said, also what they never saw: the law gives them that, too.
+func (s *Service) everyWord(ctx context.Context, c Customer, ids []int64) (out [][]any, err error) {
+	for _, id := range slices.Sorted(slices.Values(ids)) {
+		ms, err := s.messages(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range ms {
+			ours := func(who words.T, nobody words.T) words.T {
+				if m.ByName != "" {
+					nobody = words.T{De: m.ByName, En: m.ByName}
+				}
+				return words.T{De: who.De + nobody.De, En: who.En + nobody.En}
+			}
+			ai := words.T{De: "unsere KI", En: "our AI"}
+			var by any
+			switch m.Dir {
+			case "in":
+				by = c.Called()
+			case "out":
+				by = ours(words.T{De: "Wir, ", En: "Us, "}, ai)
+			case "note":
+				by = ours(words.T{De: "Notiz bei uns, ", En: "Our note, "}, ai)
+			case handed:
+				by = ours(words.T{De: "Unter uns, ", En: "Among us, "}, ai)
+			case asked:
+				by = words.T{De: "Unsere Frage an " + m.whom(), En: "Our question to " + m.whom()}
+			case told:
+				by = m.whom()
+			case between:
+				by = words.T{De: "Automatische Nachricht", En: "Automatic message"}
+			}
+			text := m.Text
+			if m.Dir == "in" || m.Dir == told {
+				text = strings.TrimSpace(text + "\n" + m.Signature)
+			}
+			out = append(out, []any{m.At, m.Request, by, text})
+		}
+	}
+	return out, nil
+}
+
+// beforehand is what is better done before somebody is deleted.
+func (s *Service) beforehand(ctx context.Context, c Customer, rs []Request) (out []words.T, err error) {
+	name, open, mails := c.Called(), 0, false
+	for _, r := range rs {
+		mails = mails || r.Channel == ByMail
+		if r.Joined == 0 && (r.State == You || r.State == Working) && !lawful(r) {
+			open++
+		}
+		if lawful(r) && r.Channel == ByPage && r.State != Done && r.State != Aside {
+			ms, err := s.messages(ctx, r.ID)
+			if err != nil {
+				return nil, err
+			}
+			if guessed(r, ms) {
+				out = append(out, words.T{De: "Ob wirklich " + name + " darum bittet, weiß noch niemand: Die Adresse wurde auf eurer Seite nur eingetippt. Bitte um eine kurze Mail von dort.", En: "Nobody knows yet whether it is really " + name + " who asks: the address was only typed on your page. Ask for a short mail from there."})
+			}
+		}
+	}
+	switch {
+	case open == 1:
+		out = append(out, words.T{De: "Eine Anfrage wartet noch auf eine Antwort. Danach kommt keine mehr an.", En: "One request still waits for an answer. After this none arrives any more."})
+	case open > 1:
+		out = append(out, words.T{De: fmt.Sprintf("%d Anfragen warten noch auf eine Antwort. Danach kommt keine mehr an.", open), En: fmt.Sprintf("%d requests still wait for an answer. After this none arrives any more.", open)})
+	}
+	if mails {
+		out = append(out, words.T{De: "Die Mails selbst liegen auch im Postfach, und dort lösche ich nichts. Sucht dort nach " + c.Email + " und löscht sie von Hand.", En: "The mails themselves are in the mailbox, too, and I delete nothing there. Look for " + c.Email + " there and delete them by hand."})
+	}
+	return out, nil
+}
+
+// lastWords sends what is still on its way: "we have deleted it all" mostly is when somebody presses this.
+func (s *Service) lastWords(ctx context.Context, c Customer) error {
+	leaving, err := store.All[int64](ctx, s.DB, `SELECT m.id FROM message m JOIN request r ON r.id=m.request WHERE r.customer=? AND m.state='leaving'`, c.ID)
+	if err != nil {
+		return err
+	}
+	for _, id := range leaving {
+		if err := s.deliver(ctx, sendJob{id}); err != nil {
+			s.Log.Warn("an answer before all is deleted", "error", err)
+		}
+		if still, err := store.One[bool](ctx, s.DB, `SELECT state='leaving' FROM message WHERE id=?`, id); err != nil {
+			return err
+		} else if still {
+			return fault.New(409, "one-leaves", "Eine Antwort an "+c.Called()+" ist noch unterwegs. | Der Mailserver nimmt sie gerade nicht an. Lösche ich jetzt alles, kommt sie nie an. | Warte ein paar Minuten, oder hol sie zurück.",
+				"An answer to "+c.Called()+" is still on its way. | The mail server does not take it right now. If I delete everything now, it never arrives. | Wait a few minutes, or recall it.").Then("recallAnswer")
+		}
+	}
+	return nil
+}
+
+// hanging is what goes with requests that are deleted, and what names it elsewhere.
+type hanging struct {
+	rows  map[string][]int64
+	files []int64
+	refs  []string
+	words []string
+}
+
+// hangs looks up all that hangs on requests: what was joined to them, their messages, the files nobody else
+// needs, and customers nothing is left of.
+func (s *Service) hangs(ctx context.Context, rs []Request, customers []int64) (hanging, error) {
+	h := hanging{rows: map[string][]int64{}}
+	var ids []int64
+	for _, r := range rs {
+		ids = append(ids, r.ID)
+	}
+	all := func(to *[]int64, q string, args ...any) error {
+		l, err := store.All[int64](ctx, s.DB, q, args...)
+		*to = append(*to, l...)
+		return err
+	}
+	if err := all(&ids, `SELECT id FROM request WHERE joined IN (`+numbers(ids)+`) AND id NOT IN (`+numbers(ids)+`)`); err != nil {
+		return h, err
+	}
+	var messages, proposals, lessons []int64
+	in := numbers(ids)
+	for _, q := range []struct {
+		to *[]int64
+		q  string
+	}{
+		{&messages, `SELECT id FROM message WHERE request IN (` + in + `) ORDER BY id`},
+		// A price list went to others, too, or goes along with every answer on its topic.
+		{&h.files, `SELECT DISTINCT f.value FROM message m, json_each(m.files) f JOIN kit_file k ON k.id=f.value WHERE m.request IN (` + in + `) AND m.files<>'[]'
+			AND NOT EXISTS (SELECT 1 FROM message o, json_each(o.files) x WHERE o.files<>'[]' AND x.value=f.value AND o.request NOT IN (` + in + `))
+			AND NOT EXISTS (SELECT 1 FROM topic t, json_each(t.files) x WHERE t.files<>'[]' AND x.value=f.value)`},
+		{&lessons, `SELECT id FROM lesson WHERE request IN (` + in + `)`},
+		{&customers, `SELECT DISTINCT customer FROM request r WHERE id IN (` + in + `) AND customer NOT IN (` + numbers(customers) + `) AND NOT EXISTS (SELECT 1 FROM request o WHERE o.customer=r.customer AND o.id NOT IN (` + in + `))`},
+	} {
+		if err := all(q.to, q.q); err != nil {
+			return h, err
+		}
+	}
+	for _, id := range ids {
+		h.refs = append(h.refs, ref(id))
+	}
+	for _, id := range messages {
+		h.refs = append(h.refs, todoRef(id))
+	}
+	refs, _ := json.Marshal(h.refs)
+	// Whether a file of theirs should always go along is no question any more.
+	if err := all(&proposals, `SELECT id FROM proposal WHERE ref IN (SELECT value FROM json_each(?)) OR kind='along' AND json_extract(input,'$.file') IN (`+numbers(h.files)+`)`, string(refs)); err != nil {
+		return h, err
+	}
+	for _, id := range customers {
+		c, err := s.customer(ctx, id)
+		if err != nil {
+			return h, err
+		}
+		h.refs = append(h.refs, customerRef(id))
+		// A first name alone is anyone's, and a name or a number another customer has too may mean them.
+		for _, w := range []struct{ col, is string }{{"email", c.Email}, {"phone", c.Phone}, {"name", c.Name}} {
+			if w.is == "" || w.col == "name" && !strings.Contains(strings.TrimSpace(w.is), " ") {
+				continue
+			}
+			n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM customer WHERE `+w.col+`=? COLLATE NOCASE AND id NOT IN (`+numbers(customers)+`)`, w.is)
+			if err != nil {
+				return h, err
+			}
+			if n == 0 {
+				h.words = append(h.words, w.is)
+			}
+		}
+	}
+	h.rows = map[string][]int64{"request": ids, "message": messages, "lesson": lessons, "proposal": proposals, "customer": customers}
+	return h, nil
+}
+
+// loosen takes away what still wants to do something with them: what is planned, and what the search finds.
+func (s *Service) loosen(ctx context.Context, h hanging) error {
+	for _, id := range h.rows["message"] {
+		for _, k := range []string{"send", "learn", "along", "again"} {
+			if _, err := s.Jobs.Drop(ctx, k, itoa(id)); err != nil {
+				return err
+			}
+		}
+	}
+	for _, id := range h.rows["request"] {
+		if _, err := s.Jobs.Drop(ctx, "work", itoa(id)); err != nil {
+			return err
+		}
+		if err := s.index(ctx, "request", id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// forget deletes requests for good with all that hangs on them.
+func (s *Service) forget(ctx context.Context, rs []Request) error {
+	return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+		h, err := s.hangs(ctx, rs, nil)
+		if err != nil {
+			return err
+		}
+		if err := s.loosen(ctx, h); err != nil {
+			return err
+		}
+		for _, f := range h.files {
+			if err := s.Files.Forget(ctx, f); err != nil && fault.Of(err).Status != 404 {
+				return err
+			}
+		}
+		_, err = s.DB.Erase(ctx, store.Gone{Rows: h.rows, Refs: h.refs, Words: h.words})
+		return err
+	})
+}
+
+// periods is how long what is about people stays here.
+func (s *Service) periods(ctx context.Context) []app.Period {
+	h, _ := s.house(ctx)
+	settled := app.Period{What: words.T{De: "Erledigte Anfragen, mit allen Nachrichten und Dateien", En: "Settled requests, with all messages and files"}, Until: words.T{De: "für immer", En: "for good"},
+		Why: words.T{De: "Bei euch wird nichts von selbst gelöscht. Unter „Warten und Aufbewahren“ lässt sich das ändern.", En: "Nothing is deleted by itself here. You can change that under “Waiting and keeping”."}}
+	if h.Keep > 0 {
+		settled.Until = words.T{De: fmt.Sprint(h.Keep, " Monate"), En: fmt.Sprint(h.Keep, " months")}
+		settled.Why = words.T{De: "Gezählt ab dem letzten Wort. So lange kann noch jemand Ansprüche haben. Wer keine Anfrage mehr hat, geht mit seiner letzten.", En: "Counted from the last word. So long somebody may still have a claim. Whoever has no request left goes with their last one."}
+	}
+	out := []app.Period{settled}
+	if h.Keep > 0 {
+		out = append(out, app.Period{What: words.T{De: "Was gar keine Anfrage war, etwa Werbung", En: "What was no request at all, such as advertising"}, Until: words.T{De: "30 Tage", En: "30 days"},
+			Why: words.T{De: "Falls ihr etwas aus Versehen beiseitelegt.", En: "In case you set something aside by mistake."}})
+	}
+	return append(out, app.Period{What: words.T{De: "Dateien, die jemand auf eurer Seite hochlädt und dann nicht abschickt", En: "Files somebody uploads on your page and then does not send"}, Until: words.T{De: "ein Tag", En: "a day"},
+		Why: words.T{De: "Damit niemand noch einmal hochladen muss, der kurz unterbricht.", En: "So that nobody who is interrupted has to upload again."}})
+}
+
+const heaviest = 20 << 20 // what most mailboxes still take, counted before it grows on its way
+
+// mayGo refuses files that must not go to this customer, or cannot.
+func (s *Service) mayGo(ctx context.Context, r Request, ms []Message, ids []int64) error {
+	var size int64
+	for _, id := range ids {
+		f, err := s.Files.Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		size += f.Size
+		switch {
+		case f.Of == "":
+		case f.Of != customerRef(r.Customer):
+			return fault.New(409, "somebody-elses-data", "„"+f.Name+"“ sind die Daten von jemand anderem. | "+orElse(r.Name, r.Email)+" darf sie nicht bekommen. Verschickt ist nichts. | Nimm die Datei weg und stell die richtigen Daten zusammen.",
+				"“"+f.Name+"” is somebody else's data. | "+orElse(r.Name, r.Email)+" must not get it. Nothing is sent. | Take the file away and put together the right data.").Then("exportPerson")
+		case guessed(r, ms):
+			return fault.New(409, "who-is-it", "Ob wirklich "+orElse(r.Name, r.Email)+" fragt, weiß noch niemand. | Die Adresse wurde auf eurer Seite nur eingetippt, und in der Datei steht alles, was hier gespeichert ist. Verschickt ist nichts. | Nimm die Datei weg und bitte erst um eine kurze Mail von dort. Danach geht sie mit.",
+				"Nobody knows yet whether it is really "+orElse(r.Name, r.Email)+" who asks. | The address was only typed on your page, and the file holds all that is stored here. Nothing is sent. | Take the file away and first ask for a short mail from there. After that it goes along.")
+		}
+	}
+	if size > heaviest && r.Email != "" {
+		mb := (size + 1<<19) >> 20
+		return fault.New(413, "too-heavy", fmt.Sprintf("Das ist zu groß für eine Mail. | Zusammen sind es %d MB, die meisten Postfächer nehmen nur 20. | Nimm kleinere Dateien, oder gib sie auf einem anderen Weg weiter.", mb),
+			fmt.Sprintf("This is too big for a mail. | It is %d MB together, and most mailboxes take only 20. | Take smaller files, or hand them over another way.", mb))
+	}
+	return nil
+}

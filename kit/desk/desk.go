@@ -85,6 +85,9 @@ func InTalk(ctx context.Context, id int64) context.Context {
 	return context.WithValue(ctx, talkKey{}, id)
 }
 
+// Talk is the talk a call comes from, or the one its card was prepared in; 0: none.
+func Talk(ctx context.Context) int64 { t, _ := ctx.Value(talkKey{}).(int64); return t }
+
 // Waiting is what a caller learns whose call waits for a yes.
 type Waiting struct {
 	Waits    bool   `json:"waits"`
@@ -377,6 +380,9 @@ func (d *Desk) accept(ctx context.Context, in acceptIn) (Accepted, error) {
 		// A page that is closed meanwhile stops nothing: half a step, or one nobody noted, would be done twice.
 		run, stop := context.WithTimeout(context.WithoutCancel(run), 10*time.Minute)
 		defer stop()
+		if Talk(run) == 0 && p.Talk != 0 {
+			run = InTalk(run, p.Talk) // what comes of it belongs there too
+		}
 		ctx = context.WithoutCancel(ctx)
 		out, err := d.r.Run(run, p.Op, p.Input)
 		if err != nil {
@@ -416,8 +422,8 @@ func (d *Desk) agreed(ctx context.Context, p Proposal, title string, final bool)
 			"Say what it is. | The title of the card belongs to the yes, so that the person sees what they agree to. | Show it to them, and call this again with this title: "+en)
 	case who.Chat:
 		var said Said
-		if talk, _ := ctx.Value(talkKey{}).(int64); d.Spoke != nil {
-			said = d.Spoke(ctx, talk)
+		if d.Spoke != nil {
+			said = d.Spoke(ctx, Talk(ctx))
 		}
 		if !said.At.After(store.Parse(p.At)) {
 			return fault.New(403, notSeen,
@@ -480,9 +486,7 @@ func (d *Desk) Propose(ctx context.Context, p Proposal) (Proposal, error) {
 	if p.Op != "" && d.r.Get(p.Op) == nil {
 		return p, fmt.Errorf("no operation %q", p.Op)
 	}
-	if t, ok := ctx.Value(talkKey{}).(int64); ok && p.Talk == 0 {
-		p.Talk = t
-	}
+	p.Talk = cmp.Or(p.Talk, Talk(ctx))
 	if p.State == "" {
 		p.State = "open"
 	}

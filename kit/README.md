@@ -153,6 +153,46 @@ operation that takes a file's number asks it too: `k.File(ctx, id)`, never
 | `GET /calendar/<secret>.ics` | a person's calendar, see [below](#a-persons-calendar) |
 | `GET /visit/logo` | the company's own logo for visitors, or 204 (with `App.House`) |
 
+## What is kept about somebody
+
+Everybody may ask what a company has about them, get a copy of it and have it
+deleted (GDPR, articles 15, 17 and 20). An app says once what it has about
+somebody. The copy, the look at what would go, the deleting and the answer they
+get come from that, for people and for their AI: `exportPerson`,
+`lookAtForgetting`, `forgetPerson`.
+
+```go
+PersonRef: "customer/12, from findCustomers",
+Person: func(ctx context.Context, k *app.Kit, ref string) (app.Somebody, error) {
+	c, err := customer(ctx, ref) // a fault where the person in ctx may not see them
+	if err != nil {
+		return app.Somebody{}, err
+	}
+	return app.Somebody{Name: c.Name, Mail: c.Mail, Parts: []app.Part{
+		{What: words.T{De: "Name und Kontaktdaten", En: "Name and contact details"}, Rows: map[string][]int64{"customer": {c.ID}}},
+		{What: words.T{De: "Rechnungen", En: "Invoices"}, Count: len(ids), Rows: map[string][]int64{"invoice": ids}, Files: pdfs, // the law wants them
+			Why: words.T{De: "Das Steuerrecht will sie acht Jahre lang (§ 147 AO).", En: "…"}, Until: "2034-12-31"},
+		{What: words.T{De: "Brief vom 2. April 2019", En: "Letter of 2 April 2019"}, Files: []int64{7}, ID: "file/7", Made: "2019-04-02"}, // only a person knows
+	}, Strip: func(ctx context.Context) error { … }}, nil // takes their name out of what stays, such as a note about their firm
+},
+Periods: func(ctx context.Context, k *app.Kit) []app.Period { … }, // how long the app keeps what, for listPeriods
+```
+
+- A part without `Why` goes when somebody asks for it. One with a reason stays
+  until the end of `Until` and then goes by itself, without anybody asking again.
+- `Lines` writes a part the way people read it. Without it the rows go along as
+  they are in the database, which a program reads and nobody else.
+- The log, the talks, the cards and waiting jobs lose what holds their name,
+  their mail address, one of `Words` or one of `Refs`. The talk in which it was
+  asked for loses it when it is over.
+- With `colleague/<sub>` it is asked what the app has about somebody who works
+  here, for the copy they get of their own data (`exportMe`). Their account, what
+  they did and their talks the kit adds. They are deleted where they leave: in
+  the platform, and here a month later.
+- An app that does one of these its own way adds an operation of that name in
+  `Setup`, and the kit leaves it out.
+- On the page: [`Forget` and `Privacy`](web/README.md).
+
 ## Attacks
 
 Who may do what is the part of an app that breaks without anybody noticing. The
@@ -168,7 +208,8 @@ s.Nobody().Do("GET", "/api/files/1", nil, nil)          // a stranger
 ```
 
 `attack/attack_test.go` attacks the kit itself and shows how. An app adds what
-is its own: each operation, asked by who may not.
+is its own: each operation, asked by who may not. Each stage is an app of its
+own, so such tests may run side by side (`t.Parallel()`).
 
 ## Visitors
 

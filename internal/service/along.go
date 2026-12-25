@@ -71,7 +71,7 @@ func (s *Service) carried(ctx context.Context, ids []int64) ([]int64, error) {
 		}
 		// What one customer sent, what was put together for one, or what only one ever got from us, is not for all
 		// the others.
-		n, err := store.One[int](ctx, s.DB, `SELECT EXISTS (SELECT 1 FROM x_upload WHERE file=?1) OR EXISTS (SELECT 1 FROM message m JOIN request r ON r.id=m.request, json_each(m.files) f WHERE f.value=?1 AND (m.dir='in' OR r.kinds LIKE '%"privacy"%'))
+		n, err := store.One[int](ctx, s.DB, `SELECT EXISTS (SELECT 1 FROM x_upload WHERE file=?1) OR EXISTS (SELECT 1 FROM kit_file WHERE id=?1 AND copy_of<>'') OR EXISTS (SELECT 1 FROM message m JOIN request r ON r.id=m.request, json_each(m.files) f WHERE f.value=?1 AND (m.dir='in' OR r.kinds LIKE '%"privacy"%'))
 			OR EXISTS (SELECT 1 FROM message m, json_each(m.files) f WHERE f.value=?1) AND (SELECT count(DISTINCT r.customer) FROM message m JOIN request r ON r.id=m.request, json_each(m.files) x JOIN kit_file f ON f.id=x.value WHERE f.sha256=?2)=1`, id, f.SHA256)
 		if err != nil {
 			return nil, err

@@ -491,7 +491,7 @@ func TestForgetting(t *testing.T) {
 	w.s.AI.URL = ""
 	w.mail("lena@kunde.example", "Versand", "Ab wann ist der Versand umsonst? Geheimnis.")
 	x := w.only()
-	do[Forgotten](w, "forgetCustomer", map[string]any{"customer": x.Customer.ID})
+	w.forget(x.Customer.ID)
 	if l := do[Requests](w, "findRequests", map[string]any{"text": "Geheimnis"}); len(l.Requests) != 0 {
 		t.Fatal(l)
 	}
@@ -521,7 +521,7 @@ func TestForgettingReachesTheTalks(t *testing.T) {
 	turn(talk, "assistant", "Sie fragt nach dem Versand, ihre Nummer ist 0171 2345678.")
 	turn(talk, "user", "Und Lena Bergerhoff?")
 	turn(talk, "assistant", "Von ihr ist nichts da.")
-	do[Forgotten](w, "forgetCustomer", map[string]any{"customer": a.Customer.ID})
+	w.forget(a.Customer.ID)
 	left, err := store.All[string](w.ctx, w.s.DB, `SELECT body FROM kit_turn ORDER BY id`)
 	w.ok(err)
 	if len(left) != 2 || !strings.Contains(left[0], "Bergerhoff") {
@@ -533,7 +533,7 @@ func TestForgettingReachesTheTalks(t *testing.T) {
 		t.Fatal("still on the disk")
 	}
 
-	// Two of the same name: what was said may be about the other one.
+	// Two of the same name: nobody can tell whom it was about, so it goes, and what the other one wrote stays.
 	w.mail("max@kunde.example", "Eins", "Passt das Licht an mein Rad?")
 	w.mail("max2@kunde.example", "Zwei", "Habt ihr am Samstag offen?")
 	_, _, err = w.s.DB.Exec(w.ctx, `UPDATE customer SET name='Max Kern' WHERE email LIKE 'max%'`)
@@ -541,9 +541,12 @@ func TestForgettingReachesTheTalks(t *testing.T) {
 	turn(talk, "user", "Was will Max Kern?")
 	id, err := store.One[int64](w.ctx, w.s.DB, `SELECT id FROM customer WHERE email='max@kunde.example'`)
 	w.ok(err)
-	do[Forgotten](w, "forgetCustomer", map[string]any{"customer": id})
-	if n, err := store.One[int](w.ctx, w.s.DB, `SELECT count(*) FROM kit_turn WHERE body LIKE '%Max Kern%'`); err != nil || n != 1 {
+	w.forget(id)
+	if n, err := store.One[int](w.ctx, w.s.DB, `SELECT count(*) FROM kit_turn WHERE body LIKE '%Max Kern%'`); err != nil || n != 0 {
 		t.Fatal(n, err)
+	}
+	if l := do[Requests](w, "findRequests", map[string]any{"text": "Max Kern"}).Requests; len(l) != 1 || l[0].Subject != "Zwei" {
+		t.Fatalf("%+v", l)
 	}
 }
 

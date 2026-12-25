@@ -69,6 +69,15 @@ type App struct {
 	MayAct func(ctx context.Context, e store.Entry) bool
 	// Keep says how long the kit keeps talks, cards and what the log says; without it half a year, one and three.
 	Keep store.Keep
+	// Person is all the app has about one person, by a ref it gave out: exportPerson, exportMe, lookAtForgetting
+	// and forgetPerson come from it. It is a fault where the person in ctx may not. It is asked for every card
+	// about somebody, so it only looks up what there is; what it says comes from Part.Lines. For who works with
+	// the app it is asked with "colleague/<sub>": what there is about them beside what the kit has itself.
+	Person func(ctx context.Context, k *Kit, ref string) (Somebody, error)
+	// PersonRef tells an AI what such a ref looks like: "person/12, from findPeople".
+	PersonRef string
+	// Periods says how long the app keeps what it has about people, for listPeriods.
+	Periods func(ctx context.Context, k *Kit) []Period
 	// Waiting adds what waits for the person in ctx and is no card. It is asked often: quick, and without a model.
 	Waiting func(ctx context.Context, k *Kit) ([]Waiting, error)
 	// Short says how a card looks away from the app, where people see what waits for them everywhere; nil: they open the app.
@@ -272,6 +281,7 @@ func New(ctx context.Context, a App, log *slog.Logger, demo bool, dir string) (*
 			return nil, err
 		}
 	}
+	k.people()
 	k.tellLater()
 	k.built = sync.OnceValues(k.build)
 	db.OnChange(k.news)

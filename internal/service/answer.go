@@ -74,7 +74,7 @@ type Checked struct {
 	To     string        `json:"to,omitempty" jsonschema:"the address it goes to"`
 	Was    string        `json:"was,omitempty" jsonschema:"their address so far, where this answer goes to another one"`
 	Typed  bool          `json:"typed,omitempty" jsonschema:"someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs"`
-	Rights string        `json:"rights,omitempty" jsonschema:"they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer); both. With typed, they first confirm by mail who they are"`
+	Rights string        `json:"rights,omitempty" jsonschema:"they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are"`
 	Files  []files.File  `json:"files,omitempty" jsonschema:"what goes along"`
 	Speaks string        `json:"speaks,omitempty" jsonschema:"the words that say something is attached; without a file it was forgotten"`
 	Copies []mail.Who    `json:"copies,omitempty" jsonschema:"who gets a copy, because the customer copied them in"`
@@ -604,6 +604,9 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 			"An "+b.To+" kommt nichts an. | Diese Adresse gibt es nicht, die letzte Antwort kam zurück. | Trag die richtige ein, oder ruf kurz an.",
 			"Nothing arrives at "+b.To+". | There is no such address, the last answer came back. | Put in the right one, or give them a call.").Then("changeAddress")
 	}
+	if err := s.mayGo(ctx, r, ms, a.Files); err != nil {
+		return Sent{}, err
+	}
 	subject := s.subject(ctx, r, last)
 	opening := opens(r, ms)
 	if opening {
@@ -721,16 +724,12 @@ func (s *Service) leaveErasing(ctx context.Context, r Request, message int64) er
 	if err != nil {
 		return err
 	}
-	n, err := s.held1(ctx, c.ID)
-	if err != nil {
-		return err
-	}
-	in, _ := json.Marshal(customerIn{c.ID})
-	_, err = s.Desk.Propose(ctx, desk.Proposal{Op: "forgetCustomer", Kind: "forgetCustomer", Ref: todoRef(message), Input: in, For: r.Owner, Rank: 40,
+	in, _ := json.Marshal(map[string]string{"ref": customerRef(c.ID)})
+	_, err = s.Desk.Propose(ctx, desk.Proposal{Op: "forgetPerson", Kind: "forgetPerson", Ref: todoRef(message), Input: in, For: r.Owner, Rank: 40,
 		Title: words.T{De: "Jetzt alles über " + c.Called() + " löschen?", En: "Delete everything about " + c.Called() + " now?"}.Both(),
-		Why: words.T{De: "So steht es in der Antwort. Es sind " + n.In("de") + ". Zurückholen kann das niemand. Was ihr aufbewahren müsst, etwa Rechnungen, liegt nicht hier und bleibt.",
-			En: "The answer says so. There are " + n.In("en") + ". Nobody can bring it back. What you have to keep, such as invoices, is not here and stays."}.Both(),
-		Without: words.T{De: "Dann bleibt alles gespeichert, und das Gesetz lässt euch dafür einen Monat ab der Anfrage.", En: "Then all of it stays, and the law gives you one month from the request."}.Both()})
+		Why: words.T{De: "So steht es in der Antwort. Was ihr aufbewahren müsst, etwa Rechnungen, liegt nicht hier und bleibt.",
+			En: "The answer says so. What you have to keep, such as invoices, is not here and stays."}.Both(),
+		Without: words.T{De: "Alles bleibt gespeichert. Das Gesetz lässt euch dafür einen Monat ab der Anfrage.", En: "All of it stays. The law gives you one month from the request."}.Both()})
 	return err
 }
 

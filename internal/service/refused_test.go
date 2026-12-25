@@ -13,6 +13,7 @@ import (
 
 	"github.com/emersion/go-smtp"
 
+	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/auth"
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
@@ -222,12 +223,12 @@ func TestForgettingWaitsForTheAnswer(t *testing.T) {
 	x := w.only()
 	do[Sent](w, "sendAnswer", map[string]any{"request": x.Request.ID, "text": "Hallo Lena, wir haben alles gelöscht."})
 	p.to = func(string) error { return says(451, smtp.EnhancedCode{4, 7, 1}, "Try again later") }
-	if _, err := op.Call[Forgotten](w.ctx, w.s.R, "forgetCustomer", customerIn{x.Customer.ID}); fault.Of(err).Code != "one-leaves" || len(w.only().Messages) != 2 {
+	if _, err := op.Call[app.Forgetting](w.ctx, w.s.R, "forgetPerson", whose(x.Customer.ID)); fault.Of(err).Code != "one-leaves" || len(w.only().Messages) != 2 {
 		t.Fatalf("%v", err)
 	}
 	p.to = fine
 	was := len(p.got)
-	if f := do[Forgotten](w, "forgetCustomer", customerIn{x.Customer.ID}); f != (Forgotten{1, 2}) || len(p.got) != was+1 || len(do[Requests](w, "findRequests", map[string]any{}).Requests) != 0 {
+	if f := w.forget(x.Customer.ID); len(f.Goes) != 3 || f.Goes[2].Count != 2 || len(p.got) != was+1 || len(do[Requests](w, "findRequests", map[string]any{}).Requests) != 0 {
 		t.Fatalf("%+v, %d mails", f, len(p.got))
 	}
 }
@@ -245,10 +246,10 @@ func TestTheirRights(t *testing.T) {
 	}
 	// What the answer says is laid ready to be done, and goes with the answer when that comes back.
 	erasing := func() []desk.Proposal {
-		return slices.DeleteFunc(w.only().Cards, func(c desk.Proposal) bool { return c.Op != "forgetCustomer" })
+		return slices.DeleteFunc(w.only().Cards, func(c desk.Proposal) bool { return c.Op != "forgetPerson" })
 	}
 	m := do[Sent](w, "sendAnswer", map[string]any{"request": x.Request.ID, "text": "Hallo Lena, wir löschen jetzt alles.", "besides": "Newsletter abmelden"})
-	if l := erasing(); len(l) != 1 || !strings.Contains(l[0].Why, "2 Nachrichten") || l[0].Without == "" {
+	if l := erasing(); len(l) != 1 || l[0].Without == "" {
 		t.Fatalf("%+v", l)
 	}
 	do[Request](w, "recallAnswer", map[string]any{"message": m.Message})
@@ -259,11 +260,11 @@ func TestTheirRights(t *testing.T) {
 	// Thanks do not take it off the desk.
 	w.mail("lena@kunde.example", "Re: Daten", "Danke!")
 	today := do[Today](w, "getToday", map[string]any{})
-	if !slices.ContainsFunc(today.Decisions, func(d Decision) bool { return d.Card.Op == "forgetCustomer" && d.Request != nil }) {
+	if !slices.ContainsFunc(today.Decisions, func(d Decision) bool { return d.Card.Op == "forgetPerson" && d.Request != nil }) {
 		t.Fatalf("%+v", today.Decisions)
 	}
 	yes := erasing()[0].ID
-	if got := do[desk.Accepted](w, "acceptProposal", map[string]any{"id": yes}); !strings.Contains(string(got.Result), `"messages":3`) {
+	if got := do[desk.Accepted](w, "acceptProposal", map[string]any{"id": yes}); !strings.Contains(string(got.Result), `"count":3`) {
 		t.Fatalf("%+v", got)
 	}
 	if n := len(do[Today](w, "getToday", map[string]any{}).Decisions); n != 0 {
@@ -280,15 +281,28 @@ func TestTheirRights(t *testing.T) {
 	if c.Rights != "copy" || !c.Typed {
 		t.Fatalf("%+v", c)
 	}
-	if out := do[Collected](w, "collectCustomer", customerIn{w.only().Customer.ID}); !out.Unsure {
-		t.Fatalf("%+v", out)
+	mara := w.only().Customer.ID
+	file, _ := w.copy(mara)
+	first := func() string {
+		return strings.Join(do[app.Forgetting](w, "lookAtForgetting", whose(mara)).First, "\n")
+	}
+	if _, err := op.Call[Sent](w.ctx, w.s.R, "sendAnswer", map[string]any{"request": r, "text": "Anbei alles.", "files": []int64{file}}); fault.Of(err).Code != "who-is-it" || !strings.Contains(first(), "nur eingetippt") {
+		t.Fatalf("%v; %s", err, first())
 	}
 	do[Sent](w, "sendAnswer", map[string]any{"request": r, "text": "Antworte bitte kurz auf diese Mail."})
 	if l := erasing(); len(l) != 0 {
 		t.Fatalf("%+v", l)
 	}
+	w.ok(w.s.deliver(w.ctx, sendJob{w.out().ID}))
 	w.mail("mara@kunde.example", "Re: Daten [#"+itoa(r)+"]", "Ja, das bin ich.")
-	if out := do[Collected](w, "collectCustomer", customerIn{w.only().Customer.ID}); out.Unsure {
-		t.Fatalf("%+v", out)
+	if s := first(); strings.Contains(s, "nur eingetippt") {
+		t.Fatal(s)
 	}
+	// What there is about one never reaches another, whoever attaches it.
+	w.mail("max@kunde.example", "Daten", "Welche Daten habt ihr über mich?")
+	other := do[Requests](w, "findRequests", map[string]any{"text": "max@kunde.example"}).Requests[0].ID
+	if _, err := op.Call[Sent](w.ctx, w.s.R, "sendAnswer", map[string]any{"request": other, "text": "Anbei alles.", "files": []int64{file}}); fault.Of(err).Code != "somebody-elses-data" {
+		t.Fatal(err)
+	}
+	do[Sent](w, "sendAnswer", map[string]any{"request": r, "text": "Anbei alles.", "files": []int64{file}})
 }

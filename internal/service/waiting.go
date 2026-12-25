@@ -31,7 +31,7 @@ func (s *Service) short(ctx context.Context, p desk.Proposal) app.Short {
 		out.Yes, out.No = words.T{De: "Ja, schick es mit", En: "Yes, send it along"}, words.T{De: "Lieber von Hand", En: "Rather by hand"}
 	case "todo":
 		out.Yes = words.T{De: "Ist erledigt", En: "It is done"}
-	case "forgetCustomer":
+	case "forgetPerson":
 		out.Yes, out.No = words.T{De: "Für immer löschen", En: "Delete for good"}, words.T{De: "Nicht löschen", En: "Do not delete"}
 	case "soon":
 		out.Yes, out.No = words.T{De: "Ja, sag Bescheid", En: "Yes, tell them"}, words.T{De: "Nein", En: "No"}

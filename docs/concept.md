@@ -146,7 +146,7 @@ what is wrong next week.
 comes from and whether it would leave alone. A trial goes the way a real question goes, with the same model
 and the same gate, and keeps and sends nothing.
 
-**S-19 People's data has three steps, and each is one tap.** *Refined by S-71.* Everything about someone in one readable file
+**S-19 People's data has three steps, and each is one tap.** *Refined by S-71, S-74.* Everything about someone in one readable file
 to send them, everything about someone deleted for good, and everything settled deleted after a time the
 company sets (S-24). What was learned stays: topics hold no one's data. The mailbox is the company's own and is
 left alone.
@@ -170,7 +170,7 @@ wrote and where the mail lies. An attachment that is too big or one too many is 
 
 **S-24 Data goes by itself.** What is settled is deleted after three years, because claims end then by law; what
 was no request after 30 days. The company can change the first, and the settings say why it is what it is. A
-collected file about a person (S-19) that nobody sends is gone after a day.
+collected file about a person (S-19) is gone after a month.
 Deleted by law means everywhere: also what colleagues said to the agent about this person, prepared answers, what
 still waited to be done, and what the disk keeps of a deleted row. What two people of one name may both be meant by
 stays. A file somebody only gave the agent is theirs; everyone sees it once it goes along with an answer or a topic.
@@ -387,6 +387,12 @@ or phone, and each hit shows the line it stands in. When nothing is found but a 
 whom it goes to, who gets a copy, what stands nowhere and why it waits, the same as on the page. What it writes into
 a topic is a draft until a person has read it here, whatever the assistant says about that. This holds
 in the code, for the agent in the app and for assistants over MCP alike.
+
+**S-74 The rights on data are the same in every product.** The app says once what there is about a customer
+(`person.go`), and the kit makes the rest of it: a copy to read and to take elsewhere with all files (`exportPerson`), a
+look at what goes and what is better done before (`lookAtForgetting`), and the deleting (`forgetPerson`). People who
+work here get their own data in the settings. A copy goes along with an answer only to the one it is about, and not
+before a mail has come from their address. The code sees to that, whoever attaches it.
 
 ## What people see
 

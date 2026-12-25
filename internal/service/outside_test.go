@@ -152,11 +152,8 @@ func TestItAsksOutside(t *testing.T) {
 		t.Errorf("%+v", l)
 	}
 	// The customer sees none of it, neither on the page nor in what goes out, and gets it all when they ask what we hold.
-	c := do[Collected](w, "collectCustomer", map[string]any{"customer": x.Customer.ID})
-	_, data, err := w.s.Files.Read(w.ctx, c.File.ID)
-	w.ok(err)
-	if !strings.Contains(string(data), "Unsere Frage an Berg Großhandel") || !strings.Contains(string(data), "Wir sehen nach.") {
-		t.Error(string(data))
+	if _, s := w.copy(x.Customer.ID); !strings.Contains(s, "Unsere Frage an Berg Großhandel") || !strings.Contains(s, "Wir sehen nach.") {
+		t.Error(s)
 	}
 }
 

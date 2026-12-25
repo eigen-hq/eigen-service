@@ -108,7 +108,7 @@ func TestWhatGoesAlong(t *testing.T) {
 	}
 
 	// Whoever wants to be forgotten does not take the form with them.
-	do[any](w, "forgetCustomer", map[string]any{"customer": x.Request.Customer})
+	w.forget(x.Request.Customer)
 	if _, err := w.s.Files.Get(w.ctx, form); err != nil {
 		t.Error("the topic's file is gone:", err)
 	}
@@ -191,7 +191,7 @@ func TestItOffersToSendItAlong(t *testing.T) {
 	w.ok(err)
 	b, err := store.One[int64](w.ctx, w.s.DB, `SELECT id FROM customer WHERE email='b@kunde.example'`)
 	w.ok(err)
-	do[any](w, "forgetCustomer", map[string]any{"customer": b})
+	w.forget(b)
 	if n := len(offers()); n != 0 {
 		t.Fatal("the question is still there")
 	}

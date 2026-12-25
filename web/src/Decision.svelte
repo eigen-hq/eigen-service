@@ -4,6 +4,7 @@
   import { ahead, asFault, call, data, day, Doing, Fault as Broken, first, go, here, lastAct, t, talk, tell, upload, when } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Fault from "@cell/app/Fault.svelte";
+  import Forgetting from "@cell/app/Forgetting.svelte";
   import Menu, { type Item } from "@cell/app/Menu.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import type { IconName } from "@cell/ui/icons";
@@ -84,8 +85,11 @@
   const translate = () => said(t(`Antworte genau das, in der Sprache, in der angefragt wurde: ${text}`, `Answer exactly this, in the language of the request: ${text}`));
   // Someone asks what we know about them: it is one press away, with the answer.
   const theirs = $derived(!letter ? "" : d.check?.rights && d.check.typed ? "who" : (d.check?.rights ?? ""));
-  const collected = $derived(along.some((f) => /^(Auskunft|Your data)/.test(f.name)));
-  const collect = () => putting.do(async () => void along.push((await api.collectCustomer({ customer: r!.customer })).file), true);
+  let theirData = $state(0); // the file with all we hold
+  const collected = $derived(along.some((f) => f.id === theirData));
+  const collect = () => putting.do(async () => (along.push((await api.exportPerson({ ref: `customer/${r!.customer}` })).file), (theirData = along.at(-1)!.id)), true);
+  // What still has to be decided before all about somebody goes.
+  let forgets = $state<{ keep?: string[]; tell?: boolean }>({});
 
   // The next card takes this one's place as soon as it is settled: what is still said about it is read before.
   const changed = () => {
@@ -258,7 +262,7 @@
       case "keep":
         return { label: t("Ja, merk dir das", "Yes, keep it"), icon: "check", press: () => yes(t("Gemerkt.", "Kept in mind.")) };
     }
-    if (kind === "forgetCustomer") return { label: t("Für immer löschen", "Delete for good"), icon: "x", press: async () => (await settle(() => call("acceptProposal", { id: card.id }), t("Alles gelöscht.", "All deleted."), {}, true), bare && !doing.fault && go("/requests")) };
+    if (kind === "forgetPerson") return { label: t("Für immer löschen", "Delete for good"), icon: "x", press: async () => (await settle(() => call("acceptProposal", { id: card.id, changes: $state.snapshot(forgets) }), t("Alles gelöscht.", "All deleted."), {}, true), bare && !doing.fault && go("/requests")) };
     return { label: look?.yes ? t(look.yes.de, look.yes.en) : t("Ja, machen", "Yes, do it"), icon: "check", press: () => yes(look?.did ? t(look.did.de, look.did.en) : t("Erledigt.", "Done.")) };
   });
   const both = mac ? "⌘ ↵" : t("Strg + Enter", "Ctrl + Enter");
@@ -328,6 +332,11 @@
     {:else if kind === "bare"}
       <p class="why"><Icon name="info" size={16} /><span>{begins ? t("Ich habe die Nachricht noch nicht geschrieben.", "I have not written the message yet.") : t("Dazu habe ich noch keine Antwort geschrieben.", "I have not written an answer to this yet.")}</span></p>
     {/if}
+    {#if theirs === "who"}<p class="offer"><span>{t(`Ob wirklich ${first(r.name)} fragt, weiß noch niemand: Die Adresse wurde auf eurer Seite nur eingetippt. Erst wenn von dort eine Mail kommt, geht es um die Daten.`, `Nobody knows yet whether it is really ${first(r.name)}: the address was only typed on your page. Once a mail comes from there, it is about the data.`)}</span></p>
+    {:else}
+      {#if (theirs === "copy" || theirs === "both") && !collected}<p class="offer"><span>{t(`${first(r.name)} hat ein Recht darauf, zu erfahren, was wir gespeichert haben.`, `${first(r.name)} has a right to know what we hold.`)}</span><button class="b sm" disabled={putting.now} onclick={collect}><Icon name="clip" size={14} />{t("Alles zusammenstellen und anhängen", "Collect it all and attach it")}</button></p>{/if}
+      {#if theirs === "erase" || theirs === "both"}<p class="offer"><span>{t(`Ist die Antwort raus, lege ich dir das Löschen hin. Ein Klick, dann ist alles über ${first(r.name)} weg.`, `Once the answer has left, I lay the deletion before you. One press, and all about ${first(r.name)} is gone.`)}</span></p>{/if}
+    {/if}
     {#if input.before}<p class="why besides"><Icon name="eye" size={16} /><span><b>{t("Sieh vorher nach:", "Look at this first:")}</b> {input.before}</span></p>{/if}
     {#if input.besides}<p class="why besides"><Icon name="todo" size={16} /><span><b>{t("Außerdem zu tun:", "Also to do:")}</b> {input.besides}</span></p>{/if}
     {#if back}
@@ -340,11 +349,6 @@
       {#snippet tools()}<button type="button" class="b sm" disabled={putting.now} onclick={() => picker?.click()}><Icon name="clip" size={14} />{t("Anhängen", "Attach")}</button><input type="file" multiple hidden bind:this={picker} onchange={(e) => (attach(e.currentTarget.files), (e.currentTarget.value = ""))} />{/snippet}
     </Letter>
     {#if putting.fault}<Fault fault={asFault(putting.fault)} small />{/if}
-    {#if theirs === "who"}<p class="offer"><span>{t(`Ob wirklich ${first(r.name)} fragt, weiß noch niemand: Die Adresse wurde auf eurer Seite nur eingetippt. Erst wenn von dort eine Mail kommt, geht es um die Daten.`, `Nobody knows yet whether it is really ${first(r.name)}: the address was only typed on your page. Once a mail comes from there, it is about the data.`)}</span></p>
-    {:else}
-      {#if (theirs === "copy" || theirs === "both") && !collected}<p class="offer"><span>{t(`${first(r.name)} hat ein Recht darauf, zu erfahren, was wir gespeichert haben.`, `${first(r.name)} has a right to know what we hold.`)}</span><button class="b sm" disabled={putting.now} onclick={collect}><Icon name="clip" size={14} />{t("Alles zusammenstellen und anhängen", "Collect it all and attach it")}</button></p>{/if}
-      {#if theirs === "erase" || theirs === "both"}<p class="offer"><span>{t(`Ist die Antwort raus, lege ich dir das Löschen hin. Ein Klick, dann ist alles über ${first(r.name)} weg.`, `Once the answer has left, I lay the deletion before you. One press, and all about ${first(r.name)} is gone.`)}</span></p>{/if}
-    {/if}
     {#if foreign && kind !== "sendAnswer" && text.trim()}<p class="offer"><span>{t(`Angefragt wurde auf ${tongue(foreign)}.`, `The request is in ${tongue(foreign)}.`)}</span><button class="b sm" disabled={doing.now} onclick={translate}><Icon name="ai" size={14} />{t("Von mir übersetzen lassen", "Have me translate it")}</button></p>{/if}
     {#if input.promise}<p class="small t2 promise"><Icon name="calendar" size={14} />{t(`Darin versprichst du etwas bis ${day(input.promiseDay)}: ${input.promise}. Ich erinnere dich.`, `It promises something by ${day(input.promiseDay)}: ${input.promise}. I will remind you.`)}</p>{/if}
   {:else if kind === "question"}
@@ -414,6 +418,13 @@
       <div class="tells"><Change {input} topic={d.topic} /></div>
       {#if d.topic}<a class="lk small" href="/topics/{d.topic.id}">{t(`Zum Thema „${d.topic.title}“`, `To the topic “${d.topic.title}”`)}</a>{/if}
     </div>
+  {:else if kind === "forgetPerson"}
+    <div class="ask">
+      <h2>{card.title}</h2>
+      {#if card.why}<p class="lead">{card.why}</p>{/if}
+    </div>
+    <div class="told"><Forgetting ref={input.ref} input={forgets} change={(x) => (forgets = { ...forgets, ...x })} /></div>
+    {#if card.without}<p class="small t2">{t("Wenn nicht: ", "If not: ")}{card.without}</p>{/if}
   {:else}
     <div class="ask">
       <h2>{card.title}</h2>
@@ -471,7 +482,7 @@
       {:else if kind === "growing"}
         {#if d.topic}<a class="b l" href="/topics/{d.topic.id}">{t("Wer fragt danach?", "Who is asking?")}</a>{/if}
       {:else}
-        {@const [label, did] = { todo: [t("Nicht mehr nötig", "No longer needed"), t("Gut, dann nicht.", "All right, then not.")], trustTopic: [t("Zeig mir weiter jede", "Keep showing me each"), t("Gut, ich zeige dir weiter jede.", "All right, I go on showing you each one.")], renew: [t("Nein, so lassen", "No, leave it"), t("Gut, es bleibt, wie es ist.", "All right, it stays as it is.")], along: [t("Lieber von Hand", "Rather by hand"), t("Gut, ihr hängt es weiter selbst an.", "All right, you go on attaching it yourselves.")], forgetCustomer: [t("Doch nicht löschen", "Do not delete after all"), t("Gut, es bleibt gespeichert.", "All right, it stays.")], keep: [t("Nur dieses Mal", "Only this time"), t("Gut, das galt nur dieses Mal.", "All right, it was only for this time.")] }[kind] ?? [t("Lieber nicht", "Rather not"), t("Gut, dann nicht.", "All right, then not.")]}
+        {@const [label, did] = { todo: [t("Nicht mehr nötig", "No longer needed"), t("Gut, dann nicht.", "All right, then not.")], trustTopic: [t("Zeig mir weiter jede", "Keep showing me each"), t("Gut, ich zeige dir weiter jede.", "All right, I go on showing you each one.")], renew: [t("Nein, so lassen", "No, leave it"), t("Gut, es bleibt, wie es ist.", "All right, it stays as it is.")], along: [t("Lieber von Hand", "Rather by hand"), t("Gut, ihr hängt es weiter selbst an.", "All right, you go on attaching it yourselves.")], forgetPerson: [t("Doch nicht löschen", "Do not delete after all"), t("Gut, es bleibt gespeichert.", "All right, it stays.")], keep: [t("Nur dieses Mal", "Only this time"), t("Gut, das galt nur dieses Mal.", "All right, it was only for this time.")] }[kind] ?? [t("Lieber nicht", "Rather not"), t("Gut, dann nicht.", "All right, then not.")]}
         <button class="b l" disabled={doing.now} onclick={() => no(did!)}>{label}</button>
       {/if}
       {#if ways.length}<Menu label={t("Mehr", "More")} class="b l round" items={ways}><Icon name="dots" size={16} /></Menu>{/if}
@@ -489,6 +500,9 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s4);
+  }
+  .told :global(section:has(.letter)) {
+    display: none; /* our answer has said it already */
   }
   .whole > :global(i) {
     position: absolute;

@@ -411,17 +411,8 @@ func TestTheirData(t *testing.T) {
 	w.mail("lena@kunde.example", "Versand", "Ab wann ist der Versand umsonst?")
 	x := w.only()
 	do[any](w, "tellAgent", map[string]any{"request": x.Request.ID, "text": "Ruft gern an."})
-	c := do[Collected](w, "collectCustomer", map[string]any{"customer": x.Customer.ID})
-	_, raw, err := w.s.Files.Read(w.ctx, c.File.ID)
-	if s := string(raw); err != nil || !strings.Contains(s, "lena@kunde.example") || !strings.Contains(s, "umsonst?") || !strings.Contains(s, "Ruft gern an.") {
-		t.Fatal(s, err)
-	}
-	// What went into no answer does not stay.
-	_, _, err = w.s.DB.Exec(w.ctx, `UPDATE x_upload SET at='2020-01-01T00:00:00.000Z'`)
-	w.ok(err)
-	w.ok(w.s.sweep(w.s.rule(w.ctx)))
-	if _, err := w.s.Files.Get(w.ctx, c.File.ID); err == nil {
-		t.Fatal("it lies here for good")
+	if _, s := w.copy(x.Customer.ID); !strings.Contains(s, "lena@kunde.example") || !strings.Contains(s, "umsonst?") || !strings.Contains(s, "Ruft gern an.") || !strings.Contains(s, "36 Monate") {
+		t.Fatal(s)
 	}
 	w.ok(w.s.DB.Update(w.ctx, "request", x.Request.ID, store.Set{"state": Done, "waits_since": "", "done_at": store.Now()}))
 	// An AI does not decide what is deleted for good.

@@ -619,7 +619,7 @@ test("T31 whoever wants their data deleted hears it, and the deletion lies ready
   await page.goto("/");
   await row(page, /alles über Ria Sandt löschen/).click();
   const card = page.getByRole("article", { name: "Jetzt alles über Ria Sandt löschen?" });
-  await expect(card).toContainText("eine Anfrage mit 2 Nachrichten");
+  await expect(card).toContainText("Für immer gelöscht wird");
   await card.getByRole("button", { name: "Für immer löschen" }).click();
   await expect(said(page)).toContainText("Alles gelöscht.");
   await page.goto("/requests?q=Ria");

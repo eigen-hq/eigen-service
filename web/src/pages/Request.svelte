@@ -1,11 +1,13 @@
 <script lang="ts">
   // One matter of one customer: what was said, what waits for a decision,
   // and who they are.
-  import { ago, asFault, call, data, day, Doing, fileURL, first, go, lang, t, talk, tell, time, wrong, type Me } from "@cell/app";
+  import { ago, asFault, call, data, day, Doing, first, go, lang, onDay, t, talk, tell, time, wrong, type Me } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Fault from "@cell/app/Fault.svelte";
+  import Forget from "@cell/app/Forget.svelte";
   import Menu, { type Item } from "@cell/app/Menu.svelte";
   import Sheet from "@cell/app/Sheet.svelte";
+  import { copyOf } from "@cell/app/person";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { untrack } from "svelte";
@@ -73,7 +75,6 @@
   const recall = (m: Message) => doing.do(async () => (await api.recallAnswer({ message: m.id }), tell(t("Zurückgeholt.", "Recalled.")), await whole.again()));
   const close = (aside: boolean) => doing.do(async () => (await api.closeRequest({ request: id, aside }), tell(aside ? t("Beiseitegelegt.", "Set aside.") : t("Abgeschlossen.", "Closed."), { undo: true }), await whole.again()));
   const open = () => doing.do(async () => (await api.reopenRequest({ request: id }), await whole.again()));
-  const forget = () => doing.do(async () => (await api.forgetCustomer({ customer: c!.id }), (sure = false), tell(t("Alles gelöscht.", "All deleted.")), go("/requests")));
   let sure = $state(false), joining = $state(false);
   // A number that was joined to another leads there.
   $effect(() => {
@@ -83,12 +84,7 @@
   const near = $derived(w?.others.toSorted((a, b) => +!!b.waitsSince - +!!a.waitsSince).slice(0, 8) ?? []);
   const came = $derived([...new Set(w?.messages.map((m) => m.came ?? 0).filter(Boolean))]);
   // Everything about them in one file: for them, when they ask what we know.
-  const collect = () =>
-    doing.do(async () => {
-      const x = await api.collectCustomer({ customer: c!.id });
-      open_(fileURL(x.file.id));
-    });
-  const open_ = (url: string) => Object.assign(document.createElement("a"), { href: url, download: "" }).click();
+  const collect = () => doing.do(async () => (await copyOf(`customer/${c!.id}`), tell(t("Liegt bei deinen Downloads. Sieh es durch, bevor du es weitergibst.", "It is in your downloads. Look through it before you hand it on."))));
   let words = $state("");
   const say = () =>
     doing.do(async () => {
@@ -110,7 +106,7 @@
   );
   const by = (m: Message) => (m.dir === "told" ? [m.byName, m.who?.name !== m.byName && m.who?.name].filter(Boolean).join(", ") : m.dir === "asked" ? t(`${m.byName || "Jemand von euch"} an ${m.who?.name || m.who?.address}`, `${m.byName || "One of you"} to ${m.who?.name || m.who?.address}`) : m.dir === "in" ? (r?.name ?? "") : m.author === "agent" ? m.dir === "note" ? t("Notiz von mir", "A note from me") : t("Von mir, allein beantwortet", "From me, answered alone") : (m.byName || t("Jemand von euch", "One of you")) + (m.via === "talk" ? t(", im Gespräch mit mir", ", in a talk with me") : ""));
   const status = $derived(
-    !r ? "" : r.state === "working" ? begun ? t("Ich schreibe gerade die Nachricht.", "I am writing the message.") : t("Ich schreibe gerade die Antwort.", "I am writing the answer.") : r.later ? `${backAt(r.later)}.` : r.state === "you" && begun ? (w?.cards.some((c) => c.kind === "sendAnswer") ? t("Liegt bereit und geht mit deinem Ja raus.", "Lies ready and leaves with your yes.") : t("Noch nicht verschickt.", "Not sent yet.")) : r.state === "you" ? t(`Wartet seit ${spanOf(r.waitsSince || r.lastAt)} auf uns.`, `Waiting for us for ${spanOf(r.waitsSince || r.lastAt)}.`) : r.state === "waiting" ? (r.asks ? t(`Wartet auf Antwort von ${r.asks}. Kommt bis ${day(r.dueAt ?? "")} nichts, melde ich mich.`, `Waiting for an answer from ${r.asks}. If nothing comes by ${day(r.dueAt ?? "")}, I will say so.`) : r.dueAt ? t(`Beantwortet. Ich melde mich ${day(r.dueAt)} wieder: ${r.dueWhy || "Zusage"}.`, `Answered. I come back ${day(r.dueAt)}: ${r.dueWhy || "a promise"}.`) : begun ? t(`Verschickt. Schreibt ${first(r.name)} zurück, steht es hier.`, `Sent. When ${first(r.name)} writes back, it stands here.`) : t(`Beantwortet. ${first(r.name)} ist am Zug.`, `Answered. It is ${first(r.name)}'s turn.`)) : r.state === "done" ? (r.happy > 0 ? t(`Erledigt. ${first(r.name)} sagt, es hat geholfen.`, `Done. ${first(r.name)} says it helped.`) : t("Erledigt.", "Done.")) : t(`Beiseitegelegt${r.why ? `: ${r.why}` : "."}`, `Set aside${r.why ? `: ${r.why}` : "."}`),
+    !r ? "" : r.state === "working" ? begun ? t("Ich schreibe gerade die Nachricht.", "I am writing the message.") : t("Ich schreibe gerade die Antwort.", "I am writing the answer.") : r.later ? `${backAt(r.later)}.` : r.state === "you" && begun ? (w?.cards.some((c) => c.kind === "sendAnswer") ? t("Liegt bereit und geht mit deinem Ja raus.", "Lies ready and leaves with your yes.") : t("Noch nicht verschickt.", "Not sent yet.")) : r.state === "you" ? t(`Wartet seit ${spanOf(r.waitsSince || r.lastAt)} auf uns.`, `Waiting for us for ${spanOf(r.waitsSince || r.lastAt)}.`) : r.state === "waiting" ? (r.asks ? t(`Wartet auf Antwort von ${r.asks}. Kommt bis ${day(r.dueAt ?? "")} nichts, melde ich mich.`, `Waiting for an answer from ${r.asks}. If nothing comes by ${day(r.dueAt ?? "")}, I will say so.`) : r.dueAt ? t(`Beantwortet. Ich melde mich ${onDay(r.dueAt)} wieder: ${r.dueWhy || "Zusage"}.`, `Answered. I come back ${onDay(r.dueAt)}: ${r.dueWhy || "a promise"}.`) : begun ? t(`Verschickt. Schreibt ${first(r.name)} zurück, steht es hier.`, `Sent. When ${first(r.name)} writes back, it stands here.`) : t(`Beantwortet. ${first(r.name)} ist am Zug.`, `Answered. It is ${first(r.name)}'s turn.`)) : r.state === "done" ? (r.happy > 0 ? t(`Erledigt. ${first(r.name)} sagt, es hat geholfen.`, `Done. ${first(r.name)} says it helped.`) : t("Erledigt.", "Done.")) : t(`Beiseitegelegt${r.why ? `: ${r.why}` : "."}`, `Set aside${r.why ? `: ${r.why}` : "."}`),
   );
   const pending = $derived(w?.messages.findLast((m) => m.dir === "out")?.back);
   const how = $derived(!r ? "" : { mail: t("per Mail", "by mail"), page: t("über eure Seite", "through your page"), phone: t("am Telefon", "on the phone"), assistant: t("über einen Assistenten", "through an assistant"), us: t("von euch begonnen", "begun by you") }[r.channel] ?? "");
@@ -123,7 +119,7 @@
     <header class="head">
       <p class="eyebrow">{t(`Anfrage ${r.id}`, `Request ${r.id}`)}, {how}</p>
       <div class="line"><h1 class="headline long">{r.gist || r.subject || t("Neue Anfrage", "New request")}</h1><Menu label={t("Mehr", "More")} {items}><Icon name="dots" size={16} /></Menu></div>
-      <p class="lead">{r.state === "waiting" && pending?.again ? t(`Noch nicht angekommen. ${pending.says} Ich versuche es ${day(pending.again)} noch einmal.`, `Not there yet. ${pending.says} I try again ${day(pending.again)}.`) : status}</p>
+      <p class="lead">{r.state === "waiting" && pending?.again ? t(`Noch nicht angekommen. ${pending.says} Ich versuche es ${onDay(pending.again)} noch einmal.`, `Not there yet. ${pending.says} I try again ${onDay(pending.again)}.`) : status}</p>
     </header>
     <div class="cols">
       <div class="talk">
@@ -143,7 +139,7 @@
                 </div>
                 <p class="under small mute">
                   {#if m.state === "leaving"}<span>{m.sendAt && Date.now() - Date.parse(m.sendAt) > 120_000 ? t("Unser Mailserver nimmt sie gerade nicht an. Ich versuche es alle paar Minuten wieder.", "Our mail server does not take it right now. I try again every few minutes.") : t("Geht gleich raus.", "Leaves in a moment.")}</span><button class="lk" onclick={() => recall(m)}>{t("Zurückholen", "Recall")}</button>
-                  {:else if m.state === "failed"}<span class="lost"><b class="bad">{t("Kam nicht an.", "Did not arrive.")}</b> {m.back?.says}{#if m.back?.again}{" "}{t(`Ich versuche es ${day(m.back.again)} noch einmal.`, `I try again ${day(m.back.again)}.`)}{/if}</span>{/if}
+                  {:else if m.state === "failed"}<span class="lost"><b class="bad">{t("Kam nicht an.", "Did not arrive.")}</b> {m.back?.says}{#if m.back?.again}{" "}{t(`Ich versuche es ${onDay(m.back.again)} noch einmal.`, `I try again ${onDay(m.back.again)}.`)}{/if}</span>{/if}
                   {#if m.signature || m.quote || m.draft || m.back?.raw}<button class="lk" onclick={() => (quoted = quoted.includes(m.id) ? quoted.filter((x) => x !== m.id) : [...quoted, m.id])}>{quoted.includes(m.id) ? t("Weniger", "Less") : m.draft ? t("Was geändert wurde", "What was changed") : t("Ganze Mail", "Whole mail")}</button>{/if}
                 </p>
                 {#if m.seen}<p class="under small mute">{m.seen > 0 ? t(`${first(m.seenBy || t("Jemand", "Someone"))} hat gegengelesen: passt.`, `${first(m.seenBy || "Someone")} read it over: it is right.`) : t(`${first(m.seenBy || t("Jemand", "Someone"))} hat gegengelesen: passt nicht.`, `${first(m.seenBy || "Someone")} read it over: it is not right.`)}</p>
@@ -154,7 +150,7 @@
         </ol>
         {#each todos as d (d.card.id)}<section class="card ready"><Card {d} bare {gone} /></section>{/each}
         {#each cards as d (d.card.id)}
-          <section class={["card", d.card.state !== "timed" && "ready"]}>{#if d.card.kind === "sendAnswer"}<p class="ct"><Mascot mood="neutral" size={24} />{d.card.state === "later" ? backAt(d.card.until ?? "") : d.card.state === "timed" ? t(`Geht ${day(d.card.until ?? "")} um ${time(d.card.until ?? "")} raus`, `Leaves ${day(d.card.until ?? "")} at ${time(d.card.until ?? "")}`) : w.check?.back ? t(`Das kam bei ${first(r.name)} noch nicht an`, `${first(r.name)} has not received this yet`) : tells ? t("Das würde ich schreiben", "This is what I would write") : t("Das würde ich antworten", "This is what I would answer")}</p>{/if}<Card {d} people={people.value?.people} bare write={pressed} {gone} /></section>
+          <section class={["card", d.card.state !== "timed" && "ready"]}>{#if d.card.kind === "sendAnswer"}<p class="ct"><Mascot mood="neutral" size={24} />{d.card.state === "later" ? backAt(d.card.until ?? "") : d.card.state === "timed" ? t(`Geht ${onDay(d.card.until ?? "")} um ${time(d.card.until ?? "")} raus`, `Leaves ${onDay(d.card.until ?? "")} at ${time(d.card.until ?? "")}`) : w.check?.back ? t(`Das kam bei ${first(r.name)} noch nicht an`, `${first(r.name)} has not received this yet`) : tells ? t("Das würde ich schreiben", "This is what I would write") : t("Das würde ich antworten", "This is what I would answer")}</p>{/if}<Card {d} people={people.value?.people} bare write={pressed} {gone} /></section>
         {:else}
           {#if settled && r.state !== "working"}
             {#if next}
@@ -210,13 +206,7 @@
   </Sheet>
 {/if}
 
-{#if sure && r}
-  <Sheet title={t(`Alles über ${r.name} löschen?`, `Delete everything about ${r.name}?`)} onclose={() => (sure = false)}>
-    <p class="t2">{t("Alle Anfragen, Nachrichten und Dateien verschwinden, auch aus dem Verlauf. Das lässt sich nicht zurücknehmen. Die Mails im Postfach selbst bleiben, die löscht ihr dort.", "All requests, messages and files go, also from the log. This cannot be undone. The mails in the mailbox itself stay; you delete them there.")}</p>
-    {#if doing.fault}<Fault fault={asFault(doing.fault)} small />{/if}
-    {#snippet foot()}<button class="b p l" disabled={doing.now} onclick={forget}>{t("Für immer löschen", "Delete for good")}</button><button class="b l" onclick={() => (sure = false)}>{t("Abbrechen", "Cancel")}</button>{/snippet}
-  </Sheet>
-{/if}
+{#if sure && r && c}<Forget ref="customer/{c.id}" name={r.name} onclose={() => (sure = false)} ongone={() => go("/requests")} />{/if}
 
 <style>
   .near {

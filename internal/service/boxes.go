@@ -374,7 +374,7 @@ func (s *Service) watch(ctx context.Context, b Box, stay bool) {
 		}
 		return
 	}
-	was, said := "", ""
+	was, said := "", "" // of a mailbox that was connected anew meanwhile, this says nothing any more
 	if b.Fault != nil {
 		was = b.Fault.Code
 	}
@@ -385,9 +385,9 @@ func (s *Service) watch(ctx context.Context, b Box, stay bool) {
 		code = f.Code
 		raw, _ := json.Marshal(f.Say(s.Lang()))
 		said = string(raw)
-		_, _, err = s.DB.Exec(keep, `INSERT INTO x_box (box,fault) VALUES (?,?) ON CONFLICT(box) DO UPDATE SET fault=excluded.fault`, b.ID, said)
+		_, _, err = s.DB.Exec(keep, `INSERT INTO x_box (box,fault) SELECT id, ? FROM box WHERE id=? AND at=? ON CONFLICT(box) DO UPDATE SET fault=excluded.fault`, said, b.ID, b.At)
 	} else {
-		_, _, err = s.DB.Exec(keep, `INSERT INTO x_box (box,read_at) VALUES (?,?) ON CONFLICT(box) DO UPDATE SET read_at=excluded.read_at, fault=''`, b.ID, store.Now())
+		_, _, err = s.DB.Exec(keep, `INSERT INTO x_box (box,read_at) SELECT id, ? FROM box WHERE id=? AND at=? ON CONFLICT(box) DO UPDATE SET read_at=excluded.read_at, fault=''`, store.Now(), b.ID, b.At)
 	}
 	if err != nil {
 		s.Log.Error("mailbox", "error", err)

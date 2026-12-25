@@ -284,26 +284,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/collectCustomer": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Collected what we hold
-         * @description Collects everything held here about a customer in one readable file: contact, the note about them, every message and file name. For someone who asks which data we have about them (GDPR, article 15). Send the file along with the answer (files).
-         */
-        post: operations["collectCustomer"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/connectBox": {
         parameters: {
             query?: never;
@@ -484,6 +464,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/exportMe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put together one's own data
+         * @description Puts everything the app has about the person who asks into one file: a page to read, their files, and all of it once more for programs. It answers what is in it and where to download it, not the data itself. For somebody who works here and wants to know what is stored about them.
+         */
+        post: operations["exportMe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/exportPerson": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put together everything about somebody
+         * @description Puts everything the app has about somebody into one file: a page to read, their files, and all of it once more for programs. It answers what is in it and where to download it, not the data itself. It is the copy the law gives everybody (GDPR, articles 15 and 20): use it when somebody asks what there is about them, and attach the file to the answer. Others may be named in it, so a person looks through it before it goes out. A colleague gets their own with exportMe. ref is customer/12, with the customer's number from getRequest or findRequests.
+         */
+        post: operations["exportPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/findCustomers": {
         parameters: {
             query?: never;
@@ -544,7 +564,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/forgetCustomer": {
+    "/api/forgetPerson": {
         parameters: {
             query?: never;
             header?: never;
@@ -554,10 +574,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Deleted all about someone
-         * @description Deletes a customer with everything they wrote and every answer, for good, also from the log. For someone who asks for it by law. An answer to them that is on its way goes out first. The mail in the mailbox itself stays.
+         * Deleted somebody's data
+         * @description Deletes for good what nobody needs any more about somebody who asks for it (GDPR, article 17) or is in here by mistake: out of the history, the cards and the talks too, out of this one a little later. What a law wants stays, and goes by itself on the day the answer names. Call lookAtForgetting first. ref is customer/12, with the customer's number from getRequest or findRequests.
          */
-        post: operations["forgetCustomer"];
+        post: operations["forgetPerson"];
         delete?: never;
         options?: never;
         head?: never;
@@ -944,6 +964,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/listPeriods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * How long things stay
+         * @description How long the app keeps what it knows about people, and why, before it deletes it by itself. For everybody who asks how long something stays.
+         */
+        post: operations["listPeriods"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listProposals": {
         parameters: {
             query?: never;
@@ -1058,6 +1098,26 @@ export interface paths {
          * @description Everything in this app that waits for this person to decide or do, most important first. Use it for: what is waiting for me, what do I have to do here.
          */
         post: operations["listWaiting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lookAtForgetting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Looked at what can be deleted
+         * @description What forgetPerson would do with the same input: what goes for good, what has to stay, why and until when, which loose papers go too, what is better done before (first), and the answer they would get. It changes nothing. Tell the person before you ask for their yes. ref is customer/12, with the customer's number from getRequest or findRequests.
+         */
+        post: operations["lookAtForgetting"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2552,7 +2612,7 @@ export interface operations {
                         was?: string;
                         /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
                         typed?: boolean;
-                        /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer); both. With typed, they first confirm by mail who they are */
+                        /** @description they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are */
                         rights?: string;
                         /** @description what goes along */
                         files?: {
@@ -2660,54 +2720,6 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
-                    };
-                };
-            };
-            /** @description It did not work: what happened, why and what helps. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Fault"];
-                };
-            };
-        };
-    };
-    collectCustomer: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    customer: number;
-                };
-            };
-        };
-        responses: {
-            /** @description Done. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        file: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        };
-                        requests: number;
-                        messages: number;
-                        /** @description whoever asks for this only typed the address on the public page: nobody knows whether it is theirs. Send it only once they have replied by mail */
-                        unsure?: boolean;
                     };
                 };
             };
@@ -3344,6 +3356,121 @@ export interface operations {
             };
         };
     };
+    exportMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        file: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        };
+                        /** @description where whoever asked for it downloads it, signed in */
+                        url: string;
+                        name: string;
+                        /** @description what is in it */
+                        parts: {
+                            what: string;
+                            count?: number;
+                            /** @description the last day it stays; then it goes by itself */
+                            until?: string;
+                            /** @description why it stays */
+                            why?: string;
+                        }[];
+                        /** @description the last day the file is here */
+                        until: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    exportPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description who, such as person/12 */
+                    ref: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        file: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        };
+                        /** @description where whoever asked for it downloads it, signed in */
+                        url: string;
+                        name: string;
+                        /** @description what is in it */
+                        parts: {
+                            what: string;
+                            count?: number;
+                            /** @description the last day it stays; then it goes by itself */
+                            until?: string;
+                            /** @description why it stays */
+                            why?: string;
+                        }[];
+                        /** @description the last day the file is here */
+                        until: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     findCustomers: {
         parameters: {
             query?: never;
@@ -3576,7 +3703,7 @@ export interface operations {
             };
         };
     };
-    forgetCustomer: {
+    forgetPerson: {
         parameters: {
             query?: never;
             header?: never;
@@ -3586,7 +3713,12 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    customer: number;
+                    /** @description who, such as person/12 */
+                    ref: string;
+                    /** @description ids of loose papers that are still needed for a claim */
+                    keep?: string[];
+                    /** @description write to them what was deleted, what stays, why and until when: the law gives them an answer within a month */
+                    tell?: boolean;
                 };
             };
         };
@@ -3598,8 +3730,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        requests: number;
-                        messages: number;
+                        name?: string;
+                        /** @description what is deleted for good */
+                        goes: {
+                            what: string;
+                            count?: number;
+                            /** @description the last day it stays; then it goes by itself */
+                            until?: string;
+                            /** @description why it stays */
+                            why?: string;
+                        }[];
+                        /** @description what has to stay for now, with the reason and the day it goes by itself */
+                        stays: {
+                            what: string;
+                            count?: number;
+                            /** @description the last day it stays; then it goes by itself */
+                            until?: string;
+                            /** @description why it stays */
+                            why?: string;
+                        }[];
+                        /** @description papers that go too, unless keep names them because they are needed for a claim */
+                        loose: {
+                            id: string;
+                            title: string;
+                            made?: string;
+                        }[];
+                        /** @description what is better done before */
+                        first: string[];
+                        /** @description where the answer goes with tell; missing: this app cannot send it, so somebody sends the letter another way */
+                        mail?: string;
+                        /** @description the answer they get, word for word */
+                        letter?: {
+                            subject: string;
+                            text: string;
+                        };
+                        /** @description the answer is on its way to them */
+                        told?: boolean;
                     };
                 };
             };
@@ -4285,7 +4451,7 @@ export interface operations {
                             was?: string;
                             /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
                             typed?: boolean;
-                            /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer); both. With typed, they first confirm by mail who they are */
+                            /** @description they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are */
                             rights?: string;
                             /** @description what goes along */
                             files?: {
@@ -4663,7 +4829,7 @@ export interface operations {
                                 was?: string;
                                 /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
                                 typed?: boolean;
-                                /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer); both. With typed, they first confirm by mail who they are */
+                                /** @description they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are */
                                 rights?: string;
                                 /** @description what goes along */
                                 files?: {
@@ -5743,6 +5909,46 @@ export interface operations {
             };
         };
     };
+    listPeriods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        periods: {
+                            what: string;
+                            /** @description how long it stays */
+                            until: string;
+                            why: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     listProposals: {
         parameters: {
             query?: never;
@@ -6131,6 +6337,83 @@ export interface operations {
                                 };
                             }[];
                         }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    lookAtForgetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description who, such as person/12 */
+                    ref: string;
+                    /** @description ids of loose papers that are still needed for a claim */
+                    keep?: string[];
+                    /** @description write to them what was deleted, what stays, why and until when: the law gives them an answer within a month */
+                    tell?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        name?: string;
+                        /** @description what is deleted for good */
+                        goes: {
+                            what: string;
+                            count?: number;
+                            /** @description the last day it stays; then it goes by itself */
+                            until?: string;
+                            /** @description why it stays */
+                            why?: string;
+                        }[];
+                        /** @description what has to stay for now, with the reason and the day it goes by itself */
+                        stays: {
+                            what: string;
+                            count?: number;
+                            /** @description the last day it stays; then it goes by itself */
+                            until?: string;
+                            /** @description why it stays */
+                            why?: string;
+                        }[];
+                        /** @description papers that go too, unless keep names them because they are needed for a claim */
+                        loose: {
+                            id: string;
+                            title: string;
+                            made?: string;
+                        }[];
+                        /** @description what is better done before */
+                        first: string[];
+                        /** @description where the answer goes with tell; missing: this app cannot send it, so somebody sends the letter another way */
+                        mail?: string;
+                        /** @description the answer they get, word for word */
+                        letter?: {
+                            subject: string;
+                            text: string;
+                        };
+                        /** @description the answer is on its way to them */
+                        told?: boolean;
                     };
                 };
             };
@@ -7809,7 +8092,7 @@ export interface operations {
                             was?: string;
                             /** @description someone typed that address on the public page, and nothing ever came from it: nobody knows whether it is theirs */
                             typed?: boolean;
-                            /** @description they ask about their own data. copy: what there is (collectCustomer, and its file goes along); erase: that it goes (forgetCustomer, after the answer); both. With typed, they first confirm by mail who they are */
+                            /** @description they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are */
                             rights?: string;
                             /** @description what goes along */
                             files?: {
