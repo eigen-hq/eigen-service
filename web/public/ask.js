@@ -1,0 +1,67 @@
+// A button on your website that opens the page where customers ask, in a corner. One line does it:
+//   <script src="https://YOUR-ADDRESS/ask.js" async></script>
+// data-text="Fragen?" says what stands on it, data-color="#0a5" its color, data-side="left" the corner.
+// It sets no cookie and loads nothing before someone presses it. Any element with data-ask, such as
+// <a data-ask href="…">, opens the same.
+(function () {
+  var me = document.currentScript;
+  if (!me || window.askHere) return;
+  window.askHere = true;
+  var home = new URL(me.src).origin, set = me.dataset;
+  var german = /^de/i.test(document.documentElement.lang || navigator.language);
+  var text = set.text || (german ? "Fragen?" : "Questions?"), color = /^[#a-z0-9(),.%\s-]+$/i.test(set.color || "") ? set.color : "#16161a", left = set.side === "left";
+  var host = document.createElement("div");
+  var root = host.attachShadow({ mode: "open" });
+  root.innerHTML =
+    "<style>" +
+    ":host{all:initial}*{box-sizing:border-box}" +
+    ".b{position:fixed;z-index:2147483000;bottom:max(20px,env(safe-area-inset-bottom));" + (left ? "left" : "right") + ":20px;display:flex;align-items:center;gap:9px;height:52px;padding:0 20px 0 16px;border:0;border-radius:26px;background:" + color + ";color:#fff;font:600 16px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 8px 28px -8px rgb(0 0 0/.45);transition:transform .18s cubic-bezier(.2,.8,.2,1)}" +
+    ".b:hover{transform:translateY(-2px)}.b:focus-visible{outline:3px solid #fff;outline-offset:-6px}.b[hidden]{display:none}" +
+    ".f{position:fixed;z-index:2147483001;bottom:20px;" + (left ? "left" : "right") + ":20px;width:min(420px,calc(100vw - 40px));height:min(680px,calc(100dvh - 40px));border:0;border-radius:24px;background:#fff;color-scheme:light dark;box-shadow:0 24px 80px -16px rgb(0 0 0/.45),0 0 0 1px rgb(0 0 0/.08);transform-origin:bottom " + (left ? "left" : "right") + ";animation:in .24s cubic-bezier(.2,.8,.2,1)}" +
+    ".f[hidden]{display:none}@keyframes in{from{opacity:0;transform:translateY(12px) scale(.97)}}" +
+    "@media(prefers-color-scheme:dark){.f{background:#111}}" +
+    "@media(max-width:520px){.f{inset:0;width:100vw;height:100dvh;border-radius:0}}" +
+    "@media(prefers-reduced-motion:reduce){.b,.f{transition:none;animation:none}}@media print{.b,.f{display:none}}" +
+    "</style><button class=b type=button aria-haspopup=dialog aria-expanded=false>" +
+    '<svg width=22 height=22 viewBox="0 0 256 256" fill=currentColor aria-hidden=true><path d="M216 48H40a16 16 0 0 0-16 16v160a15.8 15.8 0 0 0 9.3 14.5A16 16 0 0 0 40 240a15.9 15.9 0 0 0 10.3-3.8l31.7-26.7H216a16 16 0 0 0 16-16V64a16 16 0 0 0-16-16Zm0 145.5H82.5a16 16 0 0 0-10.3 3.8L40 224V64h176Z"/></svg><span></span></button>';
+  var button = root.querySelector(".b"), frame, back;
+  root.querySelector("span").textContent = text;
+  function open(e) {
+    if (e) e.preventDefault();
+    back = (e && e.currentTarget) || button;
+    if (!frame) {
+      frame = document.createElement("iframe");
+      frame.className = "f";
+      frame.title = text;
+      frame.src = home + "/ask?in=1";
+      root.appendChild(frame);
+    }
+    frame.hidden = false;
+    button.hidden = true;
+    button.setAttribute("aria-expanded", "true");
+    frame.focus();
+  }
+  function shut() {
+    if (!frame || frame.hidden) return;
+    frame.hidden = true;
+    button.hidden = false;
+    button.setAttribute("aria-expanded", "false");
+    (back && back.isConnected ? back : button).focus();
+  }
+  button.addEventListener("click", open);
+  addEventListener("message", function (e) {
+    if (e.origin === home && frame && e.source === frame.contentWindow && e.data && e.data.ask === "close") shut();
+  });
+  addEventListener("keydown", function (e) {
+    if (e.key === "Escape") shut();
+  });
+  function start() {
+    document.body.appendChild(host);
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest("[data-ask]");
+      if (a) open({ preventDefault: function () { e.preventDefault(); }, currentTarget: a });
+    });
+  }
+  if (document.body) start();
+  else addEventListener("DOMContentLoaded", start);
+})();
