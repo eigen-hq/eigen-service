@@ -28,6 +28,15 @@ in place of a model. How good the words of a real model are, `TestModel` shows (
 | T19 | give one answer to someone who asked twice, and part the two again when they were not the same | |
 | T20 | have a supplier or the parcel service asked when only they know, and get the customer's answer written from their reply | |
 | T21 | say once what I want to know every week, and find it on Today | |
+| T22 | go on writing whoever comes in, find my words after a reload, and hear when a colleague was faster | |
+| T23 | work with the keyboard alone, never send the next one unread by a quick second press, and take back the last step | |
+| T24 | close a call I am writing down and find it again; have someone we know recognised by their name | |
+| T25 | come back to my search and my place in the list, go on to the next who waits, and see on a phone what each one needs | |
+| T26 | put something off and see when it comes back, with its draft | |
+| T27 | give a request to a colleague with a word about it | |
+| T28 | be told what I vouch for before I send it, and read a letter to its end | |
+| T29 | see which topics want my yes, and say "not yet" | |
+| T30 | choose how we sound with one tap, and take it back | |
 
 ## Their customers
 
@@ -48,4 +57,4 @@ in place of a model. How good the words of a real model are, `TestModel` shows (
 |---|---|---|
 | F1 | know the one thing to do first | `first.spec.ts` |
 | F2 | tell it a fact, and find it kept | |
-| F3 | hear what helps most next, once customers write | |
+| F3 | hear what helps most next, once customers write: the mailbox first, and a slip in its address noticed | |

@@ -25,6 +25,19 @@ test("F3 once customers write, it says what it needs, and is quiet when put off"
   await page.request.post("/api/changeHouse", { data: { page: true } });
   await page.request.post("/ask/api/new", { data: { text: "Baut ihr auch Lastenräder?", email: "ida@kunde.example", sure: true } });
   await page.goto("/");
+  // Mails first: that is where customers write already.
+  const mails = page.locator("section", { hasText: "Eure Mails kenne ich noch nicht." });
+  await mails.getByRole("button", { name: "Euer Postfach verbinden" }).click();
+  await expect(mails).toContainText("Eure Mails bleiben, wo sie sind, auch in Outlook");
+  await mails.getByRole("textbox", { name: "Adresse" }).fill("petra@gmx.dee");
+  await mails.getByLabel("Passwort").fill("geheim");
+  await mails.getByRole("button", { name: "Verbinden", exact: true }).click();
+  // A slip of the finger is asked about, before a stranger's server gets the password, and before anyone reads "IMAP".
+  await expect(mails.getByRole("alert")).toContainText("Meinst du petra@gmx.de?");
+  await expect(mails.getByRole("button", { name: "Ja, gmx.de" })).toBeVisible();
+  await expect(mails.getByText("IMAP")).toBeHidden();
+  await mails.getByRole("button", { name: "Jetzt nicht" }).click();
+
   const next = page.locator("section", { hasText: "Nenn mir eure Website" });
   await expect(next.getByRole("textbox", { name: "Adresse der Website" })).toBeVisible();
   await next.getByRole("button", { name: "Jetzt nicht" }).click();

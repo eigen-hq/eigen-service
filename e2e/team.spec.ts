@@ -1,8 +1,15 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 // What the people of a shop do with it, one story each (docs/stories.md). The names are the example's.
 const said = (page: Page) => page.locator(".toasts");
 const row = (page: Page, gist: RegExp) => page.getByRole("complementary", { name: "Der Reihe nach" }).getByRole("button", { name: gist });
+/** The yes, once the letter was read to its end. */
+const send = async (card: Locator, yes: string | RegExp = "Senden") => {
+  const go = card.getByRole("button", { name: yes, exact: typeof yes === "string" }), on = card.getByRole("button", { name: "Weiterlesen" });
+  await expect(go.or(on)).toBeEnabled();
+  while (await on.isVisible()) await on.click({ timeout: 1000 }).catch(() => {}); // it turns into the yes by itself
+  await go.click();
+};
 /** The request someone has, opened. */
 const open = async (page: Page, who: string) => {
   await page.goto("/requests");
@@ -19,14 +26,14 @@ test("T20 what only someone outside knows gets asked by mail, and their reply be
   await expect(card.getByLabel("Mailadresse, an die die Frage geht")).toHaveValue("teile@berg-grosshandel.example");
   await expect(card).toContainText("Henrik sieht davon nichts.");
   await card.getByLabel("Was Henrik hört").fill("Hallo Henrik,\n\nwir fragen kurz beim Lieferanten nach.");
-  await card.getByRole("button", { name: "Senden", exact: true }).click();
+  await send(card);
   await expect(said(page)).toContainText("Geht an Berg Großhandel raus.");
 
   // Taken back within the moment it waits, both texts lie ready again as they were sent.
   await said(page).getByRole("button", { name: "Zurückholen" }).click();
   await row(page, /Kettenschutz/).click();
   await expect(card.getByLabel("Was Henrik hört")).toHaveValue(/wir fragen kurz beim Lieferanten/);
-  await card.getByRole("button", { name: "Senden", exact: true }).click();
+  await send(card);
   await expect(said(page)).toContainText("Geht an Berg Großhandel raus.");
 
   await open(page, "Henrik Thoma");
@@ -42,11 +49,10 @@ test("T1 an answer lies ready, and one press sends it; recalled, it lies there a
   await row(page, /Bremsbeläge/).click();
   const card = page.getByRole("article", { name: "Antwort an Mehmet Aydın" });
   await expect(card).toContainText("14,90 €");
-  await card.getByRole("button", { name: "Senden" }).click();
+  await send(card, "Stimmt so, senden"); // the 6 in it stands nowhere
   await expect(card).toBeHidden();
   await said(page).getByRole("button", { name: "Zurückholen" }).click();
   await expect(said(page)).toContainText("Zurückgeholt");
-  await row(page, /Bremsbeläge/).click();
   await expect(card).toContainText("14,90 €");
 });
 
@@ -127,7 +133,7 @@ test("T7 a topic is handed over and taken back", async ({ page }) => {
   const alone = page.getByRole("switch", { name: "Allein antworten" });
   await expect(alone).toBeChecked();
   await alone.click();
-  await expect(page.getByText("Hier frage ich dich vorher.")).toBeVisible();
+  await expect(page.getByText("Hier zeige ich dir jede Antwort vorher.")).toBeVisible();
   await alone.click();
   await expect(page.getByText("Das beantworte ich allein.")).toBeVisible();
 });
@@ -137,7 +143,7 @@ test("T8 what came back finds its way with the right address", async ({ page }) 
   await row(page, /Tourenrad E3/).click();
   const card = page.getByRole("article", { name: "Antwort an Lina Paulsen" });
   await expect(card.getByRole("textbox", { name: "Richtige Adresse" })).toHaveValue("lina.paulsen@gmail.com");
-  await card.getByRole("button", { name: "Senden" }).click();
+  await send(card);
   await expect(card).toBeHidden();
 });
 
@@ -195,7 +201,7 @@ test("T11 and T16 an answer is agreed for the morning and taken back after all; 
   // Sent after all. It promised a label: that waits for someone until it is done.
   await page.getByRole("button", { name: "Doch gleich senden" }).click();
   await page.goto("/");
-  await expect(row(page, /Paul das Etikett|Kinderrad/)).toContainText("Steht noch aus");
+  await expect(row(page, /Paul das Etikett|Kinderrad/)).toContainText("Steht noch aus", { timeout: 15_000 });
   await row(page, /Paul das Etikett|Kinderrad/).click();
   await page.getByRole("article", { name: /Paul das Etikett/ }).getByRole("button", { name: "Ist erledigt" }).click();
   await expect(row(page, /Paul das Etikett|Kinderrad/)).toBeHidden();
@@ -212,7 +218,7 @@ test("T13 a price list handed over becomes topics, and what was confirmed change
   await page.getByRole("link", { name: "Neues ansehen" }).click(); // one thing only: it leads right there
   await expect(page.getByRole("textbox", { name: "Das sage ich Kunden" })).toHaveValue(/15 € im Monat/);
   await page.getByRole("button", { name: "Ja, stimmt" }).click();
-  await expect(page.getByText("Hier frage ich dich vorher.")).toBeVisible();
+  await expect(page.getByText("Hier zeige ich dir jede Antwort vorher.")).toBeVisible();
 
   await page.goto("/topics");
   await give("Rückgabe.txt", "Das Etikett für die Rücksendung kostet 4,90 €.");
@@ -241,7 +247,7 @@ test("T14 a customer who did not ask hears something: one sentence is enough", a
   const card = page.getByRole("article", { name: /Nachricht an Mara Klein/ });
   await expect(card).toContainText("Hallo Mara", { timeout: 15_000 });
   await card.getByRole("textbox", { name: "Betreff" }).fill("Dein Rad steht bereit");
-  await card.getByRole("button", { name: "Senden" }).click();
+  await send(card);
   await expect(said(page)).toContainText("Geht an Mara raus.");
   await expect(page.getByRole("heading", { name: "Dein Rad steht bereit" })).toBeVisible();
   await expect(page.getByText("Verschickt. Schreibt Mara zurück, steht es hier.")).toBeVisible();
@@ -290,11 +296,11 @@ test("T17 what we always send along goes along by itself, and a forgotten attach
   const card = page.getByRole("article", { name: /Antwort an rita/ });
   await expect(card).toContainText("siehst du im Anhang", { timeout: 15_000 });
   await card.getByRole("button", { name: "So findest du die Rahmennummer.pdf weglassen" }).click();
-  await card.getByRole("button", { name: "Senden", exact: true }).click();
+  await send(card);
   await expect(card.getByRole("alert")).toContainText("Darin steht „im Anhang“, es hängt aber nichts an.");
   await card.locator("input[type=file]").setInputFiles({ name: "Skizze.txt", mimeType: "text/plain", buffer: Buffer.from("Unter dem Tretlager") });
   await expect(card.getByRole("alert")).toBeHidden();
-  await card.getByRole("button", { name: "Senden", exact: true }).click();
+  await send(card);
   await expect(said(page)).toContainText("Geht an rita");
   // Something else that goes along from now on is given to the topic.
   await page.goto("/topics");
@@ -378,4 +384,227 @@ test("T21 a standing order is said once, and what it finds lies on Today", async
   await expect(card).toContainText("Jeden Freitag um 15:00");
   await card.getByRole("button", { name: "Gelesen" }).click();
   await expect(row(page, /Das habe ich gefunden/)).toBeHidden();
+});
+
+/** Somebody asks, and what we do about it lies ready; answers with the request's number. */
+const asks = async (page: Page, name: string, text: string) => {
+  const api = async (op: string, data: object) => (await page.request.post(`/api/${op}`, { data })).json();
+  const { id } = await api("createRequest", { name, text, email: `${name.toLowerCase().replace(" ", ".")}@mail.example` });
+  await expect.poll(async () => (await api("getRequest", { request: id })).request.state, { timeout: 20_000 }).toBe("you");
+  return id as number;
+};
+const letter = (page: Page) => page.getByRole("textbox", { name: "Antwort an den Kunden" });
+
+test("T22 the open card stays: whoever comes in goes on top, a reload keeps the words, and what a colleague did is said", async ({ page, browser, baseURL }) => {
+  const id = await asks(page, "Ute Brand", "Was kostet eine Durchsicht für mein Tandem?");
+  await page.goto("/");
+  await row(page, /mein Tandem/).click();
+  const card = page.getByRole("article", { name: "Antwort an Ute Brand" });
+  await card.getByRole("button", { name: "Selbst ändern" }).click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" Bis bald im Laden");
+  // Somebody new: on top of the list and marked, while one goes on typing.
+  await asks(page, "Nele Sommer", "Was kostet eine Durchsicht für mein Einrad?");
+  await expect(row(page, /mein Einrad/)).toContainText("Neu", { timeout: 15_000 });
+  await expect(page.getByRole("complementary", { name: "Der Reihe nach" }).getByRole("listitem").first()).toContainText("mein Einrad");
+  await page.keyboard.type(".");
+  await expect(letter(page)).toHaveValue(/Bis bald im Laden\.$/);
+  await expect(row(page, /mein Tandem/)).toContainText("Entwurf");
+  await page.reload();
+  await expect(letter(page)).toHaveValue(/Bis bald im Laden\.$/);
+
+  // Tom answers it meanwhile: the words stay, his can be read, and nothing leaves twice by a quick hand.
+  const tom = await browser.newContext({ baseURL, extraHTTPHeaders: { cookie: "as=tom" } });
+  await tom.request.post("/api/sendAnswer", { data: { request: id, text: "Hallo Ute,\n\n69 Euro, gern morgen." } });
+  await expect(card.getByRole("status")).toContainText("Tom hat Ute gerade geantwortet.", { timeout: 15_000 });
+  await expect(letter(page)).toHaveValue(/Bis bald im Laden\.$/);
+  await expect(card.getByRole("button", { name: "Trotzdem senden" })).toBeEnabled();
+  await letter(page).press("ControlOrMeta+Enter");
+  await expect(card.getByRole("status")).toContainText("69 Euro, gern morgen.");
+  await card.getByRole("button", { name: "Meins verwerfen und weiter" }).click();
+  await expect(row(page, /mein Tandem/)).toBeHidden();
+
+  // With nothing typed one line says it, and the next one lies there.
+  await row(page, /mein Einrad/).click();
+  await expect(page.getByRole("article", { name: "Antwort an Nele Sommer" })).toBeVisible();
+  const nele = (await (await page.request.post("/api/findRequests", { data: { text: "Nele Sommer" } })).json()).requests[0].id;
+  await tom.request.post("/api/sendAnswer", { data: { request: nele, text: "Hallo Nele,\n\n69 Euro." } });
+  await expect(said(page)).toContainText("Tom hat Nele gerade geantwortet.", { timeout: 15_000 });
+  await expect(page.getByRole("article", { name: "Antwort an Nele Sommer" })).toBeHidden();
+  await tom.close();
+});
+
+test("T23 the keyboard is enough: on, back, open, send from anywhere, never two at once, and the last step back", async ({ page }) => {
+  const id = await asks(page, "Olaf Kern", "Was kostet eine Durchsicht für mein Liegerad?");
+  await asks(page, "Pia Voss", "Was kostet eine Durchsicht für mein Lastendreirad?");
+  await page.goto("/");
+  const on = page.locator('[aria-current="true"][data-row]'), first = await on.textContent();
+  await page.keyboard.press("j");
+  await expect(on).not.toHaveText(first!);
+  await page.keyboard.press("k");
+  await expect(on).toHaveText(first!);
+  await page.keyboard.press("?");
+  await expect(page.getByRole("dialog")).toContainText("Nächste");
+  // Whoever speaks to the computer switches the letters off.
+  await page.getByRole("dialog").getByRole("switch").click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("j");
+  await expect(on).toHaveText(first!);
+  await page.getByRole("button", { name: "Was die Tasten tun" }).click();
+  await page.getByRole("dialog").getByRole("switch").click();
+  await page.keyboard.press("Escape");
+
+  await row(page, /mein Liegerad/).click();
+  const olaf = page.getByRole("article", { name: "Antwort an Olaf Kern" });
+  await expect(olaf.getByRole("button", { name: /^(Senden|Weiterlesen)$/ })).toBeEnabled();
+  // The hand is quicker than the eye: the second press and the third do nothing to whom they do not know.
+  await expect(async () => {
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(said(page)).toContainText("Geht an Olaf raus.", { timeout: 400 });
+  }).toPass();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(olaf).toBeHidden();
+  await page.waitForTimeout(300);
+  await expect(said(page).getByText(/^Geht an/)).toHaveCount(1);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(said(page)).toContainText("Zurückgeholt.");
+  await expect(olaf).toBeVisible(); // it lies open again
+
+  // The same keys on the list of all requests.
+  await page.goto("/requests");
+  await expect(page.locator("a[data-row]").first()).toBeVisible();
+  await page.keyboard.press("j");
+  await page.keyboard.press("ArrowDown");
+  const second = await page.locator("a[data-row]").nth(1).getAttribute("href");
+  await expect(page.locator("a[data-row]").nth(1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(second!);
+  // Whoever wants to write writes at once.
+  await page.goto(`/requests/${id}`);
+  await page.getByRole("article").getByRole("button", { name: "Selbst ändern" }).click();
+  await expect(letter(page)).toBeFocused();
+});
+
+test("T24 a call half written down is still there after Escape and a reload", async ({ page }) => {
+  await page.goto("/requests");
+  const call = page.getByRole("button", { name: /Anruf notieren/ }), sheet = page.getByRole("dialog");
+  await call.click();
+  await sheet.getByRole("textbox", { name: "Worum geht es?" }).fill("Will wissen, ob das Rennrad in 56 noch da ist");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await page.reload();
+  await expect(call).toContainText("Entwurf");
+  await call.click();
+  await expect(sheet.getByRole("textbox", { name: "Worum geht es?" })).toHaveValue(/Rennrad in 56/);
+  // Who is known by the whole name is taken, visibly, and what is open with them is offered.
+  await sheet.getByRole("textbox", { name: "Name" }).fill("sabine krüger");
+  await sheet.getByRole("textbox", { name: "Telefon" }).or(sheet.getByRole("button", { name: "Jemand anderes" })).first().focus();
+  await expect(sheet.getByRole("button", { name: "Jemand anderes" })).toBeVisible();
+  await expect(sheet.getByText(/Mit Sabine ist noch etwas offen/)).toBeVisible();
+  await sheet.getByRole("button", { name: "Verwerfen" }).click();
+  await expect(call).not.toContainText("Entwurf");
+});
+
+test("T25 what one looked for is still there on the way back, and the next who waits is offered", async ({ page }) => {
+  await asks(page, "Rosa Lenz", "Was kostet eine Durchsicht für mein Hollandrad?");
+  await page.goto("/requests");
+  await page.getByRole("radio", { name: "Erledigt" }).click();
+  await expect(page).toHaveURL(/show=done/);
+  await expect(page.locator("a[data-row]").first()).toContainText(/Erledigt|Hat geholfen/);
+  await page.locator("a[data-row]").nth(12).scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => scrollY);
+  expect(y).toBeGreaterThan(100);
+  await page.locator("a[data-row]").nth(12).click();
+  await expect(page).toHaveURL(/requests\/\d+/);
+  await page.goBack();
+  await expect(page.getByRole("radio", { name: "Erledigt" })).toBeChecked();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
+
+  await page.getByRole("searchbox").fill("Rosa Lenz");
+  await expect(page).toHaveURL(/q=Rosa/);
+  await page.locator("a[data-row]").first().click();
+  await expect(page).toHaveURL(/requests\/\d+/);
+  await page.goBack();
+  await expect(page.getByRole("searchbox")).toHaveValue("Rosa Lenz");
+  await page.locator("a[data-row]").first().click();
+  await send(page.getByRole("article", { name: "Antwort an Rosa Lenz" }));
+  await page.getByRole("link", { name: /^Als Nächstes/ }).click();
+  await expect(page.getByRole("article").first()).toBeVisible();
+
+  // A phone shows people first, and what each of them needs.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/requests");
+  await expect(page.locator("a[data-row]").nth(2)).toBeInViewport();
+  await expect(page.locator("a[data-row]").first()).toContainText(/liegt bereit|kannst nur du|brauche|bitte prüfen|Darf ich|Liegt bei|Braucht dich/i);
+  await expect(page.locator(".dots")).toBeHidden(); // the picture takes no room from them
+});
+
+test("T26 what is put off says when it comes back, and T27 a colleague gets a word with it", async ({ page, browser, baseURL }) => {
+  const id = await asks(page, "Vera Blum", "Was kostet eine Durchsicht für mein Faltrad?");
+  await page.goto("/");
+  await row(page, /mein Faltrad/).click();
+  const card = page.getByRole("article", { name: "Antwort an Vera Blum" });
+  const more = async (what: string) => (await card.getByRole("button", { name: "Mehr" }).click(), await page.getByRole("menuitem", { name: what }).click());
+  await more("Morgen wieder");
+  await expect(said(page)).toContainText("Kommt morgen um 7 wieder.");
+  await page.goto(`/requests?q=Vera`);
+  await expect(page.locator("a[data-row]", { hasText: "Vera Blum" })).toContainText("Kommt morgen um 7 wieder");
+  await page.goto(`/requests/${id}`);
+  await expect(page.locator("header.head")).toContainText("Kommt morgen um 7 wieder.");
+  await expect(card).toContainText("69 €"); // the draft is there all the same
+  await more("Jetzt schon vornehmen");
+
+  await more("An Tom geben");
+  await card.getByRole("textbox", { name: "Ein Satz an Tom" }).fill("Schau bitte, ob wir Faltradreifen da haben");
+  await card.getByRole("button", { name: "An Tom geben" }).click();
+  await expect(said(page)).toContainText("Liegt jetzt bei Tom.");
+  await expect(page.locator("li.note", { hasText: "Faltradreifen" })).toContainText("seht nur ihr");
+  const tom = await browser.newContext({ baseURL, locale: "de-DE" });
+  await tom.addCookies([{ name: "as", value: "tom", url: baseURL! }]);
+  const his = await tom.newPage();
+  await his.goto("/");
+  await row(his, /mein Faltrad/).click();
+  await expect(his.getByRole("article", { name: "Antwort an Vera Blum" })).toContainText("Jana: Schau bitte, ob wir Faltradreifen da haben");
+  await tom.close();
+});
+
+test("T28 what stands nowhere leaves only on the word of whoever sends it, and no letter before it was read", async ({ page }) => {
+  await asks(page, "Wim Otten", "Was kostet eine Durchsicht für mein Gravelbike?");
+  await page.setViewportSize({ width: 1280, height: 620 });
+  await page.goto("/");
+  await row(page, /mein Gravelbike/).click();
+  const card = page.getByRole("article", { name: "Antwort an Wim Otten" });
+  await card.getByRole("button", { name: "Selbst ändern" }).click();
+  await letter(page).fill("Hallo Wim,\n\ndas kostet 180 €.");
+  await send(card, "180 € stimmt, senden");
+  await expect(said(page)).toContainText("Geht an Wim raus.");
+  await row(page, /Vorderbremse/).click();
+  const long = page.getByRole("article", { name: /Antwort an Sabine/ });
+  await long.getByRole("button", { name: "Weiterlesen" }).click();
+  await expect(long.getByRole("button", { name: "Senden", exact: true })).toBeVisible();
+  await expect(long.getByText(/^Viele Grüße/)).toBeInViewport();
+});
+
+test("T29 topics: first what wants a yes, and how many it takes until it asks", async ({ page }) => {
+  await page.goto("/topics");
+  const group = (name: string) => page.locator("section", { has: page.getByRole("heading", { name }) });
+  await expect(group("Hier zeige ich dir jede Antwort vorher").getByRole("link", { name: /Bezahlen im Shop/ })).toContainText(/noch \d+, dann frage ich dich/);
+  await group("Hier fehlt dein Ja").getByRole("link", { name: /Werkstatt/ }).click();
+  await expect(page.getByRole("heading", { name: "Darf ich das allein?" })).toBeVisible();
+  // Not yet: that is heard, and it does not ask right back.
+  await page.getByRole("button", { name: "Zeig mir weiter jede" }).click();
+  await expect(page.getByText("Hier zeige ich dir jede Antwort vorher.")).toBeVisible();
+  await expect(page.getByText(/Gehen (noch )?\d+ Antworten .*unverändert raus, frage ich dich/)).toBeVisible();
+});
+
+test("T30 a tone is taken with one tap and taken back with one, and what one is typing beside it stays", async ({ page }) => {
+  await page.goto("/settings");
+  const own = page.getByRole("textbox", { name: "In euren Worten" }), was = await own.inputValue();
+  await page.getByRole("textbox", { name: "Was macht ihr?" }).fill("Fahrradladen in Leipzig, seit 1998, jetzt auch mit Verleih");
+  await page.getByRole("button", { name: "Per Sie, freundlich und knapp" }).click();
+  await expect(said(page)).toContainText("Gut, so schreibe ich ab jetzt.");
+  await expect(page.getByRole("textbox", { name: "Was macht ihr?" })).toHaveValue(/jetzt auch mit Verleih/);
+  await said(page).getByRole("button", { name: "Rückgängig" }).click();
+  await expect(own).toHaveValue(was);
 });
