@@ -216,10 +216,15 @@ func (s *Service) connectBox(ctx context.Context, in struct {
 	Login    string       `json:"login,omitempty" jsonschema:"where the login is not the address"`
 	IMAP     *mail.Server `json:"imap,omitempty" jsonschema:"where the provider does not name its servers"`
 	SMTP     *mail.Server `json:"smtp,omitempty"`
+	Sure     bool         `json:"sure,omitempty" jsonschema:"the address is right as it stands, although it looks like a slip of the finger"`
 }) (Box, error) {
 	a := letter.Address(in.Address).Address
 	if a == "" {
 		return Box{}, badAddress()
+	}
+	// Asked before anything is tried: whoever owns the wrong address must not get the password.
+	if meant, _ := letter.Meant(a); meant != "" && !in.Sure && in.IMAP == nil {
+		return Box{}, fault.New(409, "address-meant", "Meinst du "+meant+"? | "+a+" ist nur einen Buchstaben davon entfernt. | Nimm die richtige Adresse, oder sag, dass sie so stimmt.", "Do you mean "+meant+"? | "+a+" is only one letter away from it. | Take the right address, or say that it is right as it stands.").With(errors.New(meant))
 	}
 	b := mail.Box{User: orElse(in.Login, a), Password: in.Password, Address: a}
 	if in.IMAP != nil && in.SMTP != nil {

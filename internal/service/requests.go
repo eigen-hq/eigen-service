@@ -97,7 +97,7 @@ func (s *Service) requestOps() {
 		About: "Puts in a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. The answer goes to the customer's mail address; without one it is ready to be told by phone."},
 		s.createRequest)
 	op.Add(s.R, op.Op{Name: "changeRequest", Kind: op.Write, Title: words.T{De: "Anfrage geändert", En: "Changed a request"},
-		About: "Changes who takes care of a request, its topic, how urgent it is, or the day it comes back by itself. With another topic the answer is written anew."},
+		About: "Changes who takes care of a request (with a word to that colleague), its topic, how urgent it is, or the day it comes back by itself. With another topic the answer is written anew."},
 		s.changeRequest)
 	op.Add(s.R, op.Op{Name: "closeRequest", Kind: op.Write, Title: words.T{De: "Abgeschlossen", En: "Closed a request"},
 		About: "Closes a request without another answer: it is settled, or (aside) it was no request at all, such as an advertisement. A new mail from the customer opens it again."},
@@ -448,6 +448,7 @@ type RequestChange struct {
 	Urgent  *int    `json:"urgent,omitempty" jsonschema:"0 not, 1 soon, 2 now"`
 	Due     *string `json:"due,omitempty" jsonschema:"the day it comes back by itself (2026-01-31); empty: none"`
 	DueWhy  *string `json:"dueWhy,omitempty" jsonschema:"what is due then, in a few words"`
+	Word    string  `json:"word,omitempty" jsonschema:"with owner: a sentence to that colleague, such as what to look at first. Only colleagues see it, and nothing is written because of it"`
 }
 
 func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request, error) {
@@ -504,6 +505,12 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 		// What waits is theirs to decide.
 		if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET for_sub=? WHERE ref=? AND state IN ('open','later','timed','failed')`, o, ref(r.ID)); err != nil {
 			return r, err
+		}
+		if w := strings.TrimSpace(in.Word); w != "" && o != "" {
+			me := who.From(ctx)
+			if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": handed, "author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": w, "at": store.Now()}); err != nil {
+				return r, err
+			}
 		}
 	}
 	if again {

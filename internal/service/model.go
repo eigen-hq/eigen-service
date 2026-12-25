@@ -83,6 +83,7 @@ type Request struct {
 	DueWhy     string      `json:"dueWhy,omitempty" db:"due_why"`
 	Asks       string      `json:"asks,omitempty" jsonschema:"whom outside we asked about it and wait for, by name; the customer goes on waiting for us"`
 	WaitsSince string      `json:"waitsSince,omitempty" db:"waits_since" jsonschema:"since when the customer waits for us; empty: they do not"`
+	Later      string      `json:"later,omitempty" jsonschema:"when what waits here for a person comes back, because someone put it off until then"`
 	Maybe      int64       `json:"maybe,omitempty" jsonschema:"their other open request this seems to belong to; joinRequests makes them one"`
 	MaybeGist  string      `json:"maybeGist,omitempty" db:"maybe_gist"`
 	Joined     int64       `json:"-" db:"joined"`
@@ -96,7 +97,7 @@ type Request struct {
 }
 
 const requests = `SELECT r.id, r.customer, c.name, c.email, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds,
-  r.urgent, r.urgent_why, r.lang, r.owner, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, r.asks, r.waits_since, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
+  r.urgent, r.urgent_why, r.lang, r.owner, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, r.asks, r.waits_since, coalesce((SELECT max(until) FROM proposal WHERE ref='request/'||r.id AND state='later'),'') AS later, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
   FROM request r JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic LEFT JOIN kit_person p ON p.sub=r.owner
   LEFT JOIN request o ON o.id=r.maybe AND o.customer=r.customer AND o.state IN ('working','you','waiting') `
 
@@ -131,7 +132,7 @@ func (s *Service) customer(ctx context.Context, id int64) (Customer, error) {
 type Message struct {
 	ID        int64        `json:"id"`
 	Request   int64        `json:"request"`
-	Dir       string       `json:"dir" jsonschema:"in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet; asked: our question to someone outside; told: what they wrote back. The customer never sees these two"`
+	Dir       string       `json:"dir" jsonschema:"in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet; asked: our question to someone outside; told: what they wrote back; handed: what a colleague said to the one they gave it to. The customer never sees these three"`
 	Author    string       `json:"author" jsonschema:"customer, person, agent or rule; outside: someone we asked"`
 	Who       *mail.Who    `json:"who,omitempty" db:"who,json" jsonschema:"of asked and told: whom we asked, or who wrote back"`
 	BySub     string       `json:"-" db:"by_sub"`
@@ -198,6 +199,10 @@ type House struct {
 // between is a word while someone waits: we are on it. A rule sends it, or a person. It answers nothing.
 const between = "between"
 
+// handed is a word from one colleague to the next, when a request went from one to the other. It is theirs
+// alone: the agent neither acts on it nor reads it, and it proves nothing (S-65).
+const handed = "handed"
+
 func (s *Service) house(ctx context.Context) (House, error) {
 	return store.One[House](ctx, s.DB, `SELECT about, voice, website, page, hello, soon, keep, imprint, privacy, color, logo FROM house`)
 }
@@ -218,7 +223,7 @@ func titled(r Request) words.T {
 // cards are the open steps, about one thing (then also what has its yes for later) or (ref empty) all
 // of them, the weightiest first. One that was to happen later and did not work is open again.
 func (s *Service) cards(ctx context.Context, ref string) ([]desk.Proposal, error) {
-	return store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE (state IN ('open','failed') OR state='timed' AND ?<>'') AND (?='' OR ref=?) ORDER BY rank DESC, id`, ref, ref, ref)
+	return store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE (state IN ('open','failed') OR state IN ('timed','later') AND ?<>'') AND (?='' OR ref=?) ORDER BY rank DESC, id`, ref, ref, ref)
 }
 
 func first(s string, n int) string {

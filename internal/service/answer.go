@@ -184,7 +184,7 @@ func (s *Service) sources(ctx context.Context, r Request, ms []Message, topics [
 		case m.Dir == "in":
 			x.Said = true
 			x.Text += "\n" + m.Signature
-		case m.Dir == "out" && m.State == "failed", m.Dir == between:
+		case m.Dir == "out" && m.State == "failed", m.Dir == between, m.Dir == handed:
 			continue
 		case m.Author == "agent" && m.Dir == "note", m.Dir == asked:
 			continue
@@ -1057,6 +1057,19 @@ type ManyOut struct {
 
 var hello = map[string]string{"de": "Hallo", "en": "Hello", "fr": "Bonjour", "es": "Hola", "it": "Buongiorno", "nl": "Hallo", "pl": "Dzień dobry", "pt": "Olá", "tr": "Merhaba"}
 
+// greets is how a message to one of many begins.
+func (s *Service) greets(r Request) string {
+	h := hello[r.Lang]
+	if h == "" {
+		h = hello[s.Lang()]
+	}
+	name := r.Name
+	if strings.Contains(name, "@") {
+		name = ""
+	}
+	return strings.TrimSpace(h+" "+name) + ","
+}
+
 // many are the requests one answer goes to.
 func (s *Service) many(ctx context.Context, in ManyIn) ([]int64, error) {
 	if in.Topic == 0 {
@@ -1079,15 +1092,7 @@ func (s *Service) answerMany(ctx context.Context, in ManyIn) (ManyOut, error) {
 		if err != nil {
 			return out, err
 		}
-		h := hello[r.Lang]
-		if h == "" {
-			h = hello[s.Lang()]
-		}
-		name := r.Name
-		if strings.Contains(name, "@") {
-			name = ""
-		}
-		x, err := s.send(ctx, Answer{Request: id, Text: strings.TrimSpace(h+" "+name) + ",\n\n" + strings.TrimSpace(in.Text)}, false)
+		x, err := s.send(ctx, Answer{Request: id, Text: s.greets(r) + "\n\n" + strings.TrimSpace(in.Text)}, false)
 		if err != nil {
 			out.Left = append(out.Left, r.Name+": "+fault.Of(err).Say(who.From(ctx).Lang).Error)
 			continue

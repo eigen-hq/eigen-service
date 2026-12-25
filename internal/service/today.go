@@ -26,6 +26,14 @@ type Decision struct {
 	Check   *Checked      `json:"check,omitempty"`
 	Topic   *Topic        `json:"topic,omitempty"`
 	Same    []Request     `json:"same,omitempty" jsonschema:"everyone who waits because of the same"`
+	Handed  *Handed       `json:"handed,omitempty" jsonschema:"what the colleague said who gave this to someone"`
+	Hello   string        `json:"hello,omitempty" jsonschema:"where one answer goes to many: how it begins for the first of them, each has their own name in it"`
+}
+
+// Handed is a word from one colleague to another.
+type Handed struct {
+	By   string `json:"by" db:"by_name"`
+	Text string `json:"text"`
 }
 
 // Day is one day in the picture.
@@ -144,6 +152,9 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 			continue
 		}
 		d := Decision{Card: c, Same: same[c.ID]}
+		if len(d.Same) > 0 {
+			d.Hello = s.greets(d.Same[0])
+		}
 		var id int64
 		switch k, n := split(c.Ref); k {
 		case "request":
@@ -172,6 +183,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 			}
 			d.Request = &r
 			s.lastSaid(ctx, id, &d)
+			d.Handed = s.handedOn(ctx, id)
 			if c.Op == "sendAnswer" {
 				if d.Check, err = s.checkCard(ctx, c); err != nil {
 					return out, err
@@ -194,6 +206,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		}
 		d := Decision{Request: &r, Card: desk.Proposal{Kind: "bare", Ref: ref(r.ID), Title: r.Gist, Input: json.RawMessage(`{}`), Rank: rank(r), State: "open", At: r.LastAt}}
 		s.lastSaid(ctx, r.ID, &d)
+		d.Handed = s.handedOn(ctx, r.ID)
 		out.Decisions = append(out.Decisions, d)
 	}
 	sort.SliceStable(out.Decisions, func(i, j int) bool { return out.Decisions[i].Card.Rank > out.Decisions[j].Card.Rank })
@@ -265,6 +278,15 @@ func (s *Service) lastSaid(ctx context.Context, request int64, d *Decision) {
 			d.Files = append(d.Files, f)
 		}
 	}
+}
+
+// handedOn is what a colleague said who gave this to another, as long as nobody has answered since.
+func (s *Service) handedOn(ctx context.Context, request int64) *Handed {
+	h, err := store.One[Handed](ctx, s.DB, `SELECT by_name, text FROM message WHERE request=? AND dir=? AND id>coalesce((SELECT max(id) FROM message WHERE request=? AND dir='out'),0) ORDER BY id DESC LIMIT 1`, request, handed, request)
+	if err != nil {
+		return nil
+	}
+	return &h
 }
 
 func (s *Service) days(ctx context.Context, midnight time.Time) ([]Day, error) {

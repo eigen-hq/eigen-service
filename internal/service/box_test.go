@@ -4,7 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/mail"
+	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 )
 
@@ -37,5 +39,34 @@ func TestANewMailbox(t *testing.T) {
 	do[Box](w, "disconnectBox", map[string]any{"box": a.ID})
 	if b := keep("service@firma.example"); b.ID == a.ID || b.Fault != nil {
 		t.Fatalf("the next one: %+v", b)
+	}
+}
+
+// A slip in the address is asked about before anything is tried with the password.
+func TestASlipInTheMailbox(t *testing.T) {
+	w := start(t)
+	_, err := op.Call[Box](w.ctx, w.s.R, "connectBox", map[string]any{"address": "petra@gmx.dee", "password": "geheim"})
+	if f := fault.Of(err); f.Code != "address-meant" || f.Raw.Error() != "petra@gmx.de" {
+		t.Fatalf("%v", err)
+	}
+}
+
+// The log says what changed, not always that we sound different.
+func TestTheLogSaysWhatChanged(t *testing.T) {
+	w := start(t)
+	for _, x := range []struct {
+		in   map[string]any
+		says string
+	}{
+		{map[string]any{"page": true}, "Seite für Kunden geöffnet"},
+		{map[string]any{"page": false}, "Seite für Kunden geschlossen"},
+		{map[string]any{"color": "#0b7a55"}, "Farbe und Logo der Seite geändert"},
+		{map[string]any{"voice": "Per du"}, "Geändert, wie wir antworten"},
+		{map[string]any{"about": "Räder", "voice": "Per du"}, "Geändert, was wir über uns sagen"},
+	} {
+		do[House](w, "changeHouse", x.in)
+		if got, err := store.One[string](w.ctx, w.s.DB, `SELECT title_de FROM kit_act ORDER BY id DESC LIMIT 1`); err != nil || got != x.says {
+			t.Errorf("%v: %q, %v", x.in, got, err)
+		}
 	}
 }
