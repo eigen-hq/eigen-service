@@ -21,7 +21,7 @@ type networkKey struct{}
 
 // visitor is someone nobody knows, and the network they come from.
 func visitor(r *http.Request) context.Context {
-	ctx := who.With(r.Context(), who.Person{Via: who.Rule, Lang: words.Pick(r.Header.Get("Accept-Language"))})
+	ctx := who.With(r.Context(), who.Person{Via: who.Visitor, Lang: words.Pick(r.Header.Get("Accept-Language"))})
 	return context.WithValue(ctx, networkKey{}, network(r))
 }
 

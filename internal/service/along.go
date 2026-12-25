@@ -13,7 +13,6 @@ import (
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
-	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 )
 
@@ -186,7 +185,7 @@ func (s *Service) offerAlong(ctx context.Context, in sendJob) error {
 
 // giveAlong hands a topic's file to a visitor of the page, as long as the topic stands there.
 func (s *Service) giveAlong(w http.ResponseWriter, r *http.Request) {
-	ctx := who.With(r.Context(), who.Person{Via: who.Rule, Lang: words.Pick(r.Header.Get("Accept-Language"))})
+	ctx := visitor(r)
 	r = r.WithContext(ctx)
 	topic, _ := strconv.ParseInt(r.PathValue("topic"), 10, 64)
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)

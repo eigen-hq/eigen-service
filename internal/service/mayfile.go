@@ -15,7 +15,11 @@ import (
 
 // mayFile says whether the person in ctx may open a file.
 func (s *Service) mayFile(ctx context.Context, f files.File) error {
-	if me := who.From(ctx); me.Sub == "" && me.Via != who.Visitor || me.Sub != "" && me.Sub == f.By {
+	me := who.From(ctx)
+	switch {
+	case me.Sub != "" && me.Sub == f.By:
+		return nil
+	case me.Sub == "" && (me.Via == who.Rule || me.Via == who.Auto || me.Via == who.Chat): // the app at its own work
 		return nil
 	}
 	n, err := store.One[int](ctx, s.DB, `SELECT EXISTS (SELECT 1 FROM message m, json_each(m.files) WHERE m.files<>'[]' AND value=?1)
