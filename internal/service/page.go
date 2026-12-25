@@ -31,14 +31,16 @@ type Asked struct {
 	State   string   `json:"state"` // working, people, answered, done
 	Turns   []Spoken `json:"turns"`
 	Mail    string   `json:"mail,omitempty"`   // where we write to, in part
-	Unsent  bool     `json:"unsent,omitempty"` // nothing went there yet: the address can still be put right
+	Unsent  bool     `json:"unsent,omitempty"` // nothing went there yet: the address or number can still be put right
 	Phone   string   `json:"phone,omitempty"`  // where we ring them instead, in part
-	Rang    bool     `json:"rang,omitempty"`   // we did: what was said there stands nowhere here
+	Missed  string   `json:"missed,omitempty"` // when we rang last, and nobody picked up
+	Who     string   `json:"who,omitempty"`    // the first name of whoever took it
+	Grave   string   `json:"grave,omitempty"`  // unsafe: something may be dangerous; sorry: they are angry, or not well
 	Lost    bool     `json:"lost,omitempty"`   // the answer stands here, but the mail with it did not arrive
 	Happy   int      `json:"happy"`
 	Company string   `json:"company"`
 	Usually string   `json:"usually,omitempty"` // by when a person's answer mostly comes, such as "by this afternoon" (see when.go)
-	Late    bool     `json:"late,omitempty"`    // it takes longer than it mostly does
+	Late    bool     `json:"late,omitempty"`    // it takes longer than it mostly does, a person's answer or the agent's
 	ByMail  bool     `json:"byMail,omitempty"`  // they wrote a mail: what was said stands there, not here
 	Shut    bool     `json:"shut,omitempty"`    // it goes on by mail alone: see parted
 }
@@ -48,6 +50,7 @@ type Spoken struct {
 	Mine  bool         `json:"mine"`
 	By    string       `json:"by,omitempty"`
 	AI    bool         `json:"ai,omitempty"`
+	Call  bool         `json:"call,omitempty"` // said on the phone: the text is the answer we had for it, if there was one
 	Text  string       `json:"text"`
 	Files []SpokenFile `json:"files,omitempty"`
 	At    string       `json:"at"`
@@ -94,7 +97,7 @@ func (s *Service) public(mux *http.ServeMux) {
 		if err != nil {
 			return nil, err
 		}
-		out := map[string]any{"company": s.Company(ctx), "open": h.Page, "website": h.Website, "imprint": h.Imprint, "privacy": h.Privacy, "keep": h.Keep, "phone": h.Phone}
+		out := map[string]any{"company": s.Company(ctx), "open": h.Page, "website": h.Website, "imprint": h.Imprint, "privacy": h.Privacy, "keep": h.Keep, "phone": h.Phone, "speaks": s.Lang()}
 		if h.Hello != "" {
 			hello, _, in := say(h.Hello, "")
 			out["hello"], out["lang"] = hello, in
@@ -204,7 +207,11 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 	if out.Shut = until != "" && (r.Joined != 0 || r.Channel == ByPage); out.Shut {
 		out.ByMail = true
 	}
-	held, err := s.held(ctx, of)
+	ms, err := s.messages(ctx, of.ID)
+	if err != nil {
+		return out, err
+	}
+	held, err := s.held(ctx, of, ms)
 	if err != nil {
 		return out, err
 	}
@@ -225,17 +232,19 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 	} else if n := digits.ReplaceAllString(r.Phone, ""); r.Channel == ByPage && len(n) > 4 {
 		out.Phone = "… " + n[len(n)-3:]
 	}
-	ms, err := s.messages(ctx, of.ID)
 	ms = slices.DeleteFunc(ms, func(m Message) bool { return m.Came != own || until != "" && m.Dir != "in" && m.At > until })
 	b := backOf(ms)
 	out.Unsent = !out.Shut && unsent(r, ms)
 	judged := false // whether what they said about our answer still holds
 	// Someone's data goes to the address that is theirs, and not to whoever typed it here.
-	here := !slices.Contains(of.Kinds, gate.Privacy) || r.Email == ""
+	private := slices.Contains(of.Kinds, gate.Privacy)
+	here := !private || r.Email == ""
 	out.ByMail = out.ByMail || !here
+	said := ""        // what they wrote here
+	var tell *Message // the answer somebody has ready to tell them on the phone
 	for _, m := range ms {
 		if m.Dir == "in" {
-			out.Rang = false
+			said, tell = said+m.Text+"\n", nil
 			// From the first mail on, what we answer speaks of what stood in it: that is for its sender, not for who has this link.
 			if m.Via != string(ByPage) {
 				here, out.ByMail = false, out.ByMail || r.Email != ""
@@ -246,20 +255,31 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 		}
 		switch {
 		case m.Dir == "out" && !here:
-		case m.Dir == "out" && m.Via == string(ByPhone): // what a colleague noted of a call is for us
-			out.Rang = true
+		case m.Dir == "out" && m.Via == string(ByPhone):
+			tell = &m
+			if n := len(out.Turns); n > 0 && out.Turns[n-1].Call && out.Turns[n-1].Text == "" && !private { // they had just hung up
+				out.Turns[n-1].Text, tell = m.Text, nil
+			}
+		case m.Dir == "called" && m.Via == "missed":
+			out.Missed = m.At
+		case m.Dir == "called": // they picked up
+			x := Spoken{By: first1(m.ByName), Call: true, At: m.At} // what a colleague noted of the call is for us
+			if tell != nil && !private {
+				x.Text = tell.Text
+			}
+			out.Turns, out.Missed, tell = append(out.Turns, x), "", nil
 		case m.Dir == "in" && m.Via == string(ByPage):
 			out.Turns = append(out.Turns, Spoken{Mine: true, Text: m.Text, At: m.At, Files: spokenFiles(m)})
 		case m.Dir == "out" && m.State == "failed" && (r.Channel != ByPage || m.Back == nil || b == nil):
 			// Another one took its place.
 		case m.Dir == "out" && (m.State != "leaving" || m.Tries > 0) && r.Channel == ByPage: // sent once more: it stood here before
-			out.Turns = append(out.Turns, Spoken{By: strings.Split(m.ByName, " ")[0], AI: m.Author == "agent", Text: m.Text, At: m.At, Files: spokenFiles(m)})
+			out.Turns, out.Missed = append(out.Turns, Spoken{By: first1(m.ByName), AI: m.Author == "agent", Text: m.Text, At: m.At, Files: spokenFiles(m)}), ""
 		case m.Dir == "out" && m.State == "leaving": // it is nearly there
 			if out.State = "working"; held || m.Author == "person" {
 				out.State = "people"
 			}
 		case m.Dir == between && m.Author == "person" && here && r.Channel == ByPage:
-			out.Turns = append(out.Turns, Spoken{By: strings.Split(m.ByName, " ")[0], Text: m.Text, At: m.At})
+			out.Turns = append(out.Turns, Spoken{By: first1(m.ByName), Text: m.Text, At: m.At})
 		}
 	}
 	if out.Happy < 0 && !judged {
@@ -268,18 +288,59 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 	if n := len(out.Turns); b != nil && n > 0 && !out.Turns[n-1].Mine {
 		out.State, out.Lost = "answered", !onUs(b.Why) // they can read it here, also while our mailbox has a problem
 	}
-	if out.State == "people" && err == nil && !out.Shut {
+	if out.State == "answered" && out.Mail == "" && (tell != nil || out.Missed != "") {
+		out.State = "people" // the answer is there, and nobody has told them yet
+	}
+	out.Grave = grave(said, of.Kinds)
+	switch {
+	case out.Shut:
+	case out.State == "people":
+		out.Who = first1(of.OwnerName)
 		out.Usually, out.Late, err = s.usually(ctx, store.Parse(of.WaitsSince))
+	case out.State == "working":
+		since := store.Parse(orElse(of.WaitsSince, of.LastAt))
+		out.Late = !since.IsZero() && now().Sub(since) > slow
 	}
 	return out, err
 }
 
+// slow is how long an answer of the agent takes at most, where nothing is in its way.
+const slow = 2 * time.Minute
+
+func first1(name string) string { return strings.Split(name, " ")[0] }
+
+// harm: whoever writes so is in danger themselves, and nothing they bought is.
+var harm = regexp.MustCompile(`(?i)suicid|suizid|selbstmord|umbringen|leben nehmen|nicht mehr leben|kill myself`)
+
+// grave is how the page has to sound: nobody smiles at someone who fell off their bike. By the words alone, so it is
+// right from the first moment; what the agent read adds to it.
+func grave(said string, kinds []gate.Kind) string {
+	kinds = append(gate.Signs(said), kinds...)
+	has := func(l ...gate.Kind) bool {
+		return slices.ContainsFunc(l, func(k gate.Kind) bool { return slices.Contains(kinds, k) })
+	}
+	switch {
+	case has(gate.Danger) && !harm.MatchString(said):
+		return "unsafe"
+	case has(gate.Danger, gate.Angry, gate.Staff):
+		return "sorry"
+	}
+	return ""
+}
+
+// byPerson: a person has it and keeps it (S-88). They asked for one, or one of us wrote to them on their page.
+func byPerson(r Request, ms []Message) bool {
+	return r.Person || r.Channel == ByPage && slices.ContainsFunc(ms, func(m Message) bool {
+		return m.Author == "person" && (m.Dir == "out" && m.State != "failed" || m.Dir == between || m.Dir == "called")
+	})
+}
+
 var digits = regexp.MustCompile(`\D`)
 
-// held says whether a person has it: they were asked for, or something about it lay before one since our last
-// answer. Then it stays with them for whoever waits, also while the agent reads what they added.
-func (s *Service) held(ctx context.Context, r Request) (bool, error) {
-	if slices.Contains(r.Kinds, gate.Person) || r.State == You {
+// held says whether a person has it, or something about it lay before one since our last answer. Then it stays
+// with them for whoever waits, also while the agent reads what they added.
+func (s *Service) held(ctx context.Context, r Request, ms []Message) (bool, error) {
+	if byPerson(r, ms) || slices.Contains(r.Kinds, gate.Person) || r.State == You {
 		return true, nil
 	}
 	return store.One[bool](ctx, s.DB, `SELECT EXISTS(SELECT 1 FROM proposal WHERE ref=? AND at>coalesce((SELECT max(at) FROM message WHERE request=? AND dir='out' AND state<>'leaving'),''))`, ref(r.ID), r.ID)
@@ -345,6 +406,7 @@ type newQuestion struct {
 	Key                     string   // the same when it is sent once more, because no answer came back
 	Sure                    bool     // the address is right as it is
 	Person                  bool     // they want a person from the start
+	Like                    string   // the link's secret of an earlier question of theirs: the answer goes where that one's did
 	Files                   []string // what they put there before
 }
 
@@ -354,8 +416,8 @@ func (s *Service) askNew(ctx context.Context, r *http.Request) (any, error) {
 		return nil, fault.Bad("Das kam nicht richtig an. | | Bitte noch einmal versuchen.", "That did not arrive in full. | | Please try again.").With(err)
 	}
 	if in.Trap != "" { // a field nobody sees. A browser may have filled it for a person, so this is said, and the page empties it
-		return nil, fault.New(400, "once-more", "Bitte noch einmal auf „Fragen“ drücken. | Ein verstecktes Feld war ausgefüllt, das sonst nur Automaten ausfüllen. | Der Text steht noch da.",
-			"Please press “Ask” once more. | A hidden field was filled in, which usually only machines do. | Your text is still there.")
+		return nil, fault.New(400, "once-more", "Bitte noch einmal auf „Abschicken“ drücken. | Ein verstecktes Feld war ausgefüllt, das sonst nur Automaten ausfüllen. | Der Text steht noch da.",
+			"Please press “Send” once more. | A hidden field was filled in, which usually only machines do. | Your text is still there.")
 	}
 	return s.ask(ctx, in)
 }
@@ -377,10 +439,15 @@ func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 	if err := tooLong(in.Text); err != nil {
 		return nil, err
 	}
+	if in.Email == "" && in.Like != "" {
+		if err := s.like(ctx, &in); err != nil {
+			return nil, err
+		}
+	}
 	a, tel := letter.Address(in.Email).Address, ""
 	if in.Person && a == "" {
 		if tel = letter.Phone(in.Email); tel == "" {
-			return nil, fault.Bad("Wohin geht die Antwort? | | Eine Mailadresse genügt, zum Beispiel lena@beispiel.de, oder eine Telefonnummer.", "Where does the answer go? | | A mail address is enough, such as lena@example.com, or a phone number.")
+			return nil, noWhere()
 		}
 	}
 	switch {
@@ -409,7 +476,7 @@ func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 		}
 		out, err = s.open(ctx, came{who: mail.Who{Name: first(in.Name, 120), Address: a}, phone: tel, channel: ByPage, text: in.Text, files: files, at: now()})
 		if err == nil && in.Person {
-			err = s.DB.Update(ctx, "request", out.ID, store.Set{"kinds": kindsOf([]gate.Kind{gate.Person}, nil), "gist": first(s.wantsCall(out, out.Gist), 200)})
+			err = s.DB.Update(ctx, "request", out.ID, store.Set{"person": true, "kinds": kindsOf([]gate.Kind{gate.Person}, nil), "gist": first(s.wantsCall(out, out.Gist), 200)})
 		}
 		return out.ID, err
 	})
@@ -417,6 +484,28 @@ func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 		out, err = s.itself(ctx, s.arrived(ctx, in.Key))
 	}
 	return map[string]string{"token": out.Token}, err
+}
+
+func noWhere() error {
+	return fault.Bad("Wohin geht die Antwort? | | Eine Mailadresse genügt, zum Beispiel lena@beispiel.de, oder eine Telefonnummer.", "Where does the answer go? | | A mail address is enough, such as lena@example.com, or a phone number.")
+}
+
+// like takes the address and the name from an earlier question. The device keeps that one's link and no address: they
+// see it in part there, as on its page. One where our mail came back is no address to go on with.
+func (s *Service) like(ctx context.Context, in *newQuestion) error {
+	r, err := s.byToken(ctx, in.Like)
+	if err != nil {
+		return noWhere()
+	}
+	ms, err := s.messages(ctx, r.ID)
+	if err != nil {
+		return err
+	}
+	if r.Channel != ByPage || backOf(ms) != nil {
+		return noWhere()
+	}
+	in.Email, in.Sure, in.Name = orElse(r.Email, r.Phone), true, orElse(in.Name, self(ms[:min(1, len(ms))]))
+	return nil
 }
 
 // wantsCall puts before what someone wants that they left a number and no address, so whoever has it in
@@ -470,7 +559,7 @@ func (s *Service) once(ctx context.Context, key string, take func(ctx context.Co
 type moreIn struct {
 	Text   string
 	Key    string // as with a new question
-	Email  string // where the answer goes instead
+	Email  string // where the answer goes instead: a mail address, or a number we call
 	Sure   bool   // that address is right as it is
 	Happy  int
 	Person bool
@@ -495,7 +584,7 @@ func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 	}
 	in.Text = strings.TrimSpace(in.Text)
 	a, err := s.asked(ctx, x)
-	if n := len(a.Turns); a.Rang || n > 0 && !a.Turns[n-1].Mine && !a.Turns[n-1].AI {
+	if n := len(a.Turns); n > 0 && !a.Turns[n-1].Mine && !a.Turns[n-1].AI {
 		in.Happy = 0 // what a person said is not judged
 	}
 	if err == nil {
@@ -506,6 +595,9 @@ func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 	case a.Shut:
 		err = fault.New(409, "by-mail-now", "Hier geht es per Mail weiter. | Unsere Antwort kommt an "+a.Mail+", damit sie niemand sonst liest. | Was noch fehlt, passt in eine Antwort darauf. Für etwas anderes ist hier Platz für eine neue Frage.",
 			"This goes on by mail. | Our answer comes to "+a.Mail+", so nobody else reads it. | Write there what is missing, or ask a new question here.")
+	case in.Email != "" && letter.Address(in.Email).Address == "" && letter.Phone(in.Email) != "" && !a.Unsent:
+		// Our mail with this link is out, and it may lie with someone else: a number is something they say now.
+		return s.more(ctx, x, moreIn{Person: true, Key: in.Key, Text: words.T{De: "Ich möchte bitte angerufen werden: ", En: "Please call me: "}.In(who.From(ctx).Lang) + letter.Phone(in.Email)})
 	case in.Email != "":
 		if to := letter.Address(in.Email).Address; to != "" {
 			if d := s.doubt(ctx, to, in.Sure); d != nil {
@@ -564,7 +656,7 @@ func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 				return x.ID, err
 			}
 			// Asked for a person: nothing read later may overlook it.
-			return x.ID, s.DB.Update(ctx, "request", x.ID, store.Set{"kinds": kindsOf([]gate.Kind{gate.Person}, x.Kinds)})
+			return x.ID, s.DB.Update(ctx, "request", x.ID, store.Set{"person": true, "kinds": kindsOf([]gate.Kind{gate.Person}, x.Kinds)})
 		})
 	}
 	if err != nil {

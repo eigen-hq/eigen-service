@@ -76,6 +76,7 @@ type Request struct {
 	State      State       `json:"state" jsonschema:"working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request"`
 	Why        string      `json:"why,omitempty" jsonschema:"why it is done or set aside"`
 	Kinds      []gate.Kind `json:"kinds" db:"kinds,json" jsonschema:"why a person always looks at this one"`
+	Person     bool        `json:"person,omitempty" jsonschema:"they asked for a person: nothing here is answered without one, until it is over"`
 	Urgent     int         `json:"urgent" jsonschema:"0 not, 1 soon, 2 now"`
 	UrgentWhy  string      `json:"urgentWhy,omitempty" db:"urgent_why"`
 	Lang       string      `json:"lang,omitempty"`
@@ -99,7 +100,7 @@ type Request struct {
 	Found      string      `json:"found,omitempty" jsonschema:"looked for by words: the line they stand in"`
 }
 
-const requests = `SELECT r.id, r.customer, c.name, c.email, c.phone, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds,
+const requests = `SELECT r.id, r.customer, c.name, c.email, c.phone, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds, r.person,
   r.urgent, r.urgent_why, r.lang, r.owner, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, r.asks, r.waits_since, coalesce((SELECT max(until) FROM proposal WHERE ref='request/'||r.id AND state='later'),'') AS later, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
   FROM request r JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic LEFT JOIN kit_person p ON p.sub=r.owner
   LEFT JOIN request o ON o.id=r.maybe AND o.customer=r.customer AND o.state IN ('working','you','waiting') `

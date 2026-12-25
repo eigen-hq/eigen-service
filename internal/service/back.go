@@ -18,6 +18,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
 	"github.com/eigen-hq/eigen-service/internal/letter"
 	"github.com/eigen-hq/eigen-service/internal/proof"
 )
@@ -396,26 +397,31 @@ func (s *Service) address(ctx context.Context, c Customer, a string) (Customer, 
 }
 
 // unsent: nothing has left yet for the address somebody typed on the page, so whoever has the link can still
-// put it right: nobody but them has it. Once a mail is out, the link lies in it.
+// put it right: nobody but them has it. Once a mail is out, the link lies in it. A call brings nobody the link, so a
+// number stays theirs to put right until we reached them there.
 func unsent(r Request, ms []Message) bool {
-	return r.Channel == ByPage && r.Joined == 0 && r.Email != "" && !slices.ContainsFunc(ms, func(m Message) bool {
-		return m.Dir == "in" && m.Via != string(ByPage) || (m.Dir == "out" || m.Dir == between) && (m.State != "leaving" || m.Tries > 0)
+	return r.Channel == ByPage && r.Joined == 0 && r.Email+r.Phone != "" && !slices.ContainsFunc(ms, func(m Message) bool {
+		return m.Dir == "in" && m.Via != string(ByPage) || m.Dir == "called" && m.Via == "reached" ||
+			(m.Dir == "out" || m.Dir == between) && m.Via != string(ByPhone) && (m.State != "leaving" || m.Tries > 0)
 	})
 }
 
-// elsewhere: on the page where they asked, a customer puts right where the answer goes. Only this
-// request moves: whoever typed an address here before may be someone else.
+// elsewhere: on the page where they asked, a customer puts right where the answer goes, or gives a number to be called
+// at instead. Only this request moves: whoever typed an address here before may be someone else.
 func (s *Service) elsewhere(ctx context.Context, r Request, a string) error {
 	ms, err := s.messages(ctx, r.ID)
 	if err != nil {
 		return err
 	}
-	b := backOf(ms)
-	if a = letter.Address(a).Address; a == "" {
+	b, tel := backOf(ms), letter.Phone(a)
+	switch a = letter.Address(a).Address; {
+	case a == "" && b != nil:
 		return badAddress()
+	case a+tel == "":
+		return noWhere()
 	}
-	if b == nil && unsent(r, ms) && a != r.Email {
-		return s.correct(ctx, r, a)
+	if b == nil && unsent(r, ms) && (a != r.Email || tel != "" && tel != r.Phone) {
+		return s.correct(ctx, r, ms, a, tel)
 	}
 	if b == nil || r.Channel != ByPage {
 		return nil // it arrived after all
@@ -458,32 +464,46 @@ func (s *Service) elsewhere(ctx context.Context, r Request, a string) error {
 	})
 }
 
-// correct puts the address right that a question came with, as long as nothing went there.
-func (s *Service) correct(ctx context.Context, r Request, a string) error {
-	if err := s.mayAsk(ctx, a); err != nil {
+// correct puts right where the answer to a question goes, as long as nothing went there: to a mail address, or to a
+// number where a person calls.
+func (s *Service) correct(ctx context.Context, r Request, ms []Message, a, tel string) error {
+	if err := s.mayAsk(ctx, a+tel); err != nil {
 		return err
 	}
-	return s.act(ctx, "elsewhere", words.T{De: "Mailadresse berichtigt", En: "Put the mail address right"}, func(ctx context.Context) error {
+	return s.act(ctx, "elsewhere", words.T{De: "Adresse berichtigt", En: "Put the address right"}, func(ctx context.Context) error {
 		return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
 			note(ctx, r)
-			// Whom we know only from this question had the wrong address all along; everyone else keeps theirs.
-			n, err := store.One[int](ctx, s.DB, `SELECT (SELECT count(*) FROM request WHERE customer=?)+(SELECT count(*) FROM customer WHERE email=?)`, r.Customer, a)
+			gist := strings.TrimPrefix(r.Gist, s.wantsCall(r, ""))
+			// Whom we know only from this question had the wrong one all along; everyone else keeps theirs.
+			n, err := store.One[int](ctx, s.DB, `SELECT (SELECT count(*) FROM request WHERE customer=?1)+(SELECT count(*) FROM customer WHERE email=?2 AND (?2<>'' OR phone=?3) AND id<>?1)`, r.Customer, a, tel)
 			if err != nil {
 				return err
 			}
 			if n == 1 {
-				err = s.DB.Update(ctx, "customer", r.Customer, store.Set{"email": a})
-			} else {
-				var c, p Customer
-				if c, err = s.customer(ctx, r.Customer); err != nil {
-					return err
+				set := store.Set{"email": a}
+				if tel != "" {
+					set["phone"] = tel
 				}
-				if p, err = s.person(ctx, came{who: mail.Who{Name: c.Name, Address: a}}); err != nil {
+				err = s.DB.Update(ctx, "customer", r.Customer, set)
+			} else {
+				var p Customer
+				if p, err = s.person(ctx, came{who: mail.Who{Name: self(ms), Address: a}, phone: tel, channel: ByPage}); err != nil {
 					return err
 				}
 				err = s.DB.Update(ctx, "request", r.ID, store.Set{"customer": p.ID})
 			}
 			if err != nil {
+				return err
+			}
+			now, err := s.request(ctx, r.ID)
+			if err != nil {
+				return err
+			}
+			set := store.Set{"gist": first(s.wantsCall(now, gist), 200)}
+			if tel != "" { // nobody but a person calls
+				set["person"], set["kinds"] = true, kindsOf([]gate.Kind{gate.Person}, now.Kinds)
+			}
+			if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
 				return err
 			}
 			return s.reindex(ctx, r.ID)

@@ -386,7 +386,7 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 				return err // a person was faster
 			}
 			note(ctx, r)
-			set := store.Set{"wave": x.Wave, "read_to": last, "kinds": kinds, "urgent": max(0, min(2, x.Urgent)), "urgent_why": x.UrgentWhy}
+			set := store.Set{"wave": x.Wave, "read_to": last, "kinds": kinds, "person": r.Person || slices.Contains(kinds, gate.Person), "urgent": max(0, min(2, x.Urgent)), "urgent_why": x.UrgentWhy}
 			if x.Gist != "" {
 				set["gist"] = first(s.wantsCall(r, x.Gist), 200)
 			}

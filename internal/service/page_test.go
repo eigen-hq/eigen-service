@@ -166,8 +166,8 @@ func TestTheyWantACall(t *testing.T) {
 	if got := do[Sent](w, "sendAnswer", Answer{Request: x.Request.ID, Text: "Mit ihr gesprochen, sie ist unsicher."}); !got.Told {
 		t.Fatalf("%+v", got)
 	}
-	if a = w.at(srv, token); !a.Rang || a.State != "answered" || len(a.Turns) != 1 {
-		t.Fatalf("a note of ours on their page: %+v", a)
+	if a = w.at(srv, token); a.State != "people" || len(a.Turns) != 1 {
+		t.Fatalf("nobody has told them yet: %+v", a)
 	}
 	if h := do[House](w, "changeHouse", map[string]any{"phone": " 0341  12345 "}); h.Phone != "0341 12345" {
 		t.Fatal(h.Phone)
