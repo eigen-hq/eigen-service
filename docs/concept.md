@@ -127,13 +127,13 @@ never the translation. Without a translation such an answer does not leave by it
 someone types, picked by a rule and not by the model: enough of the words of the question must stand in the
 topic, otherwise it shows nothing. A person decides per topic whether it stands there. What was found and
 helped counts as an answer that nobody had to write. The same page is a button on the company's website: one
-line, no cookies, nothing loaded before someone presses it.
+line, no cookies, nothing loaded before someone presses it or waits for an answer there (S-53).
 
 **S-15 Customers have assistants too.** An assistant of a customer finds the same answers and asks on behalf
 of its person, over MCP at `/ask/mcp` or by reading `/ask.md`. It sees what the page shows, and nothing
 else. It proves an address the same way: the answer goes there by mail.
 
-**S-16 Waiting is told honestly.** The page says how long answers took lately, never a promise. Where the
+**S-16 Waiting is told honestly.** The page says by when an answer mostly comes (S-51), never a promise. Where the
 company wants it, whoever waits for a person longer than a set number of hours gets one short word that the
 message is here and lies with a person. It is a fixed text, once per request, never at night, and it
 promises no time.
@@ -286,6 +286,46 @@ asks a person about every question. So Today says the one thing that changes tha
 page where customers ask once there is something to show on it. Never both, and "Not now" is heard. While it answers
 nothing by itself, Today shows what was answered together instead of "0 %".
 
+**S-49 What a person has stays with a person.** Once someone here has a question, its page says so until their
+message stands there, also while the agent reads what was added or an answer is about to leave. A person's message is
+nobody's to judge: the page says who wrote and lets one write back. Only the agent's answers are asked about, and "that
+did not help" asks what is missing before a person gets it. A person's mail carries the link to the conversation like
+the agent's, where the question came from the page and nobody else reads along, and is signed once: what they typed
+under it themselves is not added again.
+
+**S-50 An address is checked before something is promised to it.** One without a real ending is asked about like a
+known typo, and it cannot be confirmed as it is. As long as nothing left, whoever holds the link puts their address
+right on the page: it was they who typed it. After that only an address where our mail came back can be changed there
+(S-22 for everything else).
+
+**S-51 By when, not how long.** From the answers people here gave in the past eight weeks we know on which days and in
+which hours somebody answers, and how much of that time an answer takes. So the page says "mostly by tomorrow noon", at
+night, on a Friday and over days a notice says are closed. Common holidays count as closed unless somebody wrote on
+that day. Too few answers to go by: it says nothing. When the time is over, it says that it takes longer. We leave
+out opening hours as a setting: they would be one more thing to keep right.
+
+**S-52 The page in the other language.** What it shows of topics, notices and the greeting is translated once in the
+background, and again only when the text changes. Code checks every fact of it against the original (S-02); a
+translation that says more or less is not shown. Until there is one, the original stands there and is marked as what it
+is, so a screen reader reads it right.
+
+**S-53 What stays on the device.** What someone types, until it is sent or the tab closes; the link to their last
+question, for 30 days or until they are done with it, so they find back and the button on the website can say that the
+answer is there. The website itself learns only that something is awaited, never what or the link. Nothing before
+someone writes, no cookie, and the page says so and forgets it on request.
+
+**S-54 A person first, for whoever wants one.** The way to a person stands beside the question, not after an answer that
+did not help, and with it the company's phone number if it wants that there. Who asks for a person can leave a number
+instead of an address: nothing is answered by itself then, and the card says that they want a call.
+
+**S-55 The page addresses nobody.** Some companies say "du" to their customers, others "Sie". The page's own sentences
+work without either, so there is nothing to set and nothing to get wrong; a test watches over it. What the company
+writes and what the agent answers sounds as the company does.
+
+**S-56 Nothing leaves without what belongs to it.** A question goes off as it stands at that moment, with every file that
+was still on its way. Without the connection it waits and leaves by itself, once. That a file stays behind is
+theirs to say.
+
 ## What people see
 
 | Page | Answers | Picture |
@@ -295,7 +335,7 @@ nothing by itself, Today shows what was answered together instead of "0 %".
 | A request | What do they want, what do we say? | The conversation, the answer with its facts traced, the customer beside it |
 | Topics | What does it know, what may it do? | Topics by how often they come up, filled as far as it does them alone |
 | Settings | Where do customers write, how do we sound? | |
-| For customers (public) | Can you help me? | A question, the answer while they type, or "we'll write to you" |
+| For customers (public) | Can you help me? | A question, the answer while they type, or who has it and by when |
 
 One line on every page takes anything in plain words: "Tell everyone who wrote about the outage that it
 is fixed", "Mrs Lehmann called, she wants to move Thursday to Friday".

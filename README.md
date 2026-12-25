@@ -17,7 +17,9 @@ People decide what it may say alone, and look at what it is unsure of.
   whoever asks for a person.
 - **It says that it is an AI**, in every answer no person released.
 - **It answers before the question.** Your page for customers shows what fits while they type, as a page
-  or as a button on your website (one line, no cookies). Your customers' own AI assistants get the same.
+  or as a button on your website (one line, no cookies). It says who has a question and by when an answer
+  mostly comes. Whoever would rather have a person gets one from the start, also by phone. Your customers'
+  own AI assistants get the same.
 - **Every language.** Customers write in theirs and get their answer in it. You read both in yours.
 - **Ask it yourself.** Try any question as a customer would and see the answer, its sources, and whether it
   would leave alone.
