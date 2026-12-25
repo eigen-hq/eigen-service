@@ -204,7 +204,7 @@ func numbers(ids []int64) string {
 }
 
 func badAddress() *fault.Fault {
-	return fault.Bad("Das ist keine Mailadresse. | | Schreib sie ganz, zum Beispiel lena@beispiel.de.", "This is not a mail address. | | Write it in full, such as lena@example.com.")
+	return fault.Bad("Das ist keine Mailadresse. | | Sie braucht ein @ und eine Endung, zum Beispiel lena@beispiel.de.", "This is not a mail address. | | It needs an @ and an ending, such as lena@example.com.")
 }
 
 func (s *Service) whole(ctx context.Context, id int64) (Whole, error) {

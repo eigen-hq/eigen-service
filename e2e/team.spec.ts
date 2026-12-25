@@ -342,7 +342,7 @@ test("T19 and C8 who asked twice gets one answer by mail, and the two can be par
   await expect(page.locator("li.theirs", { hasText: "Passt der Korb KL-2 auf mein Rad?" })).toBeVisible();
   await expect(page.locator("li.theirs", { hasText: "Und passt der Korb auch hinten?" })).toBeVisible();
   await page.goto("/ask/" + one);
-  await expect(page.getByRole("heading", { name: "Wir antworten dir per Mail." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Die Antwort kommt per Mail." })).toBeVisible();
   await expect(page.getByText("Und passt der Korb auch hinten?")).toBeHidden();
   await expect(page.getByRole("button", { name: "Senden" })).toBeHidden();
 });
