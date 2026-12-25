@@ -52,12 +52,16 @@ type Known struct {
 	OpenGist string `json:"openGist,omitempty" db:"open_gist"`
 }
 
-func (s *Service) findCustomers(ctx context.Context, in struct {
-	Text  string `json:"text" jsonschema:"part of a name, a mail address, a phone number or a company"`
-	Limit int    `json:"limit,omitempty"`
-}) (out struct {
+// Customers are those found.
+type Customers struct {
 	Customers []Known `json:"customers"`
-}, err error) {
+	Near      []Close `json:"near,omitempty" jsonschema:"nobody fits, but these are called nearly so: ask whether one of them is meant"`
+}
+
+func (s *Service) findCustomers(ctx context.Context, in struct {
+	Text  string `json:"text" also:"q" jsonschema:"part of a name, a mail address, a phone number or a company"`
+	Limit int    `json:"limit,omitempty"`
+}) (out Customers, err error) {
 	like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.TrimSpace(in.Text)) + "%"
 	if in.Limit <= 0 {
 		in.Limit = 20
@@ -66,6 +70,9 @@ func (s *Service) findCustomers(ctx context.Context, in struct {
 		LEFT JOIN request r ON r.id=(SELECT max(id) FROM request WHERE customer=c.id AND state IN ('working','you','waiting'))
 		WHERE c.name LIKE ?1 ESCAPE '\' OR c.email LIKE ?1 ESCAPE '\' OR c.company LIKE ?1 ESCAPE '\' OR c.phone LIKE ?1 ESCAPE '\'
 		ORDER BY (SELECT max(last_at) FROM request WHERE customer=c.id) DESC LIMIT ?2`, like, min(in.Limit, 200))
+	if err == nil && len(out.Customers) == 0 {
+		out.Near, err = s.near(ctx, in.Text)
+	}
 	return out, err
 }
 

@@ -37,14 +37,14 @@
   const search = () => (clearTimeout(typed), (typed = setTimeout(settle, 250)));
   $effect(() => () => clearTimeout(typed));
   // What was read says what it was read for: the headline speaks of that, not of the letters just typed.
-  type Read = { requests: Request[]; total: number; topic?: { id: number; title: string }; q: string; show: Show };
+  type Read = { requests: Request[]; total: number; near?: { customer: number; name: string }[]; topic?: { id: number; title: string }; q: string; show: Show };
   const read = async (): Promise<Read> => {
     const of = { q, show };
     const l = q ? api.findRequests({ text: q, limit }) : show === "us" ? api.findRequests({ waits: true, limit: 200 }) : api.findRequests({ state: show === "them" ? "waiting" : show, limit });
     return { ...(await l), ...of };
   };
   const list = stays(() => `requests${location.search}`, data(read, live));
-  const all = $derived(list.value?.requests ?? []), of = $derived(list.value ?? { q, show, total: 0, topic: undefined });
+  const all = $derived(list.value?.requests ?? []), of = $derived(list.value ?? { q, show, total: 0, near: undefined, topic: undefined });
   const waits = $derived(!of.q && of.show === "us" ? all.filter((r) => r.waitsSince) : []);
 
   // What needs a word from a person says which one. And who writes because of
@@ -140,7 +140,8 @@
   {:else if !list.value}<div class="wait" style:height="320px"></div>
   {:else if !all.length}
     <section class="card">
-      {#if of.q && of.topic}{@const topic = of.topic}<Empty mood="think" title={t("Das hat noch niemand gefragt.", "Nobody has asked this yet.")} text={t(`Im Thema „${topic.title}“ steht etwas dazu.`, `The topic “${topic.title}” says something about it.`)}><a class="b l" href="/topics/{topic.id}">{t("Zum Thema", "To the topic")}</a></Empty>
+      {#if of.q && of.near?.length}<Empty mood="think" title={t(`„${of.q}“ finde ich nicht.`, `I do not find “${of.q}”.`)} text={t("Meinst du vielleicht:", "Do you mean, perhaps:")}>{#each of.near as x (x.customer)}<button class="b l" onclick={() => ((text = x.name), lead(show, x.name))}>{x.name}</button>{/each}</Empty>
+      {:else if of.q && of.topic}{@const topic = of.topic}<Empty mood="think" title={t("Das hat noch niemand gefragt.", "Nobody has asked this yet.")} text={t(`Im Thema „${topic.title}“ steht etwas dazu.`, `The topic “${topic.title}” says something about it.`)}><a class="b l" href="/topics/{topic.id}">{t("Zum Thema", "To the topic")}</a></Empty>
       {:else if of.q}<Empty mood="think" title={t("Dazu finde ich nichts.", "I find nothing for this.")} text={t("Versuch es mit einem Namen, einer Adresse oder einem anderen Wort.", "Try a name, an address or another word.")} />
       {:else if of.show === "us"}<Empty mood="happy" title={t("Alle haben eine Antwort.", "Everyone has an answer.")} text={t("Neue Anfragen erscheinen hier von selbst.", "New requests appear here by themselves.")} />
       {:else}<Empty title={t("Hier ist noch nichts.", "Nothing here yet.")} />{/if}

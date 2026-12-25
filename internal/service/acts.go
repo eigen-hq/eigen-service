@@ -9,6 +9,9 @@ import (
 	"strings"
 
 	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/op"
+	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/proof"
 )
@@ -162,4 +165,18 @@ func (s *Service) yes(ctx context.Context, p desk.Proposal) words.T {
 		return words.T{De: "Löscht für immer.", En: "Deletes for good."}
 	}
 	return words.T{}
+}
+
+// wayBack: what has a way back of its own says so before anyone is asked for a yes to undo it. Taking freedom back from
+// the agent (askFirst) needs none.
+func (s *Service) wayBack() {
+	op.Try(func(ctx context.Context, in struct {
+		Act int64 `json:"act"`
+	}) error {
+		by, err := store.One[string](ctx, s.DB, `SELECT counter FROM kit_act WHERE id=?`, in.Act)
+		if o := s.R.Get(by); err == nil && o != nil {
+			return fault.New(409, "lasting", "Dafür gibt es einen eigenen Weg zurück. | "+o.Title.De+". | ", "There is a way back of its own for that. | "+o.Title.En+". | ").Then(by)
+		}
+		return nil // the undo itself says what is wrong
+	})(s.R.Get("undo"))
 }

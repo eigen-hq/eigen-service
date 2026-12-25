@@ -7,6 +7,7 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/eigen-hq/eigen-kit/app"
@@ -32,6 +33,7 @@ type Service struct{ *app.Kit }
 // App puts the product together. ui is the built page.
 func App(ui fs.FS, version string) app.App {
 	var s *Service
+	var once sync.Once
 	return app.App{
 		Name: "service", Title: Title, Version: version, Migrations: migrations, UI: ui, WorksWith: []string{"crm", "erp"},
 		Setup: func(k *app.Kit) error {
@@ -49,10 +51,13 @@ func App(ui fs.FS, version string) app.App {
 - A fact or a rule for all answers to come: changeTopic. Something with an end, such as closed days: changeNotice.
 - A call or a visit: createRequest. Something a customer did not ask about: writeFirst. The same to many who wait: answerMany, never one by one.
 - How it went over some days: getNumbers, whose numbers are counted; never add up your own.`,
-		MayFile:    func(ctx context.Context, f files.File) error { return s.mayFile(ctx, f) },
-		Short:      func(ctx context.Context, p desk.Proposal) app.Short { return s.short(ctx, p) },
-		Waiting:    func(ctx context.Context, _ *app.Kit) ([]app.Waiting, error) { return s.waiting(ctx) },
-		Person:     func(ctx context.Context, _ *app.Kit, ref string) (app.Somebody, error) { return s.somebody(ctx, ref) },
+		MayFile: func(ctx context.Context, f files.File) error { return s.mayFile(ctx, f) },
+		Short:   func(ctx context.Context, p desk.Proposal) app.Short { return s.short(ctx, p) },
+		Waiting: func(ctx context.Context, _ *app.Kit) ([]app.Waiting, error) { return s.waiting(ctx) },
+		Person: func(ctx context.Context, _ *app.Kit, ref string) (app.Somebody, error) {
+			once.Do(s.careful) // the kit adds what this is about after Setup
+			return s.somebody(ctx, ref)
+		},
 		PersonRef:  personRef,
 		Periods:    func(ctx context.Context, _ *app.Kit) []app.Period { return s.periods(ctx) },
 		Features:   func(ctx context.Context, _ *app.Kit) map[string]any { return s.features(ctx) },
@@ -88,6 +93,8 @@ func (s *Service) setup() error {
 	s.todayOps()
 	s.spanOps()
 	s.judgeOps()
+	s.briefs()
+	s.wayBack()
 	s.work()
 	s.Jobs.Every("mail", time.Minute, s.readBoxes)
 	s.Jobs.Every("due", 5*time.Minute, s.due)
@@ -98,6 +105,7 @@ func (s *Service) setup() error {
 	s.Jobs.Every("forgetOld", 6*time.Hour, s.forgetOld)
 	s.Jobs.Every("knowledge", 15*time.Minute, s.teach)
 	s.Desk.Decided = s.decided
+	s.R.ByName = true // every colleague an operation takes is one by name (op.Mate, op.Whose)
 	s.Desk.Share(nil) // everyone here sees every customer, so also what is prepared for them
 	return nil
 }

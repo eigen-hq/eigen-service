@@ -24,6 +24,7 @@ import (
 type Requests struct {
 	Requests []Request `json:"requests"`
 	Total    int       `json:"total" jsonschema:"how many there are; more than are listed here: narrow it down, or ask for more with limit"`
+	Near     []Close   `json:"near,omitempty" jsonschema:"nothing fits, but these are called nearly so: ask whether one of them is meant"`
 	Topic    *Hint     `json:"topic,omitempty" jsonschema:"nobody asked in these words, but this topic says something on them: getTopic"`
 }
 
@@ -65,7 +66,7 @@ func (s *Service) requestOps() {
 	op.Add(s.R, op.Op{Name: "findRequests", Kind: op.Read, Title: words.T{De: "Anfragen suchen", En: "Find requests"},
 		About: "Finds customers' requests by words, customer, topic or state: what fits best first, without words the newest. Use it to see what a customer has open with us, who else asked about something, or who waits longest (waits: true). It says how many there are in all (total)."},
 		func(ctx context.Context, in struct {
-			Text  string   `json:"text,omitempty" jsonschema:"words from the conversation, a name or an address"`
+			Text  string   `json:"text,omitempty" also:"q" jsonschema:"words from the conversation, a name or an address"`
 			Email string   `json:"email,omitempty" jsonschema:"only this customer's"`
 			Topic int64    `json:"topic,omitempty"`
 			Owner op.Whose `json:"owner,omitempty" jsonschema:"only what this colleague takes care of: a name or me; nobody: what nobody took"`
@@ -137,6 +138,9 @@ func (s *Service) requestOps() {
 					sort.SliceStable(l, func(i, j int) bool { return fits[l[i].ID].fits > fits[l[j].ID].fits })
 				}
 				if len(l) == 0 {
+					if out.Near, err = s.near(ctx, in.Text); err != nil {
+						return out, err
+					}
 					out.Topic, err = s.hint(ctx, in.Text)
 				}
 			}
@@ -278,6 +282,9 @@ func (s *Service) whole(ctx context.Context, id int64) (Whole, error) {
 	}
 	if w.Cards, err = s.cards(ctx, ref(r.ID)); err != nil {
 		return w, err
+	}
+	if r.State == Working { // the one from before only waits for the new one
+		w.Cards = slices.DeleteFunc(w.Cards, func(c desk.Proposal) bool { return c.State == "later" })
 	}
 	todo, err := store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE state='open' AND ref IN (SELECT 'todo/'||id FROM message WHERE request=?) ORDER BY id`, r.ID)
 	if err != nil {

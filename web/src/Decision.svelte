@@ -226,6 +226,8 @@
     void talk.say(t(`Sieh in den anderen Apps nach, was wir zu der Anfrage von ${r!.name} wissen: wer das ist, was bestellt, bezahlt oder offen ist. Sag mir, was davon zur Antwort gehört.`, `Look in the other apps for what we know about the request from ${r!.name}: who they are, what was ordered, paid or is open. Tell me what of it belongs in the answer.`));
   };
   const [cause, end] = $derived((card.why ?? "").split("\n\n").slice(card.op ? 1 : 0)); // where a yes does something, the news stands first
+  // What is owed to somebody stands in what the deletion does, and where an assistant laid it also at the head of its reason.
+  const because = $derived((card.ref ?? "").startsWith("todo/") ? card.why : (card.why ?? "").split("\n\n")[1]);
   const name = $derived(kind !== "sendAnswer" || !r ? news(d) : begins ? t(`Nachricht an ${r.name}`, `Message to ${r.name}`) : t(`Antwort an ${r.name}`, `Answer to ${r.name}`));
   const mine = () => ((own = true), (write = true));
   const ways = $derived<Item[]>(passed ? [] : kind === "todo" ? [{ label: t("Morgen wieder", "Again tomorrow"), press: () => later(1) }] : [
@@ -430,7 +432,7 @@
   {:else if kind === "forgetPerson"}
     <div class="ask">
       <h2>{card.title}</h2>
-      {#if card.why}<p class="lead">{card.why}</p>{/if}
+      {#if because}<p class="lead">{because}</p>{/if}
     </div>
     <div class="told"><Forgetting ref={input.ref} input={forgets} change={(x) => (forgets = { ...forgets, ...x })} /></div>
     {#if card.without}<p class="small t2">{t("Wenn nicht: ", "If not: ")}{card.without}</p>{/if}

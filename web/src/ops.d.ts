@@ -515,7 +515,7 @@ export interface paths {
         put?: never;
         /**
          * Put together everything about somebody
-         * @description Puts everything the app has about somebody into one file: a page to read, their files, and all of it once more for programs. It answers what is in it and where to download it, not the data itself. It is the copy the law gives everybody (GDPR, articles 15 and 20): use it when somebody asks what there is about them, and attach the file to the answer. Others may be named in it, so a person looks through it before it goes out. A colleague gets their own with exportMe. ref is customer/12, with the customer's number from getRequest or findRequests.
+         * @description Puts everything the app has about somebody into one file: a page to read, their files, and all of it once more for programs. It answers what is in it and where to download it, not the data itself. It is the copy the law gives everybody (GDPR, articles 15 and 20): use it when somebody asks what there is about them, and attach the file to the answer. Others may be named in it, so a person looks through it before it goes out. A colleague gets their own with exportMe. ref is the customer's name, mail address or number (customer/12).
          */
         post: operations["exportPerson"];
         delete?: never;
@@ -595,7 +595,7 @@ export interface paths {
         put?: never;
         /**
          * Delete somebody's data
-         * @description Deletes for good what nobody needs any more about somebody who asks for it (GDPR, article 17) or is in here by mistake: out of the history, the cards and the talks too, out of this one a little later. What a law wants stays, and goes by itself on the day the answer names. Call lookAtForgetting first. ref is customer/12, with the customer's number from getRequest or findRequests.
+         * @description Deletes for good what nobody needs any more about somebody who asks for it (GDPR, article 17) or is in here by mistake: out of the history, the cards and the talks too, out of this one a little later. What a law wants stays, and goes by itself on the day the answer names. Call lookAtForgetting first. ref is the customer's name, mail address or number (customer/12).
          */
         post: operations["forgetPerson"];
         delete?: never;
@@ -1155,7 +1155,7 @@ export interface paths {
         put?: never;
         /**
          * Look at what can be deleted
-         * @description What forgetPerson would do with the same input: what goes for good, what has to stay, why and until when, which loose papers go too, what is better done before (first), and the answer they would get. It changes nothing. Tell the person before you ask for their yes. ref is customer/12, with the customer's number from getRequest or findRequests.
+         * @description What forgetPerson would do with the same input: what goes for good, what has to stay, why and until when, which loose papers go too, what is better done before (first), and the answer they would get. It changes nothing. Tell the person before you ask for their yes. ref is the customer's name, mail address or number (customer/12).
          */
         post: operations["lookAtForgetting"];
         delete?: never;
@@ -1535,7 +1535,7 @@ export interface paths {
         put?: never;
         /**
          * Say what to do
-         * @description Tells the agent of this app something about a request, in plain words: what to answer, what was done, what it asked for. It writes the answer anew with it, and asks whether the same holds for requests like it.
+         * @description Tells the agent of this app something about a request, in plain words: what it asked for, what was done, what should be different. It then writes the answer anew by itself, which takes it a minute, and a person reads that one again. Is it known word for word what the customer should read? Then sendAnswer is quicker. It also learns from it for requests like it.
          */
         post: operations["tellAgent"];
         delete?: never;
@@ -3618,6 +3618,14 @@ export interface operations {
                             open?: number;
                             openGist?: string;
                         }[];
+                        /** @description nobody fits, but these are called nearly so: ask whether one of them is meant */
+                        near?: {
+                            customer: number;
+                            name: string;
+                            /** @description their newest */
+                            request?: number;
+                            gist?: string;
+                        }[];
                     };
                 };
             };
@@ -3725,6 +3733,14 @@ export interface operations {
                         }[];
                         /** @description how many there are; more than are listed here: narrow it down, or ask for more with limit */
                         total: number;
+                        /** @description nothing fits, but these are called nearly so: ask whether one of them is meant */
+                        near?: {
+                            customer: number;
+                            name: string;
+                            /** @description their newest */
+                            request?: number;
+                            gist?: string;
+                        }[];
                         /** @description nobody asked in these words, but this topic says something on them: getTopic */
                         topic?: {
                             id: number;
@@ -5269,6 +5285,8 @@ export interface operations {
                         }[];
                         /** @description what it answered by itself in the last day, the newest first */
                         lately: {
+                            /** @description for judgeAnswer */
+                            message: number;
                             request: number;
                             name: string;
                             gist: string;

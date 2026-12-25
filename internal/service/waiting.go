@@ -67,7 +67,7 @@ func (s *Service) waiting(ctx context.Context) ([]app.Waiting, error) {
 	}
 	for _, r := range bare {
 		out = append(out, app.Waiting{Ref: ref(r.ID), Urgent: rank(r) >= pressing, Due: r.DueAt, At: cmp.Or(r.WaitsSince, r.LastAt),
-			Title: words.T{De: r.Name + " antworten: " + r.Gist, En: "Answer " + r.Name + ": " + r.Gist}.In(me.Lang),
+			Title: bareTitle(r).In(me.Lang),
 			Why:   words.T{De: "Dazu ist noch keine Antwort geschrieben.", En: "No answer is written yet."}.In(me.Lang)})
 	}
 	// Until someone confirms it, nothing about these leaves without them.

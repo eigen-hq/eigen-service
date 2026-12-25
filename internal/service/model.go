@@ -100,7 +100,7 @@ type Request struct {
 }
 
 const requests = `SELECT r.id, r.customer, c.name, c.email, c.phone, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds,
-  r.urgent, r.urgent_why, r.lang, r.owner, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, r.asks, r.waits_since, coalesce((SELECT max(until) FROM proposal WHERE ref='request/'||r.id AND state='later'),'') AS later, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
+  r.urgent, r.urgent_why, r.lang, r.owner, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, r.asks, r.waits_since, CASE r.state WHEN 'working' THEN '' ELSE coalesce((SELECT max(until) FROM proposal WHERE ref='request/'||r.id AND state='later'),'') END AS later, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
   FROM request r JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic LEFT JOIN kit_person p ON p.sub=r.owner
   LEFT JOIN request o ON o.id=r.maybe AND o.customer=r.customer AND o.state IN ('working','you','waiting') `
 

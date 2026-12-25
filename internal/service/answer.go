@@ -147,7 +147,7 @@ func (s *Service) answerOps() {
 			return mayHear(r, in.Text)
 		}))
 	op.Add(s.R, op.Op{Name: "tellAgent", Kind: op.Write, Does: words.T{De: "Sagen, was zu tun ist", En: "Say what to do"}, Title: words.T{De: "Gesagt, was zu tun ist", En: "Said what to do"},
-		About: "Tells the agent of this app something about a request, in plain words: what to answer, what was done, what it asked for. It writes the answer anew with it, and asks whether the same holds for requests like it."},
+		About: "Tells the agent of this app something about a request, in plain words: what it asked for, what was done, what should be different. It then writes the answer anew by itself, which takes it a minute, and a person reads that one again. Is it known word for word what the customer should read? Then sendAnswer is quicker. It also learns from it for requests like it."},
 		s.tellAgent, carries(s, func(in TellIn) []int64 { return in.Files }))
 	op.Add(s.R, op.Op{Name: "answerMany", Kind: op.Reach, Counter: "recallMany", Does: words.T{De: "Vielen dasselbe schreiben", En: "Write the same to many"}, Title: words.T{De: "Vielen geschrieben", En: "Wrote to many"},
 		About: "Writes the same news to everyone of several open requests, each with their name, in their own request. For an outage that is over or a delay everyone waits on. Find the requests first."},
@@ -254,7 +254,15 @@ func (s *Service) checkCard(ctx context.Context, p desk.Proposal) (*Checked, err
 	if err := json.Unmarshal(p.Input, &a); err != nil {
 		return nil, err
 	}
-	return s.check(ctx, a)
+	c, err := s.check(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	said, err := s.saidSince(ctx, a.Request, p.At)
+	if said != "" {
+		c.Holds = append([]gate.Reason{{Code: "older", Says: words.T{De: "Sie ist noch von vorher. Seitdem hieß es hier: „" + said + "“", En: "It is from before. Since then someone here said: “" + said + "”"}.In(who.From(ctx).Lang)}}, c.Holds...)
+	}
+	return c, err
 }
 
 func (s *Service) check(ctx context.Context, a Answer) (*Checked, error) {
@@ -1209,7 +1217,7 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 	if err := s.heard(ctx, r, in.Text, in.Files); err != nil {
 		return r, err
 	}
-	if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
+	if err := s.putBy(ctx, r); err != nil {
 		return r, err
 	}
 	set := store.Set{"state": Working, "why": "", "done_at": "", "last_at": store.Now()}

@@ -56,7 +56,7 @@ func (s *Service) laying() {
 		var c *Checked
 		switch o.Name {
 		case "trustTopic", "forgetPerson", "changeNotice": // the text itself stands on the card, or in the title
-			w.Why = strings.TrimSpace(s.beside(ctx, o.Name, in) + " " + w.Why)
+			w.Why = strings.TrimSpace(s.beside(ctx, o.Name, in) + w.Why)
 		case "changeTopic":
 			var x TopicChange
 			if err := json.Unmarshal(in, &x); err != nil {
@@ -130,27 +130,19 @@ func (s *Service) beside(ctx context.Context, name string, raw json.RawMessage) 
 		if !t.Released {
 			out = strings.TrimSpace(words.T{De: "Mit deinem Ja sagst du auch, dass das stimmt.", En: "Your yes also says that this is right."}.In(lang) + " " + out)
 		}
-		return out
+		return out + " "
 	case "forgetPerson":
 		var in struct{ Ref string }
 		if json.Unmarshal(raw, &in) != nil {
 			return ""
 		}
-		p, err := s.somebody(ctx, in.Ref)
-		if err != nil {
-			return ""
-		}
-		var out []string
-		for _, f := range p.First {
-			out = append(out, f.In(lang))
-		}
-		return strings.Join(out, " ")
+		return s.owed(ctx, in.Ref) + "\n\n" // the page lists these beside what goes, and leaves them out here
 	case "changeNotice":
 		var in noticeIn
 		if json.Unmarshal(raw, &in) != nil {
 			return ""
 		}
-		return s.saidAlready(ctx, in).In(lang)
+		return s.saidAlready(ctx, in).In(lang) + " "
 	}
 	return ""
 }

@@ -51,7 +51,10 @@ func byName(all []called, said string) []called {
 	if out := slices.DeleteFunc(slices.Clone(all), func(c called) bool { return !is(c) }); len(out) > 0 {
 		return out
 	}
-	return slices.DeleteFunc(slices.Clone(all), func(c called) bool { return !strings.Contains(table.Fold(c.Name), f) })
+	if out := slices.DeleteFunc(slices.Clone(all), func(c called) bool { return !strings.Contains(table.Fold(c.Name), f) }); len(out) > 0 {
+		return out
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(c called) bool { return c.Email != "" || plural(table.Fold(c.Name)) != plural(f) }) // the topic, said for many
 }
 
 // list names a few of them with their numbers.
@@ -78,7 +81,7 @@ func (s *Service) topicCalled(ctx context.Context, said string) (int64, error) {
 	case 1:
 		return l[0].ID, nil
 	case 0:
-		return 0, fault.New(404, "no-such-topic", "Ein Thema „"+first(said, 60)+"“ gibt es nicht. | | Such mit ein paar Worten danach.", "There is no topic “"+first(said, 60)+"”. | | Look for it with a few words.").Then("findTopics")
+		return 0, fault.New(404, "no-such-topic", "Ein Thema „"+first(said, 60)+"“ gibt es nicht. | "+nearly(all, said).De+" | Sieh nach, wie sie heißen.", "There is no topic “"+first(said, 60)+"”. | "+nearly(all, said).En+" | See what they are called.").Then("listTopics")
 	default:
 		return 0, fault.New(409, "which-topic", "Welches Thema ist gemeint? | „"+first(said, 60)+"“ passt auf mehrere: "+list(l)+". | Nimm die Nummer.", "Which topic is meant? | “"+first(said, 60)+"” fits several: "+list(l)+". | Take its number.")
 	}
@@ -96,7 +99,7 @@ func (s *Service) customerCalled(ctx context.Context, said string) (int64, error
 	case 1:
 		return l[0].ID, nil
 	case 0:
-		return 0, fault.New(404, "no-such-customer", "„"+first(said, 60)+"“ kenne ich hier nicht. | | Such mit einem Teil des Namens oder der Mailadresse.", "I do not know “"+first(said, 60)+"” here. | | Look with a part of the name or the mail address.").Then("findCustomers")
+		return 0, fault.New(404, "no-such-customer", "„"+first(said, 60)+"“ kenne ich hier nicht. | "+nearly(all, said).De+" | Such mit einem Teil des Namens oder der Mailadresse.", "I do not know “"+first(said, 60)+"” here. | "+nearly(all, said).En+" | Look with a part of the name or the mail address.").Then("findCustomers")
 	default:
 		return 0, fault.New(409, "which-customer", "Wer ist gemeint? | „"+first(said, 60)+"“ passt auf mehrere: "+list(l)+". | Nimm die Nummer oder die Mailadresse.", "Who is meant? | “"+first(said, 60)+"” fits several: "+list(l)+". | Take the number or the mail address.")
 	}
@@ -115,7 +118,7 @@ func (s *Service) requestCalled(ctx context.Context, said string) (int64, error)
 	case 1:
 		return l[0].ID, nil
 	case 0:
-		return 0, fault.New(404, "nothing-open", "Von „"+first(said, 60)+"“ ist gerade nichts offen. | | Such in allen Anfragen, auch in den abgeschlossenen.", "Nothing of “"+first(said, 60)+"” is open right now. | | Look through all requests, the closed ones too.").Then("findRequests")
+		return 0, fault.New(404, "nothing-open", "Von „"+first(said, 60)+"“ ist gerade nichts offen. | "+nearly(all, said).De+" | Such in allen Anfragen, auch in den abgeschlossenen.", "Nothing of “"+first(said, 60)+"” is open right now. | "+nearly(all, said).En+" | Look through all requests, the closed ones too.").Then("findRequests")
 	default:
 		return 0, fault.New(409, "which-request", "Welche Anfrage ist gemeint? | Auf „"+first(said, 60)+"“ passen mehrere: "+list(l)+". | Nimm die Nummer.", "Which request is meant? | “"+first(said, 60)+"” fits several: "+list(l)+". | Take its number.")
 	}

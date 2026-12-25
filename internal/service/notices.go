@@ -119,7 +119,7 @@ func numbered(text string, near time.Time) (out []time.Time) {
 		return nil
 	}
 	if month = monthly.MatchString(m[3]); month {
-		ends := proof.Named(m[2]+". "+strings.TrimLeft(m[3], ". "), near)
+		ends := proof.Named("am "+m[2]+". "+strings.TrimLeft(m[3], ". "), near)
 		if len(ends) != 1 {
 			return nil
 		}
@@ -201,11 +201,12 @@ func (s *Service) noticeOps() {
 				span = words.T{De: a.De + " bis " + b.De, En: a.En + " to " + b.En}
 			}
 			return words.T{De: "Kunden sagen, " + span.De + ": " + first(in.Text, 160), En: "Tell customers, " + span.En + ": " + first(in.Text, 160)}.In(lang), ""
-		}), op.Reads(func(_ context.Context, in noticeIn) string {
+		}), op.Reads(func(ctx context.Context, in noticeIn) string {
+			also := s.saidAlready(ctx, in).In(who.From(ctx).Lang)
 			if first(in.Text, 160) == strings.TrimSpace(in.Text) {
-				return "" // the title says it all
+				return also // the title says the rest
 			}
-			return in.Text
+			return strings.TrimSpace(in.Text + "\n\n" + also)
 		}), op.Try(func(_ context.Context, in noticeIn) error {
 			_, _, err := s.holdsFor(in)
 			return err
