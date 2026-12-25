@@ -15,9 +15,9 @@
 
   let { decisions }: { decisions: Decision[] } = $props();
 
-  type Show = "us" | "them" | "done" | "aside";
+  type Show = "us" | "them" | "done" | "aside" | "upset"; // the last one is reached from Today only
   const show = $derived((at.query.get("show") as Show) || "us");
-  const names: [Show, string][] = [["us", t("Wartet auf uns", "Waits for us")], ["them", t("Wartet auf Kunden", "Waits for them")], ["done", t("Erledigt", "Done")], ["aside", t("Beiseite", "Set aside")]];
+  const names: [Exclude<Show, "upset">, string][] = [["us", t("Wartet auf uns", "Waits for us")], ["them", t("Wartet auf Kunden", "Waits for them")], ["done", t("Erledigt", "Done")], ["aside", t("Beiseite", "Set aside")]];
   const short = { us: t("Bei uns", "With us"), them: t("Bei Kunden", "With them"), done: t("Erledigt", "Done"), aside: t("Beiseite", "Set aside") };
   // Search and filter stand in the address: whoever opens a request and comes back finds both again.
   let text = $state(at.query.get("q") ?? ""), limit = $state(50);
@@ -37,10 +37,11 @@
   const search = () => (clearTimeout(typed), (typed = setTimeout(settle, 250)));
   $effect(() => () => clearTimeout(typed));
   // What was read says what it was read for: the headline speaks of that, not of the letters just typed.
+  const weekAgo = () => new Date(Date.now() - 7 * 864e5).toLocaleDateString("sv"); // as the numbers on Today count
   type Read = { requests: Request[]; total: number; topic?: { id: number; title: string }; q: string; show: Show };
   const read = async (): Promise<Read> => {
     const of = { q, show };
-    const l = q ? api.findRequests({ text: q, limit }) : show === "us" ? api.findRequests({ waits: true, limit: 200 }) : api.findRequests({ state: show === "them" ? "waiting" : show, limit });
+    const l = q ? api.findRequests({ text: q, limit }) : show === "us" ? api.findRequests({ waits: true, limit: 200 }) : show === "upset" ? api.findRequests({ upset: true, since: weekAgo(), limit }) : api.findRequests({ state: show === "them" ? "waiting" : show, limit });
     return { ...(await l), ...of };
   };
   const list = stays(() => `requests${location.search}`, data(read, live));
@@ -101,6 +102,7 @@
     const { q, show } = of;
     if (q) return of.total === 1 ? t("Eine Anfrage passt.", "One request fits.") : t(`${num(of.total)} Anfragen passen.`, `${num(of.total)} requests fit.`);
     if (show === "us") return !all.length ? t("Niemand wartet auf uns.", "Nobody waits for us.") : all.length === 1 ? t("Ein Mensch wartet auf uns.", "One person waits for us.") : t(`${num(all.length)} Menschen warten auf uns.`, `${num(all.length)} people wait for us.`);
+    if (show === "upset") return !all.length ? t("Diese Woche war niemand unzufrieden.", "Nobody was unhappy this week.") : all.length === 1 ? t("Ein Mensch war diese Woche unzufrieden.", "One person was unhappy this week.") : t(`${num(all.length)} Menschen waren diese Woche unzufrieden.`, `${num(all.length)} people were unhappy this week.`);
     return show === "them" ? t("Hier sind die Kunden am Zug.", "Here it is the customers' turn.") : show === "done" ? t("Das ist erledigt.", "This is done.") : t("Das waren keine Anfragen.", "These were no requests.");
   });
   // Color is for what is up to us: a day agreed on for later, or a customer whose turn it is, is no alarm.

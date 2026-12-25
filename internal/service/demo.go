@@ -530,6 +530,18 @@ func (d *demoWorld) now() error {
 		}
 	}
 
+	// Not everybody was happy this week, and Today says so.
+	if r, err = d.request(demoRequest{name: "Bernd Otto", topic: "Versand", subject: "Schloss kam zu spät", ago: 5*24*time.Hour + 3*time.Hour, gist: "Ärgert sich, dass sein Fahrradschloss erst nach neun Tagen kam", kinds: []gate.Kind{gate.Angry},
+		text: "Hallo,\n\nmein Schloss kam erst nach neun Tagen, auf eurer Seite stehen 2 bis 4. In der Zeit stand mein Rad im Keller. Das finde ich nicht in Ordnung.\n\nBernd Otto"}, Done); err != nil {
+		return err
+	}
+	if _, err = d.answered(r, "Hallo Bernd,\n\ndas tut mir leid, neun Tage sind zu lang. Das Paket lag bei der Post fest, und wir hätten dir das sagen müssen. Danke, dass du es uns geschrieben hast.", "", "Tom Brandt", demoOpen(store.Parse(r.At).Add(2*time.Hour), s.Config.Zone).Sub(store.Parse(r.At))); err != nil {
+		return err
+	}
+	if err = s.DB.Update(d.jana, "request", r.ID, store.Set{"done_at": ago(24 * time.Hour)}); err != nil {
+		return err
+	}
+
 	// Something broke this morning.
 	for i, n := range []string{"Clara Engel", "Moritz Lang", "Sofia Rossi", "Emil Kraft", "Mira Stein", "Leon Graf", "Selin Yıldız"} {
 		text := []string{"Hallo, ich komme im Shop nicht durch die Kasse. Nach der Kreditkarte bleibt die Seite weiß.", "Beim Bezahlen mit Karte passiert bei mir nichts, die Seite lädt ewig.", "Kann es sein, dass die Kreditkartenzahlung gerade nicht geht?"}[i%3]

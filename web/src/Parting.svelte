@@ -27,7 +27,7 @@
     <div class="line"><h3 {id}>{t(`${name} vorher antworten`, `Answer ${name} first`)}</h3><button type="button" class="sw" role="switch" aria-checked={on} aria-labelledby={id} onclick={() => (turned = !on)}></button></div>
     <p class="t2 small">{v.asked ? t(`${name} hat darum gebeten und muss binnen eines Monats davon hören.`, `${name} asked for it and has to hear of it within a month.`) : t(`${name} hat nicht darum gebeten. Schreib nur, wenn du es sagen willst.`, `${name} did not ask for it. Write only if you want to say it.`)}</p>
     {#if on}
-      <textarea class="i grow" aria-label={t("Die Antwort", "The answer")} rows="4" value={text} oninput={(e) => (own = e.currentTarget.value)}></textarea>
+      <textarea class="in" aria-label={t("Die Antwort", "The answer")} rows="4" value={text} oninput={(e) => (own = e.currentTarget.value)}></textarea>
       <p class="mute small">{t(`Geht an ${v.to}, bevor ich lösche.`, `Goes to ${v.to} before I delete.`)}</p>
     {/if}
   </section>
@@ -51,6 +51,7 @@
     font-weight: 600;
   }
   textarea {
+    field-sizing: content;
     line-height: 1.5;
   }
 </style>

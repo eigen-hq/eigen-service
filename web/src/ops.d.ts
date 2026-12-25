@@ -1064,6 +1064,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/listProviders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Looked at the mail providers
+         * @description Mail providers whose servers are known here, for when connecting a mailbox does not find them by itself: connectBox takes one as provider. Any other one works with its servers.
+         */
+        post: operations["listProviders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listRoutines": {
         parameters: {
             query?: never;
@@ -2372,6 +2392,8 @@ export interface operations {
                             pale?: boolean;
                             /** @description where the logo is from. site: the company's website; own: put in here */
                             from?: string;
+                            /** @description the company's website was looked through for a logo */
+                            seen?: boolean;
                         };
                     };
                 };
@@ -2902,6 +2924,10 @@ export interface operations {
                     name?: string;
                     /** @description where the login is not the address */
                     login?: string;
+                    /** @description where the servers are not found by themselves: one of listProviders */
+                    provider?: string;
+                    /** @description what that provider asks for besides */
+                    account?: string;
                     /** @description where the provider does not name its servers */
                     imap?: {
                         host: string;
@@ -3901,6 +3927,8 @@ export interface operations {
                             pale?: boolean;
                             /** @description where the logo is from. site: the company's website; own: put in here */
                             from?: string;
+                            /** @description the company's website was looked through for a logo */
+                            seen?: boolean;
                         };
                     };
                 };
@@ -4211,6 +4239,8 @@ export interface operations {
                             pale?: boolean;
                             /** @description where the logo is from. site: the company's website; own: put in here */
                             from?: string;
+                            /** @description the company's website was looked through for a logo */
+                            seen?: boolean;
                         };
                     };
                 };
@@ -5462,6 +5492,8 @@ export interface operations {
                                 at: string;
                             };
                         }[];
+                        /** @description the page where customers ask is open; with no mailbox and no page nobody is heard */
+                        page?: boolean;
                         /** @description topics with facts nobody confirmed yet */
                         drafts: number;
                         topics: number;
@@ -6302,6 +6334,48 @@ export interface operations {
                             at: string;
                             decidedBy?: string;
                             decidedAt?: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    listProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        providers: {
+                            id: string;
+                            name: string;
+                            /** @description what else it takes there: connectBox takes it as account */
+                            asks?: string;
+                            /** @description what has to be done there first */
+                            hint?: string;
                         }[];
                     };
                 };
@@ -7198,6 +7272,8 @@ export interface operations {
                             pale?: boolean;
                             /** @description where the logo is from. site: the company's website; own: put in here */
                             from?: string;
+                            /** @description the company's website was looked through for a logo */
+                            seen?: boolean;
                         };
                     };
                 };
@@ -8227,6 +8303,8 @@ export interface operations {
                             pale?: boolean;
                             /** @description where the logo is from. site: the company's website; own: put in here */
                             from?: string;
+                            /** @description the company's website was looked through for a logo */
+                            seen?: boolean;
                         };
                     };
                 };

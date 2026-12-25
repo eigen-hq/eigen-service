@@ -111,7 +111,7 @@ func (s *Service) requestOps() {
 				add(`r.state IN ('working','you','waiting')`)
 			}
 			if in.Upset {
-				add(upset)
+				add(upset + ` AND r.state<>'aside'`)
 			}
 			if in.Since != "" {
 				add(`r.at>=?`, store.Time(s.begins(in.Since)))

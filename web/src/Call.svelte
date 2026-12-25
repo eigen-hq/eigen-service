@@ -5,6 +5,7 @@
   import Sheet from "@cell/app/Sheet.svelte";
   import { api } from "./api.ts";
   import { unsent } from "./kept.ts";
+  import Knows from "./Knows.svelte";
   import Whom, { type Known } from "./Whom.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
@@ -35,6 +36,7 @@
   <form id="call" class="form" onsubmit={(e) => (e.preventDefault(), ready && void note())}>
     <Whom bind:to bind:whom={who} label={t("Name", "Name")} picked={() => field?.focus()} away={onclose} belongs={{ ask: t("Ging es darum?", "Was it about that?"), go: t("Dann sag es mir dort", "Then tell me there") }} />
     <label class="field"><span>{t("Worum geht es?", "What is it about?")}</span><textarea bind:this={field} bind:value={text} onkeydown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready && (e.preventDefault(), void note())} placeholder={t("Braucht ihr Rad bis Freitag zurück und fragt, was die Reparatur kostet", "Needs her bike back by Friday and asks what the repair costs")}></textarea></label>
+    <Knows {text} />
     {#if !to}<div class="two">
       <label class="field"><span>{t("E-Mail, dann schreibe ich die Antwort", "Email, then I write the answer")}</span><input type="email" bind:value={email} autocomplete="off" /></label>
       <label class="field"><span>{t("Telefon", "Phone")}</span><input type="tel" bind:value={phone} autocomplete="off" /></label>
