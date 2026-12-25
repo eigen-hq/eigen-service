@@ -8,6 +8,7 @@ require (
 	github.com/emersion/go-smtp v0.26.0
 	github.com/google/jsonschema-go v0.4.4
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	golang.org/x/net v0.65.0
 	golang.org/x/text v0.45.0
 )
 
@@ -29,7 +30,6 @@ require (
 	github.com/tetratelabs/wazero v1.12.0 // indirect
 	github.com/thedatashed/xlsxreader v1.2.8 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
-	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect

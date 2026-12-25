@@ -112,6 +112,9 @@ type forgetIn struct {
 	Tell bool     `json:"tell,omitempty" jsonschema:"write to them what was deleted, what stays, why and until when: the law gives them an answer within a month"`
 }
 
+// lawful is why a deletion somebody has a right to does not come back.
+var lawful = words.T{De: "Es ist für immer weg, wie es das Gesetz will.", En: "It is gone for good, as the law wants it."}.Both()
+
 // colleague begins the ref of somebody who works with the app; the rest is their sub.
 const colleague = "colleague/"
 
@@ -137,17 +140,17 @@ func (k *Kit) people() {
 		refs = " ref is " + k.App.PersonRef + "."
 	}
 	const what = " into one file: a page to read, their files, and all of it once more for programs. It answers what is in it and where to download it, not the data itself."
-	lasting := "it is a copy, and goes by itself after a month"
-	offer(k, op.Op{Name: "exportMe", Kind: op.Write, Lasting: lasting, Title: words.T{De: "Eigene Daten zusammengestellt", En: "Put together one's own data"},
+	lasting := words.T{De: "Es ist eine Kopie und geht nach einem Monat von selbst.", En: "It is a copy, and goes by itself after a month."}.Both()
+	offer(k, op.Op{Name: "exportMe", Kind: op.Write, Lasting: lasting, Title: words.T{De: "Eigene Daten zusammengestellt", En: "Put together one's own data"}, Does: words.T{De: "Eigene Daten zusammenstellen", En: "Put together one's own data"},
 		About: "Puts everything the app has about the person who asks" + what + " For somebody who works here and wants to know what is stored about them."},
 		func(ctx context.Context, _ None) (Copy, error) {
 			return k.export(ctx, whose{colleague + who.From(ctx).Sub})
 		})
-	offer(k, op.Op{Name: "exportPerson", Kind: op.Write, Lasting: lasting, Title: words.T{De: "Alles über jemanden zusammengestellt", En: "Put together everything about somebody"},
+	offer(k, op.Op{Name: "exportPerson", Kind: op.Write, Lasting: lasting, Title: words.T{De: "Alles über jemanden zusammengestellt", En: "Put together everything about somebody"}, Does: words.T{De: "Alles über jemanden zusammenstellen", En: "Put together everything about somebody"},
 		About: "Puts everything the app has about somebody" + what + " It is the copy the law gives everybody (GDPR, articles 15 and 20): use it when somebody asks what there is about them, and attach the file to the answer. Others may be named in it, so a person looks through it before it goes out. A colleague gets their own with exportMe." + refs},
 		k.export, op.May(func(ctx context.Context, in whose) error { _, err := k.somebody(ctx, in.Ref); return err }))
 	may := op.May(func(ctx context.Context, in forgetIn) error { _, err := k.leaves(ctx, in.Ref); return err })
-	offer(k, op.Op{Name: "lookAtForgetting", Kind: op.Read, Title: words.T{De: "Nachgesehen, was gelöscht werden kann", En: "Looked at what can be deleted"},
+	offer(k, op.Op{Name: "lookAtForgetting", Kind: op.Read, Title: words.T{De: "Nachgesehen, was gelöscht werden kann", En: "Looked at what can be deleted"}, Does: words.T{De: "Nachsehen, was gelöscht werden kann", En: "Look at what can be deleted"},
 		About: "What forgetPerson would do with the same input: what goes for good, what has to stay, why and until when, which loose papers go too, what is better done before (first), and the answer they would get. It changes nothing. Tell the person before you ask for their yes." + refs},
 		func(ctx context.Context, in forgetIn) (Forgetting, error) {
 			s, err := k.leaves(ctx, in.Ref)
@@ -160,7 +163,7 @@ func (k *Kit) people() {
 			}
 			return k.forgetting(s, in.Keep, went)
 		}, may)
-	offer(k, op.Op{Name: "forgetPerson", Kind: op.Final, Lasting: "deleted for good, as the law wants it", Title: words.T{De: "Daten eines Menschen gelöscht", En: "Deleted somebody's data"},
+	offer(k, op.Op{Name: "forgetPerson", Kind: op.Final, Lasting: lawful, Title: words.T{De: "Daten eines Menschen gelöscht", En: "Deleted somebody's data"}, Does: words.T{De: "Daten eines Menschen löschen", En: "Delete somebody's data"},
 		About: "Deletes for good what nobody needs any more about somebody who asks for it (GDPR, article 17) or is in here by mistake: out of the history, the cards and the talks too, out of this one a little later. What a law wants stays, and goes by itself on the day the answer names. Call lookAtForgetting first." + refs},
 		k.forget, may,
 		op.Card(func(ctx context.Context, in forgetIn) (string, string) {
@@ -494,7 +497,7 @@ func (k *Kit) partings(ctx context.Context) error {
 	refs, err := store.All[string](ctx, k.DB, `SELECT ref FROM x_parting WHERE due<?`, k.today())
 	errs := []error{err}
 	for _, ref := range refs {
-		act := &store.Act{Op: "forgetPerson", Title: words.T{De: "Gelöscht, was seine Zeit gehabt hat", En: "Deleted what has had its time"}, Lasting: "deleted for good, as the law wants it"}
+		act := &store.Act{Op: "forgetPerson", Title: words.T{De: "Gelöscht, was seine Zeit gehabt hat", En: "Deleted what has had its time"}, Lasting: lawful}
 		if err := k.DB.Do(store.Begin(ctx, act), func(ctx context.Context, tx *store.Tx) error {
 			s, err := k.App.Person(ctx, k, ref)
 			if errors.Is(err, store.ErrNone) || err != nil && fault.Of(err).Status == 404 {

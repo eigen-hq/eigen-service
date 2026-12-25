@@ -46,6 +46,9 @@ type App struct {
 	Setup func(k *Kit) error
 	// Prompt tells the agent what the app is about.
 	Prompt func(ctx context.Context, k *Kit) string
+	// Guide tells people's own assistants what to begin with here, in a few sentences: many programs show their
+	// model only the first 2,000 characters of what an app says about itself, and the kit's part takes half.
+	Guide string
 	// Answers is where people reach the company, such as the address on its invoices: mail from the app's own
 	// address (Cell.Post) says so, because that address takes none. Without it answers go to whoever sent the
 	// mail, if they have an address at the same domain.
@@ -65,8 +68,14 @@ type App struct {
 	MayRead func(ctx context.Context, p who.Person, ids []string) []string
 	// MayFile says whether the person in ctx may open a file; nil: whoever may open the app.
 	MayFile func(ctx context.Context, f files.File) error
-	// MayAct says whether the person in ctx may see this act of the log and take it back; nil: whoever may open the app.
+	// MayUse says whether the person in ctx may use an operation at all, whatever it is about: nil, or why not.
+	// It is asked before everything else, and what somebody may not use is in none of the lists their AIs get.
+	MayUse func(ctx context.Context, name string) error
+	// MayAct says whether the person in ctx may see this act of the log; nil: whoever may open the app.
 	MayAct func(ctx context.Context, e store.Entry) bool
+	// MayUndo says whether the person in ctx, who sees this act, may take it back: nil, or why not. Whoever
+	// may not do what it was may not take it back either (Admin, MayUse); that needs no word here.
+	MayUndo func(ctx context.Context, e store.Entry) error
 	// Keep says how long the kit keeps talks, cards and what the log says; without it half a year, one and three.
 	Keep store.Keep
 	// Person is all the app has about one person, by a ref it gave out: exportPerson, exportMe, lookAtForgetting
@@ -222,7 +231,9 @@ func New(ctx context.Context, a App, log *slog.Logger, demo bool, dir string) (*
 		return nil, err
 	}
 	k.R = op.New(db)
+	k.R.Use = a.MayUse
 	k.Desk = desk.New(k.R)
+	k.Desk.Zone = c.Zone
 	k.AI = &ai.Client{URL: env("MODEL_URL", ""), Key: env("MODEL_KEY", ""), Default: env("MODEL_DEFAULT", "default"), Fast: env("MODEL_FAST", env("MODEL_DEFAULT", "default")), Speech: env("SPEECH_MODEL", ""), Slots: make(chan struct{}, number("MODEL_SLOTS", 4))}
 	k.AI.Turned = func() { db.Tell("kit_setting") } // the pages ask anew who thinks along
 	k.Jobs.Lang = func() string { return k.Lang() }
@@ -242,6 +253,13 @@ func New(ctx context.Context, a App, log *slog.Logger, demo bool, dir string) (*
 	}
 	if k.Auth, err = auth.New(db, ac, c.Secret); err != nil {
 		return nil, err
+	}
+	k.R.Zone = c.Zone
+	k.R.People = func(ctx context.Context) (here, left []who.Person, err error) {
+		if here, err = k.Auth.People(ctx); err == nil {
+			left, err = k.Auth.Left(ctx)
+		}
+		return here, left, err
 	}
 	k.Cell = &cell.Cell{
 		TokenURL: env("OIDC_TOKEN_URL", strings.TrimSuffix(ac.Issuer, "/")+"/protocol/openid-connect/token"), ClientID: ac.ClientID, ClientSecret: ac.ClientSecret,

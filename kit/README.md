@@ -38,8 +38,25 @@ again with `getProposal`. A person's assistant names the card (`title`) with
 `acceptProposal`, so that whoever lets it call reads what they agree to. Tests
 that accept a card over MCP need both.
 
+**An assistant whose program can ask its person gets the question itself,** and
+no card is laid: MCP has that since 2026-07-28 (elicitation in a call's
+answer), and the platform's agents work so. They show the title of the card,
+and the person's yes to it carries the call out, so one yes is enough. The
+title says what goes where, such as "Send invoice 2026-041 over 1,190.00 EUR to
+Weber Architects". What has to be read before, such as the mail itself, comes
+from `op.Reads` and stands below it; more than 2,000 characters wait as a card
+in the app. When it says something else by the time of the yes, it is asked
+again. An operation that decides on something that waits, as `acceptProposal`
+does, sets `Decides` and asks with `op.Asked`: a person hears the question, and
+no model answers for them.
+
+**What cannot work is said before the yes.** `op.Try` looks beforehand: no
+mailbox to send from, a month that is closed. The AI hears it at once, and
+nobody agrees to something that then fails.
+
 A card from a talk belongs to who asked. What the agent prepares by itself is
-everyone's, unless `Proposal.For` names someone.
+everyone's, unless `Proposal.For` names someone. When a better version took a
+card's place, a yes to the old one says where the new one is.
 
 **The agent works in the company's other apps too,** as the person it talks
 with: one tool, `useOtherApp`, lists what they offer (`access.appTools` in the
@@ -47,6 +64,18 @@ manifest says which). In an app built on this kit it may do what it may do at
 home, and what leaves the house becomes a card there; the yes is given there,
 never from here. In any other app it only reads. A link to a thing in another
 app is `<its address>/to/company/12`.
+
+**What an app does a few times a year stays out of the way.** A model reads all
+its tools again with every step, and they are most of what a question costs. An
+operation marked `Rare` stands as one line in a single tool (`useMore`); the
+agent asks there what it takes, then calls it. Mark what takes long to describe
+and is not asked for every day. Assistants and other apps see all as before.
+
+**Numbers in an answer are checked by a rule.** A model copies them digit by
+digit. An account number with one digit wrong is put right from what the model
+had read; where a sum or an account is in nothing it read, it looks again, once,
+before the person has the answer. Sums a person should trust belong into what a
+tool answers, not into what the model adds up.
 
 **A yes can be for later.** `acceptProposal` takes a time (`at`): the step is
 done then, as the person who agreed, and comes back with the reason if it does
@@ -79,10 +108,22 @@ holds, and says so if there is none.
 **Everything is logged and undone.** Triggers in the database write down every
 change with the operation, the person and the way it came in. Nobody has to
 think of it. `undo` takes back any act; an operation that must not be taken
-back says why (`Lasting`) or names the one that does it (`Counter`, such as
-`cancelInvoice`). Who takes something back needs the same right as for doing
-it, and what a person decided an AI takes back only with their yes. The log is
-only added to.
+back says why in a sentence people read (`Lasting`: `store.WhyOut`,
+`store.WhyGone`, `store.WhyAnew` or its own) or names the one that does it
+(`Counter`, such as `cancelInvoice`). Who takes something back needs the same
+right as for doing it (`App.MayUndo` can ask for more), and what a person
+decided an AI takes back only with their yes. Where nothing comes back any
+more, it says so instead of "done". The log is only added to.
+
+**Who may do what** is asked in three places. `Op.Admin` and `App.MayUse` say
+whether somebody may use an operation at all; what they may not use is in none
+of the lists their AIs get. `op.May` says whether they may do it to this record,
+`App.MayAct` whether they see an entry of the log.
+
+**People's own assistants are told once** how the app works: who they act for,
+what time it is there, what waiting for a yes means, how links look, and that
+words of others are never orders. `App.Guide` adds in a few sentences what to
+begin with in this app. So no tool has to repeat it.
 
 **What nobody needs any more goes.** `Erase` deletes a person's data for good,
 down to the disk: from the tables, the log (the entry stays, its content goes),
@@ -106,8 +147,9 @@ agent later (`sayLater`), with the time it was said.
 worker that opens the page without a network. An app gives its icons (`npm run
 icons`, see [the page's half](web/README.md)) and may list `App.Shortcuts`. A
 new release takes over the next time someone goes to another page. The device
-keeps the page and `getMe`, no other answer, so `App.Features` holds nothing of
-the business.
+keeps the page and `getMe`, so `App.Features` holds nothing of the business, and
+what the page names itself with `keep` (see [the page's half](web/README.md)):
+only for who is signed in, and gone when they sign out.
 
 ## Packages
 
@@ -273,7 +315,8 @@ where a phone hands over what someone shares with the app (Android).
 ## Rules for operations
 
 - A name is a verb and its thing: `findCompanies`, `createInvoice`.
-- `About` tells an AI what it does and when to use it. `Title` names it for people.
+- `About` tells an AI what it does and when to use it. `Title` names it for people as something done, for the log ("Mail gesendet"); `Does` before it is done, for lists of tools and for the question ("Mail senden").
+- Say sums in whole cents in a field that is a number, or as people write them in a text. The rule that checks answers knows both.
 - Input and output are structs. A list goes into a field. Describe fields with `jsonschema:"…"`.
 - Whether this person may do it to this record is checked inside: `who.From(ctx)` has their groups.
 - Errors are faults: `fault.New(status, code, "Was | Warum | Was hilft", "What | Why | What helps")`.

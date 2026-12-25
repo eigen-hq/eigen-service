@@ -26,6 +26,8 @@ type Sheet struct {
 	Name string   `json:"name" jsonschema:"what the table holds"`
 	Head []string `json:"head" jsonschema:"the names of the columns"`
 	Rows [][]any  `json:"rows" jsonschema:"the rows, each with its cells in the order of the columns. A day is 2026-03-31, an amount is in whole units such as 1234.50, null is an empty cell"`
+	// More sheets of the same Excel file. An AI and a CSV get the first alone.
+	More []Sheet `json:"-"`
 }
 
 // Amount is money in whole cents. An AI reads 1234.50, Excel shows it with the thousands set apart.
@@ -129,6 +131,11 @@ func XLSX(w io.Writer, sheets ...Sheet) error {
 		f(b)
 		return b.Flush() // it keeps the first error of all that was written
 	}
+	var all []Sheet
+	for _, s := range sheets {
+		all = append(append(all, s), s.More...)
+	}
+	sheets = all
 	names, had := make([]string, len(sheets)), map[string]bool{}
 	for i, s := range sheets {
 		if len(s.Rows) >= 1<<20 {
