@@ -917,7 +917,7 @@ export interface operations {
                 "application/json": {
                     /** @description the proposal's number */
                     id: number;
-                    /** @description fields of its input the person changed, by name */
+                    /** @description fields of its input the person changed on the page, by name */
                     changes?: {
                         [key: string]: unknown;
                     };
