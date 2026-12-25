@@ -833,6 +833,9 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 	out := Sent{LeavesAt: store.Time(at)}
 	var box Box
 	switch {
+	case r.Email == "" && r.Writes: // they read it where they asked
+		set["state"], set["via"], set["send_at"] = "sent", string(ByPage), ""
+		out.LeavesAt = ""
 	case r.Email == "":
 		// Nobody to write to: the answer was told, by phone or in person.
 		set["state"], set["via"], set["send_at"] = "sent", "phone", ""

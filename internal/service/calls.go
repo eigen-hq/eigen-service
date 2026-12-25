@@ -26,6 +26,8 @@ const (
 	rang    = "called"
 	reached = "reached"
 	missed  = "missed"
+	// inWriting is the state of a call whose outcome they get in writing (S-102).
+	inWriting = "write"
 )
 
 // CallIn is how a call went.
@@ -34,7 +36,7 @@ type CallIn struct {
 	Reached bool   `json:"reached" jsonschema:"they were spoken to; false: nobody answered, and it comes back by itself in one or two hours, at the latest the next morning"`
 	Text    string `json:"text,omitempty" jsonschema:"what was said or agreed, in a sentence. Only colleagues see it"`
 	Day     op.Day `json:"day,omitempty" jsonschema:"the day something is to happen because of it: it comes back by itself then. Left out: the day the text names"`
-	Write   bool   `json:"write,omitempty" jsonschema:"they get it in writing, too: the agent writes the mail, and a person sends it"`
+	Write   bool   `json:"write,omitempty" jsonschema:"they get it in writing, too: the agent writes it, and a person says yes. It goes by mail, or onto their page where they asked there and left only a number"`
 }
 
 // CallNoted is where the request stands after a call.
@@ -71,6 +73,9 @@ func (s *Service) noteCall(ctx context.Context, in CallIn) (out CallNoted, err e
 		// What lay ready for them was said now: it stays with the call, and so does what we owe them with it.
 		was, _ := s.prepared(ctx, r.ID)
 		row["via"], row["quote"] = reached, was.Text
+		if in.Write = in.Write && (r.Email != "" || r.Channel == ByPage); in.Write {
+			row["state"] = inWriting
+		}
 		if out.Message, err = s.DB.Insert(ctx, "message", row); err != nil {
 			return err
 		}
@@ -96,7 +101,7 @@ func (s *Service) noteCall(ctx context.Context, in CallIn) (out CallNoted, err e
 		case r.DueAt <= day(local) || callsBack.MatchString(r.DueWhy): // that was this call
 			set["due_at"], set["due_why"] = "", ""
 		}
-		if in.Write && r.Email != "" {
+		if in.Write {
 			set["state"], set["done_at"] = Working, ""
 			if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "at": store.Now(),
 				"text": words.T{De: "Schreib kurz, was wir am Telefon besprochen haben.", En: "Write briefly what we said on the phone."}.In(s.Lang())}); err != nil {
@@ -190,6 +195,9 @@ var callsBack = regexp.MustCompile(`(?i)zurückruf|zurückzuruf|rückruf|anzuruf
 // byPhone: they are called, not written to. They left no address, or somebody said that one of us calls. What was
 // agreed on the phone ("he brings it on Tuesday") is no call until something is to be said again.
 func byPhone(r Request) bool {
+	if r.Writes {
+		return false
+	}
 	if r.State == Waiting && r.DueWhy != "" || r.Email != "" {
 		return r.DueAt != "" && callsBack.MatchString(r.DueWhy)
 	}

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Answers there are already: open one, and say when it was enough.
-  import { lang, t } from "@cell/app/words";
+  import { lang, t } from "./words.ts";
   import Icon from "@cell/ui/Icon.svelte";
   import { untrack } from "svelte";
   import type { Shown } from "./net.ts";

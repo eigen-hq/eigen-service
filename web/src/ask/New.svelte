@@ -1,9 +1,9 @@
 <script lang="ts">
   // One field. While one types, what fits is there already; if it is not
   // enough, the question goes off with a mail address and whatever photo helps.
-  import { asFault, type Fault as Wrong } from "@cell/app/api";
+  import type { Fault as Wrong } from "@cell/app/api";
   import Fault from "@cell/app/Fault.svelte";
-  import { num, t } from "@cell/app/words";
+  import { num, t } from "./words.ts";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick } from "svelte";
@@ -12,7 +12,7 @@
   import DoubtOf from "./Doubt.svelte";
   import { Files } from "./files.svelte.ts";
   import { draft, own, type Own, type Way } from "./keep.ts";
-  import { answers, get, inside, once, patient, say, typed, waits as toCome, whenBack, type Asked, type Doubt, type House, type Shown } from "./net.ts";
+  import { answers, asFault, closed, get, inside, once, patient, ring, say, typed, waits as toCome, whenBack, type Asked, type Doubt, type House, type Shown } from "./net.ts";
   import Notices from "./Notices.svelte";
   import Without from "./Without.svelte";
 
@@ -140,11 +140,17 @@
       fault = asFault(x);
       trap = "";
       if (fault.code === "file-gone") files.clear();
+      if (fault.code === "short-number") void tick().then(() => mailField?.select());
       if (step === 1 && fault.status === 400) change = true; // that address works no more: they type one
     } finally {
       busy = false;
     }
   }
+  /** Who comes to it, and by when: said before it is sent, so nobody waits by the phone on a day nobody is there. */
+  const person = $derived.by(() => {
+    const calls = way === "call" || (way && isTel), by = house.usually ?? "";
+    return [closed(house), calls ? (by ? t(`Ein Mensch ruft an, meist ${by}.`, `A person calls, usually ${by}.`) : t("Ein Mensch ruft an.", "A person calls.")) : by ? t(`Das beantwortet ein Mensch, meist ${by}.`, `A person answers this, usually ${by}.`) : t("Das beantwortet ein Mensch.", "A person answers this.")].filter(Boolean).join(" ");
+  });
   // The way was cut: what they sent goes off by itself, the moment it is there again.
   const waits = $derived(fault?.code === "away" || (without && !files.stays));
   $effect(() => (waits ? whenBack((sure) => (sure && ((fault = undefined), (without = false)), void ask())) : undefined));
@@ -213,7 +219,7 @@
     {#if fault}<div class="pad"><Fault {fault} small /></div>{/if}
     <div class="foot" hidden={doubt?.at === email}><!-- the doubt has its own ways on -->
       <Clip {files} />
-      <p class="small mute">{way === "call" || (way && isTel) ? t("Ein Mensch ruft an.", "A person calls.") : way ? t("Das beantwortet ein Mensch.", "A person answers this.") : t("Zuerst antwortet unser Computer (KI). Weiß er es nicht, antwortet ein Mensch.", "Our computer (AI) answers first. If it is unsure, a person takes over.")}</p>
+      <p class="small mute">{way ? person : t("Zuerst antwortet unser Computer (KI). Weiß er es nicht, antwortet ein Mensch.", "Our computer (AI) answers first. If it is unsure, a person takes over.")}</p>
       <button class="b p l" disabled={busy}>{busy ? (files.busy ? t(`Lädt hoch, ${files.part} %`, `Uploading, ${files.part} %`) : t("Wird gesendet", "Sending")) : found.length && step === 1 ? t("Trotzdem fragen", "Ask anyway") : step === 2 || like ? t("Abschicken", "Send") : t("Weiter", "Next")}{#if !busy}<Icon name="arrow" size={14} />{/if}</button>
     </div>
   </form>
@@ -221,7 +227,7 @@
     {#if !way}<button type="button" class="lk" onclick={() => go("person")}><Icon name="user" size={16} />{t("Lieber ein Mensch", "Talk to a person instead")}</button>{/if}
     {#if way !== "call"}<button type="button" class="lk" onclick={() => go("call")}><Icon name="phone" size={16} />{t("Lieber ein Anruf", "Get a call instead")}</button>{/if}
     {#if way}<button type="button" class="lk" onclick={() => go("")}><Icon name="ai" size={16} />{t("Lieber sofort eine automatische Antwort", "Get an automatic answer right away")}</button>{/if}
-    {#if house.phone}<a class="lk" href="tel:{house.phone.replace(/[^\d+]/g, "")}"><Icon name="phone" size={16} />{t("Selbst anrufen", "Call us")}: {house.phone}</a>{/if}
+    {#if house.phone}<a class="lk" href="tel:{house.phone.replace(/[^\d+]/g, "")}"><Icon name="phone" size={16} />{ring(house)}: {house.phone.replace(/ /g, "\u00a0")}</a>{/if}
   </div>
   {#if later.length}<Notices list={later} />{/if}
   {#if house.often?.length && !text.trim() && step === 1}

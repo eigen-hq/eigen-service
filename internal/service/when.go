@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/eigen-hq/eigen-kit/store"
-	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 )
 
@@ -108,11 +107,9 @@ func (h habit) by(t time.Time, shut func(day time.Time) bool) time.Time {
 	return time.Time{}
 }
 
-// usually says by when an answer mostly comes that someone waits for since then, and whether that is over.
-func (s *Service) usually(ctx context.Context, since time.Time) (by string, late bool, err error) {
-	if since.IsZero() {
-		return "", false, nil
-	}
+// habit is when people here answered in the past weeks; ok is false where there is too little to go by. here: somebody
+// answered today, whatever day it is.
+func (s *Service) habit(ctx context.Context) (h habit, here, ok bool, err error) {
 	type row struct {
 		Asked string `json:"asked"`
 		Came  string `json:"came"`
@@ -122,36 +119,49 @@ func (s *Service) usually(ctx context.Context, since time.Time) (by string, late
 		AND i.id>coalesce((SELECT max(o.id) FROM message o WHERE o.request=m.request AND o.dir='out' AND o.id<m.id),0)),'') AS asked
 		FROM message m WHERE m.dir='out' AND m.author='person' AND m.state='sent' AND m.at>=? ORDER BY m.at DESC LIMIT 300`, store.Time(now().AddDate(0, 0, -7*habitWeeks)))
 	if err != nil {
-		return "", false, err
+		return h, false, false, err
 	}
 	zone, today := s.Config.Zone, s.today0()
 	var ws []wait
-	here := false // somebody answered today, whatever day it is
 	for _, x := range l {
 		if x.Asked != "" {
 			ws = append(ws, wait{store.Parse(x.Asked).In(zone), store.Parse(x.Came).In(zone)})
 			here = here || s.dayOf(store.Parse(x.Came)) == today
 		}
 	}
-	h, ok := habitOf(ws)
-	if !ok {
-		return "", false, nil
+	h, ok = habitOf(ws)
+	return h, here, ok, nil
+}
+
+// mostly is when an answer mostly is there that someone waits for since then, and whether that is over; the zero time
+// where nobody can say.
+func (s *Service) mostly(ctx context.Context, since time.Time) (at time.Time, late bool, err error) {
+	if since.IsZero() {
+		return at, false, nil
 	}
-	ns, err := s.notices(ctx)
+	h, here, ok, err := s.habit(ctx)
+	if err != nil || !ok {
+		return at, false, err
+	}
+	gone, err := s.nobody(ctx)
 	if err != nil {
-		return "", false, err
+		return at, false, err
 	}
-	at := h.by(since.In(zone), func(d time.Time) bool {
-		return !(here && day(d) == today) && (festive(d) || slices.ContainsFunc(ns, func(n Notice) bool { is, _ := s.on(n, d); return is == isShut }))
-	})
-	switch t := now().In(zone); {
-	case at.IsZero():
-		return "", false, nil
-	case !at.After(t):
-		return "", true, nil
-	default:
-		return byWhen(at, t).In(who.From(ctx).Lang), false, nil
+	zone, today := s.Config.Zone, s.today0()
+	at = h.by(since.In(zone), func(d time.Time) bool { return !(here && day(d) == today) && gone(d) })
+	if !at.IsZero() && !at.After(now()) {
+		return time.Time{}, true, nil
 	}
+	return at, false, nil
+}
+
+// usually says it to whoever reads.
+func (s *Service) usually(ctx context.Context, since time.Time) (by string, late bool, err error) {
+	at, late, err := s.mostly(ctx, since)
+	if err != nil || at.IsZero() {
+		return "", late, err
+	}
+	return byIn(tongueOf(ctx), at, now().In(s.Config.Zone)), false, nil
 }
 
 // closes: a notice that says nobody is there.

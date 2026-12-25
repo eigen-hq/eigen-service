@@ -7,5 +7,6 @@ import "@fontsource-variable/plus-jakarta-sans";
 import "@cell/app/app.css";
 import { mount } from "svelte";
 import Ask from "./Ask.svelte";
+import { learn } from "./words.ts";
 
-mount(Ask, { target: document.getElementById("app")! });
+void learn().then(() => mount(Ask, { target: document.getElementById("app")! }));

@@ -447,16 +447,17 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 	kinds := kindsOf(found, r.Kinds)
 	err = s.act(ctx, "sortRequest", words.T{De: "Gelesen und eingeordnet", En: "Read and sorted"}, func(ctx context.Context) error {
 		return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
-			if x, err := s.itself(ctx, r.ID); err != nil || x.Joined != 0 {
+			fresh, err := s.itself(ctx, r.ID)
+			if err != nil || fresh.Joined != 0 {
 				return err // a person was faster
 			}
 			note(ctx, r)
 			set := store.Set{"wave": x.Wave, "read_to": last, "kinds": kinds, "person": r.Person || slices.Contains(kinds, gate.Person), "urgent": max(0, min(2, x.Urgent)), "urgent_why": x.UrgentWhy}
-			if now, err := s.itself(ctx, r.ID); err == nil && now.UrgentBy != "" && now.Urgent > x.Urgent { // a colleague knows better
-				set["urgent"], set["urgent_why"] = now.Urgent, now.UrgentWhy
+			if fresh.UrgentBy != "" && fresh.Urgent > x.Urgent { // a colleague knows better
+				set["urgent"], set["urgent_why"] = fresh.Urgent, fresh.UrgentWhy
 			}
-			if x.Gist != "" {
-				set["gist"] = first(s.wantsCall(r, x.Gist), 200)
+			if x.Gist != "" { // they may have put their number right while it was read
+				set["gist"] = first(s.wantsCall(fresh, x.Gist), 200)
 			}
 			if x.Lang != "" {
 				set["lang"] = x.Lang

@@ -64,7 +64,7 @@ test("C4 a wrong address is said at once", async ({ page }) => {
   await page.getByRole("button", { name: "Adresse ändern" }).click();
   await page.getByRole("textbox", { name: "Mailadresse oder Telefonnummer" }).fill("jo@kunde.example");
   await page.getByRole("button", { name: "Ändern", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Danke." })).toContainText("@kunde.example");
+  await expect(page.getByRole("status").filter({ hasText: "Danke, die Antwort geht an" })).toContainText("@kunde.example");
 });
 
 /** A grey picture, as a phone's camera would hand it over. */

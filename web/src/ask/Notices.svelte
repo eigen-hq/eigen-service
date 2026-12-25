@@ -1,7 +1,7 @@
 <script lang="ts">
   // What holds for a while. What is about today stands in one line above the question and opens on a press;
   // the rest waits below it.
-  import { t } from "@cell/app/words";
+  import { t } from "./words.ts";
   import Icon from "@cell/ui/Icon.svelte";
   import type { Notice } from "./net.ts";
   import Say from "./Say.svelte";

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Puts files beside the words, and shows which ones are there.
-  import { t } from "@cell/app/words";
+  import { t } from "./words.ts";
   import Icon from "@cell/ui/Icon.svelte";
   import type { Files } from "./files.svelte.ts";
   let { files, list = false }: { files: Files; /** The files themselves; else the button for more. */ list?: boolean } = $props();

@@ -34,26 +34,32 @@ type Asked struct {
 	Unsent  bool     `json:"unsent,omitempty"` // nothing went there yet: the address or number can still be put right
 	Phone   string   `json:"phone,omitempty"`  // where we ring them instead, in part
 	Missed  string   `json:"missed,omitempty"` // when we rang last, and nobody picked up
+	Again   string   `json:"again,omitempty"`  // when we try once more, about
 	Who     string   `json:"who,omitempty"`    // the first name of whoever took it
 	Grave   string   `json:"grave,omitempty"`  // unsafe: something may be dangerous; sorry: they are angry, or not well
+	SOS     string   `json:"sos,omitempty"`    // the number for an emergency, where something may be dangerous
 	Lost    bool     `json:"lost,omitempty"`   // the answer stands here, but the mail with it did not arrive
+	Reply   bool     `json:"reply,omitempty"`  // our mail asks them to answer it once: it is about their data, and anyone could have typed that address
 	Happy   int      `json:"happy"`
 	Company string   `json:"company"`
 	Usually string   `json:"usually,omitempty"` // by when a person's answer mostly comes, such as "by this afternoon" (see when.go)
 	Late    bool     `json:"late,omitempty"`    // it takes longer than it mostly does, a person's answer or the agent's
+	Closed  bool     `json:"closed,omitempty"`  // nobody is here today
+	Opens   string   `json:"opens,omitempty"`   // the day somebody is again
 	ByMail  bool     `json:"byMail,omitempty"`  // they wrote a mail: what was said stands there, not here
 	Shut    bool     `json:"shut,omitempty"`    // it goes on by mail alone: see parted
 }
 
 // Spoken is one thing said.
 type Spoken struct {
-	Mine  bool         `json:"mine"`
-	By    string       `json:"by,omitempty"`
-	AI    bool         `json:"ai,omitempty"`
-	Call  bool         `json:"call,omitempty"` // said on the phone: the text is the answer we had for it, if there was one
-	Text  string       `json:"text"`
-	Files []SpokenFile `json:"files,omitempty"`
-	At    string       `json:"at"`
+	Mine   bool         `json:"mine"`
+	By     string       `json:"by,omitempty"`
+	AI     bool         `json:"ai,omitempty"`
+	Call   bool         `json:"call,omitempty"`   // said on the phone: the text is the answer we had for it, if there was one
+	Mailed bool         `json:"mailed,omitempty"` // it stands in a mail and not here, since it is for its reader alone
+	Text   string       `json:"text"`
+	Files  []SpokenFile `json:"files,omitempty"`
+	At     string       `json:"at"`
 }
 
 // SpokenFile is a file that came along.
@@ -104,6 +110,12 @@ func (s *Service) public(mux *http.ServeMux) {
 		}
 		if b, err := s.brand(ctx, h); err == nil {
 			out["logo"], out["pale"] = b.Logo, b.Pale
+		}
+		if out["closed"], out["opens"], err = s.closedNow(ctx); err != nil {
+			return nil, err
+		}
+		if out["usually"], _, err = s.usually(ctx, now()); err != nil {
+			return nil, err
 		}
 		if b, err := s.boxFor(ctx, Request{}); err == nil && b.ID != 0 { // not the one the example makes up
 			out["mail"] = b.Address
@@ -238,13 +250,24 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 	judged := false // whether what they said about our answer still holds
 	// Someone's data goes to the address that is theirs, and not to whoever typed it here.
 	private := slices.Contains(of.Kinds, gate.Privacy)
-	here := !private || r.Email == ""
-	out.ByMail = out.ByMail || !here
+	here, from := true, int64(0)
+	if private {
+		from = aboutData(ms)
+	}
+	out.ByMail = out.ByMail || private && r.Email != ""
+	out.Reply = private && r.Channel == ByPage && of.State != Done && guessed(r, ms)
+	// What stands in our mail alone is said to be there, wherever it would stand here.
+	withheld := func(m Message) {
+		if r.Channel == ByPage && r.Email != "" {
+			out.Turns, out.Missed = append(out.Turns, Spoken{By: first1(m.ByName), AI: m.Author == "agent", Mailed: true, At: m.At}), ""
+		}
+	}
 	said := ""        // what they wrote here
 	var tell *Message // the answer somebody has ready to tell them on the phone
 	for _, m := range ms {
 		if m.Dir == "in" {
 			said, tell = said+m.Text+"\n", nil
+			here = here && !(private && r.Email != "" && m.ID >= from)
 			// From the first mail on, what we answer speaks of what stood in it: that is for its sender, not for who has this link.
 			if m.Via != string(ByPage) {
 				here, out.ByMail = false, out.ByMail || r.Email != ""
@@ -254,14 +277,17 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 			judged = m.Dir == "in"
 		}
 		switch {
-		case m.Dir == "out" && !here:
+		case m.Dir == "out" && !here && (m.Via == string(ByPhone) || m.State == "failed" && !guessed(r, ms)):
 		case m.Dir == "out" && m.Via == string(ByPhone):
 			tell = &m
 			if n := len(out.Turns); n > 0 && out.Turns[n-1].Call && out.Turns[n-1].Text == "" && !private { // they had just hung up
 				out.Turns[n-1].Text, tell = m.Text, nil
 			}
 		case m.Dir == "called" && m.Via == "missed":
-			out.Missed = m.At
+			out.Missed, out.Again = m.At, ""
+			if at := store.Parse(m.SendAt).Round(time.Hour); at.After(now()) {
+				out.Again = store.Time(at)
+			}
 		case m.Dir == "called": // they picked up
 			x := Spoken{By: first1(m.ByName), Call: true, At: m.At} // what a colleague noted of the call is for us
 			if tell != nil && !private {
@@ -272,13 +298,17 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 			out.Turns = append(out.Turns, Spoken{Mine: true, Text: m.Text, At: m.At, Files: spokenFiles(m)})
 		case m.Dir == "out" && m.State == "failed" && (r.Channel != ByPage || m.Back == nil || b == nil):
 			// Another one took its place.
+		case m.Dir == "out" && !here && (m.State != "leaving" || m.Tries > 0):
+			withheld(m)
 		case m.Dir == "out" && (m.State != "leaving" || m.Tries > 0) && r.Channel == ByPage: // sent once more: it stood here before
 			out.Turns, out.Missed = append(out.Turns, Spoken{By: first1(m.ByName), AI: m.Author == "agent", Text: m.Text, At: m.At, Files: spokenFiles(m)}), ""
 		case m.Dir == "out" && m.State == "leaving": // it is nearly there
 			if out.State = "working"; held || m.Author == "person" {
 				out.State = "people"
 			}
-		case m.Dir == between && m.Author == "person" && here && r.Channel == ByPage:
+		case m.Dir == between && m.Author == "person" && !here:
+			withheld(m)
+		case m.Dir == between && m.Author == "person" && r.Channel == ByPage:
 			out.Turns = append(out.Turns, Spoken{By: first1(m.ByName), Text: m.Text, At: m.At})
 		}
 	}
@@ -291,12 +321,18 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 	if out.State == "answered" && out.Mail == "" && (tell != nil || out.Missed != "") {
 		out.State = "people" // the answer is there, and nobody has told them yet
 	}
-	out.Grave = tone(said, of.Kinds)
+	if out.Grave = tone(said, of.Kinds); out.Grave == "unsafe" {
+		out.SOS = s.sos()
+	}
 	switch {
 	case out.Shut:
 	case out.State == "people":
 		out.Who = first1(of.OwnerName)
+		if out.Closed, out.Opens, err = s.closedNow(ctx); err != nil {
+			return out, err
+		}
 		out.Usually, out.Late, err = s.usually(ctx, store.Parse(of.WaitsSince))
+		out.Late = out.Late && !out.Closed // that nobody is here is the reason
 	case out.State == "working":
 		since := store.Parse(orElse(of.WaitsSince, of.LastAt))
 		out.Late = !since.IsZero() && now().Sub(since) > slow
@@ -449,6 +485,9 @@ func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 		if tel = letter.Phone(in.Email); tel == "" {
 			return nil, noWhere()
 		}
+		if err := s.lacks(tel); err != nil {
+			return nil, err
+		}
 	}
 	switch {
 	case tel != "":
@@ -484,6 +523,14 @@ func (s *Service) ask(ctx context.Context, in newQuestion) (any, error) {
 		out, err = s.itself(ctx, s.arrived(ctx, in.Key))
 	}
 	return map[string]string{"token": out.Token}, err
+}
+
+// lacks asks about a number that cannot be one: whoever types it in a hurry would wait for a call that never comes.
+func (s *Service) lacks(tel string) error {
+	if !letter.Lacks(tel, s.Config.Zone.String() == "Europe/Berlin") {
+		return nil
+	}
+	return fault.New(400, "short-number", "Da fehlen wohl Ziffern: "+tel+". | | Bitte noch einmal hinsehen, dann rufen wir an.", "Some digits seem to be missing: "+tel+". | | Please have another look, then we can call.")
 }
 
 func noWhere() error {
@@ -595,9 +642,11 @@ func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 	case a.Shut:
 		err = fault.New(409, "by-mail-now", "Hier geht es per Mail weiter. | Unsere Antwort kommt an "+a.Mail+", damit sie niemand sonst liest. | Was noch fehlt, passt in eine Antwort darauf. Für etwas anderes ist hier Platz für eine neue Frage.",
 			"This goes on by mail. | Our answer comes to "+a.Mail+", so nobody else reads it. | Write there what is missing, or ask a new question here.")
+	case in.Email != "" && letter.Address(in.Email).Address == "" && letter.Phone(in.Email) != "" && s.lacks(letter.Phone(in.Email)) != nil:
+		err = s.lacks(letter.Phone(in.Email))
 	case in.Email != "" && letter.Address(in.Email).Address == "" && letter.Phone(in.Email) != "" && !a.Unsent:
 		// Our mail with this link is out, and it may lie with someone else: a number is something they say now.
-		return s.more(ctx, x, moreIn{Person: true, Key: in.Key, Text: words.T{De: "Ich möchte bitte angerufen werden: ", En: "Please call me: "}.In(who.From(ctx).Lang) + letter.Phone(in.Email)})
+		return s.more(ctx, x, moreIn{Person: true, Key: in.Key, Text: sayings[tongueOf(ctx)].call + letter.Phone(in.Email)})
 	case in.Email != "":
 		if to := letter.Address(in.Email).Address; to != "" {
 			if d := s.doubt(ctx, to, in.Sure); d != nil {
@@ -632,9 +681,8 @@ func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 			return nil, fault.New(429, "much-at-once", "Das war viel auf einmal. | Alles bis hierhin ist angekommen. Was gerade geschrieben wurde, steht noch da. | Weiter geht es in einer Stunde, oder als Antwort auf unsere Mail.", "That was a lot at once. | All of it so far has arrived. What was just written still stands there. | It goes on in an hour, or as a reply to our mail.")
 		}
 		if in.Text == "" && len(in.Files) == 0 {
-			in.Text = words.T{De: "Ich möchte bitte mit einem Menschen schreiben.", En: "I would like to write with a person, please."}.In(who.From(ctx).Lang)
-			if !in.Person {
-				in.Text = words.T{De: "Das hat mir nicht geholfen. Ich möchte bitte mit einem Menschen schreiben.", En: "That did not help me. I would like to write with a person, please."}.In(who.From(ctx).Lang)
+			if in.Text = sayings[tongueOf(ctx)].person; !in.Person {
+				in.Text = sayings[tongueOf(ctx)].unhelped + " " + in.Text
 			}
 		}
 		err = s.once(ctx, in.Key, func(ctx context.Context) (int64, error) {

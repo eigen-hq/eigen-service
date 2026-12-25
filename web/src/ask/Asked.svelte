@@ -1,9 +1,9 @@
 <script lang="ts">
   // How a question went on: what was said, who is next, and a way to write
   // on. It looks again by itself: often while the answer is written, seldom later.
-  import { asFault, type Fault as Wrong } from "@cell/app/api";
+  import type { Fault as Wrong } from "@cell/app/api";
   import Fault from "@cell/app/Fault.svelte";
-  import { day, num, onDay, t, time } from "@cell/app/words";
+  import { about, day, daysTo, num, onDay, t, time } from "./words.ts";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick, untrack } from "svelte";
@@ -11,11 +11,11 @@
   import DoubtOf from "./Doubt.svelte";
   import { Files } from "./files.svelte.ts";
   import { draft, own } from "./keep.ts";
-  import { answers, arrived, get, once, patient, say, typed, waits, whenBack, type Asked, type Doubt, type Turn } from "./net.ts";
+  import { answers, arrived, asFault, closed, get, once, patient, ring, say, typed, waits, whenBack, type Asked, type Doubt, type House, type Turn } from "./net.ts";
   import Say from "./Say.svelte";
   import Without from "./Without.svelte";
 
-  let { token, anew, phone: ours = "", led = false, open = true, company = $bindable(""), headline = $bindable("") }: { token: string; anew: () => void; /** The number of the company. */ phone?: string; /** One came here from another view of this page. */ led?: boolean; /** Someone can see it: the corner of a website may be shut. */ open?: boolean; company?: string; headline?: string } = $props();
+  let { token, anew, house, led = false, open = true, company = $bindable(""), headline = $bindable("") }: { token: string; anew: () => void; house?: House; /** One came here from another view of this page. */ led?: boolean; /** Someone can see it: the corner of a website may be shut. */ open?: boolean; company?: string; headline?: string } = $props();
   type Want = { happy?: number; person?: boolean; email?: string; sure?: boolean };
   const had = draft.get(untrack(() => token));
   let asked = $state.raw<Asked>(), fault = $state.raw<Wrong>(), busy = $state(false);
@@ -40,6 +40,7 @@
   /** Whoever writes, or reads further up, stays where they are and is told. */
   const elsewhere = () => (document.activeElement === field && !!more.trim()) || (document.activeElement === place && !!other.trim()) || (!still && (list?.lastElementChild?.getBoundingClientRect().top ?? 0) > innerHeight);
 
+  const ours = $derived(house?.phone ?? "");
   const stuck = $derived(!!want && (fault?.code === "away" || (without && !files.stays)));
   let looks = 0, turn = 0, wait: ReturnType<typeof setTimeout>, on = true;
   async function look() {
@@ -156,7 +157,9 @@
   /** A person of ours wrote last: nobody judges that, one writes back. */
   const person = $derived(!!last && !last.mine && !last.ai);
   // Whoever wrote a mail comes here from its last line: did it help, or rather a person?
-  const judge = $derived(!!asked && !asked.shut && asked.state === "answered" && !asked.happy && (asked.byMail ? !last?.mine : !!last?.ai));
+  /** Our mail waits for a word from them, or nothing goes on. */
+  const reply = $derived(!!asked?.reply && asked.turns.some((x) => x.mailed));
+  const judge = $derived(!!asked && !asked.shut && !reply && asked.state === "answered" && !asked.happy && (asked.byMail ? !last?.mine : !!last?.ai));
   /** They say what was missing. */
   const why = $derived(form === "why" && judge);
   /** A letter: first that it is here and what happens now, then its first lines. */
@@ -172,6 +175,7 @@
       : asked.state === "working" ? (asked.late ? t("Das dauert heute länger.", "This takes longer today.") : t("Moment, ich lese nach.", "One moment, looking it up."))
       : asked.state === "people" ? (person && last!.by ? t(`${last!.by} ist dran.`, `${last!.by} is on it.`) : asked.phone ? t("Ein Mensch ruft an.", "A person will call.") : t("Das beantwortet ein Mensch.", "A person answers this."))
       : asked.happy > 0 ? t("Schön, dass es geholfen hat.", "Good to hear it helped.")
+      : last?.mailed ? (reply ? t("Bitte einmal auf unsere Mail antworten.", "Please reply to our mail once.") : t("Unsere Antwort ist in der Mail.", "Our answer is in the mail."))
       : last?.call ? t("Wir haben telefoniert.", "We talked on the phone.")
       : person ? (last!.by ? t(`${last!.by} hat geschrieben.`, `${last!.by} has written.`) : t("Wir haben geschrieben.", "We have written."))
       : asked.byMail && judge ? t("Hat unsere Antwort geholfen?", "Did our answer help?")
@@ -186,14 +190,25 @@
   const where = $derived.by(() => {
     const a = asked;
     if (!a) return "";
-    const tried = a.missed && `${onDay(a.missed)} ${t("um", "at")} ${time(a.missed)}`, mostly = a.usually && !a.late ? a.usually : "";
-    const late = a.late ? t(" Es dauert länger als sonst, die Frage liegt weiter bei uns.", " It takes longer than usual, the question is still with us.") : "";
-    if (a.phone) return (tried ? t(`Wir haben es ${tried} versucht und probieren es noch einmal, unter ${phone}.`, `We tried ${tried} and will try ${phone} once more.`) : t(`Wir rufen unter ${phone} an${mostly && `, meist ${mostly}`}.`, `We will call ${phone}${mostly && `, usually ${mostly}`}.`)) + late;
-    return (tried ? t(`Wir haben ${tried} angerufen und niemanden erreicht. `, `We called ${tried} and reached nobody. `) : "")
-      + (a.byMail ? t(`Die Antwort kommt per Mail an ${mail}.`, `The answer comes by mail to ${mail}.`) : a.mail ? t(`Die Antwort erscheint hier und geht an ${mail}.`, `The answer appears here and goes to ${mail}.`) : t("Die Antwort erscheint hier.", "The answer appears here."))
-      + (mostly && t(` Meist kommt sie ${mostly}.`, ` It usually comes ${mostly}.`)) + late;
+    const tried = a.missed ? `${onDay(a.missed)} ${t("um", "at")} ${time(a.missed)}` : "", mostly = a.usually && !a.late ? a.usually : "";
+    const again = a.again ? [daysTo(a.again) ? onDay(a.again) : "", t(`ab etwa ${about(a.again)} Uhr`, `from about ${about(a.again)} on`)].filter(Boolean).join(" ") : "";
+    if (reply) return t(`Unsere Mail ging an ${mail}. Bitte einmal kurz darauf antworten, dann geht es weiter.`, `Our mail went to ${mail}. Please reply to it once, then it goes on.`);
+    if (last?.call) return t("Was abgemacht ist, steht gleich auch hier.", "What we agreed will be here in a moment, too.");
+    const l = [tried ? "" : closed({ ...a, usually: mostly })];
+    if (a.phone) l.push(
+      !tried ? (mostly ? t(`Wir rufen unter ${phone} an, meist ${mostly}.`, `We will call ${phone}, usually ${mostly}.`) : t(`Wir rufen unter ${phone} an.`, `We will call ${phone}.`))
+        : again ? t(`Wir haben es ${tried} versucht und probieren es ${again} noch einmal, unter ${phone}.`, `We tried ${tried} and will try ${phone} once more, ${again}.`)
+        : t(`Wir haben es ${tried} versucht und probieren es noch einmal, unter ${phone}.`, `We tried ${tried} and will try ${phone} once more.`),
+    );
+    else l.push(
+      !tried ? "" : again ? t(`Wir haben ${tried} angerufen und probieren es ${again} noch einmal.`, `We called ${tried} and will try once more, ${again}.`) : t(`Wir haben ${tried} angerufen und niemanden erreicht.`, `We called ${tried} and reached nobody.`),
+      a.byMail ? t(`Die Antwort kommt per Mail an ${mail}.`, `The answer comes by mail to ${mail}.`) : a.mail ? t(`Die Antwort erscheint hier und geht an ${mail}.`, `The answer appears here and goes to ${mail}.`) : t("Die Antwort erscheint hier.", "The answer appears here."),
+      mostly && t(`Meist kommt sie ${mostly}.`, `It usually comes ${mostly}.`),
+    );
+    if (a.late) l.push(t("Es dauert länger als sonst, die Frage liegt weiter bei uns.", "It takes longer than usual, the question is still with us."));
+    return l.filter(Boolean).join(" ");
   });
-  const now = $derived(asked?.state !== "working" ? (early && !asked?.who && long(last!) ? t("Ein Mensch liest ihn. ", "A person reads it. ") : "") + where : asked.late ? t(`Die Frage ist angekommen. Die Antwort geht an ${mail}, die Seite kann also zu.`, `The question arrived. The answer goes to ${mail}, so the page can be closed.`) : t("Das dauert meist unter einer Minute. Die Antwort kommt auch per Mail, die Seite kann also zu.", "It usually takes less than a minute. The answer comes by mail too, so the page can be closed."));
+  const now = $derived(asked?.state !== "working" ? (early && !asked?.who && long(last!) ? t("Ein Mensch liest ihn.", "A person reads it.") + " " : "") + where : asked.late ? t(`Die Frage ist angekommen. Die Antwort geht an ${mail}, die Seite kann also zu.`, `The question arrived. The answer goes to ${mail}, so the page can be closed.`) : t("Das dauert meist unter einer Minute. Die Antwort kommt auch per Mail, die Seite kann also zu.", "It usually takes less than a minute. The answer comes by mail too, so the page can be closed."));
   const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
   const by = (x: Asked["turns"][number]) => (x.mine ? "" : x.call ? (x.by ? t(`${x.by} am Telefon`, `${x.by} on the phone`) : t("Am Telefon", "On the phone")) : x.ai ? t("Beantwortet von unserer KI", "Answered by our AI") : x.by && company ? t(`${x.by} von ${company}`, `${x.by} from ${company}`) : x.by || company || t("Von uns", "From us"));
 </script>
@@ -209,13 +224,13 @@
   <div class="think">
     {#if !asked!.grave}<Mascot mood={asked!.state === "working" ? "think" : "listen"} size={44} />{/if}
     <div>
-      {#if asked!.grave}<p class="b1">{t("Das tut uns leid.", "We are sorry to hear that.")}{#if asked!.grave === "unsafe"}{" "}{t("Was nicht sicher ist, bitte erst einmal nicht weiter benutzen.", "If something is not safe, please stop using it for now.")}{/if}</p>{/if}
+      {#if asked!.grave}<p class="b1">{t("Das tut uns leid.", "We are sorry to hear that.")}{#if asked!.grave === "unsafe"}{" "}{t("Was nicht sicher ist, bitte erst einmal nicht weiter benutzen.", "If something is not safe, please stop using it for now.")}{#if asked!.sos}{" "}{t("Bei Feuer, Rauch oder Verletzten gilt der Notruf", "In case of fire, smoke or someone hurt, call")} <a href="tel:{asked!.sos}">{asked!.sos}</a>.{/if}{/if}</p>{/if}
       {#if !stuck}<p class="t2" role={early ? "status" : undefined}>{now}</p>{/if}
       <div class="ways small">
         {#if asked!.state === "working"}<button type="button" class="b l" disabled={busy} onclick={() => tell({ person: true })}><Icon name="user" size={16} />{t("Lieber ein Mensch", "Talk to a person instead")}</button>{/if}
         {#if asked!.mail}<button type="button" class="lk" onclick={() => show("call")}>{t("Lieber ein Anruf", "Get a call instead")}</button>{/if}
         {#if asked!.unsent}<button type="button" class="lk" onclick={() => show("address")}>{asked!.phone ? t("Nummer ändern", "Change the number") : t("Adresse ändern", "Change the address")}</button>{/if}
-        {#if ours}<a class="lk" href="tel:{ours.replace(/[^\d+]/g, "")}">{t("Selbst anrufen", "Call us")}: {ours}</a>{/if}
+        {#if ours}<a class="lk" href="tel:{ours.replace(/[^\d+]/g, "")}">{ring(house ?? {})}: {ours.replace(/ /g, "\u00a0")}</a>{/if}
       </div>
     </div>
   </div>
@@ -235,6 +250,7 @@
 {:else if asked}
   <h1 tabindex="-1" bind:this={head1}>{head}</h1>
   {#if asked.byMail && !asked.turns.length && judge}<p class="t2 lead">{t("Sie steht in unserer Mail. Hier zeigen wir sie nicht, damit sie niemand sonst liest.", "It is in our mail. We do not show it here, so nobody else reads it.")}</p>{/if}
+  {#if last?.mailed && !wait4 && !asked.shut}<p class="t2 lead">{reply ? where : t(`Sie ging an ${mail}. Hier zeigen wir sie nicht, damit sie niemand sonst liest.`, `It went to ${mail}. We do not show it here, so nobody else reads it.`)}</p>{/if}
   {#if asked.shut}<p class="t2 lead">{t(`Sie geht an ${mail}. Hier zeigen wir sie nicht, damit sie niemand sonst liest. Fehlt noch etwas, genügt eine Antwort auf die Mail.`, `It goes to ${mail}. We do not show it here, so nobody else reads it. If something is missing, a reply to the mail is enough.`)}</p>{/if}
   {#if asked.state === "done" && last?.mine && !asked.shut && asked.happy <= 0}<p class="t2 lead">{t("Fehlt noch etwas? Hier ist Platz dafür, dann geht es weiter.", "Is something missing? Write it here, and it goes on.")}</p>{/if}
   {#if early && !asked.shut}{@render next()}{/if}
@@ -242,7 +258,8 @@
     {#each asked.turns as x, i (i)}
       <li class="said" class:mine={x.mine}>
         <p class="by small">{cap([by(x), day(x.at), time(x.at)].filter(Boolean).join(", "))}</p>
-        {#if x.text || x.files?.length}
+        {#if x.mailed}<p class="t2 sent"><Icon name="mail" size={16} />{t("Das steht in unserer Mail.", "This is in our mail.")}</p>
+        {:else if x.text || x.files?.length}
           <div class="bub">
             <p class:fold={long(x) && !read[i]}>{#if x.mine}{x.text}{:else}<Say text={x.text} />{/if}</p>
             {#if long(x)}<button type="button" class="lk small" aria-expanded={!!read[i]} onclick={() => (read[i] = !read[i])}>{read[i] ? t("Weniger", "Less") : t("Ganz lesen", "Read all of it")}</button>{/if}
@@ -270,8 +287,8 @@
       </div>
     </div>
     {@render asks()}
-  {:else if moved}
-    <p class="moved" role="status"><Icon name="check" size={16} />{asked.phone ? t(`Danke. Wir rufen jetzt dort an: ${phone}.`, `Thank you. We will call there: ${phone}.`) : t(`Danke. Die Antwort geht jetzt an ${mail}.`, `Thank you. The answer now goes to ${mail}.`)}</p>
+  {:else if moved && !fault}
+    <p class="moved" role="status"><Icon name="check" size={16} />{asked.phone ? t(`Danke, wir nehmen diese Nummer: ${phone}.`, `Thank you, we will use this number: ${phone}.`) : t(`Danke, die Antwort geht an ${mail}.`, `Thank you, the answer goes to ${mail}.`)}</p>
   {/if}
   {#if fault}<Fault {fault} small />{/if}
   {#if !asked.shut}<form class="on" onsubmit={(e) => (e.preventDefault(), send())}>
@@ -404,14 +421,20 @@
     gap: 10px;
     overflow-wrap: anywhere;
   }
+  .sent {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
   .think {
     display: flex;
+    flex-wrap: wrap; /* with large letters the face stands above */
     align-items: flex-start;
     gap: 14px;
   }
   .think > div {
     display: grid;
-    flex: 1;
+    flex: 1 1 14rem;
     gap: 6px;
     min-width: 0;
     overflow-wrap: anywhere;
@@ -419,6 +442,11 @@
   .think p {
     max-width: 52ch;
     line-height: 1.45;
+  }
+  .think p a {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: nowrap;
   }
   .ways {
     display: flex;

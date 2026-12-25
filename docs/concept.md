@@ -134,9 +134,9 @@ of its person, over MCP at `/ask/mcp` or by reading `/ask.md`. It sees what the 
 else. It proves an address the same way: the answer goes there by mail.
 
 **S-16 Waiting is told honestly.** *Refined by S-89.* The page says by when an answer mostly comes (S-51), never a promise. Where the
-company wants it, whoever waits for a person longer than a set number of hours gets one short word that the
-message is here and lies with a person. It is a fixed text, once per request, never at night, and it
-promises no time.
+company wants it, whoever waits for a person longer than a set number of hours gets one short mail: the message is
+here, a person answers, and mostly by when. It is a fixed text in the company's tone, once per request and never at
+night. Who writes of something dangerous gets it at once, at any hour, with what to leave until somebody looked at it.
 
 **S-17 Some things are true only for a while.** *Refined by S-70.* Closed days or a delay are a notice with an end: it goes
 into every answer it matters to, stands on the page for customers, and ends by itself. A topic never holds
@@ -545,6 +545,25 @@ closed days; what a colleague typed stays. A form of our website that names nobo
 one who filled it in, by the fields in its text; with a number only it is a call. That stays a claim (S-77). What our
 website writes otherwise waits for a person. Beside a number that stands nowhere the letter says that only numbers, days and
 prices were looked up.
+
+**S-101 Whoever waits hears why nothing comes, and what is theirs to do.** An answer the page must not show is announced
+there: it is in our mail, and where that mail wants a word back (their data, an address that was only typed), the page says
+to reply to it, for as long as we wait for that. What stood on the page before stays. On a day nobody is here, by a
+notice or a public holiday, the page says that and from when on somebody is again, before one asks and beside the number
+to call. No sentence there promises "now": it says by when a person mostly answers, or nothing.
+
+**S-102 A call ends with what was agreed.** A number that lacks digits is asked about before anybody waits for a call that
+cannot come. After a missed call the page says about when we try again. Whoever notes a call can have it confirmed in
+writing: the agent writes it from the note, a person says yes, and it goes by mail or, where only a number was left, onto
+the page they asked on. The note itself stays inside. Where words tell of danger, the page says at once not to use the
+thing, and the number for an emergency.
+
+**S-103 The page speaks the language of whoever asks.** Nine of them: German and English stand side by side in the code as
+everywhere; French, Italian, Spanish, Dutch, Polish, Portuguese and Turkish have a table each, loaded only where a browser
+wants it. What we say about by when is made in all nine by the server, for the page and for the mail that a message is here.
+A sentence without its translation does not build, and a fault the page can show fails a test. The company's own texts,
+its answers and notices, stay in its two languages (S-15), and an answer comes in the language the question was in. These
+translations are fixed words nobody approves one by one, so they address nobody and promise nothing the German does not.
 
 ## What people see
 
