@@ -438,7 +438,7 @@
     {#if card.without}<p class="small t2">{t("Wenn nicht: ", "If not: ")}{card.without}</p>{/if}
   {:else}
     <div class="ask">
-      <h2>{card.title}</h2>
+      <h2>{name}</h2>
       {#if card.why}<p class="lead">{card.why}</p>{/if}
       {#if input.text}<div class="tells"><p>{input.text}</p></div>{/if}
       {#if card.without}<p class="small t2">{t("Wenn nicht: ", "If not: ")}{card.without}</p>{/if}
