@@ -108,6 +108,7 @@ test("T5 one answer reaches everyone who writes because of the same", async ({ p
   // Too soon: one press brings all of them back, as one thing to decide.
   await said(page).getByRole("button", { name: "Zurückholen" }).click();
   await expect(said(page)).toContainText("Alle zurückgeholt");
+  await expect(row(page, /nicht mit Karte bezahlen/)).toHaveCount(1); // the seven, together again
   await row(page, /nicht mit Karte bezahlen/).click();
   await all.click();
   await expect(row(page, /nicht mit Karte bezahlen/)).toBeHidden();
@@ -617,6 +618,7 @@ test("T31 whoever wants their data deleted hears it, and the deletion lies ready
   const answer = page.getByRole("article", { name: "Antwort an Ria Sandt" });
   await expect(answer).toContainText("Ist die Antwort raus, lege ich dir das Löschen hin.");
   await send(answer);
+  await expect(said(page)).toContainText("Geht an Ria raus.");
   await page.goto("/");
   await row(page, /alles über Ria Sandt löschen/).click();
   const card = page.getByRole("article", { name: "Jetzt alles über Ria Sandt löschen?" });
