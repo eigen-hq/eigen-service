@@ -34,10 +34,8 @@ test("C2 a question is answered while one waits, and says that an AI wrote it", 
   await expect(page.getByRole("heading", { name: "Das beantwortet ein Mensch." })).toBeFocused();
   await expect(page.locator("li.mine").last()).toContainText("Ich meinte den Samstag nach Neujahr.");
   // From then on a person sees each answer on it first. The other tests need it as it was.
-  const api = async (op: string, data: object) => (await page.request.post(`/api/${op}`, { data })).json();
-  const topic = (await api("findTopics", { text: "Öffnungszeiten" })).topics.find((x: { title: string }) => x.title === "Öffnungszeiten");
-  expect(topic.alone).toBe(false);
-  await api("trustTopic", { topic: topic.topic ?? topic.id });
+  const again = await page.request.post("/api/trustTopic", { data: { topic: "Öffnungszeiten" } });
+  expect(await again.json()).toMatchObject({ title: "Öffnungszeiten", alone: true });
 });
 
 test("C3 one can ask for a person, and no answer comes by itself", async ({ page }) => {
