@@ -93,3 +93,47 @@ func TestWhatWasSaidIsNotLost(t *testing.T) {
 		t.Errorf("said once, kept %d times", n)
 	}
 }
+
+// Told to add one thing to an answer that lies ready, the agent keeps what stood in it, also what no topic says: it is
+// not refused for that, and whoever reads it sees it marked.
+func TestARewriteKeepsWhatStoodThere(t *testing.T) {
+	w := start(t)
+	back := w.topic("Rückgabe", "Ungefahrene Räder nehmen wir 30 Tage lang zurück.", false)
+	was, now := "Hallo Greta, das tut mir leid. Der richtige Schlauch kostet dich nichts, sonst sind es 7,90 €.", "Hallo Greta, das tut mir leid. Der richtige Schlauch kostet dich nichts, sonst sind es 7,90 €. Er ist bald bei dir."
+	wrote := 0
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", sorts(back.ID), ""
+		case "write":
+			if wrote++; wrote == 1 {
+				return "ask", askIn{Question: "Was sagen wir Greta?"}, ""
+			}
+			return "write", writeIn{Text: now, Topics: []int64{back.ID}}, ""
+		}
+		return "answer", Doubts{}, ""
+	}
+	w.mail("greta@kunde.example", "Falscher Schlauch", "Ihr habt mir den falschen Schlauch geschickt.")
+	id := w.only().Request.ID
+	do[any](w, "prepareAnswer", map[string]any{"request": id, "text": was})
+	do[any](w, "tellAgent", map[string]any{"request": id, "text": "sag noch, dass er bald da ist"})
+	w.idle()
+	x := w.only()
+	if got := laid(x).Text; wrote != 2 || got != now {
+		t.Fatalf("asked %d times, and it says %q", wrote, got)
+	}
+	if x.Check == nil || len(reasons(*x.Check, "open-facts")) == 0 {
+		t.Errorf("nobody marks what stands nowhere: %+v", x.Check)
+	}
+}
+
+// A lawyer who asks for an invoice is no legal case, by mail and on the page.
+func TestATitleBelowIsNoCase(t *testing.T) {
+	text := "Kann ich die Rechnung noch einmal bekommen?\n\nMit freundlichen Grüßen\nDr. Miriam Falk\nRechtsanwältin"
+	if l := byWords([]Message{{ID: 1, Dir: "in", Text: text}}, 0); len(l) > 0 {
+		t.Errorf("%v", l)
+	}
+	if l := byWords([]Message{{ID: 1, Dir: "in", Text: "Sonst schreibt euch meine Rechtsanwältin."}}, 0); len(l) != 1 {
+		t.Errorf("%v", l)
+	}
+}

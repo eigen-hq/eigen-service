@@ -584,16 +584,23 @@ type strictKey struct{}
 
 // strict makes prepareAnswer refuse what the agent can put right by itself. Each kind once: what it hands
 // in again all the same, a person reads.
-func strict(ctx context.Context) context.Context {
-	return context.WithValue(ctx, strictKey{}, map[string]bool{})
+// was is an answer it only changes: what stood there already is not its to take out, a person reads that marked.
+func strict(ctx context.Context, was string) context.Context {
+	return context.WithValue(ctx, strictKey{}, &hears{of: map[string]bool{}, was: was})
+}
+
+type hears struct {
+	of  map[string]bool
+	was string
 }
 
 // first is what the agent hears about an answer before anyone else sees it.
 func (s *Service) first(ctx context.Context, r Request, a Answer, c *Checked) error {
-	heard, _ := ctx.Value(strictKey{}).(map[string]bool)
-	if heard == nil {
+	h, _ := ctx.Value(strictKey{}).(*hears)
+	if h == nil {
 		return nil
 	}
+	heard := h.of
 	once := func(f *fault.Fault) error {
 		if heard[f.Code] {
 			return nil
@@ -611,7 +618,9 @@ func (s *Service) first(ctx context.Context, r Request, a Answer, c *Checked) er
 				off = append(off, f.Quote)
 			}
 		case f.State == proof.Open:
-			open = append(open, f.Text)
+			if !strings.Contains(h.was, f.Text) {
+				open = append(open, f.Text)
+			}
 		case !f.Holds():
 			said = append(said, f.Text)
 		}

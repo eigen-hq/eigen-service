@@ -15,6 +15,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/jobs"
+	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
@@ -443,11 +444,15 @@ func byWords(ms []Message, since int64) (out []gate.Kind) {
 	var b strings.Builder
 	for _, m := range ms {
 		if m.Dir == "in" && m.ID > since {
-			b.WriteString(m.Subject + "\n" + m.Text + "\n")
+			own, below := m.Text, m.Signature
+			if below == "" { // written on the page
+				own, below = mail.SplitSignature(m.Text)
+			}
+			b.WriteString(m.Subject + "\n" + own + "\n")
 			for _, f := range m.Files { // "Kündigung.pdf" says it, too
 				b.WriteString(strings.NewReplacer("_", " ", "-", " ", ".", " ").Replace(f.Name) + "\n")
 			}
-			out = append(out, gate.SignsBelow(m.Signature)...)
+			out = append(out, gate.SignsBelow(below)...)
 		}
 	}
 	return append(out, gate.Signs(b.String())...)
@@ -833,7 +838,8 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 		b.WriteString(". They want their data deleted. A colleague deletes all we hold here right after your answer has left, so it may say that we do it now; what the law has us keep, such as invoices, stays that long")
 	}
 	fmt.Fprintf(&b, ". Now it is %s%s.\n\n%s", now().In(s.Config.Zone).Format("Monday, 2 January 2006, 15:04"), s.free(ctx), s.talkOf(ms, !alone))
-	if was := s.rewrites(ctx, r, ms); was != "" {
+	was := s.rewrites(ctx, r, ms)
+	if was != "" {
 		fmt.Fprintf(&b, "<Your answer that lies ready; what a colleague said since is about it>\n%s\n\nChange in it what they ask for and keep all else word for word, above all an apology and what we offered.\n", was)
 	}
 	user := ai.Msg{Role: "user", Text: b.String()}
@@ -870,7 +876,7 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 		tools = append(tools, tool[finishIn]("finish", "Closes the request without an answer: one more way to end. Only when a colleague's note says that nothing is to be written, or when what someone outside wrote changes nothing for a customer who has their answer."))
 	}
 	msgs := []ai.Msg{{Role: "system", Text: system + known + s.voice(h) + warning}, user}
-	at := strict(ctx) // it hears which facts stand nowhere
+	at := strict(ctx, was) // it hears which facts stand nowhere
 	for range 8 {
 		m, err := s.AI.Chat(ctx, ai.Req{What: "write", Msgs: msgs, Tools: tools})
 		if err != nil {
