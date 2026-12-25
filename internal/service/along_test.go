@@ -166,9 +166,9 @@ func TestItOffersToSendItAlong(t *testing.T) {
 	}
 	// Something else about the same topic waits for a yes: both do.
 	tell := "Was nicht passt, nehmen wir 60 Tage lang zurück."
-	w.ok(w.s.askToChange(w.s.auto(w.ctx), back, TopicChange{Topic: back.ID, Tell: &tell}, desk.Proposal{Kind: "keep", Title: "Soll ich mir das merken?", Why: "60 Tage"}))
+	w.ok(w.s.askToChange(w.s.auto(w.ctx), back, TopicChange{Topic: back.ID, Tell: &tell}, desk.Proposal{Kind: "keep", Why: "60 Tage"}))
 	hand("b@kunde.example")
-	if n, err := store.One[int](w.ctx, w.s.DB, `SELECT count(*) FROM proposal WHERE state='open' AND kind='keep'`); err != nil || n != 1 {
+	if n, err := store.One[int](w.ctx, w.s.DB, `SELECT count(*) FROM proposal WHERE state='open' AND kind='keep' AND title LIKE '%“ merken: Was nicht passt, nehmen wir 60 Tage lang zurück.%'`); err != nil || n != 1 {
 		t.Fatal(n, " cards to keep it", err)
 	}
 	l := offers()

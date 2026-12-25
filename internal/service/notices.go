@@ -96,6 +96,28 @@ var (
 	often = regexp.MustCompile(`(?i)\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)s\b|\b(mon|tues|wednes|thurs|fri|satur|sun)days\b|\b(jede[nrs]?|every)\b`)
 )
 
+// saidAlready names what customers read about the same days already.
+func (s *Service) saidAlready(ctx context.Context, in noticeIn) words.T {
+	from, to, err := s.holdsFor(in)
+	if err != nil {
+		return words.T{}
+	}
+	l, err := s.besideIt(ctx, Notice{ID: in.Notice, Starts: from, Ends: to})
+	if err != nil || len(l) == 0 {
+		return words.T{}
+	}
+	said := first(l[0].Text, 160)
+	return words.T{De: "Für diese Tage steht schon da: „" + said + "“ Dann lesen Kunden beides.", En: "For these days it says already: “" + said + "” Customers then read both."}
+}
+
+// besideIt are the other notices that hold on some of the same days.
+func (s *Service) besideIt(ctx context.Context, n Notice) ([]Notice, error) {
+	l, err := s.notices(ctx)
+	return slices.DeleteFunc(l, func(o Notice) bool {
+		return o.ID == n.ID || o.Ends != "" && o.Ends < n.Starts || n.Ends != "" && n.Ends < o.Starts
+	}), err
+}
+
 // dated is a day as one says it.
 func dated(at string) words.T {
 	d := store.Parse(at)
@@ -123,14 +145,13 @@ func (s *Service) noticeOps() {
 		})
 	// Reach: from its first day on every customer can read it on the page.
 	op.Add(s.R, op.Op{Name: "changeNotice", Kind: op.Reach, Counter: "endNotice", Does: words.T{De: "Kunden einen Hinweis geben", En: "Give customers a notice"}, Title: words.T{De: "Hinweis für Kunden", En: "A notice for customers"},
-		About: "Tells customers what holds for a while: closed for holidays, a delay, something broken. Customers hear of it from now on wherever it matters to them, with the days it holds, and the page where they ask shows it from a week before. It goes before what topics say, and ends by itself after its last day. Use it whenever someone names something with an end. Is there one on it already (listNotices)? Then change that one by its number."},
+		About: "Tells customers what holds for a while: closed days, a delay, something broken. It goes before what topics say, stands on the page where they ask from a week before, and ends by itself after its last day. Use it whenever something has an end; what stays goes into changeTopic. When there is one on it already (listNotices), change that one by its number."},
 		s.changeNotice,
 		op.Card(func(ctx context.Context, in noticeIn) (string, string) {
 			from, to, err := s.holdsFor(in)
 			if err != nil {
 				return "", ""
 			}
-			lang := who.From(ctx).Lang
 			a, b := dated(from), dated(to)
 			span := words.T{De: "ab " + a.De, En: "from " + a.En}
 			switch {
@@ -139,12 +160,13 @@ func (s *Service) noticeOps() {
 			case to != "":
 				span = words.T{De: a.De + " bis " + b.De, En: a.En + " to " + b.En}
 			}
-			return words.T{De: "Kunden sagen, " + span.De + ": " + first(in.Text, 160), En: "Tell customers, " + span.En + ": " + first(in.Text, 160)}.In(lang), ""
-		}), op.Reads(func(_ context.Context, in noticeIn) string {
+			return words.T{De: "Kunden sagen, " + span.De + ": " + first(in.Text, 160), En: "Tell customers, " + span.En + ": " + first(in.Text, 160)}.Both(), ""
+		}), op.Reads(func(ctx context.Context, in noticeIn) string {
+			also := s.saidAlready(ctx, in).In(who.From(ctx).Lang)
 			if first(in.Text, 160) == strings.TrimSpace(in.Text) {
-				return "" // the title says it all
+				return also // the title says the rest
 			}
-			return in.Text
+			return strings.TrimSpace(in.Text + "\n\n" + also)
 		}), op.Try(func(_ context.Context, in noticeIn) error {
 			_, _, err := s.holdsFor(in)
 			return err
@@ -169,7 +191,7 @@ func (s *Service) noticeOps() {
 			Notice int64 `json:"notice"`
 		}) (string, string) {
 			n, _ := s.notice(ctx, in.Notice)
-			return words.T{De: "Kunden nicht mehr sagen: " + first(n.Text, 160), En: "No longer tell customers: " + first(n.Text, 160)}.In(who.From(ctx).Lang), ""
+			return words.T{De: "Kunden nicht mehr sagen: " + first(n.Text, 160), En: "No longer tell customers: " + first(n.Text, 160)}.Both(), ""
 		}))
 }
 
@@ -204,10 +226,8 @@ func (s *Service) changeNotice(ctx context.Context, in noticeIn) (NoticeKept, er
 	if err := s.reckon(ctx, s.shutDays(n), in.Requests); err != nil {
 		return NoticeKept{}, err
 	}
-	l, err := s.notices(ctx)
-	return NoticeKept{n, slices.DeleteFunc(l, func(o Notice) bool {
-		return o.ID == n.ID || o.Ends != "" && o.Ends < n.Starts || n.Ends != "" && n.Ends < o.Starts
-	})}, err
+	l, err := s.besideIt(ctx, n)
+	return NoticeKept{n, l}, err
 }
 
 // holdsFor are the first and the last day a notice holds, or why it cannot be given like this.

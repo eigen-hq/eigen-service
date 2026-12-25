@@ -120,7 +120,7 @@ func onlySpelling(old, now string, names []string) (changed int, off string) {
 				return 0, "“" + w + "” is new"
 			}
 		}
-		if n := max(len([]rune(was)), len([]rune(is))); apart(was, is) > max(2, (n+2)/3) {
+		if n := max(len([]rune(was)), len([]rune(is))); slips(was, is) > max(2, (n+2)/3) {
 			return 0, "“" + first(strings.Join(r[0], " "), 60) + "” became “" + first(strings.Join(r[1], " "), 60) + "”"
 		}
 	}
@@ -180,8 +180,8 @@ func runs(a, b []string) (out [][2][]string) {
 	return out
 }
 
-// apart is how many slips lie between two words: a letter too many, too few, another one, or two swapped.
-func apart(a, b string) int {
+// slips is how many slips lie between two words: a letter too many, too few, another one, or two swapped.
+func slips(a, b string) int {
 	x, y := []rune(a), []rune(b)
 	d := make([][]int, len(x)+1)
 	for i := range d {

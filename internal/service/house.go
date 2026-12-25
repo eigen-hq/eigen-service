@@ -118,7 +118,7 @@ func (s *Service) houseOps() {
 		},
 		// What the company does proves facts in answers nobody reads, and the rest stands on the public page.
 		op.Card(func(ctx context.Context, _ HouseIn) (string, string) {
-			return words.T{De: "Ändern, wie wir antworten", En: "Change how we answer"}.In(who.From(ctx).Lang), ""
+			return words.T{De: "Ändern, wie wir antworten", En: "Change how we answer"}.Both(), ""
 		}), op.Reads(s.whatChanges), carries(s, func(in HouseIn) []int64 {
 			if in.Logo == nil {
 				return nil

@@ -172,7 +172,7 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 	if (t.Alone || t.Released) && c.Tell != nil {
 		// What a person confirmed for customers, only a person changes.
 		return s.act(ctx, "changeTopic", words.T{De: "Vorgeschlagen, etwas zu merken", En: "Suggested to keep something"}, func(ctx context.Context) error {
-			return s.askToChange(ctx, t, c, desk.Proposal{Kind: "keep", Title: words.T{De: "Soll ich mir das merken?", En: "Shall I keep this in mind?"}.Both(), Why: k.What})
+			return s.askToChange(ctx, t, c, desk.Proposal{Kind: "keep", Why: k.What})
 		})
 	}
 	return s.act(ctx, "changeTopic", words.T{De: "Dazugelernt", En: "Learned something"}, func(ctx context.Context) error {
@@ -226,7 +226,7 @@ func (s *Service) trust(ctx context.Context, r Request) error {
 	return s.act(ctx, "trustTopic", words.T{De: "Um Vertrauen gebeten", En: "Asked to be trusted"}, func(ctx context.Context) error {
 		_, err := s.Desk.Propose(ctx, desk.Proposal{Op: "trustTopic", Input: raw, Kind: "trustTopic", Ref: topicRef(t.ID), Rank: 10,
 			Title:   words.T{De: "Darf ich „" + t.Title + "“ allein beantworten?", En: "May I answer “" + t.Title + "” by myself?"}.Both(),
-			Why:     words.T{De: fmt.Sprintf("Die letzten %d Antworten dazu gingen unverändert raus.", n), En: fmt.Sprintf("The last %d answers on it went out unchanged.", n)}.Both(),
+			Why:     words.T{De: fmt.Sprintf("Die letzten %d Antworten dazu gingen unverändert raus. ", n), En: fmt.Sprintf("The last %d answers on it went out unchanged. ", n)}.Both() + s.record(ctx, t.ID).Both(),
 			Without: words.T{De: "Ich zeige dir weiter jede Antwort.", En: "I go on showing you each answer."}.Both()})
 		return err
 	})

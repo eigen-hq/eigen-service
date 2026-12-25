@@ -47,9 +47,48 @@ func (s *Service) work() {
 	s.Jobs.Every("catchUp", 5*time.Minute, s.catchUp)
 }
 
-// look has the agent take a (new) look at a request.
+// look has the agent take a (new) look at a request. What burns goes before what waits already.
 func (s *Service) look(ctx context.Context, id int64) error {
-	return s.Jobs.Add(ctx, "work", itoa(id), workJob{id}, time.Time{})
+	urgent, err := store.One[int](ctx, s.DB, `SELECT urgent FROM request WHERE id=?`, id)
+	if err != nil {
+		return err
+	}
+	return s.Jobs.Add(ctx, "work", itoa(id), workJob{id}, now().Add(-time.Duration(urgent)*time.Hour))
+}
+
+// The answer that lies ready stays at hand while a new one is written: with a model that hangs, nobody would have any.
+const (
+	soonBack  = 2 * time.Minute // where it is urgent
+	laterBack = 5 * time.Minute
+)
+
+// putBy takes everything about a request off the desk. An answer that lay ready only makes room for a while: the new
+// one takes its place, and if none comes it lies there again.
+func (s *Service) putBy(ctx context.Context, r Request) error {
+	back := laterBack
+	if rank(r) >= pressing {
+		back = soonBack
+	}
+	if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='later', until=? WHERE ref=? AND op='sendAnswer' AND state IN ('open','later','timed','failed')`, store.Time(now().Add(back)), ref(r.ID)); err != nil {
+		return err
+	}
+	_, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='gone', decided_at=? WHERE ref=? AND op<>'sendAnswer' AND state IN ('open','later','timed','failed')`, store.Now(), ref(r.ID))
+	return err
+}
+
+// layBack puts it there again at once: no new one comes for now.
+func (s *Service) layBack(ctx context.Context, r Request) error {
+	_, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='open', until='' WHERE ref=? AND op='sendAnswer' AND state='later' AND until<=?`, ref(r.ID), store.Time(now().Add(laterBack)))
+	return err
+}
+
+// saidAfter is what somebody here told the agent about a request after an answer was laid ready.
+func (s *Service) saidAfter(ctx context.Context, request int64, at string) (string, error) {
+	l, err := store.All[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='note' AND author='person' ORDER BY id DESC LIMIT 1`, request)
+	if err != nil || len(l) == 0 || !store.Parse(l[0].At).After(store.Parse(at)) {
+		return "", err
+	}
+	return first(l[0].Text, 160), nil
 }
 
 // catchUp goes over what was given up while no model answered, or while it refused what we ask: after
@@ -110,6 +149,9 @@ func (s *Service) workOn(ctx context.Context, in workJob) error {
 			set := store.Set{"state": You}
 			if ms, err := s.messages(ctx, r.ID); err == nil { // that something burns, its words say without a model
 				set["kinds"] = kindsOf(byWords(ms, r.ReadTo), r.Kinds)
+			}
+			if err := s.layBack(ctx, r); err != nil {
+				return err
 			}
 			return s.DB.Update(ctx, "request", r.ID, set)
 		}); e != nil {
@@ -467,6 +509,11 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 			if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
 				return err
 			}
+			if t, _ := set["topic"].(int64); x.Wave && t != 0 {
+				if err := s.counted(ctx, t); err != nil {
+					return err
+				}
+			}
 			c := store.Set{}
 			p, err := s.customer(ctx, r.Customer)
 			if err != nil {
@@ -568,7 +615,8 @@ func (s *Service) askAgain(ctx context.Context, topic int64, why words.T) error 
 	}
 	raw, _ := json.Marshal(map[string]any{"topic": t.ID})
 	_, err = s.Desk.Propose(ctx, desk.Proposal{Op: "trustTopic", Input: raw, Kind: "trustTopic", Ref: topicRef(t.ID), Rank: 15,
-		Title: words.T{De: "Bei „" + t.Title + "“ frage ich wieder", En: "I ask again about “" + t.Title + "”"}.Both(), Why: why.Both()})
+		Title: words.T{De: "Darf ich „" + t.Title + "“ wieder allein beantworten?", En: "May I answer “" + t.Title + "” by myself again?"}.Both(), Why: why.Both() + " " + s.record(ctx, t.ID).Both(),
+		Without: words.T{De: "Ich zeige dir weiter jede Antwort.", En: "I go on showing you each answer."}.Both()})
 	return err
 }
 

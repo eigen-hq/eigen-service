@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/eigen-hq/eigen-kit/store"
 )
@@ -50,12 +51,23 @@ var polite = map[string]bool{"frau": true, "herr": true, "herrn": true, "familie
 // just that one.
 func (s *Service) search(ctx context.Context, text string) (map[int64]hit, error) {
 	ids, err := s.find(ctx, "request", text, 300)
-	if err != nil || len(ids) == 0 {
+	if err != nil {
 		return nil, err
 	}
-	asked := slices.DeleteFunc(terms(text), func(w string) bool { return polite[w] })
-	if len(asked) == 0 {
-		asked = strings.Fields(strings.ToLower(text))
+	asked, short := slices.DeleteFunc(terms(text), func(w string) bool { return polite[w] }), tiny(text)
+	if len(asked)+len(short) == 0 { // someone looks for just such a word
+		short = strings.Fields(strings.ToLower(text))
+		short = short[:min(len(short), 6)]
+	}
+	for _, w := range short { // the index knows three letters and more
+		l, err := store.All[int64](ctx, s.DB, `SELECT id FROM x_find WHERE kind='request' AND instr(lower(text),?)>0 ORDER BY id DESC LIMIT 2000`, w)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, l...)
+	}
+	if len(ids) == 0 {
+		return nil, nil
 	}
 	number := func(w string) bool { return strings.ContainsFunc(w, unicode.IsDigit) }
 	type doc struct {
@@ -81,8 +93,14 @@ func (s *Service) search(ctx context.Context, text string) (map[int64]hit, error
 			}
 			h.fits += holds(low, w)
 		}
+		for _, w := range short {
+			if onItsOwn(low, w) {
+				h.fits++
+				exactly[d.ID]++
+			}
+		}
 		if h.fits > 0 {
-			h.found = lineOf(d.Text, asked)
+			h.found = lineOf(d.Text, append(slices.Clone(asked), short...))
 			out[d.ID] = h
 			best, exact = max(best, h.fits), max(exact, exactly[d.ID])
 		}
@@ -103,7 +121,11 @@ func lineOf(text string, asked []string) string {
 	for i, l := range lines {
 		low, n := strings.ToLower(l), 0.0
 		for _, w := range asked {
-			n += holds(low, w)
+			if utf8.RuneCountInString(w) > 2 {
+				n += holds(low, w)
+			} else if onItsOwn(low, w) {
+				n++
+			}
 		}
 		if n > best {
 			if best, at = n, strings.TrimSpace(l); i < 4 {

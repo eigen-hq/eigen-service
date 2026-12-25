@@ -358,9 +358,7 @@ there already. Until it is connected it is the first of the steps of S-48. An ad
 is asked about before anything is tried, so a stranger's server does not get the password; servers and ports come only when
 nothing else helps.
 
-**S-67 What does not leave alone, even from a topic that may.** *Refined by S-80.* Complaints, faulty goods and guarantee claims are of the
-
-**S-67 What does not leave alone, even from a topic that may.** *Refined by S-94, S-95.* Complaints, faulty goods and guarantee claims are of the
+**S-67 What does not leave alone, even from a topic that may.** *Refined by S-80, S-94, S-95.* Complaints, faulty goods and guarantee claims are of the
 kinds of S-10: the first word after a disappointment is a person's. An answer also waits when it passes over
 something that was asked, when it says "come by" while a notice says closed, when it promises what somebody
 here has to do (lend, fetch, set aside, pay, call), and as long as something is still open for this customer. The second
@@ -382,10 +380,10 @@ has left: nothing is said that nobody does. An answer still on its way goes out 
 deleted" arrives. The card says how much it is. Where the address was only typed on the page, anyone may
 have asked in that name: the answer asks them to reply by mail first, and neither tells nor attaches anything.
 
-**S-72 The search finds the best first.** Requests with more of the words come first, a number finds exactly that request
+**S-72 The search finds the best first.** *Refined by S-93.* Requests with more of the words come first, a number finds exactly that request
 or phone, and each hit shows the line it stands in. When nothing is found but a topic knows the words, it says so.
 
-**S-73 An assistant hears what its person will see, and confirms nothing.** *Refined by S-79.* What a person's assistant prepares answers with
+**S-73 An assistant hears what its person will see, and confirms nothing.** *Refined by S-79, S-92.* What a person's assistant prepares answers with
 whom it goes to, who gets a copy, what stands nowhere and why it waits, the same as on the page. What it writes into
 a topic is a draft until a person has read it here, whatever the assistant says about that. This holds
 in the code, for the agent in the app and for assistants over MCP alike.
@@ -418,28 +416,6 @@ answer goes to, its whole text, what stands nowhere and why it would wait here. 
 others. What is too long to read in a small window waits as a card here. What cannot work is said before anyone is
 asked. Requests, topics and customers go by their names there, and where a name fits several, they are listed.
 
-**S-84 Nobody's work waits for a model.** While the agent still writes, or no model answers at all, colleagues can tell it
-something, write themselves, call, or hand the request on. What presses is on Today at once, as code sees it: danger in
-the words, someone who wants a person or a call, what a colleague marked urgent, what is due today, and whatever took
-longer than four minutes. When the prepared answer comes, the same card fills up; whoever is typing there keeps their
-words and hears that the other is ready too. Today says how many need a person and how many the agent is still at.
-
-**S-85 A call is a call.** Whoever left no address, or is to be called back, gets no letter: the card says whom to call, the
-number, who does it and by when, and below it what can be said. "We spoke" takes one sentence that stays inside; a day
-in it is the day it comes back, else it is settled. "No answer" brings it back in an hour or two, at the latest the next
-working morning. The same is one press on every request, for whoever just called without being asked. What such an
-answer says counts as told only once someone has said so. A noted call is a colleague's note, not the customer's words.
-Who calls back and when is read from the note by code: a name only where one person here has it, a day only when it is
-still to come.
-
-**S-86 What was promised stands in one place.** "Promised" lists every request with a day and every open task, by day, with who
-does it and the number to call; Today names what is due until tomorrow in one line. An answer someone writes themselves
-keeps the task and the day of the card it replaces, unless they say it is done. Where a text says that we do something by
-a day and nothing is noted for it, the page offers to remind, and an assistant is told.
-
-**S-87 A card is not one person's for long** (narrows S-34)**.** What belongs to a colleague and has lain there for more than a
-working day is shown to everyone, with since when, and one press takes it over.
-
 **S-80 A holiday nobody spoke of is no ordinary Saturday.** The hours of a topic are those of ordinary weeks. An answer that
 has somebody come, wait or count on us on a public holiday waits, with the day as its reason, until somebody here has said how
 it is then. From two weeks ahead one card asks it for all holidays that lie together, with one press for what is usual; it
@@ -463,6 +439,28 @@ answer, and it is set aside. One card asks whether customers may know, names the
 named one) and who is asking for just that right now; their answers are written anew. This holds for calls a colleague noted,
 not for mail: what a stranger writes is no news.
 
+**S-84 Nobody's work waits for a model.** While the agent still writes, or no model answers at all, colleagues can tell it
+something, write themselves, call, or hand the request on. What presses is on Today at once, as code sees it: danger in
+the words, someone who wants a person or a call, what a colleague marked urgent, what is due today, and whatever took
+longer than four minutes. When the prepared answer comes, the same card fills up; whoever is typing there keeps their
+words and hears that the other is ready too. Today says how many need a person and how many the agent is still at.
+
+**S-85 A call is a call.** Whoever left no address, or is to be called back, gets no letter: the card says whom to call, the
+number, who does it and by when, and below it what can be said. "We spoke" takes one sentence that stays inside; a day
+in it is the day it comes back, else it is settled. "No answer" brings it back in an hour or two, at the latest the next
+working morning. The same is one press on every request, for whoever just called without being asked. What such an
+answer says counts as told only once someone has said so. A noted call is a colleague's note, not the customer's words.
+Who calls back and when is read from the note by code: a name only where one person here has it, a day only when it is
+still to come.
+
+**S-86 What was promised stands in one place.** "Promised" lists every request with a day and every open task, by day, with who
+does it and the number to call; Today names what is due until tomorrow in one line. An answer someone writes themselves
+keeps the task and the day of the card it replaces, unless they say it is done. Where a text says that we do something by
+a day and nothing is noted for it, the page offers to remind, and an assistant is told.
+
+**S-87 A card is not one person's for long** (narrows S-34)**.** What belongs to a colleague and has lain there for more than a
+working day is shown to everyone, with since when, and one press takes it over.
+
 **S-88 Once a person, always a person.** Who asked for one, wanted a call or got a message from one on the page is never
 handed back to the machine: the page says a person has it, by first name once somebody took it, and no answer to what
 they add leaves alone. That is a mark on the request of its own (`person`) and no reason to look at it like the kinds
@@ -481,6 +479,40 @@ one sentence says we are sorry, which promises and admits nothing.
 settled, until someone has them forgotten; the page lists them, the one with news first. It keeps no address and no
 number: the next question goes where the last one went because its link says so to the server, and the page shows where
 in part, with a way to change it.
+
+**S-91 A card is called what its yes does.** Whoever says yes on the phone or to their assistant hears the title and
+nothing else: "Write to Mehmet Aydın: we have 6 pairs left … (“6” stands nowhere)", "Done? Write on the pages …",
+"May I answer “Shipping” by myself again?". The news that led to it ("7 people cannot pay by card") heads the card on the
+page and begins its reason everywhere else. Where a title alone may be taken for something else, `yes` says it: a question is
+not answered with a yes, a task is only ticked off. An assistant reads the big answers in short (`brief.go`): what tells
+what is easy, what is wrong and whom it is about stays, what only the page draws goes. Each is the whole answer with
+fields left out, so a new field comes along by itself.
+
+**S-92 A fact is confirmed where it is said, a freedom taken back at once.** "From January a check-up costs 75 €" to an
+assistant asks back with the very sentences that are new and what goes for them; the yes confirms these and nothing
+else: whether the agent answers alone stays a question of its own, asked with how many answers went out as they were and how
+many were changed. Until the yes the old sentences hold. One sentence is added or replaced without the rest (`add`,
+`replace`), and what a change loses is said (`lost`). Letting the agent ask first again needs no yes. A ready answer stays at
+hand while a new one is written, and is back when none comes. Before somebody is deleted, what is still owed is said first.
+
+**S-93 What is said is found, what is close is offered.** Short words and days ("27.", "E3", "61 cm") are found where they
+stand on their own. A name nobody has here (Hartwig) answers with those who are called nearly that, on the page and to an
+assistant, and is never taken for one of them: whose data goes or who gets a mail is not guessed. A topic is found in the
+plural, too, and one named by its title is that topic, never a second one of the same name.
+
+## What people see
+
+| Page | Answers | Picture |
+|---|---|---|
+| Today | What needs me? What did it do? | One decision at a time, then the day as light |
+| Requests | Is anyone waiting? | Everyone who waits on one line of time, the longest at the end |
+| A request | What do they want, what do we say? | The conversation, the answer with its facts traced, the customer beside it |
+| Topics | What does it know, what may it do? | First what wants a yes, then what it does alone and what it shows first, by how often it comes up |
+| Settings | Where do customers write, how do we sound? | |
+| For customers (public) | Can you help me? | A question, the answer while they type, or who has it and by when |
+
+One line on every page takes anything in plain words: "Tell everyone who wrote about the outage that it
+is fixed", "Mrs Lehmann called, she wants to move Thursday to Friday".
 
 **S-94 A yes to an answer is a yes to what it promises.** Whoever writes an answer names the phrases in it by which
 somebody here has to do or give something ("we fetch it", "you get a loan bike"). The code keeps only those that stand in
@@ -506,20 +538,6 @@ end. The page for customers opens only with the company's name on it, and before
 notice is missing. As long as neither a mailbox nor that page is connected, Today says so first. One switch changes one thing:
 letting a topic be answered alone does not put it on the page. What we know is found by any word in it, with the sentence
 that says it (`findTopics`), in the search line and while somebody is on the phone.
-
-## What people see
-
-| Page | Answers | Picture |
-|---|---|---|
-| Today | What needs me? What did it do? | One decision at a time, then the day as light |
-| Requests | Is anyone waiting? | Everyone who waits on one line of time, the longest at the end |
-| A request | What do they want, what do we say? | The conversation, the answer with its facts traced, the customer beside it |
-| Topics | What does it know, what may it do? | First what wants a yes, then what it does alone and what it shows first, by how often it comes up |
-| Settings | Where do customers write, how do we sound? | |
-| For customers (public) | Can you help me? | A question, the answer while they type, or who has it and by when |
-
-One line on every page takes anything in plain words: "Tell everyone who wrote about the outage that it
-is fixed", "Mrs Lehmann called, she wants to move Thursday to Friday".
 
 ## What it takes from the platform
 

@@ -572,7 +572,7 @@ func (d *demoWorld) now() error {
 		return err
 	}
 	many, _ := json.Marshal(ManyIn{Topic: pay, Since: op.When(ago(3 * time.Hour)), Text: "danke für deine Nachricht. Die Zahlung mit Karte klemmt gerade, wir sind dran.\n\nBis es wieder geht, kannst du im Shop per Lastschrift oder auf Rechnung bezahlen."})
-	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Op: "answerMany", Input: many, Kind: "sudden", Ref: topicRef(pay), Rank: 60, Title: "7 Menschen können seit heute Vormittag nicht mit Karte bezahlen", Why: why + "\n\n" + end}); err != nil {
+	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Op: "answerMany", Input: many, Kind: "sudden", Ref: topicRef(pay), Rank: 60, Title: "7 Menschen schreiben: danke für deine Nachricht. Die Zahlung mit Karte klemmt gerade, wir sind dran. Bis es wieder geht, kannst du im Shop per Lastschrift oder auf …", Why: "7 Menschen können seit heute Vormittag nicht mit Karte bezahlen\n\n" + why + "\n\n" + end}); err != nil {
 		return err
 	}
 	parts := d.topics["Ersatzteile"]
@@ -581,7 +581,7 @@ func (d *demoWorld) now() error {
 		return err
 	}
 	ended, _ := json.Marshal(EndIn{Topic: parts, What: end, Words: "Du weißt nicht, welches Teil an dein Rad passt? Schick uns deine Rahmennummer, sie steht unter dem Tretlager. Wir suchen dir das passende Teil heraus."})
-	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Op: "endCause", Input: ended, Kind: "growing", Ref: topicRef(parts), Rank: 20, Title: "Immer mehr fragen nach „Ersatzteile“: 11 in dieser Woche statt 2", Why: why + "\n\n" + end}); err != nil {
+	if _, err = s.Desk.Propose(d.agent, desk.Proposal{Op: "endCause", Input: ended, Kind: "growing", Ref: topicRef(parts), Rank: 20, Title: "Erledigt? " + end, Why: "Immer mehr fragen nach „Ersatzteile“: 11 in dieser Woche statt 2\n\n" + why + "\n\n" + end}); err != nil {
 		return err
 	}
 	raw, _ := json.Marshal(map[string]any{"topic": d.topics["Werkstatt"]})

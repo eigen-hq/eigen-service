@@ -265,7 +265,9 @@ func (s *Service) notTaken(ctx context.Context, r Request, m Message, b Box, cau
 
 // lost brings an answer nobody got back to a person, with the reason.
 func (s *Service) lost(ctx context.Context, r Request, m Message, b Back) error {
-	raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Subject: r.Subject, Written: day(store.Parse(m.At).In(s.Config.Zone)), Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft})
+	// Where the right address is plain, one yes puts it right and sends the answer there.
+	a := Answer{Request: r.ID, Text: m.Text, To: b.Meant, Subject: r.Subject, Written: day(store.Parse(m.At).In(s.Config.Zone)), Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft}
+	raw, err := json.Marshal(a)
 	if err != nil {
 		return err
 	}
@@ -288,7 +290,7 @@ func (s *Service) lost(ctx context.Context, r Request, m Message, b Back) error 
 			weight = 10 // it stands on the page where they asked, too
 		}
 		_, err = s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r) + weight,
-			Title: words.T{De: "Antwort an " + r.Name + " kam nicht an", En: "The answer to " + r.Name + " did not arrive"}.Both(), Why: b.Says})
+			Title: s.written(ctx, r, a).Both(), Why: words.T{De: "Die letzte Antwort kam nicht an. ", En: "The last answer did not arrive. "}.Both() + b.Says})
 		return err
 	})
 }

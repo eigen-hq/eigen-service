@@ -42,6 +42,7 @@ type Topic struct {
 	At         string       `json:"at"`
 	ChangedAt  string       `json:"changedAt" db:"changed_at"`
 	Next       string       `json:"next,omitempty" db:"-" jsonschema:"what a person still has to do about what was just changed"`
+	Lost       []string     `json:"lost,omitempty" db:"-" jsonschema:"what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed"`
 }
 
 // out: a person said yes to its text going to customers without anyone reading each answer. Confirmed alone is not
@@ -73,7 +74,7 @@ type Topics struct {
 }
 
 type topicIn struct {
-	Topic int64 `json:"topic" jsonschema:"the topic's number"`
+	Topic int64 `json:"topic" also:"title" jsonschema:"the topic's number"`
 }
 
 // TopicChange changes what is given; without a topic it makes a new one.
@@ -81,12 +82,14 @@ type TopicChange struct {
 	Topic    int64    `json:"topic,omitempty" jsonschema:"the topic's number; left out, a new one is made"`
 	Title    *string  `json:"title,omitempty" jsonschema:"two or three words"`
 	Covers   *string  `json:"covers,omitempty" jsonschema:"which questions belong to it, in one sentence"`
-	Tell     *string  `json:"tell,omitempty" jsonschema:"all of what customers may be told, not only the new part"`
+	Tell     *string  `json:"tell,omitempty" jsonschema:"all that customers may be told; for one new sentence take add"`
+	Add      string   `json:"add,omitempty" jsonschema:"in place of tell: a sentence that comes in, the rest stays"`
+	Replace  string   `json:"replace,omitempty" jsonschema:"with add: the words that go for it, exactly as they stand in tell"`
 	How      *string  `json:"how,omitempty" jsonschema:"all of how we go about it here; never reaches a customer"`
 	Cause    *string  `json:"cause,omitempty" jsonschema:"what makes people ask this, and what would end it"`
-	Files    *[]int64 `json:"files,omitempty" jsonschema:"all files that go along with answers on it from now on, by number, not only the new one: a form, a manual, a size chart. They reach every customer who needs them, so nothing that belongs to one of them"`
-	Released *bool    `json:"released,omitempty" jsonschema:"a person here confirms what it tells customers"`
-	Learned  []News   `json:"learned,omitempty" jsonschema:"what is new in it and where that is from, when it was learned; usually left out"`
+	Files    *[]int64 `json:"files,omitempty" jsonschema:"all files that go along with answers on it, by number; for one more take sendAlong"`
+	Released *bool    `json:"released,omitempty" jsonschema:"true when the person says that this is right: they are asked once more, with the new sentences"`
+	Learned  []News   `json:"learned,omitempty" jsonschema:"where it was learned; usually left out"`
 }
 
 // News is one thing a topic learned.
@@ -119,7 +122,7 @@ func mayShow(t Topic) error {
 
 func (s *Service) topicOps() {
 	op.Add(s.R, op.Op{Name: "listTopics", Kind: op.Read, Title: words.T{De: "Themen ansehen", En: "See topics"},
-		About: "Everything customers ask about, the most asked first: what they are told, how we go about it, whether the agent answers alone, and how it goes. Use it to answer what we tell customers about something."},
+		About: "Everything customers ask about, the most asked first: what they are told, whether the agent answers alone, and how it goes. Use it to answer what we tell customers about something."},
 		func(ctx context.Context, _ app.None) (Topics, error) {
 			l, err := s.topics(ctx, 0)
 			return Topics{l}, err
@@ -128,7 +131,7 @@ func (s *Service) topicOps() {
 		About: "Which topics a few words stand in, the best first, each with the one sentence that says it. For a quick look, such as what something costs while a customer is on the phone."},
 		s.findTopics)
 	op.Add(s.R, op.Op{Name: "getTopic", Kind: op.Read, Title: words.T{De: "Thema ansehen", En: "See a topic"},
-		About: "One topic in full, with how it goes."},
+		About: "One topic in full: what customers are told, how we go about it, how it goes, and what was learned lately."},
 		func(ctx context.Context, in topicIn) (TopicWhole, error) {
 			l, err := s.topics(ctx, in.Topic)
 			if err != nil || len(l) == 0 {
@@ -139,16 +142,16 @@ func (s *Service) topicOps() {
 			return out, err
 		})
 	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Does: words.T{De: "Etwas merken", En: "Keep something in mind"}, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
-		About: "Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. While released is false, a person still has to confirm it on the topic's page: say so, with the link to it (next). Until then someone reads each answer that uses it."},
-		s.changeTopic, carries(s, func(in TopicChange) []int64 {
+		About: "Keeps a fact or a rule for all answers to come, in a new topic or one there is. Facts for customers go into tell (one new sentence: add), how colleagues handle it into how, what is always sent along into files. With released the person confirms the new sentences with a yes, and until then the old ones hold. While released is false in the answer, a person reads each answer that uses it, and someone still has to confirm it: say so, with the link (next)."},
+		s.changeTopic, op.Asks("Confirming what customers are told", s.confirms), op.Card(s.confirming), op.Reads(s.confirmed), op.Try(s.confirmable), op.Right(s.woven), carries(s, func(in TopicChange) []int64 {
 			if in.Files == nil {
 				return nil
 			}
 			return *in.Files
 		}))
 	// Reach: from then on answers leave the house without anyone reading them.
-	op.Add(s.R, op.Op{Name: "trustTopic", Kind: op.Reach, Title: words.T{De: "Allein antworten lassen", En: "Let it answer alone"},
-		About: "Lets the agent answer a topic by itself from now on. Only when the person says so for this topic. Some requests always go to a person all the same: law, personal data, cancellations, money back, danger."},
+	op.Add(s.R, op.Op{Name: "trustTopic", Kind: op.Reach, Counter: "askFirst", Title: words.T{De: "Allein antworten lassen", En: "Let it answer alone"},
+		About: "Lets the agent answer a topic by itself from now on, only when the person says so for this topic. That its facts are right is another thing: changeTopic with released. Law, personal data, cancellations, money back and danger still go to a person. askFirst takes it back at once."},
 		func(ctx context.Context, in topicIn) (Topic, error) {
 			t, err := s.topic(ctx, in.Topic)
 			if err != nil {
@@ -169,13 +172,17 @@ func (s *Service) topicOps() {
 			if err != nil {
 				return "", ""
 			}
-			return words.T{De: "Darf ich „" + t.Title + "“ allein beantworten?", En: "May I answer “" + t.Title + "” by myself?"}.In(who.From(ctx).Lang), topicRef(t.ID)
+			return words.T{De: "Darf ich „" + t.Title + "“ allein beantworten?", En: "May I answer “" + t.Title + "” by myself?"}.Both(), topicRef(t.ID)
 		}), op.Reads(func(ctx context.Context, in topicIn) string {
 			t, err := s.topic(ctx, in.Topic)
-			if err != nil || t.Released {
+			if err != nil {
 				return ""
 			}
-			return words.T{De: "Mit deinem Ja sagst du auch, dass das stimmt: „" + t.Tell + "“", En: "Your yes also says that this is right: “" + t.Tell + "”"}.In(who.From(ctx).Lang)
+			did := s.record(ctx, t.ID)
+			if !t.Released {
+				did = words.T{De: did.De + "\n\nMit deinem Ja sagst du auch, dass das stimmt: „" + t.Tell + "“", En: did.En + "\n\nYour yes also says that this is right: “" + t.Tell + "”"}
+			}
+			return did.In(who.From(ctx).Lang)
 		}), op.Try(func(ctx context.Context, in topicIn) error {
 			t, err := s.topic(ctx, in.Topic)
 			if err != nil {
@@ -184,7 +191,7 @@ func (s *Service) topicOps() {
 			return trustable(t)
 		}))
 	op.Add(s.R, op.Op{Name: "askFirst", Kind: op.Write, Does: words.T{De: "Wieder vorher fragen lassen", En: "Have it ask first again"}, Title: words.T{De: "Vorher fragen lassen", En: "Made it ask first"},
-		About: "Makes the agent ask a person again before each answer on a topic."},
+		About: "Makes the agent ask a person before each answer on a topic again, at once and without a yes. It is how trustTopic is taken back."},
 		func(ctx context.Context, in topicIn) (Topic, error) {
 			t, err := s.topic(ctx, in.Topic)
 			if err != nil {
@@ -210,7 +217,7 @@ func (s *Service) topicOps() {
 			if err != nil {
 				return "", ""
 			}
-			return words.T{De: "„" + t.Title + "“ auf der Kundenseite zeigen", En: "Show “" + t.Title + "” on the customers' page"}.In(who.From(ctx).Lang), topicRef(t.ID)
+			return words.T{De: "„" + t.Title + "“ auf der Kundenseite zeigen", En: "Show “" + t.Title + "” on the customers' page"}.Both(), topicRef(t.ID)
 		}), op.Reads(func(ctx context.Context, in topicIn) string {
 			t, _ := s.topic(ctx, in.Topic)
 			return t.Tell
@@ -327,8 +334,13 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 			return t, err
 		}
 	} else if in.Title == nil || strings.TrimSpace(*in.Title) == "" {
-		return t, fault.Bad("Wie soll das Thema heißen? | | Zwei oder drei Wörter genügen.", "What is the topic called? | | Two or three words are enough.")
+		return t, noTitle()
 	}
+	in, err := weave(t, in)
+	if err != nil {
+		return t, err
+	}
+	was := t.Tell
 	for k, v := range map[string]struct {
 		to  *string
 		now *string
@@ -367,7 +379,6 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 	if r, _ := set["released"].(bool); r {
 		set["released_by"] = me.Name
 	}
-	var err error
 	if in.Topic == 0 {
 		set["at"], set["origin"] = store.Now(), origin(ctx)
 		store.Note(ctx, "", t.Title)
@@ -391,7 +402,12 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 	if t, err = s.topic(ctx, t.ID); err == nil && !t.Released && t.Tell != "" && me.Via != who.Page {
 		t.Next = words.T{De: "Bestätigen, dass es stimmt: ", En: "Confirm that it is right: "}.In(me.Lang) + strings.TrimRight(s.Config.URL, "/") + "/to/" + topicRef(t.ID)
 	}
+	t.Lost = lost(was, t.Tell)
 	return t, err
+}
+
+func noTitle() *fault.Fault {
+	return fault.Bad("Wie soll das Thema heißen? | | Zwei oder drei Wörter genügen.", "What is the topic called? | | Two or three words are enough.")
 }
 
 type originKey struct{}

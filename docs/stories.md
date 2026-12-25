@@ -38,21 +38,30 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T29 | see which topics want my yes, and say "not yet" | |
 | T30 | choose how we sound with one tap, and take it back | |
 | T31 | tell someone that their data is deleted, and have the deletion ready beside it; tell nothing to an address somebody only typed | |
+| T32 | say once, before anyone asks, when we are there on the holidays that come | `zeit.spec.ts` |
+| T33 | write down a price that changes on a day, and see what is told until then and after | |
+| T34 | put right with everyone what was wrong in one answer, leave out whom I like, and get it back | |
+| T35 | note what a supplier says on the phone, and have those who ask for it told | |
 | T36 | note a call with who calls back, make it, and say in one sentence how it went | `anruf.spec.ts` |
 | T37 | see danger before the agent has read it, and keep what I am typing when its answer comes | |
 | T38 | see in the evening what we promised, who does it and whom to call | |
 | T39 | read over what went out by itself | |
 | T40 | have the slips taken out of my own words, or have them changed, and get them back | |
 | T41 | note a second call while the first is half written, and one without a name; make one of two about the same order | |
-| T32 | say once, before anyone asks, when we are there on the holidays that come | `zeit.spec.ts` |
-| T33 | write down a price that changes on a day, and see what is told until then and after | |
-| T34 | put right with everyone what was wrong in one answer, leave out whom I like, and get it back | |
-| T35 | note what a supplier says on the phone, and have those who ask for it told | |
 | T42 | see what an answer promises in our name before I send it | `leitung.spec.ts` |
 | T43 | read in one place what it never does alone, and add words of our own | |
 | T44 | have whoever wants to be deleted hear it from us first, with only what is true | |
 | T45 | be asked on the first day who our mail is with, not for its servers; hear while nobody can reach us, and open the page for customers with our name on it | |
 | T46 | find what we tell people about something by any word of it, also with somebody on the phone; look at the example as each of its people | |
+
+## With one's own assistant
+
+| | As someone who never opens the app but asks their own assistant, I want to | |
+|---|---|---|
+| A1 | hear what waits in the words of what a yes does, and say yes to exactly that | `assist.spec.ts` |
+| A2 | change a price in one sentence, hear what goes for it, and confirm it there and then | |
+| A3 | hear what was answered without me today, have a wrong one put right, and take that freedom back with a word | |
+| A4 | find somebody whose name I only half remember, and hear what is still owed before they are deleted | |
 
 ## Their customers
 

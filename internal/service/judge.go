@@ -46,7 +46,7 @@ type judgeIn struct {
 
 func (s *Service) judgeOps() {
 	op.Add(s.R, op.Op{Name: "judgeAnswer", Kind: op.Write, Does: words.T{De: "Antwort gegenlesen", En: "Read an answer over"}, Title: words.T{De: "Antwort gegengelesen", En: "Read an answer over"},
-		About: "Says for a person whether an answer the agent gave by itself was right. When it was not, the agent asks before each answer on that topic again, learns what the person says, and writes the customer a correction if they want that. Only with the person's own verdict, never your own."},
+		About: "Says for a person whether an answer the agent gave by itself was right; the last ones stand in getToday under lately. When it was not, the agent asks before each answer on that topic again, learns what the person says, and writes the customer a correction if they want that. Only with the person's own verdict, never your own."},
 		s.judge)
 }
 

@@ -8,23 +8,77 @@ import (
 	"strings"
 
 	"github.com/eigen-hq/eigen-kit/app"
+	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
 )
 
 // What there is about a customer. From it the kit makes what the law gives everybody: a copy of it all
 // (exportPerson), a look at what would go, and the deleting itself (forgetPerson).
 
-const personRef = "customer/12, with the customer's number from getRequest or findRequests"
+const personRef = "the customer's name, mail address or number (customer/12)"
 
 func customerRef(id int64) string { return "customer/" + itoa(id) }
 
+// customerMeant is the customer somebody means: by number, however it is written, by name or by mail address.
+func (s *Service) customerMeant(ctx context.Context, at string) (int64, error) {
+	return s.customerCalled(ctx, strings.TrimPrefix(strings.TrimSpace(at), "person/"))
+}
+
+// careful adds to the deleting of the kit what this app knows: what is still owed to them is read before the yes, and
+// a letter nobody can send is said before anyone is asked.
+func (s *Service) careful() {
+	type whom struct {
+		Ref  string   `json:"ref"`
+		Keep []string `json:"keep,omitempty"`
+		Tell bool     `json:"tell,omitempty"`
+	}
+	byNumber := op.Right(func(ctx context.Context, in whom) whom {
+		if id, err := s.customerMeant(ctx, in.Ref); err == nil {
+			in.Ref = customerRef(id)
+		}
+		return in
+	})
+	for _, name := range []string{"lookAtForgetting", "forgetPerson", "exportPerson"} {
+		if o := s.R.Get(name); o != nil {
+			byNumber(o)
+		}
+	}
+	o := s.R.Get("forgetPerson")
+	if o == nil {
+		return
+	}
+	op.Try(func(ctx context.Context, in whom) error {
+		p, err := s.somebody(ctx, in.Ref)
+		if err != nil || !in.Tell || p.Mail != "" && s.Cell.Post != nil {
+			return err
+		}
+		return fault.New(409, "no-way-to-tell", "Eine Antwort an "+p.Name+" kann ich nicht schicken. | Es gibt keine Mailadresse, oder hier geht keine Mail raus. Gelöscht ist nichts. | Lösch ohne tell, und gib den Text aus letter auf einem anderen Weg weiter.",
+			"I cannot send "+p.Name+" an answer. | There is no mail address, or no mail leaves here. Nothing is deleted. | Delete without tell, and pass on the text in letter another way.").Then("lookAtForgetting")
+	})(o)
+	op.Reads(func(ctx context.Context, in whom) string { return s.firstOf(ctx, in.Ref).In(who.From(ctx).Lang) })(o)
+}
+
+// firstOf is what is better done before somebody is deleted, as one reads it before the yes.
+func (s *Service) firstOf(ctx context.Context, at string) (out words.T) {
+	p, err := s.somebody(ctx, at)
+	if err != nil {
+		return out
+	}
+	for _, f := range p.First {
+		out.De, out.En = strings.TrimSpace(out.De+" "+f.De), strings.TrimSpace(out.En+" "+f.En)
+	}
+	return out
+}
+
 func (s *Service) somebody(ctx context.Context, at string) (app.Somebody, error) {
-	kind, id := split(at)
-	if kind != "customer" {
-		return app.Somebody{}, store.ErrNone
+	id, err := s.customerMeant(ctx, at)
+	if err != nil {
+		return app.Somebody{}, err
 	}
 	c, err := s.customer(ctx, id)
 	if err != nil {
@@ -58,7 +112,7 @@ func (s *Service) somebody(ctx context.Context, at string) (app.Somebody, error)
 		}
 		return words.T{De: sie, En: en}
 	}
-	out := app.Somebody{Name: c.Called(), Mail: c.Email, Lang: reads(c.Lang), Du: du, Words: g.words, Refs: g.refs,
+	out := app.Somebody{Name: c.Called(), Mail: c.Email, Lang: reads(c.Lang), Du: du, Words: g.words, Refs: append(g.refs, customerRef(c.ID)),
 		For:  words.T{De: "Um Anfragen zu beantworten.", En: "To answer requests."},
 		From: you("Aus dem, was du uns geschrieben oder gesagt hast, und aus dem, was wir dazu notiert haben.", "Aus dem, was Sie uns geschrieben oder gesagt haben, und aus dem, was wir dazu notiert haben.", "From what you wrote or told us, and from what we noted about it."),
 		Seen: words.T{De: "Alle bei uns, die Anfragen beantworten. Eine KI liest mit und bereitet die Antworten vor.", En: "Everybody here who answers requests. An AI reads along and prepares the answers."},
@@ -184,17 +238,14 @@ func (s *Service) everyWord(ctx context.Context, c Customer, ids []int64) (out [
 
 // beforehand is what is better done before somebody is deleted.
 func (s *Service) beforehand(ctx context.Context, c Customer, rs []Request) (out []words.T, err error) {
-	name, mails, typed, proved := c.Called(), false, "", false
-	var open, due []string
+	name, open, mails, typed, proved := c.Called(), []Request{}, false, "", false
 	for _, r := range rs {
 		mails = mails || r.Channel == ByMail
-		switch {
-		case r.Joined != 0:
+		if r.Joined != 0 {
 			continue
-		case (r.State == You || r.State == Working) && !lawful(r):
-			open = append(open, "„"+orElse(r.Gist, r.Subject)+"“")
-		case r.State == Waiting && r.DueAt != "" && r.Asks == "" && !lawful(r):
-			due = append(due, "„"+orElse(words.Read(r.DueWhy, s.Lang()), r.Gist)+"“")
+		}
+		if (r.State == You || r.State == Working) && !lawful(r) {
+			open = append(open, r)
 		}
 		ms, err := s.messages(ctx, r.ID)
 		if err != nil {
@@ -212,20 +263,53 @@ func (s *Service) beforehand(ctx context.Context, c Customer, rs []Request) (out
 		at, form := strings.CutPrefix(typed, byForm)
 		out = append(out, unproved(name, at, form))
 	}
-	list := func(l []string) string { return strings.Join(l[:min(3, len(l))], ", ") }
-	switch {
-	case len(open) == 1:
-		out = append(out, words.T{De: "Eine Anfrage wartet noch auf eine Antwort: " + open[0] + ". Danach kommt keine mehr an.", En: "One request still waits for an answer: " + open[0] + ". After this none arrives any more."})
-	case len(open) > 1:
-		out = append(out, words.T{De: fmt.Sprintf("%d Anfragen warten noch auf eine Antwort: %s. Danach kommt keine mehr an.", len(open), list(open)), En: fmt.Sprintf("%d requests still wait for an answer: %s. After this none arrives any more.", len(open), list(open))})
+	var which []string
+	for _, r := range open[:min(3, len(open))] {
+		which = append(which, "#"+itoa(r.ID)+" „"+first(orElse(r.Gist, r.Subject), 120)+"“")
 	}
-	if len(due) > 0 {
-		out = append(out, words.T{De: "Versprochen ist noch: " + list(due) + ". Auch das geht mit.", En: "Still promised: " + list(due) + ". That goes, too."})
+	list := strings.Join(which, ", ")
+	switch n := len(open); {
+	case n == 1:
+		out = append(out, words.T{De: "Eine Anfrage wartet noch auf eine Antwort: " + list + ". Danach kommt keine mehr an.", En: "One request still waits for an answer: " + list + ". After this none arrives any more."})
+	case n > 1:
+		out = append(out, words.T{De: fmt.Sprintf("%d Anfragen warten noch auf eine Antwort: %s. Danach kommt keine mehr an.", n, list), En: fmt.Sprintf("%d requests still wait for an answer: %s. After this none arrives any more.", n, list)})
 	}
+	more, err := s.promised(ctx, rs)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, more...)
 	if mails {
 		out = append(out, words.T{De: "Die Mails selbst liegen auch im Postfach, und dort lösche ich nichts. Sucht dort nach " + c.Email + " und löscht sie von Hand.", En: "The mails themselves are in the mailbox, too, and I delete nothing there. Look for " + c.Email + " there and delete them by hand."})
 	}
 	return out, nil
+}
+
+// promised is what is owed to them beside an answer: money back, a task for one of us, a day we named.
+func (s *Service) promised(ctx context.Context, rs []Request) (out []words.T, err error) {
+	for _, r := range rs {
+		if r.Joined != 0 || lawful(r) || r.State == Done || r.State == Aside {
+			continue
+		}
+		at := "#" + itoa(r.ID)
+		if slices.Contains(r.Kinds, gate.Money) {
+			out = append(out, words.T{De: "In " + at + " geht es um Geld zurück. Ist es gezahlt?", En: at + " is about money back. Has it been paid?"})
+		}
+		if r.DueAt != "" {
+			on, what := dated(r.DueAt), func(lang string) string { return orElse(strings.TrimRight(words.Read(r.DueWhy, lang), "."), r.Gist) }
+			out = append(out, words.T{De: "Versprochen bis " + on.De + ": " + what("de") + " (" + at + ").", En: "Promised by " + on.En + ": " + what("en") + " (" + at + ")."})
+		}
+	}
+	var ids []int64
+	for _, r := range rs {
+		ids = append(ids, r.ID)
+	}
+	l, err := store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE state IN ('open','later') AND kind IN ('todo','handover') AND (ref IN (SELECT 'todo/'||id FROM message WHERE request IN (`+numbers(ids)+`)) OR ref IN (SELECT 'request/'||id FROM request WHERE id IN (`+numbers(ids)+`))) ORDER BY id`)
+	for _, p := range l {
+		what := strings.TrimRight(p.Title, ".")
+		out = append(out, words.T{De: "Noch zu tun: " + words.Read(what, "de") + ".", En: "Still to be done: " + words.Read(what, "en") + "."})
+	}
+	return out, err
 }
 
 // lastWords sends what is still on its way: "we have deleted it all" mostly is when somebody presses this.

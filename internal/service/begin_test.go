@@ -72,9 +72,7 @@ func TestWeWriteFirst(t *testing.T) {
 	if x.Request.State != You || x.Request.WaitsSince == "" || len(x.Cards) != 1 || x.Check.First || strings.Contains(heard, "nobody has asked us anything") {
 		t.Fatalf("their answer: %+v, check %+v", x.Request, x.Check)
 	}
-	found := do[struct {
-		Customers []Known `json:"customers"`
-	}](w, "findCustomers", map[string]any{"text": "klein"}).Customers
+	found := do[Customers](w, "findCustomers", map[string]any{"text": "klein"}).Customers
 	if len(found) != 1 || found[0].Email != "mara@kunde.example" || found[0].Open != 1001 {
 		t.Errorf("found %+v", found)
 	}

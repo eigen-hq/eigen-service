@@ -28,7 +28,7 @@ const (
 
 // AlongIn is one file more that goes with a topic.
 type AlongIn struct {
-	Topic int64 `json:"topic"`
+	Topic int64 `json:"topic" also:"title"`
 	File  int64 `json:"file" jsonschema:"its number"`
 }
 

@@ -85,7 +85,7 @@ func (s *Service) sourceOps() {
 			return Sources{l, n}, err
 		})
 	op.Add(s.R, op.Op{Name: "readDocument", Kind: op.Write, Rare: true, Does: words.T{De: "Dokument lesen", En: "Read a document"}, Title: words.T{De: "Dokument gelesen", En: "Read a document"},
-		About: "Reads a document the company has, such as a price list, its terms or a page of questions and answers, and writes topics from it. Takes a minute or two. A person confirms each new topic, and what they confirmed before changes only with their yes. Use it when someone hands over a document to learn from."},
+		About: "Writes topics from a document the company has: a price list, its terms, questions and answers. Takes a minute or two. A person confirms each new topic, and what they confirmed before changes only with their yes."},
 		s.readDocument, carries(s, func(in documentIn) []int64 { return some(in.File) }))
 	op.Add(s.R, op.Op{Name: "forgetSource", Kind: op.Final, Rare: true, Does: words.T{De: "Dokument löschen", En: "Delete a document"}, Title: words.T{De: "Dokument gelöscht", En: "Deleted a document"},
 		About: "Deletes a document that was read, for good. The topics written from it stay."},
@@ -95,7 +95,7 @@ func (s *Service) sourceOps() {
 			if err != nil {
 				return "", ""
 			}
-			return words.T{De: "„" + x.Name + "“ löschen", En: "Delete “" + x.Name + "”"}.In(who.From(ctx).Lang), ""
+			return words.T{De: "„" + x.Name + "“ löschen", En: "Delete “" + x.Name + "”"}.Both(), ""
 		}))
 }
 
@@ -283,8 +283,7 @@ func parted(text string, most int) []string {
 // suggest lays a change of a confirmed topic before a person, with what is new in it.
 func (s *Service) suggest(ctx context.Context, x Source, t Topic, c TopicChange, news string) error {
 	return s.askToChange(ctx, t, c, desk.Proposal{Kind: "renew",
-		Title: words.T{De: "Soll ich „" + t.Title + "“ ändern?", En: "Shall I change “" + t.Title + "”?"}.Both(),
-		Why:   words.T{De: "Das ist neu in „" + x.Name + "“: ", En: "This is new in “" + x.Name + "”: "}.Both() + strings.TrimSpace(news)})
+		Why: words.T{De: "Das ist neu in „" + x.Name + "“: ", En: "This is new in “" + x.Name + "”: "}.Both() + strings.TrimSpace(news)})
 }
 
 // askToChange lays a change of a confirmed topic before a person. One topic, one thing to decide: what was
@@ -313,6 +312,7 @@ func (s *Service) askToChange(ctx context.Context, t Topic, c TopicChange, p des
 	if p.Input, err = json.Marshal(c); err != nil {
 		return err
 	}
+	p.Title = keeps(t, c).Both()
 	p.Op, p.Ref, p.Rank = "changeTopic", topicRef(t.ID), 5
 	if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='gone', decided_at=? WHERE ref=? AND op=? AND state='later'`, store.Now(), p.Ref, p.Op); err != nil {
 		return err

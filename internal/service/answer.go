@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"html"
 	"maps"
 	"path/filepath"
@@ -43,27 +42,27 @@ const (
 type Answer struct {
 	Request int64   `json:"request"`
 	Text    string  `json:"text" jsonschema:"the whole answer as the customer reads it, from the greeting on, without closing words and name: those are added"`
-	To      string  `json:"to,omitempty" jsonschema:"another mail address of theirs, where the one we have leads nowhere; it is kept"`
+	To      string  `json:"to,omitempty" jsonschema:"their right address, where the one we have leads nowhere: it is kept from then on"`
 	Subject string  `json:"subject,omitempty" jsonschema:"only where we write first (channel us): the mail's subject"`
 	Topics  []int64 `json:"topics,omitempty" jsonschema:"the topics its facts come from"`
 	Files   []int64 `json:"files,omitempty" jsonschema:"files to send along, by number"`
 	// "Today" in it is the day it was written on.
-	Written string `json:"written,omitempty" jsonschema:"the day the text was written, set by itself (2026-01-31)"`
+	Written string `json:"written,omitempty" jsonschema:"the day the text was written; set by itself"`
 	Leaves  string `json:"leaves,omitempty" jsonschema:"for checkAnswer: when it is to leave, if not now (RFC 3339)"`
 	// A promise becomes a day on which the request comes back.
-	Promise    string `json:"promise,omitempty" jsonschema:"what the answer promises to do later, in a few words; empty when it promises nothing"`
+	Promise    string `json:"promise,omitempty" jsonschema:"what it promises we do later, in a few words"`
 	PromiseDay op.Day `json:"promiseDay,omitempty" jsonschema:"by which day"`
-	Draft      string `json:"draft,omitempty" jsonschema:"what the agent had written; leave it as it is"`
-	Ours       string `json:"ours,omitempty" jsonschema:"what the agent's text says in the company's language, where it is in another one; leave it as it is"`
+	Draft      string `json:"draft,omitempty" jsonschema:"set by itself: what the agent had written"`
+	Ours       string `json:"ours,omitempty" jsonschema:"set by itself: the same in the company's language"`
 	Private    bool   `json:"private,omitempty" jsonschema:"only to the customer, not to those they copied in"`
-	Before     string `json:"before,omitempty" jsonschema:"what a colleague should know or look at before this answer leaves; the customer never sees it"`
-	Besides    string `json:"besides,omitempty" jsonschema:"what a colleague has to do beside this answer; the customer never sees it, and it stays on the list until it is done"`
+	Before     string `json:"before,omitempty" jsonschema:"what a colleague should look at before it leaves; the customer never sees it"`
+	Besides    string `json:"besides,omitempty" jsonschema:"what a colleague has to do beside it: stays on the list until it is done; the customer never sees it"`
 	// Doubts are what the second look did not find anywhere.
-	Doubts  []string `json:"doubts,omitempty" jsonschema:"what the second look found nowhere; leave it as it is"`
-	Unasked []string `json:"unasked,omitempty" jsonschema:"what the second look says it passes over; leave it as it is"`
-	Inner   bool     `json:"inner,omitempty" jsonschema:"the agent wrote it knowing how we go about things; leave it as it is"`
+	Doubts  []string `json:"doubts,omitempty" jsonschema:"set by itself: what stands nowhere"`
+	Unasked []string `json:"unasked,omitempty" jsonschema:"set by itself: what it passes over"`
+	Inner   bool     `json:"inner,omitempty" jsonschema:"set by itself"`
 	Settled bool     `json:"settled,omitempty" jsonschema:"in a text of one's own: what was promised or was still to be done before is done with it. Left out, that stays"`
-	Vows    []string `json:"vows,omitempty" jsonschema:"what it promises that one of us has to keep, in its own words; leave it as it is"`
+	Vows    []string `json:"vows,omitempty" jsonschema:"set by itself: what it promises that one of us has to keep"`
 }
 
 // Sent is what became of an answer.
@@ -96,31 +95,17 @@ type Checked struct {
 
 func (s *Service) answerOps() {
 	op.Add(s.R, op.Op{Name: "prepareAnswer", Kind: op.Write, Does: words.T{De: "Antwort schreiben", En: "Write an answer"}, Title: words.T{De: "Antwort geschrieben", En: "Wrote an answer"},
-		About: "Lays an answer to a customer ready. Every price, date, number and link in it is looked up in the topics named and in the conversation; it says what stands nowhere. A person decides on it, or it leaves by itself where the topic allows that."},
+		About: "Lays an answer you wrote ready: a colleague decides on it, or it leaves by itself where its topic allows that. It says which price, date, number or link in it stands nowhere. When the person beside you decides themselves, take sendAnswer."},
 		s.prepareAnswer)
 	op.Add(s.R, op.Op{Name: "sendAnswer", Kind: op.Reach, Counter: "recallAnswer", Does: words.T{De: "Antwort senden", En: "Send an answer"}, Title: words.T{De: "Antwort gesendet", En: "Sent an answer"},
-		About: "Sends an answer to the customer, from the address they wrote to."},
+		About: "Sends a customer this answer word for word, once the person has seen it and said yes; what in it stands nowhere is said there. Use it when the words are known, or to change a text that lies ready. One that lies ready as it should be: acceptProposal. To have the agent write it: tellAgent."},
 		func(ctx context.Context, in Answer) (Sent, error) { return s.send(ctx, in, false) },
 		op.Card(func(ctx context.Context, in Answer) (string, string) {
 			r, err := s.request(ctx, in.Request)
 			if err != nil {
 				return "", ""
 			}
-			// A yes sends it there, with these: whoever says it has to read that first.
-			to := words.T{De: "Antwort an " + r.Name, En: "Answer to " + r.Name}
-			if in.To != "" && !strings.EqualFold(in.To, r.Email) {
-				to.De, to.En = to.De+" an die neue Adresse "+in.To, to.En+" at the new address "+in.To
-			}
-			var with []string
-			for _, id := range in.Files {
-				if f, err := s.Files.Get(ctx, id); err == nil {
-					with = append(with, f.Name)
-				}
-			}
-			if len(with) > 0 {
-				to.De, to.En = to.De+", mit "+strings.Join(with, ", "), to.En+", with "+strings.Join(with, ", ")
-			}
-			return to.In(who.From(ctx).Lang), ref(r.ID)
+			return s.written(ctx, r, in).Both(), ref(r.ID)
 		}), op.Reads(s.readAnswer), op.Try(func(ctx context.Context, in Answer) error {
 			r, err := s.request(ctx, in.Request)
 			if err != nil {
@@ -142,7 +127,7 @@ func (s *Service) answerOps() {
 		About: "Takes back an answer, or a word in the meantime, that has not left yet. An answer lies ready again as it was."},
 		s.recall)
 	op.Add(s.R, op.Op{Name: "checkAnswer", Kind: op.Read, Title: words.T{De: "Antwort prüfen", En: "Check an answer"},
-		About: "Looks up where each fact of a text would come from, before it is sent."},
+		About: "Looks up where each fact of a text comes from and what stands nowhere, without sending anything. sendAnswer and prepareAnswer do that too."},
 		func(ctx context.Context, in Answer) (Checked, error) {
 			c, err := s.check(ctx, in)
 			if err != nil {
@@ -151,14 +136,14 @@ func (s *Service) answerOps() {
 			return *c, nil
 		})
 	op.Add(s.R, op.Op{Name: "sendWord", Kind: op.Reach, Counter: "recallAnswer", Does: words.T{De: "Schon mal Bescheid geben", En: "Send word in the meantime"}, Title: words.T{De: "Schon mal Bescheid gegeben", En: "Sent word in the meantime"},
-		About: "Writes to a customer at once while a colleague still has to do or find out something: that it is here, who looks at it, what to do until then. It is no answer, the request stays open. A card with a question or a task may hold a text for it (meanwhile)."},
+		About: "Writes to a customer at once that their request is here and who looks at it, while a colleague still has to do or find out something. It is no answer: the request stays open. A card with a question or a task may hold a text for it (meanwhile)."},
 		s.sendWord,
 		op.Card(func(ctx context.Context, in wordIn) (string, string) {
 			r, err := s.request(ctx, in.Request)
 			if err != nil {
 				return "", ""
 			}
-			return words.T{De: r.Name + " schon mal Bescheid geben, an " + r.Email, En: "Send " + r.Name + " word in the meantime, to " + r.Email}.In(who.From(ctx).Lang), ref(r.ID)
+			return words.T{De: r.Name + " schon mal Bescheid geben, an " + r.Email, En: "Send " + r.Name + " word in the meantime, to " + r.Email}.Both(), ref(r.ID)
 		}), op.Reads(func(ctx context.Context, in wordIn) string { return also(ctx, in.Text, in.Ours) }),
 		op.Try(func(ctx context.Context, in wordIn) error {
 			r, err := s.request(ctx, in.Request)
@@ -168,15 +153,19 @@ func (s *Service) answerOps() {
 			return mayHear(r, in.Text)
 		}))
 	op.Add(s.R, op.Op{Name: "tellAgent", Kind: op.Write, Does: words.T{De: "Sagen, was zu tun ist", En: "Say what to do"}, Title: words.T{De: "Gesagt, was zu tun ist", En: "Said what to do"},
-		About: "Tells the agent of this app something about a request, in plain words: what to answer, what was done, what it asked for. It writes the answer anew with it, and asks whether the same holds for requests like it."},
+		About: "Tells the agent of this app, in plain words, what to answer, what was done, or what should be different. It writes the answer anew, which takes about a minute, and a person reads that one again; it also learns from it for requests like it. When the person gave the wording, sendAnswer is quicker."},
 		s.tellAgent, carries(s, func(in TellIn) []int64 { return in.Files }))
 	op.Add(s.R, op.Op{Name: "answerMany", Kind: op.Reach, Counter: "recallMany", Does: words.T{De: "Vielen dasselbe schreiben", En: "Write the same to many"}, Title: words.T{De: "Vielen geschrieben", En: "Wrote to many"},
-		About: "Writes the same news to everyone of several open requests, each with their name, in their own request. For an outage that is over or a delay everyone waits on. Find the requests first."},
+		About: "Writes the same news to everyone of several open requests, each with their name, in their own request: an outage is over, a delay everyone waits on. Take their numbers from findRequests, or name the topic."},
 		s.answerMany,
 		op.Card(func(ctx context.Context, in ManyIn) (string, string) {
 			ids, _ := s.many(ctx, in)
-			n := len(ids)
-			return words.T{De: fmt.Sprintf("%d Menschen dasselbe schreiben", n), En: fmt.Sprintf("Write the same to %d people", n)}.In(who.From(ctx).Lang), ""
+			if len(ids) == 1 {
+				if r, err := s.request(ctx, ids[0]); err == nil {
+					return s.writes(ctx, r, Answer{Text: in.Text}, nil).Both(), ""
+				}
+			}
+			return toAll(len(ids), in.Text).Both(), ""
 		}), op.Reads(func(_ context.Context, in ManyIn) string { return in.Text }), op.Try(func(ctx context.Context, in ManyIn) error {
 			_, err := s.toMany(ctx, in)
 			return err
@@ -271,7 +260,15 @@ func (s *Service) checkCard(ctx context.Context, p desk.Proposal) (*Checked, err
 	if err := json.Unmarshal(p.Input, &a); err != nil {
 		return nil, err
 	}
-	return s.check(ctx, a)
+	c, err := s.check(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	said, err := s.saidAfter(ctx, a.Request, p.At)
+	if said != "" {
+		c.Holds = append([]gate.Reason{{Code: "older", Says: words.T{De: "Sie ist noch von vorher. Seitdem hieß es hier: „" + said + "“", En: "It is from before. Since then someone here said: “" + said + "”"}.In(who.From(ctx).Lang)}}, c.Holds...)
+	}
+	return c, err
 }
 
 func (s *Service) check(ctx context.Context, a Answer) (*Checked, error) {
@@ -706,7 +703,7 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 		set["subject"], set["gist"] = a.Subject, a.Subject
 	}
 	p, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r),
-		Title: titled(r).Both(), Why: out.Holds[0].Says})
+		Title: s.writes(ctx, r, a, c).Both(), Why: about(r, out.Holds[0].Says)})
 	if err != nil {
 		return out, err
 	}
@@ -1005,13 +1002,14 @@ func (s *Service) recall(ctx context.Context, in struct {
 		if err != nil {
 			return err
 		}
-		raw, err := json.Marshal(Answer{Request: r.ID, Text: m.Text, Written: day(store.Parse(m.At).In(s.Config.Zone)), Subject: r.Subject, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft, Ours: m.Ours, Private: len(m.Cc) == 0, Promise: r.DueWhy, PromiseDay: op.Day(r.DueAt), Besides: besides})
+		a := Answer{Request: r.ID, Text: m.Text, Written: day(store.Parse(m.At).In(s.Config.Zone)), Subject: r.Subject, Topics: m.Topics, Files: m.FileIDs, Draft: m.Draft, Ours: m.Ours, Private: len(m.Cc) == 0, Promise: r.DueWhy, PromiseDay: op.Day(r.DueAt), Besides: besides}
+		raw, err := json.Marshal(a)
 		if err != nil {
 			return err
 		}
 		note(ctx, r)
 		if _, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r),
-			Title: titled(r).Both(), Why: words.T{De: "Du hast sie zurückgeholt.", En: "You recalled it."}.Both()}); err != nil {
+			Title: s.written(ctx, r, a).Both(), Why: about(r, words.T{De: "Du hast sie zurückgeholt.", En: "You recalled it."}.Both())}); err != nil {
 			return err
 		}
 		set["state"] = You
@@ -1289,7 +1287,7 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 	if err := s.heard(ctx, r, in.Text, in.Files, strings.TrimSpace(in.Draft)); err != nil {
 		return r, err
 	}
-	if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
+	if err := s.putBy(ctx, r); err != nil {
 		return r, err
 	}
 	set := store.Set{"state": Working, "why": "", "done_at": "", "last_at": store.Now()}
@@ -1329,7 +1327,7 @@ func (s *Service) heard(ctx context.Context, r Request, text string, files []int
 // ManyIn is one answer for many.
 type ManyIn struct {
 	Requests []int64 `json:"requests,omitempty" jsonschema:"the requests' numbers"`
-	Topic    int64   `json:"topic,omitempty" jsonschema:"in place of numbers: everyone who waits for an answer on this topic"`
+	Topic    int64   `json:"topic,omitempty" also:"title" jsonschema:"in place of numbers: everyone who waits for an answer on this topic"`
 	Since    op.When `json:"since,omitempty" jsonschema:"with topic: only those who wrote since then"`
 	Wave     bool    `json:"wave,omitempty" jsonschema:"with topic: only those who write because of what makes many write right now"`
 	Text     string  `json:"text" jsonschema:"what everyone reads, after a greeting with their name, which is added"`

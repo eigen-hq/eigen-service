@@ -69,10 +69,10 @@ func (s *Service) boxOps() {
 		op.Card(func(ctx context.Context, in cellBoxIn) (string, string) {
 			as := ""
 			if in.Name != "" {
-				as = words.T{De: ", unter dem Namen „" + first(in.Name, 80) + "“", En: ", under the name “" + first(in.Name, 80) + "”"}.In(who.From(ctx).Lang)
+				as = words.T{De: ", unter dem Namen „" + first(in.Name, 80) + "“", En: ", under the name “" + first(in.Name, 80) + "”"}.Both()
 			}
 			return words.T{De: "Postfach „" + first(in.Address, 80) + "“ verbinden: Alle hier lesen es dann, und Antworten gehen von dort raus" + as,
-				En: "Connect the mailbox “" + first(in.Address, 80) + "”: everyone here reads it then, and answers leave from it" + as}.In(who.From(ctx).Lang), ""
+				En: "Connect the mailbox “" + first(in.Address, 80) + "”: everyone here reads it then, and answers leave from it" + as}.Both(), ""
 		}))
 	op.Add(s.R, op.Op{Name: "connectBox", Kind: op.Write, Admin: true, Closed: words.T{De: "Ein Passwort gibst nur du selbst ein.", En: "Only you type a password."}.En, Does: words.T{De: "Postfach verbinden", En: "Connect a mailbox"}, Title: words.T{De: "Postfach verbunden", En: "Connected a mailbox"},
 		About: "Connects a mailbox with any other provider, with its address and password. The servers are found by themselves where the provider names them."},
@@ -93,7 +93,7 @@ func (s *Service) boxOps() {
 			Name string `json:"name"`
 		}) (string, string) {
 			b, _ := s.box(ctx, in.Box)
-			return words.T{De: "Mails von " + b.Address + " tragen den Namen „" + first(in.Name, 80) + "“", En: "Mail from " + b.Address + " carries the name “" + first(in.Name, 80) + "”"}.In(who.From(ctx).Lang), ""
+			return words.T{De: "Mails von " + b.Address + " tragen den Namen „" + first(in.Name, 80) + "“", En: "Mail from " + b.Address + " carries the name “" + first(in.Name, 80) + "”"}.Both(), ""
 		}))
 	// Reach: from then on nobody here hears of what customers write there.
 	op.Add(s.R, op.Op{Name: "disconnectBox", Kind: op.Reach, Admin: true, Rare: true, Does: words.T{De: "Postfach trennen", En: "Disconnect a mailbox"}, Title: words.T{De: "Postfach getrennt", En: "Disconnected a mailbox"},
@@ -121,7 +121,7 @@ func (s *Service) boxOps() {
 			Box int64 `json:"box"`
 		}) (string, string) {
 			b, _ := s.box(ctx, in.Box)
-			return words.T{De: "Das Postfach " + b.Address + " nicht mehr lesen", En: "No longer read the mailbox " + b.Address}.In(who.From(ctx).Lang), ""
+			return words.T{De: "Das Postfach " + b.Address + " nicht mehr lesen", En: "No longer read the mailbox " + b.Address}.Both(), ""
 		}))
 }
 

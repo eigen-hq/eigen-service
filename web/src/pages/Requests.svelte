@@ -9,7 +9,7 @@
   import { untrack } from "svelte";
   import Begin from "../Begin.svelte";
   import Call from "../Call.svelte";
-  import { api, backAt, first, keyOf, live, needs, since, unproved, type Decision, type Request } from "../api.ts";
+  import { api, backAt, first, keyOf, live, needs, news, since, unproved, type Decision, type Request } from "../api.ts";
   import { unsent } from "../kept.ts";
   import { stays } from "../stays.svelte.ts";
 
@@ -38,14 +38,14 @@
   $effect(() => () => clearTimeout(typed));
   // What was read says what it was read for: the headline speaks of that, not of the letters just typed.
   const weekAgo = () => new Date(Date.now() - 7 * 864e5).toLocaleDateString("sv"); // as the numbers on Today count
-  type Read = { requests: Request[]; total: number; topic?: { id: number; title: string }; q: string; show: Show };
+  type Read = { requests: Request[]; total: number; near?: { customer: number; name: string }[]; topic?: { id: number; title: string }; q: string; show: Show };
   const read = async (): Promise<Read> => {
     const of = { q, show };
     const l = q ? api.findRequests({ text: q, limit }) : show === "us" ? api.findRequests({ waits: true, limit: 200 }) : show === "upset" ? api.findRequests({ upset: true, since: weekAgo(), limit }) : show === "due" ? api.findRequests({ due: true, limit: 200 }) : show === "alone" ? api.findRequests({ alone: true, limit }) : api.findRequests({ state: show === "them" ? "waiting" : show, limit });
     return { ...(await l), ...of };
   };
   const list = stays(() => `requests${location.search}`, data(read, live));
-  const all = $derived(list.value?.requests ?? []), of = $derived(list.value ?? { q, show, total: 0, topic: undefined });
+  const all = $derived(list.value?.requests ?? []), of = $derived(list.value ?? { q, show, total: 0, near: undefined, topic: undefined });
   const waits = $derived(!of.q && of.show === "us" ? all.filter((r) => r.waitsSince) : []);
 
   // What needs a word from a person says which one. And who writes because of
@@ -145,7 +145,7 @@
       <div class="dots" bind:clientWidth={wide} style:height="{height}px">
         {#each dots as d (d.i.key)}
           {#if d.also.length}{@const l = [d.i, ...d.also]}<button type="button" class="crowd plus" class:hot={l.some((i) => i.crowd || alarm(i.r))} style:left="{d.x}%" style:bottom="{d.row * 40}px" title={l.slice(0, 12).map((i) => i.r.name).join(", ")} aria-label={t(`${people(l)} weitere, zu ihnen in der Liste`, `${people(l)} more, to them in the list`)} onclick={() => show1(l.at(-1)!.r)}>+{people(l)}</button>
-          {:else if d.i.crowd}<a href="/?card={d.i.key}" class="hot crowd" style:left="{d.x}%" style:bottom="{d.row * 40}px" title="{d.i.crowd.card.title}, {since(d.r.waitsSince!)}">{d.i.more.length}</a>
+          {:else if d.i.crowd}<a href="/?card={d.i.key}" class="hot crowd" style:left="{d.x}%" style:bottom="{d.row * 40}px" title="{news(d.i.crowd)}, {since(d.r.waitsSince!)}">{d.i.more.length}</a>
           {:else}<a href="/requests/{d.r.id}" class:hot={alarm(d.r)} style:left="{d.x}%" style:bottom="{d.row * 40}px" title="{d.r.name}, {since(d.r.waitsSince!)}: {d.r.gist}"><Avatar name={d.r.name} size={34} /></a>{/if}
         {/each}
       </div>
@@ -157,7 +157,8 @@
   {:else if !list.value}<div class="wait" style:height="320px"></div>
   {:else if !all.length}
     <section class="card">
-      {#if of.q && of.topic}{@const topic = of.topic}<Empty mood="think" title={t("Das hat noch niemand gefragt.", "Nobody has asked this yet.")} text={t(`Im Thema „${topic.title}“ steht etwas dazu.`, `The topic “${topic.title}” says something about it.`)}><a class="b l" href="/topics/{topic.id}">{t("Zum Thema", "To the topic")}</a></Empty>
+      {#if of.q && of.near?.length}<Empty mood="think" title={t(`„${of.q}“ finde ich nicht.`, `I do not find “${of.q}”.`)} text={t("Meinst du vielleicht:", "Do you mean, perhaps:")}>{#each of.near as x (x.customer)}<button class="b l" onclick={() => ((text = x.name), lead(show, x.name))}>{x.name}</button>{/each}</Empty>
+      {:else if of.q && of.topic}{@const topic = of.topic}<Empty mood="think" title={t("Das hat noch niemand gefragt.", "Nobody has asked this yet.")} text={t(`Im Thema „${topic.title}“ steht etwas dazu.`, `The topic “${topic.title}” says something about it.`)}><a class="b l" href="/topics/{topic.id}">{t("Zum Thema", "To the topic")}</a></Empty>
       {:else if of.q}<Empty mood="think" title={t("Dazu finde ich nichts.", "I find nothing for this.")} text={t("Versuch es mit einem Namen, einer Adresse oder einem anderen Wort.", "Try a name, an address or another word.")} />
       {:else if of.show === "due"}<Empty mood="happy" title={t("Alles gehalten.", "All kept.")} text={t("Was ihr zusagt, etwa einen Rückruf oder eine Lieferung, steht hier nach Tagen.", "What you promise, such as a call back or a delivery, stands here by day.")} />
       {:else if of.show === "us"}<Empty mood="happy" title={t("Alle haben eine Antwort.", "Everyone has an answer.")} text={t("Neue Anfragen erscheinen hier von selbst.", "New requests appear here by themselves.")} />
@@ -195,7 +196,7 @@
               {@const on = open.includes(i.key)}
               <div class="row many">
                 <span class="crowd">{i.more.length}</span>
-                <a class="mid" href="/?card={i.key}" data-row><span class="cut b1">{i.crowd.card.title}</span><small class="cut">{t(`${i.more[0]!.name}, ${i.more[1]!.name}${i.more.length > 2 ? ` und ${num(i.more.length - 2)} mehr` : ""}. Eine Antwort für alle.`, `${i.more[0]!.name}, ${i.more[1]!.name}${i.more.length > 2 ? ` and ${num(i.more.length - 2)} more` : ""}. One answer for all.`)}</small></a>
+                <a class="mid" href="/?card={i.key}" data-row><span class="cut b1">{news(i.crowd)}</span><small class="cut">{t(`${i.more[0]!.name}, ${i.more[1]!.name}${i.more.length > 2 ? ` und ${num(i.more.length - 2)} mehr` : ""}. Eine Antwort für alle.`, `${i.more[0]!.name}, ${i.more[1]!.name}${i.more.length > 2 ? ` and ${num(i.more.length - 2)} more` : ""}. One answer for all.`)}</small></a>
                 <button class="b sm" aria-expanded={on} onclick={() => (open = on ? open.filter((k) => k !== i.key) : [...open, i.key])} aria-label={on ? t("Zuklappen", "Close") : t("Einzeln zeigen", "Show one by one")}><span class="far">{on ? t("Zuklappen", "Close") : t("Einzeln", "One by one")}</span><span class="fold" class:on><Icon name="caret" size={14} /></span></button>
                 <span class="when small mute">{since(i.r.waitsSince || i.r.lastAt)}</span>
               </div>

@@ -354,13 +354,20 @@ func TestATalkIsNotARelease(t *testing.T) {
 
 	// A topic it answers alone waits for a look, one it does not is read with each answer.
 	w.ctx = chat
-	if got := do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping + " Rechnung 4711 ist offen.", "released": true}); got.Released || !got.Alone {
+	if got := do[Laid](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping + " Rechnung 4711 ist offen.", "released": true}); !got.Waits {
+		t.Fatalf("%+v", got)
+	}
+	if got := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); strings.Contains(got.Tell, "4711") || !got.Alone {
+		t.Fatalf("%+v", got)
+	}
+	do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping + " Rechnung 4711 ist offen."})
+	if got := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); got.Released || !got.Alone {
 		t.Fatalf("%+v", got)
 	}
 	w.ctx = page
 	do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping})
 	raw, _ := json.Marshal(map[string]any{"topic": ship.ID, "tell": shipping + " Auch nach Basel."})
-	p, err := w.s.Desk.Propose(w.ctx, desk.Proposal{Op: "changeTopic", Input: raw, Kind: "keep", Ref: topicRef(ship.ID), Title: "Soll ich mir das merken?"})
+	p, err := w.s.Desk.Propose(w.ctx, desk.Proposal{Op: "changeTopic", Input: raw, Kind: "keep", Ref: topicRef(ship.ID), Title: "Zu „Versand“ merken: Ab 80 € frei."})
 	w.ok(err)
 	w.ctx = chat
 	do[any](w, "acceptProposal", map[string]any{"id": p.ID, "changes": map[string]any{"tell": shipping + " Rechnung 4711 ist offen."}})
@@ -368,7 +375,10 @@ func TestATalkIsNotARelease(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	do[Topic](w, "askFirst", map[string]any{"topic": ship.ID})
-	if got := do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping, "released": true}); got.Released || !got.Shown {
+	if got := do[Laid](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping, "released": true}); !got.Waits {
+		t.Fatalf("%+v", got)
+	}
+	if got := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); got.Released || !got.Shown {
 		t.Fatalf("customers would read on the page what nobody here has read: %+v", got)
 	}
 	do[Topic](w, "hideTopic", map[string]any{"topic": ship.ID})
@@ -635,6 +645,10 @@ func TestAnAnswerThatComesBack(t *testing.T) {
 	}
 	if _, err := op.Call[Sent](w.ctx, w.s.R, "sendAnswer", Answer{Request: id, Text: "Ab 80 €."}); err == nil {
 		t.Fatal("it left for an address that does not exist")
+	}
+	// Whoever only puts the address right hears that one yes does both.
+	if f := (aide{w}).refuses("with-the-answer", "changeAddress", addressIn{Customer: x.Customer.ID, Email: "lena@gmail.com"}); f.Op != "acceptProposal" {
+		t.Fatalf("%+v", f)
 	}
 	w.sent(id, "Ab 80 €.", "lena@gmail.com")
 	if x = w.only(); x.Customer.Email != "lena@gmail.com" || x.Request.State != Waiting || len(x.Cards) != 0 {

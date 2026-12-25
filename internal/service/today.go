@@ -115,17 +115,19 @@ type Today struct {
 
 // Sent1 is one answer in the list of what it did.
 type Sent1 struct {
+	Message int64  `json:"message" jsonschema:"for judgeAnswer"`
 	Request int64  `json:"request"`
 	Name    string `json:"name"`
 	Gist    string `json:"gist"`
 	Topic   string `json:"topic"`
 	Happy   int    `json:"happy"`
 	At      string `json:"at"`
+	Text    string `json:"-" db:"text"`
 }
 
 func (s *Service) todayOps() {
 	op.Add(s.R, op.Op{Name: "getToday", Kind: op.Read, Title: words.T{De: "Heute ansehen", En: "See today"},
-		About: "What needs a person now, the weightiest first, who waits for an answer, and what the agent did by itself. Use it for: what is there to do, is anyone waiting, what did you do."},
+		About: "Start here: what needs a person now, the weightiest first, with what a yes would do and send, who waits, and what the agent answered by itself (lately) with its words. Use it for: what is there to do, is anyone waiting, what did you do, did you write anything wrong. It says more than listWaiting and listProposals."},
 		func(ctx context.Context, _ app.None) (Today, error) { return s.today(ctx) })
 }
 
@@ -297,7 +299,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		return out, err
 	}
 	out.Waiting, out.Longest = w.N, w.Since
-	if out.Working, err = s.list(ctx, `WHERE r.state='working' ORDER BY r.last_at LIMIT 20`); err != nil {
+	if out.Working, err = s.list(ctx, `WHERE r.state='working' ORDER BY r.urgent DESC, r.last_at LIMIT 20`); err != nil {
 		return out, err
 	}
 	if out.Writing, err = store.One[int](ctx, s.DB, `SELECT count(*) FROM request WHERE state='working'`); err != nil {
@@ -324,7 +326,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 	if out.Days, err = s.days(ctx, midnight); err != nil {
 		return out, err
 	}
-	if out.Lately, err = store.All[Sent1](ctx, s.DB, `SELECT r.id AS request, CASE WHEN c.name<>'' THEN c.name ELSE c.email END AS name, r.gist, coalesce(t.title,'') AS topic, r.happy, m.at FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic
+	if out.Lately, err = store.All[Sent1](ctx, s.DB, `SELECT m.id AS message, r.id AS request, CASE WHEN c.name<>'' THEN c.name ELSE c.email END AS name, r.gist, coalesce(t.title,'') AS topic, r.happy, m.at, m.text FROM message m JOIN request r ON r.id=m.request JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic
 		WHERE m.dir='out' AND m.author='agent' AND m.state='sent' AND m.at>=? ORDER BY m.at DESC, m.id DESC LIMIT 60`, store.Time(now().AddDate(0, 0, -1))); err != nil {
 		return out, err
 	}

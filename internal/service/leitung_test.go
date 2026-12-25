@@ -24,7 +24,7 @@ func TestTheyHearItBeforeTheyGo(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	look := do[app.Forgetting](w, "lookAtForgetting", whose(rosa))
-	if s := strings.Join(look.First, "\n"); look.Letter != nil || len(look.Stays) != 1 || !strings.Contains(s, "wartet noch auf eine Antwort: „Meine Bestellung ist da") || strings.Contains(s, "nur eingetippt") {
+	if s := strings.Join(look.First, "\n"); look.Letter != nil || len(look.Stays) != 1 || !strings.Contains(s, "wartet noch auf eine Antwort: #") || !strings.Contains(s, "„Meine Bestellung ist da") || strings.Contains(s, "nur eingetippt") {
 		t.Fatalf("%+v", look)
 	}
 	// An assistant gets no page with the answer below it: it hears that nobody was told.

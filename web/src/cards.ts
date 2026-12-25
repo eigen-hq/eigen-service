@@ -19,6 +19,7 @@ export const looks: Record<string, Look> = {
   tellWhoWaits: { card: Words, yes: { de: "Ja, sag Bescheid", en: "Yes, tell them" }, did: { de: "Gut. Wer länger wartet, hört es von mir.", en: "Good. Whoever waits longer hears it from me." } },
   keep: { card: Words, yes: { de: "Ja, merk dir das", en: "Yes, keep it" }, did: { de: "Gemerkt.", en: "Kept in mind." } },
   renew: { card: Words, yes: { de: "Ja, ändern", en: "Yes, change it" }, did: { de: "Geändert. Gilt ab der nächsten Antwort.", en: "Changed. It counts from the next answer on." } },
+  changeTopic: { card: Words, yes: { de: "Ja, das stimmt", en: "Yes, that is right" }, did: { de: "Gut, das gilt ab jetzt.", en: "Good, that counts from now on." } },
   growing: { yes: { de: "Ist gemacht", en: "It is done" }, did: { de: "Gut. In zwei Wochen sage ich dir, ob weniger fragen.", en: "Good. In two weeks I'll tell you whether fewer people ask." } },
   forgetAfter: { card: Words, yes: { de: "Ja, so aufbewahren", en: "Yes, keep it like that" }, did: { de: "Gut, danach richte ich mich.", en: "Good, I go by that." } },
 };

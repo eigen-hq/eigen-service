@@ -27,6 +27,8 @@ func (s *Service) short(ctx context.Context, p desk.Proposal) app.Short {
 		out.Yes = words.T{De: "Ist gemacht", En: "It is done"}
 	case "renew":
 		out.Yes, out.No = words.T{De: "Ja, ändern", En: "Yes, change it"}, words.T{De: "Nein, so lassen", En: "No, leave it"}
+	case "changeTopic":
+		out.Yes, out.No = words.T{De: "Ja, das stimmt", En: "Yes, that is right"}, words.T{De: "Nein", En: "No"}
 	case "askOutside":
 		out.Yes, out.No = words.T{De: "Ja, frag nach", En: "Yes, ask them"}, words.T{De: "Nein", En: "No"}
 	case "along":
@@ -85,7 +87,7 @@ func (s *Service) waiting(ctx context.Context) ([]app.Waiting, error) {
 			why = words.T{De: "Ich schreibe die Antwort noch. Du musst nicht darauf warten.", En: "I am still writing the answer. You need not wait for it."}
 		}
 		out = append(out, app.Waiting{Ref: ref(r.ID), Urgent: rank(r) >= pressing, Due: r.DueAt, At: cmp.Or(r.WaitsSince, r.LastAt),
-			Title: titled(r).In(me.Lang),
+			Title: bareTitle(r).In(me.Lang),
 			Why:   why.In(me.Lang)})
 	}
 	// Until someone confirms it, nothing about these leaves without them.

@@ -109,7 +109,7 @@ type Request struct {
 
 const requests = `SELECT r.id, r.customer, c.name, c.email, c.phone, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds, r.person,
   r.urgent, r.urgent_why, r.urgent_by, r.lang, r.owner, r.owner_at, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, coalesce((SELECT title FROM proposal WHERE kind='todo' AND state IN ('open','later') AND ref IN (SELECT 'todo/'||id FROM message WHERE request=r.id) ORDER BY id LIMIT 1),'') AS todo,
-  coalesce((SELECT by_name FROM message WHERE request=r.id AND author='person' AND id>coalesce((SELECT max(id) FROM message WHERE request=r.id AND dir='in'),0) ORDER BY id DESC LIMIT 1),'') AS said, r.asks, r.waits_since, coalesce((SELECT max(until) FROM proposal WHERE ref='request/'||r.id AND state='later'),'') AS later, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
+  coalesce((SELECT by_name FROM message WHERE request=r.id AND author='person' AND id>coalesce((SELECT max(id) FROM message WHERE request=r.id AND dir='in'),0) ORDER BY id DESC LIMIT 1),'') AS said, r.asks, r.waits_since, CASE r.state WHEN 'working' THEN '' ELSE coalesce((SELECT max(until) FROM proposal WHERE ref='request/'||r.id AND state='later'),'') END AS later, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
   FROM request r JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic LEFT JOIN kit_person p ON p.sub=r.owner
   LEFT JOIN request o ON o.id=r.maybe AND o.customer=r.customer AND o.state IN ('working','you','waiting') `
 
@@ -264,17 +264,6 @@ func ref(id int64) string { return fmt.Sprintf("request/%d", id) }
 
 // note names a request in the log.
 func note(ctx context.Context, r Request) { store.Note(ctx, ref(r.ID), r.Name) }
-
-// titled is what a prepared answer is called, also where only its title shows.
-func titled(r Request) words.T {
-	if r.Channel == ByUs && r.AnsweredAt == "" {
-		return words.T{De: "Nachricht an " + r.Name + ": " + r.Gist, En: "Message to " + r.Name + ": " + r.Gist}
-	}
-	if r.Call && r.Email == "" {
-		return words.T{De: "Anruf bei " + r.Name + ": " + r.Gist, En: "Call " + r.Name + ": " + r.Gist}
-	}
-	return words.T{De: "Antwort an " + r.Name + ": " + r.Gist, En: "Answer to " + r.Name + ": " + r.Gist}
-}
 
 // cards are the open steps, about one thing (then also what has its yes for later) or (ref empty) all
 // of them, the weightiest first. One that was to happen later and did not work is open again.

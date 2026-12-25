@@ -200,12 +200,17 @@ func sentences(text string) []string {
 		switch {
 		case c == '\n':
 			cut(i)
-		case strings.ContainsRune(".!?", c) && i+2 < len(r) && r[i+1] == ' ' && unicode.IsUpper(r[i+2]) && (i < 2 || r[i-2] != ' ' || !unicode.IsLetter(r[i-1])):
+		case strings.ContainsRune(".!?", c) && i+2 < len(r) && r[i+1] == ' ' && unicode.IsUpper(r[i+2]) && (i < 2 || r[i-2] != ' ' || !unicode.IsLetter(r[i-1])) && !dayOfMonth(r[:i], r[i+2:]):
 			cut(i + 1)
 		}
 	}
 	cut(len(r))
 	return out
+}
+
+// dayOfMonth: the dot in "1. Januar" ends no sentence.
+func dayOfMonth(before, after []rune) bool {
+	return len(before) > 0 && unicode.IsDigit(before[len(before)-1]) && slices.ContainsFunc(months, func(m string) bool { return strings.HasPrefix(string(after[:min(len(after), 10)]), m) })
 }
 
 // served counts that an answer on the page was enough. It keeps the topic and the day, nothing else.
