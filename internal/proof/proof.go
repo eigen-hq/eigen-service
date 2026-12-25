@@ -162,7 +162,17 @@ func Check(answer string, sources []Source) []Fact {
 		return s.at
 	}
 	out := []Fact{}
-	for _, c := range find(answer) {
+	found := find(answer)
+	for _, x := range unsaid(answer, found) {
+		for _, c := range find(x.full) {
+			if slices.ContainsFunc(idx, func(s *index) bool { _, ok := holds(c.needs, look(s)); return ok && !s.Said }) {
+				for _, i := range x.at {
+					found[i].needs = c.needs
+				}
+			}
+		}
+	}
+	for _, c := range found {
 		if c.kind == "" {
 			continue // only counts in a source
 		}
@@ -182,6 +192,33 @@ func Check(answer string, sources []Source) []Fact {
 		out = append(out, f)
 	}
 	return sums(answer, out)
+}
+
+var reInstead = rx(`(?:nicht|statt|anstatt|not|instead of|rather than)\s(?:mehr |nur |only |bis |um |until |at )?((?:[€$£]\s?)?\d+(?:[.,]\d+)?(?:\s?(?:bis|to|–|-)\s?\d+(?:[.,]\d+)?)?)\s?(?:[.,;:!?)]|$)`)
+
+// meant is a number without its unit, which stands before it: at are its claims, full is what it says.
+type meant struct {
+	at   []int
+	full string
+}
+
+// unsaid finds what an answer puts right without saying the unit again: "5 bis 7 Werktage und nicht 2 bis 4".
+func unsaid(answer string, found []claim) (out []meant) {
+	for _, m := range reInstead.FindAllStringSubmatchIndex(answer, -1) {
+		x, unit := meant{full: answer[m[2]:m[3]]}, ""
+		for i, c := range found {
+			t := answer[c.from:c.to]
+			if c.from >= m[2] && c.to <= m[3] {
+				x.at = append(x.at, i)
+			} else if n := strings.LastIndexAny(t, "0123456789"); c.to <= m[2] && (c.kind == "span" || c.kind == "money" || c.kind == "time" || c.kind == "percent") && len(sentence(answer, c.from, c.to)) == len(sentence(answer, m[2], m[3])) {
+				unit = t[n+1:]
+			}
+		}
+		if x.full += unit; unit != "" && len(x.at) > 0 {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // sums lets an answer add up what it names: two inspections at 69 € are 138 €, and with 14.90 € for the

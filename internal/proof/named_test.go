@@ -47,3 +47,48 @@ func TestSpans(t *testing.T) {
 		}
 	}
 }
+
+// The customer asks about "am 27. und 28.", the answer says "28. Dezember": that day is theirs, and no other one is.
+func TestADayInOtherWords(t *testing.T) {
+	friday := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+	for _, x := range []struct{ said, answer, want string }{
+		{"Habt ihr am 27. und 28. auf?", "Am 27. und 28. Dezember haben wir zu.", "28. Dezember said"},
+		{"Habt ihr am 27. und 28. auf?", "Am 29. Dezember haben wir offen.", "29. Dezember open"},
+		{"Geht es morgen?", "Am 26. Dezember ist zu.", "26. Dezember said"},
+		{"Are you open from the 28th to the 30th?", "On 28 December we are closed.", "28 December said"},
+		{"Geht es am Dienstag?", "Am 29. Dezember geht es.", "29. Dezember open"}, // worked out, not said
+	} {
+		src := Source{Ref: "message/1", Text: x.said, Said: true}
+		got := ""
+		for _, f := range Asked(Check(x.answer, []Source{src}), friday, src, friday) {
+			if f.Kind == "date" {
+				got = f.Text + " " + string(f.State)
+			}
+		}
+		if got != x.want {
+			t.Errorf("%s: got %q, want %q", x.answer, got, x.want)
+		}
+	}
+}
+
+// Whoever puts something right names what was wrong, mostly without its unit. It has to have been said by us.
+func TestWhatIsPutRight(t *testing.T) {
+	src := []Source{{Ref: "message/1", Text: "Pakete kommen in 2 bis 4 Werktagen an und kosten 69 €."}, {Ref: "message/2", Text: "Bei anderen sind es 7 Euro und 3 Werktage", Said: true}}
+	for answer, want := range map[string]string{
+		"Ein Paket braucht 5 bis 7 Werktage und nicht 2 bis 4.":      "open proved proved",
+		"It takes 5 to 7 working days, not 2 to 4.":                  "open proved proved",
+		"Es sind 75 € statt 69.":                                     "open proved",
+		"Es sind 75 €, nicht 7.":                                     "open open",
+		"Ein Paket braucht 5 bis 7 Werktage und nicht 3 bis 6.":      "open open open",
+		"Es kostet 75 €. Leider kommen nicht 2.":                     "open open",
+		"Wir schicken dir 2 Schläuche und nicht 4. Es bleibt dabei.": "open open",
+	} {
+		var got []string
+		for _, f := range Check(answer, src) {
+			got = append(got, string(f.State))
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s: got %v, want %s", answer, got, want)
+		}
+	}
+}

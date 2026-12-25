@@ -86,3 +86,21 @@ func TestAnAnswerHearsOfItsOwnDay(t *testing.T) {
 		}
 	}
 }
+
+// A day they asked about is theirs, however they wrote it, and it leaves with nobody's eyes as little as before (S-100).
+func TestADayTheyAskedAbout(t *testing.T) {
+	w := start(t)
+	w.on(2026, 12, 25)
+	w.s.AI.URL = ""
+	w.topic("Öffnungszeiten", hours, true)
+	mia := w.came("mia@kunde.example", "Offen?", "habt ihr am 27. und 28. auf?")
+	k := do[Checked](w, "checkAnswer", Answer{Request: mia, Text: "Hallo Mia, am 27. und 28. Dezember haben wir zu."})
+	for _, f := range k.Facts {
+		if f.State != "said" {
+			t.Errorf("%+v", f)
+		}
+	}
+	if len(reasons(k, "open-facts")) != 1 {
+		t.Errorf("%+v", k.Holds)
+	}
+}

@@ -88,6 +88,28 @@ func Named(text string, near time.Time) []time.Time {
 	return out
 }
 
+// Asked marks the dates of an answer that the customer named in other words: who asks about "am 27. und 28." or about
+// tomorrow has said "28. Dezember". at is when they wrote, leaves when the answer goes out.
+func Asked(facts []Fact, leaves time.Time, src Source, at time.Time) []Fact {
+	var l []Span
+	for i, f := range facts {
+		if f.Kind != "date" || f.State != Open || f.Off != "" {
+			continue
+		}
+		if l == nil {
+			l = append(Spans(src.Text, at), Span{}) // looked up once, and only where it is needed
+		}
+		can := dated(f, leaves)
+		for _, x := range l {
+			if !x.Weekday && slices.ContainsFunc(can, func(d time.Time) bool { return d.Equal(x.From) || d.Equal(x.To) }) {
+				facts[i].State, facts[i].Ref, facts[i].Name, facts[i].Quote = Said, src.Ref, src.Name, passage(src.Text, x.at)
+				break
+			}
+		}
+	}
+	return facts
+}
+
 // Spans are the days a text names, in its order; two with a "bis" between them are one span.
 func Spans(text string, near time.Time) []Span {
 	text = cut(text)
