@@ -7,7 +7,7 @@
   import Menu, { type Item } from "@cell/app/Menu.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import { untrack } from "svelte";
-  import { api, keyOf, since, tongue, type Checked, type Decision, type Message } from "./api.ts";
+  import { api, keyOf, spanOf, tongue, type Checked, type Decision, type Message } from "./api.ts";
   import Attached from "./Attached.svelte";
   import Change from "./Change.svelte";
   import { looks } from "./cards.ts";
@@ -205,7 +205,7 @@
       <div class="mid">
         <h2><a href="/requests/{r.id}">{r.name}</a></h2>
         <p class="t2 small">
-          {#if r.waitsSince}<span class:late={Date.now() - +new Date(r.waitsSince) > 4 * 36e5}>{t(`wartet seit ${since(r.waitsSince)}`, `waiting for ${since(r.waitsSince)}`)}</span>{/if}{#if r.topicTitle}<a class="lk2" href="/topics/{r.topic}">{r.topicTitle}</a>{/if}{#if r.urgent > 0 && r.urgentWhy}<span class="urgent">{r.urgentWhy}</span>{/if}
+          {#if r.waitsSince}<span class:late={Date.now() - +new Date(r.waitsSince) > 4 * 36e5}>{t(`wartet seit ${spanOf(r.waitsSince)}`, `waiting for ${spanOf(r.waitsSince)}`)}</span>{/if}{#if r.topicTitle}<a class="lk2" href="/topics/{r.topic}">{r.topicTitle}</a>{/if}{#if r.urgent > 0 && r.urgentWhy}<span class="urgent">{r.urgentWhy}</span>{/if}
         </p>
       </div>
     </header>

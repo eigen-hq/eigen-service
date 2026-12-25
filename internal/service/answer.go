@@ -595,7 +595,7 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 			"An "+b.To+" kommt nichts an. | Diese Adresse gibt es nicht, die letzte Antwort kam zurück. | Trag die richtige ein, oder ruf kurz an.",
 			"Nothing arrives at "+b.To+". | There is no such address, the last answer came back. | Put in the right one, or give them a call.").Then("changeAddress")
 	}
-	subject := letter.WithNumber(orElse(last.Subject, r.Subject), r.ID)
+	subject := s.subject(ctx, r, last)
 	opening := opens(r, ms)
 	if opening {
 		if a.Subject = strings.Join(strings.Fields(a.Subject), " "); a.Subject == "" {

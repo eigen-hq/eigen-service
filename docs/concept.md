@@ -278,6 +278,11 @@ conversation, and it says whom it is waiting for. *Learned from:* Zendesk's side
 **S-47 Standing orders.** "Tell me every Friday who is still waiting" is said once, in the line or in the settings.
 What it finds lies on Today for whoever ordered it, not for the team. This takes the place of a page of reports.
 
+**S-48 What helps most next.** With the mailbox connected the first screen is gone, and an agent that knows nothing
+asks a person about every question. So Today says the one thing that changes that: the website or a file, then the
+page where customers ask once there is something to show on it. Never both, and "Not now" is heard. While it answers
+nothing by itself, Today shows what was answered together instead of "0 %".
+
 ## What people see
 
 | Page | Answers | Picture |

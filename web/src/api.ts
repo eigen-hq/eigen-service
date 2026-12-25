@@ -32,16 +32,19 @@ export const cameOf = (x: Source) =>
       ? t("nicht zu Ende gelesen", "not read to the end")
       : [x.fresh.length && t(many(x.fresh.length, "ein Thema", `${x.fresh.length} Themen`), many(x.fresh.length, "one topic", `${x.fresh.length} topics`)), x.asks.length && t(many(x.asks.length, "eine Änderung", `${x.asks.length} Änderungen`), many(x.asks.length, "one change", `${x.asks.length} changes`))].filter(Boolean).join(t(" und ", " and ")) || t("nichts Neues", "nothing new");
 
+const waited = (iso: string, now: number) => Math.max(1, Math.round((now - new Date(iso).getTime()) / 60000));
 /** How long someone waits: 26 Min., 5 Std., 2 Tage. */
 export function since(iso: string, now = Date.now()): string {
-  const m = Math.max(1, Math.round((now - new Date(iso).getTime()) / 60000));
-  if (m < 60) return t(`${m} Min.`, `${m} min`);
-  const h = Math.round(m / 60);
-  if (h < 36) return t(`${h} Std.`, `${h} h`);
-  const d = Math.round(h / 24);
-  return t(`${d} Tage`, `${d} days`);
+  const m = waited(iso, now), h = Math.round(m / 60), d = Math.round(h / 24);
+  return m < 60 ? t(`${m} Min.`, `${m} min`) : h < 36 ? t(`${h} Std.`, `${h} h`) : t(`${d} Tage`, `${d} days`);
 }
-export const minutes = (m: number) => (m < 60 ? t(`${Math.max(1, m)} Minuten`, `${Math.max(1, m)} minutes`) : m < 48 * 60 ? t(`${Math.round(m / 60)} Stunden`, `${Math.round(m / 60)} hours`) : t(`${Math.round(m / 1440)} Tage`, `${Math.round(m / 1440)} days`));
+/** The same in a sentence, after "seit" and "nach": einer Minute, 5 Stunden, 2 Tagen. */
+export function span(m: number): string {
+  const h = Math.round(m / 60), d = Math.round(h / 24);
+  if (m < 60) return m <= 1 ? t("einer Minute", "a minute") : t(`${m} Minuten`, `${m} minutes`);
+  return h === 1 ? t("einer Stunde", "an hour") : h < 36 ? t(`${h} Stunden`, `${h} hours`) : t(`${d} Tagen`, `${d} days`);
+}
+export const spanOf = (iso: string, now = Date.now()) => span(waited(iso, now));
 /** One or many: n(3, "Mensch wartet", "Menschen warten"). */
 export const many = (n: number, one: string, more: string) => (n === 1 ? one : more);
 

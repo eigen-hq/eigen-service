@@ -121,6 +121,15 @@ func (s *Service) sayOnIt(ctx context.Context, r Request) error {
 	})
 }
 
+// subject is what stands above a mail about their message. Who asked on the page gave none; their words do
+// not go in its place, since the address may be someone else's.
+func (s *Service) subject(ctx context.Context, r Request, m Message) string {
+	if said := orElse(m.Subject, r.Subject); said != "" {
+		return letter.WithNumber(said, r.ID)
+	}
+	return letter.Begins(words.T{De: "Antwort von " + s.Company(ctx), En: "An answer from " + s.Company(ctx)}.In(orElse(r.Lang, s.Lang())), r.ID)
+}
+
 // word sends something that is no answer yet: whoever has to do something still has to.
 func (s *Service) word(ctx context.Context, r Request, set store.Set, leaves time.Time) error {
 	box, err := s.boxFor(ctx, r)
@@ -132,10 +141,10 @@ func (s *Service) word(ctx context.Context, r Request, set store.Set, leaves tim
 		return err
 	}
 	maps.Copy(set, store.Set{"request": r.ID, "dir": between, "via": "mail", "mail_id": mail.NewID(box.Address), "topic": 0,
-		"state": "leaving", "send_at": store.Time(leaves), "at": store.Now(), "subject": letter.WithNumber(r.Subject, r.ID)})
+		"state": "leaving", "send_at": store.Time(leaves), "at": store.Now(), "subject": s.subject(ctx, r, Message{})})
 	for _, m := range ms {
 		if m.Dir == "in" && m.MailID != "" {
-			set["refs"], set["subject"] = append(append([]string{}, m.Refs...), m.MailID), letter.WithNumber(orElse(m.Subject, r.Subject), r.ID)
+			set["refs"], set["subject"] = append(append([]string{}, m.Refs...), m.MailID), s.subject(ctx, r, m)
 		}
 	}
 	return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {

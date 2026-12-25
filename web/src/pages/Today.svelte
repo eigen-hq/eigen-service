@@ -8,12 +8,13 @@
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick, untrack } from "svelte";
-  import { api, keyOf as key, many, minutes, needs, over, signs, since, type Decision, type Today } from "../api.ts";
+  import { api, keyOf as key, many, needs, over, signs, since, span, spanOf, type Decision, type Today } from "../api.ts";
   import Bars from "../Bars.svelte";
   import Card from "../Decision.svelte";
   import Drafts from "../Drafts.svelte";
   import First from "../First.svelte";
   import Judge from "../Judge.svelte";
+  import Next from "../Next.svelte";
   import Quote from "../Quote.svelte";
 
   let { me, today }: { me: Me; today: Data<Today> } = $props();
@@ -81,18 +82,20 @@
     if (!v) return "";
     if (!left) return v.waiting ? t("Ich kümmere mich gerade um alle, die warten.", "I am taking care of everyone who waits.") : t("Niemand wartet auf uns.", "Nobody is waiting for us.");
     const w = v.waiting;
+    if (!w && all.every((d) => d.card.kind === "report")) return t("Ich habe etwas für dich nachgesehen.", "I looked something up for you.");
     if (!w) return left === 1 ? t("Eine Sache möchte ich dich fragen.", "There is one thing I want to ask you.") : t(`${num(left)} Dinge möchte ich dich fragen.`, `There are ${num(left)} things I want to ask you.`);
     return t(`${w === 1 ? "Ein Mensch wartet" : `${num(w)} Menschen warten`}. ${ready ? (ready === 1 ? "Eine Antwort liegt" : `${num(ready)}\u00a0Antworten liegen`) + " bereit." : "Ich brauche dich."}`, `${w === 1 ? "One person is" : `${num(w)} people are`} waiting. ${ready ? (ready === 1 ? "One answer is" : `${num(ready)}\u00a0answers are`) + " ready." : "I need you."}`);
   });
   const lead = $derived.by(() => {
     if (!v) return "";
     const s: string[] = [];
-    if (v.waiting && v.longest) s.push(t(`Am längsten wartet jemand seit ${since(v.longest, clock).replace("Std.", "Stunden").replace("Min.", "Minuten")}.`, `The longest wait is ${since(v.longest, clock)}.`));
+    if (v.waiting && v.longest && clock - +new Date(v.longest) > 6e5) s.push(t(`Am längsten wartet jemand seit ${spanOf(v.longest, clock)}.`, `The longest wait is ${spanOf(v.longest, clock)}.`));
     if (v.day.alone) s.push(t(`Heute habe ich ${v.day.alone === 1 ? "eine Anfrage" : `${num(v.day.alone)} Anfragen`} schon allein beantwortet.`, `Today I already answered ${v.day.alone === 1 ? "one request" : `${num(v.day.alone)} requests`} by myself.`));
     else if (v.week.alone) s.push(t(`In den letzten sieben Tagen habe ich ${num(v.week.alone)} Anfragen allein beantwortet.`, `In the last seven days I answered ${num(v.week.alone)} requests by myself.`));
     return s.join(" ");
   });
   const share = $derived(v && v.week.alone + v.week.byUs ? Math.round((100 * v.week.alone) / (v.week.alone + v.week.byUs)) : 0);
+  let asks = $state<boolean>();
   const reading = $derived(v?.boxes.find((b) => b.learned?.state === "reading"));
   const fresh = $derived(!!v && !v.boxes.length && !v.waiting && !v.decisions.length && !v.lately.length && !v.week.came);
 </script>
@@ -141,9 +144,11 @@
           </aside>
         {/if}
       </div>
-    {:else if v && v.thinks && !v.drafts && !reading}
+    {:else if v && v.thinks && !v.drafts && !reading && asks === false}
       <section class="card"><Empty mood="happy" title={t("Für dich ist nichts zu tun.", "There is nothing for you to do.")} text={t("Was hereinkommt, beantworte ich. Wenn ich dich brauche, steht es hier.", "I answer what comes in. When I need you, it stands here.")} /></section>
     {/if}
+
+    {#if v && !reading}<Next {v} again={today.again} bind:first={asks} />{/if}
 
     {#if leaving.length}
       <section class="card">
@@ -164,14 +169,14 @@
     {#if v}
       <div class="grid2">
         {#if v.days.some((d) => d.alone || d.byUs)}<section class="card">
-          <h2 class="ct"><Icon name="ai" />{t("Ohne dich erledigt", "Done without you")}<span class="end">{t("7 Tage", "7 days")}</span></h2>
-          <p class="t-num">{share} %</p>
-          <p class="t2 under">{t(`${num(v.week.alone)} von ${num(v.week.alone + v.week.byUs)} Antworten gab ich allein.`, `I gave ${num(v.week.alone)} of ${num(v.week.alone + v.week.byUs)} answers by myself.`)}{#if v.week.minutes >= 0}{" "}{t(`Bis zur ersten Antwort vergehen meist ${minutes(v.week.minutes)}.`, `The first answer usually takes ${minutes(v.week.minutes)}.`)}{/if}{#if v.week.served}{" "}{t(`${v.week.served === 1 ? "Ein Mensch fand" : `${num(v.week.served)} Menschen fanden`} die Antwort schon auf eurer Seite.`, `${v.week.served === 1 ? "One person" : `${num(v.week.served)} people`} found the answer on your page already.`)}{/if}{#if v.week.read}{" "}{over(v.week.read, v.week.wrong)}{/if}</p>
+          <h2 class="ct"><Icon name="ai" />{v.week.alone ? t("Ohne dich erledigt", "Done without you") : t("Gemeinsam beantwortet", "Answered together")}<span class="end">{t("7 Tage", "7 days")}</span></h2>
+          <p class="t-num">{v.week.alone ? `${share} %` : num(v.week.byUs)}</p>
+          <p class="t2 under">{#if !v.week.alone}{t("Ich schreibe, einer von euch liest. Was ich sicher kann, übernehme ich allein, sobald du es mir bei einem Thema erlaubst.", "I write, one of you reads. What I can do safely I take on alone, as soon as you allow me to in a topic.")}{:else}{t(`${num(v.week.alone)} von ${num(v.week.alone + v.week.byUs)} Antworten gab ich allein.`, `I gave ${num(v.week.alone)} of ${num(v.week.alone + v.week.byUs)} answers by myself.`)}{/if}{#if v.week.minutes >= 0}{" "}{t(`Die erste Antwort kommt meist nach ${span(v.week.minutes)}.`, `The first answer usually comes after ${span(v.week.minutes)}.`)}{/if}{#if v.week.served}{" "}{t(`${v.week.served === 1 ? "Ein Mensch fand" : `${num(v.week.served)} Menschen fanden`} die Antwort schon auf eurer Seite.`, `${v.week.served === 1 ? "One person" : `${num(v.week.served)} people`} found the answer on your page already.`)}{/if}{#if v.week.read}{" "}{over(v.week.read, v.week.wrong)}{/if}</p>
           <Bars days={v.days} />
           <dl class="nums">
             <div><dd>{num(v.week.came)}</dd><dt>{many(v.week.came, t("Anfrage kam", "request came"), t("Anfragen kamen", "requests came"))}</dt></div>
             <div><dd>{num(v.week.changed)}</dd><dt>{t("habt ihr vorher geändert", "you changed first")}</dt></div>
-            <div><dd>{num(v.week.helped)}<span class="mute">{t(` von ${num(v.week.helped + v.week.not)}`, ` of ${num(v.week.helped + v.week.not)}`)}</span></dd><dt>{t("sagten: hat geholfen", "said: it helped")}</dt></div>
+            {#if v.week.helped + v.week.not}<div><dd>{num(v.week.helped)}<span class="mute">{t(` von ${num(v.week.helped + v.week.not)}`, ` of ${num(v.week.helped + v.week.not)}`)}</span></dd><dt>{t("sagten: hat geholfen", "said: it helped")}</dt></div>{/if}
           </dl>
         </section>{/if}
         <div class="stack">

@@ -130,6 +130,8 @@ func TestAMailServerSaysNo(t *testing.T) {
 	}
 	if m := w.sent(r.ID, "Ab 80 €.", ""); m.State != "failed" || m.Back.Why != "gone" || m.Back.Meant != "lena@gmail.com" {
 		t.Fatalf("%+v", m.Back)
+	} else if m.Subject != "Antwort von Radwerk Lindner [#1001]" { // whoever asks on the page gives no subject
+		t.Fatal(m.Subject)
 	}
 	if a := see(); !a.Lost || a.State != "answered" || len(a.Turns) != 2 {
 		t.Fatalf("%+v", a)

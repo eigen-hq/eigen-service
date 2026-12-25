@@ -48,3 +48,4 @@ in place of a model. How good the words of a real model are, `TestModel` shows (
 |---|---|---|
 | F1 | know the one thing to do first | `first.spec.ts` |
 | F2 | tell it a fact, and find it kept | |
+| F3 | hear what helps most next, once customers write | |

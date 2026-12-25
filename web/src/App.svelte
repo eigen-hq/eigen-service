@@ -76,6 +76,10 @@
 </Start>
 
 <style>
+  /* The keyboard goes on from the page when what had it is gone: there is nothing on it to press. */
+  :global(.page[tabindex="-1"]:focus-visible) {
+    outline: 0;
+  }
   :global(html .field select:not([multiple], [size])) {
     padding-right: 34px;
     appearance: none;

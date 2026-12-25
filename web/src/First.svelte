@@ -1,27 +1,14 @@
 <script lang="ts">
   // The first time: say where customers write, and the rest happens by itself.
-  import { data, Doing, first, t, type Me } from "@cell/app";
-  import Fault from "@cell/app/Fault.svelte";
-  import Icon from "@cell/ui/Icon.svelte";
+  import { first, t, type Me } from "@cell/app";
   import Mascot from "@cell/ui/Mascot.svelte";
-  import { api } from "./api.ts";
   import Boxes from "./Boxes.svelte";
   import Drafts from "./Drafts.svelte";
   import Papers from "./Papers.svelte";
   import Reading from "./Reading.svelte";
+  import Site from "./Site.svelte";
   let { me, drafts, again }: { me: Me; drafts: number; again: () => Promise<void> } = $props();
   let reading = $state(false);
-  const house = data(() => api.getHouse(), ["house"]);
-  let site = $state("");
-  let read = $state(false);
-  const host = $derived((house.value?.website || site).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""));
-  const doing = new Doing();
-  const look = () =>
-    doing.do(async () => {
-      await api.readWebsite({ url: site.trim() });
-      read = true;
-      await again();
-    }, true);
 </script>
 
 <div class="page">
@@ -39,12 +26,7 @@
   </section>
   <section class="card">
     <h2 class="t-title">{t("Habt ihr eine Website?", "Do you have a website?")}</h2>
-    {#if read || house.value?.website}<p class="t2 ok"><Icon name="check" size={16} /><span>{t(`Bei ${host} lese ich nach. Was ich dort finde, steht unter`, `I look things up at ${host}. What I find there stands under`)} <a class="lk" href="/topics">{t("Themen", "Topics")}</a>.</span></p>
-    {:else}
-      <p class="t2">{t("Dort lese ich Preise, Öffnungszeiten und Versand nach, damit ich nichts erfinde.", "There I look up prices, opening hours and shipping, so I never make anything up.")}</p>
-      <form onsubmit={(e) => (e.preventDefault(), site.trim() && void look())}><input class="in" bind:value={site} inputmode="url" placeholder="example.com" aria-label={t("Adresse der Website", "The website's address")} /><button class="b l" disabled={!site.trim() || doing.now}>{t("Lies sie", "Read it")}</button></form>
-      {#if doing.fault}<Fault fault={doing.fault} small />{/if}
-    {/if}
+    <Site {again} />
   </section>
   <section class="card">
     <h2 class="t-title">{t("Oder steht schon alles in einer Datei?", "Or does it all stand in a file already?")}</h2>
@@ -67,19 +49,5 @@
   .card .t2 {
     max-width: 64ch;
     line-height: 1.5;
-  }
-  form {
-    display: flex;
-    gap: 8px;
-    max-width: 520px;
-  }
-  form .in,
-  form .b {
-    height: 44px;
-  }
-  .ok {
-    display: flex;
-    align-items: center;
-    gap: 8px;
   }
 </style>
