@@ -262,7 +262,10 @@ func TestTheirRights(t *testing.T) {
 	if !slices.ContainsFunc(today.Decisions, func(d Decision) bool { return d.Card.Op == "forgetCustomer" && d.Request != nil }) {
 		t.Fatalf("%+v", today.Decisions)
 	}
-	do[Forgotten](w, "forgetCustomer", customerIn{x.Customer.ID})
+	yes := erasing()[0].ID
+	if got := do[desk.Accepted](w, "acceptProposal", map[string]any{"id": yes}); !strings.Contains(string(got.Result), `"messages":3`) {
+		t.Fatalf("%+v", got)
+	}
 	if n := len(do[Today](w, "getToday", map[string]any{}).Decisions); n != 0 {
 		t.Fatalf("%d left", n)
 	}

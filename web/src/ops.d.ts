@@ -1597,6 +1597,8 @@ export interface operations {
                 "application/json": {
                     /** @description the proposal's number */
                     id: number;
+                    /** @description its title word for word; an assistant gives it, so that the person sees what they agree to */
+                    title?: string;
                     /** @description when to do it, if not now: a time in UTC (RFC 3339) */
                     at?: string;
                     /** @description fields of its input the person changed on the page, by name */
@@ -2704,7 +2706,7 @@ export interface operations {
                         };
                         requests: number;
                         messages: number;
-                        /** @description their address was only typed on the public page: nobody knows whether it is theirs. Send this only once they have replied by mail */
+                        /** @description whoever asks for this only typed the address on the public page: nobody knows whether it is theirs. Send it only once they have replied by mail */
                         unsure?: boolean;
                     };
                 };

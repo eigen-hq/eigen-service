@@ -344,7 +344,9 @@ func TestATalkIsNotARelease(t *testing.T) {
 	if len(x.Cards) != 1 || x.Cards[0].Kind != "question" {
 		t.Fatalf("%+v", x.Cards)
 	}
-	w.s.Desk.Spoke = func(context.Context, int64) time.Time { return time.Now().Add(time.Minute) }
+	w.s.Desk.Spoke = func(context.Context, int64) desk.Said {
+		return desk.Said{Text: "Ja, ab 80 €.", At: time.Now().Add(time.Minute), Cards: []int64{x.Cards[0].ID}}
+	}
 	w.ctx = chat
 	do[any](w, "acceptProposal", map[string]any{"id": x.Cards[0].ID, "changes": map[string]any{"text": "Ja, ab 80 €."}})
 	waits("answered in a talk")

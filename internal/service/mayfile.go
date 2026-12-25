@@ -32,11 +32,7 @@ func (s *Service) mayFile(ctx context.Context, f files.File) error {
 func carries[I any](s *Service, of func(in I) []int64) op.Option[I] {
 	return op.May(func(ctx context.Context, in I) error {
 		for _, id := range of(in) {
-			f, err := s.Files.Get(ctx, id)
-			if err == nil {
-				err = s.mayFile(ctx, f)
-			}
-			if err != nil {
+			if _, err := s.File(ctx, id); err != nil {
 				return err
 			}
 		}
