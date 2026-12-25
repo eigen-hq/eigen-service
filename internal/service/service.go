@@ -78,6 +78,7 @@ func (s *Service) setup() error {
 	s.soonOps()
 	s.privacyOps()
 	s.partingOps()
+	s.providerOps()
 	s.tryOps()
 	s.requestOps()
 	s.joinOps()

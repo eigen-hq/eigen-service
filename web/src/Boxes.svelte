@@ -1,6 +1,7 @@
 <script lang="ts">
   // Where customers write to: a shared mailbox of the cell with one press,
-  // or any other mailbox with its password.
+  // or any other mailbox with its password. Where its servers are not found by
+  // themselves, it asks who the mail is with, and for the servers last (S-97).
   import { ago, asFault, data, Doing, t, tell, type Me } from "@cell/app";
   import Fault from "@cell/app/Fault.svelte";
   import Menu from "@cell/app/Menu.svelte";
@@ -12,7 +13,12 @@
   const v = $derived(list.value);
   const offers = $derived([...(v?.free ?? []).map((address) => ({ address, name: "" })), ...(v?.cell ?? [])]);
   let way = $state<"" | "other" | "new">("");
-  let address = $state(""), password = $state(""), name = $state(""), servers = $state(false), login = $state("");
+  let address = $state(""), password = $state(""), name = $state(""), login = $state(""), sure = $state(false);
+  type With = Awaited<ReturnType<typeof api.listProviders>>["providers"][number];
+  // Whom the mail is with: nobody has asked yet, one of these, or another one, whose servers one types.
+  let known = $state.raw<With[]>(), provider = $state.raw<With>(), account = $state(""), servers = $state(false), searched = $state(false);
+  const ask = () => doing.do(async () => void (known = (await api.listProviders()).providers));
+  const choose = (p?: With) => ((provider = p), (servers = !p), (account = ""), (doing.fault = undefined));
   let imap = $state({ host: "", port: 993 }), smtp = $state({ host: "", port: 465 });
   // 143 and 587 begin in the open and switch; the others are encrypted from the first byte.
   const server = (x: { host: string; port: number }) => (servers && x.host ? { ...x, tls: [143, 587, 25].includes(x.port) ? "starttls" : "tls" } : undefined);
@@ -25,11 +31,20 @@
       tell(t(`Ich lese jetzt ${a.includes("@") ? a : `${a}@${v?.domain}`}.`, `I read ${a.includes("@") ? a : `${a}@${v?.domain}`} now.`));
       await list.again();
     }, true);
-  const connect = (sure = false) =>
+  const connect = () =>
     doing.do(async () => {
-      await api.connectBox({ address, password, name: name || undefined, login: login || undefined, imap: server(imap), smtp: server(smtp), sure: sure || undefined });
+      try {
+        await api.connectBox({ address, password, name: name || undefined, login: login || undefined, provider: provider?.id, account: account.trim() || undefined, imap: server(imap), smtp: server(smtp), sure: sure || undefined });
+      } catch (e) {
+        if (asFault(e).code !== "mailbox-unknown" || known) throw e;
+        known = (await api.listProviders()).providers;
+        searched = true;
+        return;
+      }
       way = "";
       password = "";
+      known = provider = undefined;
+      servers = false;
       tell(t(`Ich lese jetzt ${address}.`, `I read ${address} now.`));
       address = "";
       await list.again();
@@ -71,22 +86,32 @@
   {:else}
     <form class="form" onsubmit={(e) => (e.preventDefault(), void connect())}>
       <p class="t2 stays">{t("Eure Mails bleiben, wo sie sind, auch in Outlook und auf dem Handy: Ich lese mit, ohne etwas zu verschieben oder als gelesen zu markieren, und ohne ein Ja von euch geht nichts raus.", "Your mails stay where they are, also in Outlook and on your phone: I read along without moving anything or marking it as read, and nothing leaves without a yes from you.")}</p>
-      <label class="field"><span>{t("Adresse", "Address")}</span><!-- svelte-ignore a11y_autofocus --><input autofocus type="email" bind:value={address} oninput={() => (doing.fault = undefined)} autocomplete="off" placeholder="info@example.com" /></label>
+      <label class="field"><span>{t("Adresse", "Address")}</span><!-- svelte-ignore a11y_autofocus --><input autofocus type="email" bind:value={address} oninput={() => ((doing.fault = undefined), (sure = false))} autocomplete="off" placeholder="info@example.com" /></label>
       <label class="field"><span>{t("Passwort", "Password")}</span><input type="password" bind:value={password} autocomplete="new-password" /></label>
-      <p class="small t2">{t("Bei Google und einigen anderen brauchst du ein App-Passwort, das legst du dort unter Sicherheit an.", "Google and some others need an app password, which you make there under Security.")}</p>
+      {#if !known}<p class="small t2">{t("Bei Google und einigen anderen brauchst du ein App-Passwort, das legst du dort unter Sicherheit an.", "Google and some others need an app password, which you make there under Security.")}</p>
+      {:else}
+        <fieldset class="with">
+          <legend>{t("Bei wem habt ihr eure Mail?", "Who is your mail with?")}</legend>
+          <p class="small t2">{searched ? t("Von selbst finde ich es nicht. ", "I cannot find it by myself. ") : ""}{t("Es steht auf der Rechnung, oft ist es derselbe Anbieter wie bei der Website.", "It stands on the invoice, and often it is the same provider as for the website.")}</p>
+          <div class="chips">{#each known as p (p.id)}<button type="button" class="b" aria-pressed={provider?.id === p.id} onclick={() => choose(p)}>{p.name}</button>{/each}<button type="button" class="b" aria-pressed={servers} onclick={() => choose()}>{t("Bei jemand anderem", "With someone else")}</button></div>
+        </fieldset>
+        {#if provider?.asks}<label class="field"><span>{provider.asks}</span><input bind:value={account} autocomplete="off" spellcheck="false" /></label>{/if}
+        {#if provider?.hint}<p class="small t2">{provider.hint}</p>{/if}
+      {/if}
       {#if servers}
+        <p class="small t2">{t("Dann brauche ich die Namen der beiden Server. Sie stehen in der Hilfe eures Anbieters, meist unter „E-Mail-Programm einrichten“, oder in den Einstellungen eures Mailprogramms.", "Then I need the names of the two servers. They stand in your provider's help, mostly under \"Set up a mail program\", or in the settings of your mail program.")}</p>
         <label class="field"><span>{t("Anmeldename, wenn es nicht die Adresse ist", "Login name, if it is not the address")}</span><input bind:value={login} autocomplete="off" /></label>
         <div class="two">
           <label class="field"><span>{t("Server zum Lesen (IMAP)", "Server for reading (IMAP)")}</span><input bind:value={imap.host} placeholder="imap.example.com" autocomplete="off" /></label><label class="field port"><span>Port</span><input type="number" bind:value={imap.port} /></label>
           <label class="field"><span>{t("Server zum Senden (SMTP)", "Server for sending (SMTP)")}</span><input bind:value={smtp.host} placeholder="smtp.example.com" autocomplete="off" /></label><label class="field port"><span>Port</span><input type="number" bind:value={smtp.port} /></label>
         </div>
       {/if}
-      <div class="acts"><button class="b p l" disabled={!address.trim() || !password || doing.now}>{doing.now ? t("Ich probiere es", "Trying it") : t("Verbinden", "Connect")}</button><button type="button" class="b l" onclick={() => (way = "")}>{t("Zurück", "Back")}</button>{#if !servers && !wrong}<button type="button" class="b q l" onclick={() => (servers = true)}>{t("Server selbst angeben", "Enter the servers")}</button>{/if}</div>
+      <div class="acts"><button class="b p l" disabled={!address.trim() || !password || doing.now || (!!provider?.asks && !account.trim()) || (servers && !(imap.host.trim() && smtp.host.trim()))}>{doing.now ? t("Ich probiere es", "Trying it") : t("Verbinden", "Connect")}</button><button type="button" class="b l" onclick={() => (way = "")}>{t("Zurück", "Back")}</button>{#if !known && !wrong}<button type="button" class="b q l" onclick={ask}>{t("Anbieter wählen", "Choose the provider")}</button>{/if}</div>
     </form>
   {/if}
   {#if meant && way === "other"}
-    <div class="err"><Fault fault={{ message: wrong!.message, code: wrong!.code, detail: wrong!.detail, next: "", raw: "" }} small><button class="b p" disabled={doing.now} onclick={() => ((address = meant), void connect())}>{t(`Ja, ${domain(meant)}`, `Yes, ${domain(meant)}`)}</button><button class="b" disabled={doing.now} onclick={() => connect(true)}>{t(`Nein, ${domain(address)} stimmt`, `No, ${domain(address)} is right`)}</button></Fault></div>
-  {:else if wrong}<div class="err"><Fault fault={wrong} small>{#if way === "other" && !servers && wrong.code.startsWith("mailbox-")}<button class="b" onclick={() => ((servers = true), (doing.fault = undefined))}>{t("Server selbst angeben", "Enter the servers")}</button>{/if}</Fault></div>{/if}
+    <div class="err"><Fault fault={{ message: wrong!.message, code: wrong!.code, detail: wrong!.detail, next: "", raw: "" }} small><button class="b p" disabled={doing.now} onclick={() => ((address = meant), void connect())}>{t(`Ja, ${domain(meant)}`, `Yes, ${domain(meant)}`)}</button><button class="b" disabled={doing.now} onclick={() => ((sure = true), void connect())}>{t(`Nein, ${domain(address)} stimmt`, `No, ${domain(address)} is right`)}</button></Fault></div>
+  {:else if wrong}<div class="err"><Fault fault={wrong} small>{#if way === "other" && !known && wrong.code.startsWith("mailbox-")}<button class="b" onclick={ask}>{t("Anbieter wählen", "Choose the provider")}</button>{/if}</Fault></div>{/if}
 {/if}
 
 <style>
@@ -149,6 +174,27 @@
   }
   .stays {
     line-height: 1.5;
+  }
+  .with {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  legend {
+    margin-bottom: 4px;
+    padding: 0;
+    font-weight: 600;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chips [aria-pressed="true"] {
+    background: var(--ink) !important;
+    color: var(--bg-page);
   }
   .at {
     display: flex;

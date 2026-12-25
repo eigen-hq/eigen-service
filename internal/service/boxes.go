@@ -240,6 +240,8 @@ func (s *Service) connectBox(ctx context.Context, in struct {
 	Password string       `json:"password"`
 	Name     string       `json:"name,omitempty" jsonschema:"the sender's name customers see; the company's when left out"`
 	Login    string       `json:"login,omitempty" jsonschema:"where the login is not the address"`
+	Provider string       `json:"provider,omitempty" jsonschema:"where the servers are not found by themselves: one of listProviders"`
+	Account  string       `json:"account,omitempty" jsonschema:"what that provider asks for besides"`
 	IMAP     *mail.Server `json:"imap,omitempty" jsonschema:"where the provider does not name its servers"`
 	SMTP     *mail.Server `json:"smtp,omitempty"`
 	Sure     bool         `json:"sure,omitempty" jsonschema:"the address is right as it stands, although it looks like a slip of the finger"`
@@ -253,9 +255,15 @@ func (s *Service) connectBox(ctx context.Context, in struct {
 		return Box{}, fault.New(409, "address-meant", "Meinst du "+meant+"? | "+a+" ist nur einen Buchstaben davon entfernt. | Nimm die richtige Adresse, oder sag, dass sie so stimmt.", "Do you mean "+meant+"? | "+a+" is only one letter away from it. | Take the right address, or say that it is right as it stands.").With(errors.New(meant))
 	}
 	b := mail.Box{User: orElse(in.Login, a), Password: in.Password, Address: a}
-	if in.IMAP != nil && in.SMTP != nil {
+	switch {
+	case in.IMAP != nil && in.SMTP != nil:
 		b.IMAP, b.SMTP = *in.IMAP, *in.SMTP
-	} else {
+	case in.Provider != "":
+		var err error
+		if b.IMAP, b.SMTP, err = serversOf(in.Provider, in.Account); err != nil {
+			return Box{}, err
+		}
+	default:
 		var err error
 		if b.IMAP, b.SMTP, err = mail.Find(ctx, a); err != nil {
 			return Box{}, err
