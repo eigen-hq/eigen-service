@@ -112,3 +112,74 @@ func TestClosedTodayIsSaid(t *testing.T) {
 		t.Fatalf("%+v %+v", h, a)
 	}
 }
+
+// The mail that a message is here sounds like the company, says by when, names whoever gave a name, and says what to
+// leave where something may be dangerous; that one leaves at once, at night too. The card says how many get one.
+func TestTheReceiptSoundsLikeUs(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	at := func(hour int) { w.s.Config.Zone = time.FixedZone("", (hour-time.Now().UTC().Hour())*3600) }
+	at(12)
+	set := func(id int64, ago time.Duration, more store.Set) {
+		more["waits_since"], more["heard_at"] = store.Time(time.Now().Add(-ago)), ""
+		w.ok(w.s.DB.Update(w.ctx, "request", id, more))
+	}
+	w.mail("lena@kunde.example", "Versand", "Ab wann ist der Versand umsonst?")
+	id := w.only().Request.ID
+	set(id, 25*time.Hour, store.Set{"lang": "de"})
+	w.mail("ole@kunde.example", "Kette", "Die Kette springt.")
+	two, _ := store.One[int64](w.ctx, w.s.DB, `SELECT max(id) FROM request`)
+	why := func() (out string) {
+		w.ok(w.s.stillOn(w.s.rule(w.ctx)))
+		out, err := store.One[string](w.ctx, w.s.DB, `SELECT why FROM proposal WHERE op='tellWhoWaits'`)
+		w.ok(err)
+		return out
+	}
+	set(two, time.Hour, store.Set{"lang": "de"})
+	if x := why(); !strings.Contains(x, "Einer Person") {
+		t.Fatal(x)
+	}
+	set(two, 5*time.Hour, store.Set{"lang": "de"})
+	if x := why(); !strings.Contains(x, "2 Menschen") {
+		t.Fatal(x)
+	}
+	r := func(lang string) string {
+		w.ok(w.s.DB.Update(w.ctx, "request", id, store.Set{"lang": lang}))
+		x, err := w.s.request(w.ctx, id)
+		w.ok(err)
+		text, err := w.s.receipt(w.s.rule(w.ctx), x)
+		w.ok(err)
+		return text
+	}
+	for voice, want := range map[string]string{
+		"Freundlich, wir duzen.":     "deine Nachricht ist da (Anfrage " + itoa(id) + ").",
+		"Wir sagen Sie, nie du.":     "Ihre Nachricht ist da",
+		"Kurz und freundlich.":       "die Nachricht ist da",
+		"Du bei Kindern, sonst Sie.": "die Nachricht ist da",
+	} {
+		do[any](w, "changeHouse", map[string]any{"voice": voice})
+		if x := r("de"); !strings.Contains(x, want) {
+			t.Errorf("%s: %s", voice, x)
+		}
+	}
+	for lang := range sayings {
+		x := r(lang)
+		if strings.Contains(x, "%!") || !strings.Contains(x, itoa(id)) || !strings.HasPrefix(x, hello[lang]) {
+			t.Errorf("%s: %s", lang, x)
+		}
+		for d := range 10 {
+			from := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+			if x := byIn(lang, from.AddDate(0, 0, d).Add(5*time.Hour), from); x == "" || strings.Contains(x, "%!") {
+				t.Errorf("%s: %q", lang, x)
+			}
+		}
+	}
+	do[any](w, "tellWhoWaits", map[string]any{"hours": 4})
+	at(2)
+	w.mail("mia@kunde.example", "Akku", "Der Akku raucht und wird heiß.")
+	w.ok(w.s.stillOn(w.s.rule(w.ctx)))
+	l, err := store.All[string](w.ctx, w.s.DB, `SELECT text FROM message WHERE author='rule' AND dir='between'`)
+	if err != nil || len(l) != 1 || !strings.Contains(l[0], "nicht weiter benutzen. Bei Feuer") {
+		t.Fatalf("%q %v", l, err)
+	}
+}

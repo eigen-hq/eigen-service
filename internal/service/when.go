@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/eigen-hq/eigen-kit/store"
-	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 )
 
@@ -134,29 +133,35 @@ func (s *Service) habit(ctx context.Context) (h habit, here, ok bool, err error)
 	return h, here, ok, nil
 }
 
-// usually says by when an answer mostly comes that someone waits for since then, and whether that is over.
-func (s *Service) usually(ctx context.Context, since time.Time) (by string, late bool, err error) {
+// mostly is when an answer mostly is there that someone waits for since then, and whether that is over; the zero time
+// where nobody can say.
+func (s *Service) mostly(ctx context.Context, since time.Time) (at time.Time, late bool, err error) {
 	if since.IsZero() {
-		return "", false, nil
+		return at, false, nil
 	}
 	h, here, ok, err := s.habit(ctx)
 	if err != nil || !ok {
-		return "", false, err
+		return at, false, err
 	}
 	gone, err := s.nobody(ctx)
 	if err != nil {
-		return "", false, err
+		return at, false, err
 	}
 	zone, today := s.Config.Zone, s.today0()
-	at := h.by(since.In(zone), func(d time.Time) bool { return !(here && day(d) == today) && gone(d) })
-	switch t := now().In(zone); {
-	case at.IsZero():
-		return "", false, nil
-	case !at.After(t):
-		return "", true, nil
-	default:
-		return byWhen(at, t).In(who.From(ctx).Lang), false, nil
+	at = h.by(since.In(zone), func(d time.Time) bool { return !(here && day(d) == today) && gone(d) })
+	if !at.IsZero() && !at.After(now()) {
+		return time.Time{}, true, nil
 	}
+	return at, false, nil
+}
+
+// usually says it to whoever reads.
+func (s *Service) usually(ctx context.Context, since time.Time) (by string, late bool, err error) {
+	at, late, err := s.mostly(ctx, since)
+	if err != nil || at.IsZero() {
+		return "", late, err
+	}
+	return byIn(tongueOf(ctx), at, now().In(s.Config.Zone)), false, nil
 }
 
 // closes: a notice that says nobody is there.

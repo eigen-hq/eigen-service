@@ -134,9 +134,9 @@ of its person, over MCP at `/ask/mcp` or by reading `/ask.md`. It sees what the 
 else. It proves an address the same way: the answer goes there by mail.
 
 **S-16 Waiting is told honestly.** *Refined by S-89.* The page says by when an answer mostly comes (S-51), never a promise. Where the
-company wants it, whoever waits for a person longer than a set number of hours gets one short word that the
-message is here and lies with a person. It is a fixed text, once per request, never at night, and it
-promises no time.
+company wants it, whoever waits for a person longer than a set number of hours gets one short mail: the message is
+here, a person answers, and mostly by when. It is a fixed text in the company's tone, once per request and never at
+night. Who writes of something dangerous gets it at once, at any hour, with what to leave until somebody looked at it.
 
 **S-17 Some things are true only for a while.** *Refined by S-70.* Closed days or a delay are a notice with an end: it goes
 into every answer it matters to, stands on the page for customers, and ends by itself. A topic never holds

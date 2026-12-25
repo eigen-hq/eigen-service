@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-service/internal/gate"
 )
 
@@ -65,4 +66,15 @@ func aboutData(ms []Message) int64 {
 		}
 	}
 	return 0
+}
+
+// tongueKey holds the language somebody reads the page in, where the apps' two are not enough.
+type tongueKey struct{}
+
+// tongueOf is the language somebody reads our words for a time in.
+func tongueOf(ctx context.Context) string {
+	if l, ok := ctx.Value(tongueKey{}).(string); ok && sayings[l].hour != "" {
+		return l
+	}
+	return who.From(ctx).Lang
 }

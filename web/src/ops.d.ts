@@ -1675,7 +1675,7 @@ export interface paths {
         put?: never;
         /**
          * Say so when it takes longer
-         * @description Sends whoever still waits after some hours one short mail: it arrived and lies with a person. Once per request, in fixed words, by day only. Zero hours switch it off.
+         * @description Sends whoever still waits after some hours one short mail: it arrived, a person answers, and mostly by when. Once per request, in fixed words, by day only; who writes by mail of something dangerous gets it at once, with what to leave until then. Zero hours switch it off.
          */
         post: operations["tellWhoWaits"];
         delete?: never;
