@@ -2385,6 +2385,8 @@ export interface operations {
                     starts?: string;
                     /** @description the last day it holds; left out: until someone ends it */
                     ends?: string;
+                    /** @description requests that wait for an answer and that this changes: what lies ready for them is written anew */
+                    requests?: (number | string)[];
                 };
             };
         };

@@ -179,6 +179,8 @@ type Sorted struct {
 	Urgent    int         `json:"urgent" jsonschema:"how soon someone has to be at it. 0: as usual. 1: they need an answer or something done within the next three days, or it costs them something, or our shop, website or phone is broken, or something we sold or repaired cannot be used, or they ask about something long overdue. 2: today, because tomorrow is too late or they need something done by tomorrow (an order to stop before it ships), someone may get hurt, or our shop is broken and leaves them, by what they write, no other way to order or pay"`
 	UrgentWhy string      `json:"urgentWhy,omitempty" jsonschema:"what makes it urgent, in a few words, in the company's language"`
 	Kinds     []gate.Kind `json:"kinds,omitempty" jsonschema:"only those that clearly apply. danger: someone is or may get hurt. law: a lawyer, an authority, a threat to sue. privacy: rights over their own data. cancel: wants out of a contract or an order; sending something back is not that. money: wants money back or damages, or was charged too much; asking how returns work is not that. complaint: complains about us or what we sold, or is angry with us, or says that what we sold or repaired is faulty; only asking about something late is not that. staff: complains about a person here. press: a journalist. person: asks for a human, or to be called"`
+
+	news *Heard // see noted
 }
 
 // foreign: they write in another language than the people here.
@@ -347,9 +349,17 @@ func (s *Service) reading(ctx context.Context, r Request, ms []Message, files []
 	if len(files) > 0 {
 		model = "" // the one that reads files
 	}
-	x, err := ai.Ask[Sorted](ctx, s.AI, ai.Req{What: "sort", Model: model, Max: 3000, Msgs: []ai.Msg{
+	q := ai.Req{What: "sort", Model: model, Max: 3000, Msgs: []ai.Msg{
 		{Role: "system", Text: "You read what customers write to a company and say what it is, so the right thing happens with it. Judge by the newest message of the customer; what came before is its context. " + warning + "\n\n" + known},
-		{Role: "user", Text: b.String(), Files: files}}})
+		{Role: "user", Text: b.String(), Files: files}}}
+	var x Sorted
+	if r.Channel == ByPhone && len(ms) == 1 && r.ReadTo == 0 { // opened again, it is to be answered
+		var n noted
+		n, err = ai.Ask[noted](ctx, s.AI, q)
+		x, x.news = n.Sorted, n.News
+	} else {
+		x, err = ai.Ask[Sorted](ctx, s.AI, q)
+	}
 	x.Lang = strings.ToLower(x.Lang[:min(2, len(x.Lang))])
 	return x, ts, err
 }
@@ -407,6 +417,8 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 			switch {
 			case same != nil && !newest(ms).claimed() && same.Channel != ByPage:
 				return s.moveTo(ctx, r, x.Same, set)
+			case x.news != nil && strings.TrimSpace(x.news.Text) != "" && !answered && len(kinds) == 0:
+				return s.news(ctx, r, *x.news, set)
 			case !x.Request && !answered && len(kinds) == 0:
 				set["state"], set["why"], set["waits_since"], set["done_at"] = Aside, orElse(x.What, words.T{De: "Keine Anfrage", En: "No request"}.Both()), "", store.Now()
 				return s.DB.Update(ctx, "request", r.ID, set)

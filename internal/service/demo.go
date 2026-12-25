@@ -542,6 +542,7 @@ var (
 	demoAsked  = regexp.MustCompile(`(?m)^to (\d+), who asked: (.*)$`)
 	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\n(?:\([^\n]*\)\n)?What we tell customers:\n(.*?)\n(?:Files that can go along, by number: ([^\n]*)\n)?(?:How we go about it:|</topic>)`)
 	demoTurn   = regexp.MustCompile(`(?s)<(The customer|We answered|We asked|[^|>]*, whom we asked|A colleague[^|>]*)[^>]*>\n(.*?)(?:\n<|\z)`)
+	demoLate   = regexp.MustCompile(`(\p{Lu}\p{L}+) kommen [\p{L} ]*später`) // what a supplier says on the phone
 	demoClause = regexp.MustCompile(`^[^,.!?:]+`)
 	demoFrom   = regexp.MustCompile(`number \d+, (?:by \w+, from|with) ([^,.\n]+)`)
 	demoEnds   = regexp.MustCompile(`[^.!?]+(?:\d\.\d+[^.!?]*)*[.!?]+`)
@@ -588,6 +589,9 @@ func demoThink(q thought) (string, any, string) {
 				}
 				break
 			}
+		}
+		if m := demoLate.FindStringSubmatch(newest); m != nil && strings.Contains(q.text, "Came by: phone") {
+			return "answer", noted{Sorted: out, News: &Heard{Text: m[0] + ".", About: m[1]}}, ""
 		}
 		return "answer", out, ""
 	case "write":

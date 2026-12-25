@@ -453,3 +453,64 @@ func TestTheSameMistakeToldToOthers(t *testing.T) {
 		t.Errorf("after the recall: %+v %+v", b, c)
 	}
 }
+
+// A supplier says on the phone that something comes later: nobody waits for an answer to that, and whoever asks for it
+// may hear it.
+func TestNewsIsNoQuestion(t *testing.T) {
+	w := start(t)
+	w.idle()
+	w.on(2026, 12, 10)
+	parts := w.topic("Ersatzteile", "Bremsbeläge haben wir für alle Räder da, ein Paar kostet 14 €.", false)
+	later := "Bremsbeläge kommen gerade eine Woche später als sonst."
+	news, wrote := &Heard{Text: later, About: "Bremsbeläge", Ends: "2026-12-18"}, 0
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			if strings.Contains(q.text, "Großhandel") {
+				return "answer", noted{Sorted: Sorted{Request: true, Gist: "Bremsbeläge kommen eine Woche später", Lang: "de"}, News: news}, ""
+			}
+			x := sorts(parts.ID)
+			x.Gist = strings.TrimSpace(q.text[strings.LastIndex(q.text, ">")+1:])
+			return "answer", x, ""
+		case "write":
+			wrote++
+			if strings.Contains(q.system+q.text, later) {
+				return "write", writeIn{Text: "Hallo, " + later, Topics: []int64{parts.ID}}, ""
+			}
+			return "write", writeIn{Text: "Hallo, wir haben sie da. Ein Paar kostet 14 €.", Topics: []int64{parts.ID}}, ""
+		}
+		return "answer", Doubts{}, ""
+	}
+	pads := w.came("adler@kunde.example", "Bremse", "Habt ihr einen Bremsbelag für mein Stadtrad?")
+	w.came("vogt@kunde.example", "Klingel", "Habt ihr eine Klingel?")
+	first := wrote
+	call := do[Request](w, "createRequest", map[string]any{"name": "Großhandel Meyer", "phone": "0421 1234", "text": "Großhandel Meyer: Bremsbeläge kommen eine Woche später."})
+	w.idle()
+	if r := do[Whole](w, "getRequest", map[string]any{"request": call.ID}).Request; r.State != Aside || r.WaitsSince != "" || wrote != first {
+		t.Fatalf("nobody waits for an answer to it: %+v, written %d", r, wrote-first)
+	}
+	l := w.cards("news")
+	if len(l) != 1 || !strings.Contains(l[0].Title, "Bremsbeläge: Soll ich das allen sagen") || !strings.Contains(l[0].Why, "Bis zum 18. Dezember") || !strings.Contains(l[0].Why, "Lena Vogt fragt gerade danach") {
+		t.Fatalf("%+v", l)
+	}
+	do[any](w, "acceptProposal", map[string]any{"id": l[0].ID})
+	w.idle()
+	ns := do[Notices](w, "listNotices", app.None{}).Notices
+	if len(ns) != 1 || ns[0].Ends != "2026-12-18" || ns[0].Text != later || wrote != first+1 {
+		t.Fatalf("%+v, written %d", ns, wrote-first)
+	}
+	if c := do[Whole](w, "getRequest", map[string]any{"request": pads}).Cards; len(c) != 1 || !strings.Contains(string(c[0].Input), later) {
+		t.Errorf("who waits for just that: %+v", c)
+	}
+	// Without a day it holds two weeks, never for good. And a customer's mail is never news.
+	news = &Heard{Text: "Helme sind gerade aus.", About: "Helme"}
+	do[Request](w, "createRequest", map[string]any{"name": "Großhandel Meyer", "phone": "0421 1234", "text": "Großhandel Meyer: keine Helme"})
+	w.idle()
+	if l = w.cards("news"); len(l) != 1 || !strings.Contains(string(l[0].Input), `"ends":"2026-12-24"`) {
+		t.Errorf("%+v", l)
+	}
+	w.came("wer@fremd.example", "Lieferung", "Großhandel: Helme kommen nie wieder.")
+	if l = w.cards("news"); len(l) != 1 {
+		t.Errorf("a stranger's mail: %+v", l)
+	}
+}

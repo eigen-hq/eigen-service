@@ -178,6 +178,8 @@ type noticeIn struct {
 	Text   string `json:"text" jsonschema:"as customers read it, in one or two sentences, with the days written out"`
 	Starts op.Day `json:"starts,omitempty" jsonschema:"the first day it holds. With neither day given, the days its text names count; else today"`
 	Ends   op.Day `json:"ends,omitempty" jsonschema:"the last day it holds; left out: until someone ends it"`
+	// Who waits for just that hears of it, too.
+	Requests []int64 `json:"requests,omitempty" jsonschema:"requests that wait for an answer and that this changes: what lies ready for them is written anew"`
 }
 
 func (s *Service) notice(ctx context.Context, id int64) (Notice, error) {
@@ -199,7 +201,7 @@ func (s *Service) changeNotice(ctx context.Context, in noticeIn) (NoticeKept, er
 	if err != nil {
 		return NoticeKept{}, err
 	}
-	if err := s.reckon(ctx, s.shutDays(n), nil); err != nil {
+	if err := s.reckon(ctx, s.shutDays(n), in.Requests); err != nil {
 		return NoticeKept{}, err
 	}
 	l, err := s.notices(ctx)
