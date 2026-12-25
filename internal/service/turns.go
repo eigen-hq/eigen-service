@@ -97,7 +97,12 @@ func (s *Service) priced(ctx context.Context, a Answer, ts []Topic, k *known, fa
 // after: the answer names a day from then on, or the customer asked about one.
 func (k *known) after(text string, leaves, from time.Time) bool {
 	late := func(text string, near time.Time) bool {
-		return slices.ContainsFunc(proof.Spans(text, near), func(d proof.Span) bool { return !d.Of && !d.Listed && !d.Till && !d.To.Before(from) })
+		return slices.ContainsFunc(proof.Spans(text, near), func(d proof.Span) bool {
+			if on := k.next(d, near, false); !on.Equal(d.From) {
+				d.To = on
+			}
+			return !d.Of && !d.Listed && !d.Till && !d.To.Before(from)
+		})
 	}
 	return late(text, leaves) || slices.ContainsFunc(k.ms, func(m Message) bool {
 		return m.Dir == "in" && m.ID == newest(k.ms).ID && late(m.Subject+"\n"+m.Text, store.Parse(m.At).In(k.s.Config.Zone))

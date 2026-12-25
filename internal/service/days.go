@@ -517,6 +517,7 @@ func (s *Service) offDays(ctx context.Context, p desk.Proposal, request int64) (
 type reckonJob struct {
 	Days     []string `json:"days,omitempty"`
 	Requests []int64  `json:"requests,omitempty"`
+	Topic    int64    `json:"topic,omitempty"` // whose prices changed
 }
 
 // reckon has what lies ready looked at once more after somebody said something about single days, or something that
@@ -526,7 +527,7 @@ func (s *Service) reckon(ctx context.Context, days []string, requests []int64) e
 		return nil
 	}
 	slices.Sort(days)
-	return s.Jobs.Add(ctx, "reckon", itoa(now().UnixNano()), reckonJob{slices.Compact(days), requests}, time.Time{})
+	return s.Jobs.Add(ctx, "reckon", itoa(now().UnixNano()), reckonJob{Days: slices.Compact(days), Requests: requests}, time.Time{})
 }
 
 func (s *Service) reckonJobs() { jobs.Handle(s.Jobs, "reckon", 1, 3, s.anew) }
@@ -557,6 +558,17 @@ func (s *Service) anew(ctx context.Context, in reckonJob) error {
 					continue
 				}
 				again = len(c.Holds) == 0 || slices.ContainsFunc(c.Holds, func(h gate.Reason) bool { return h.Code == string(proof.Shut) })
+			}
+			if !again && in.Topic != 0 {
+				r, err := s.request(ctx, id)
+				if err != nil || r.Topic != in.Topic && !slices.Contains(a.Topics, in.Topic) {
+					continue
+				}
+				c, err := s.check(ctx, a)
+				if err != nil {
+					continue
+				}
+				again = slices.ContainsFunc(c.Facts, func(f proof.Fact) bool { return f.Kind == "money" && f.State == proof.Open })
 			}
 		} else if !again {
 			again = s.asksOf(ctx, p, id, in.Days)

@@ -92,3 +92,14 @@ func TestWhatIsPutRight(t *testing.T) {
 		}
 	}
 }
+
+func TestNextWeek(t *testing.T) {
+	for text, want := range map[string]string{
+		"am liebsten Freitag nächste Woche": "2027-01-01", "Nächste Woche Montag geht": "2026-12-28", "on Friday next week": "2027-01-01", "next week on Tuesday": "2026-12-29",
+		"Montag in der übernächsten Woche": "2027-01-04", "am Montag, nächste Woche ist zu spät": "2026-12-28", "Freitag passt": "2026-12-25", "Dienstag früh nächster Woche": "2026-12-29",
+	} {
+		if l := Spans(text, time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)); len(l) != 1 || l[0].From.Format(time.DateOnly) != want {
+			t.Errorf("%s: %+v, want %s", text, l, want)
+		}
+	}
+}

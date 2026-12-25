@@ -194,8 +194,12 @@ func spots(text, low string, near time.Time) []spot {
 		if t := lower(f.Text); reWeekly.MatchString(t) || reEach.MatchString(low[:c.from]) {
 			continue // every week, no day of its own
 		}
+		from := near
+		if n := weeks(low[max(0, c.from-40):c.from], low[c.to:]); n > 0 {
+			from = near.AddDate(0, 0, 7*n-(int(near.Weekday())+6)%7) // its Monday
+		}
 		for n := 0; n < 7 && single(f); n++ {
-			if on := near.AddDate(0, 0, n); is(f, on) {
+			if on := from.AddDate(0, 0, n); is(f, on) {
 				l = append(l, spot{day: on, from: c.from, to: c.to, name: true})
 				break
 			}
@@ -251,6 +255,26 @@ func spots(text, low string, near time.Time) []spot {
 		}
 	}
 	return slices.DeleteFunc(l, func(x spot) bool { return x.day.IsZero() })
+}
+
+var (
+	reWeekAfter  = regexp.MustCompile(`^(?: (?:morgen|früh|vormittag|mittag|nachmittag|abend|morning|afternoon|evening))?,? \(?(?:in |of |in der |der )?(?:the )?(über)?(?:nächste[rn]?|kommende[rn]?|next|following) (?:woche|week)(?:[^\pL]|$)`)
+	reWeekBefore = regexp.MustCompile(`(?:^|[^\pL])(über)?(?:nächste|kommende|next) (?:woche|week),? (?:am |den |on )?$`)
+)
+
+// weeks is how many weeks ahead a weekday is meant: "Freitag nächste Woche".
+func weeks(before, after string) int {
+	m := reWeekAfter.FindStringSubmatch(after)
+	if m == nil {
+		m = reWeekBefore.FindStringSubmatch(before)
+	}
+	switch {
+	case m == nil:
+		return 0
+	case m[1] != "":
+		return 2
+	}
+	return 1
 }
 
 // nth is the n-th closest to a day, on it or before (dir -1), on it or after (+1).

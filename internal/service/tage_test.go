@@ -104,3 +104,44 @@ func TestADayTheyAskedAbout(t *testing.T) {
 		t.Errorf("%+v", k.Holds)
 	}
 }
+
+// A price from 1 January on reaches whoever comes on that day, also when they say "Freitag nächste Woche", and what lies
+// ready with the old one is written anew (S-100). Who comes before keeps their answer.
+func TestTheNewPriceReachesWhomItIsFor(t *testing.T) {
+	w := start(t)
+	w.on(2026, 12, 25) // a Friday
+	top := w.topic("Werkstatt", "Eine Durchsicht kostet 69 €, beim E-Bike 89 €. Bring dein Rad einfach vorbei.", false)
+	written := map[string]int{}
+	w.think = func(q thought) (string, any, string) {
+		name := map[bool]string{true: "lena", false: "claudia"}[strings.Contains(q.text, "am 30. Dezember")]
+		switch q.what {
+		case "sort":
+			return "answer", sorts(top.ID), ""
+		case "write":
+			written[name]++
+			says := "Hallo, die Durchsicht kostet beim E-Bike 89 €."
+			if name == "claudia" && strings.Contains(q.system+q.text, "95 €") {
+				says = "Hallo Claudia, die Durchsicht kostet beim E-Bike ab 1. Januar 95 €."
+			}
+			return "write", writeIn{Text: says, Topics: []int64{top.ID}}, ""
+		}
+		return "", nil, "?"
+	}
+	claudia := w.came("claudia@kunde.example", "Termin", "Ich brauche einen Termin für mein E-Bike, am liebsten Freitag nächste Woche. Was kostet es?")
+	lena := w.came("lena@kunde.example", "Termin", "Was kostet die Durchsicht beim E-Bike am 30. Dezember?")
+	do[Topic](w, "changeTopic", map[string]any{"topic": top.ID, "tell": "Eine Durchsicht kostet bis 31. Dezember 69 €, beim E-Bike 89 €. Ab 1. Januar kostet sie 75 €, beim E-Bike 95 €. Bring dein Rad einfach vorbei."})
+	why := func(request int64) string {
+		k := do[Checked](w, "checkAnswer", Answer{Request: request, Text: "Hallo, die Durchsicht kostet beim E-Bike 89 €.", Topics: []int64{top.ID}})
+		return strings.Join(reasons(k, "over"), " ")
+	}
+	if got := why(claudia); got != "89 € gilt nur bis 31. Dezember. Ab 1. Januar sind es 95 €." {
+		t.Error(got)
+	}
+	if got := why(lena); got != "" {
+		t.Error(got)
+	}
+	w.idle()
+	if written["claudia"] != 2 || written["lena"] != 1 {
+		t.Errorf("%v", written)
+	}
+}
