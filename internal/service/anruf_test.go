@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -88,6 +89,9 @@ func TestACallIsACall(t *testing.T) {
 	if r.Owner != "ben" || r.DueAt != day(at) || !strings.Contains(r.DueWhy, "nachmittags") || !r.Call {
 		t.Fatalf("who calls back, and when: %+v", r)
 	}
+	if _, on, why, _ := l.s.callBack(context.Background(), "Ben soll morgen Vormittag zurückrufen.", ""); on != day(at.AddDate(0, 0, 1)) || !strings.Contains(why, ", vormittags") {
+		t.Fatalf("the reason still reads right on the day itself: %q %q", on, why)
+	}
 	// Nobody answered: it is gone until later, also once the agent has written what to say.
 	var c CallNoted
 	l.ben.Must("noteCall", map[string]any{"request": r.ID, "reached": false}, &c)
@@ -108,7 +112,7 @@ func TestACallIsACall(t *testing.T) {
 	}
 	var due Requests
 	l.ada.Must("findRequests", map[string]any{"due": true}, &due)
-	if d := l.today(); len(due.Requests) != 1 || len(d.Due) != 1 || d.Due[0].Who != "Ben Berg" || !strings.Contains(d.Due[0].What, "Dienstag") {
+	if d := l.today(); len(due.Requests) != 1 || len(d.Due) != 1 || d.Due[0].Call || d.Due[0].Who != "Ben Berg" || !strings.Contains(d.Due[0].What, "Dienstag") {
 		t.Fatalf("promised: %+v, %+v", due, d.Due)
 	}
 	// Two who did not say their name are two, and nobody is called "weiß nicht".

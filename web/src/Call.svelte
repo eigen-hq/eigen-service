@@ -51,7 +51,7 @@
       {#if asked && !x.text.trim()}<small class="t2" role="alert">{t("Ein Satz genügt.", "One sentence is enough.")}</small>{/if}</label>
     {#if !x.to || !x.to.phone || !x.to.email}<div class="two">
       {#if !x.to?.phone}<label class="field"><span>{t("Telefon", "Phone")}</span><input type="tel" bind:value={x.phone} autocomplete="off" /></label>{/if}
-      {#if !x.to}<label class="field"><span>{t("E-Mail, dann schreibe ich die Antwort", "Email, then I write the answer")}</span><input type="email" bind:value={x.email} autocomplete="off" /></label>{/if}
+      {#if !x.to}<label class="field"><span>{t("E-Mail, dann schreibe ich", "Email, then I write")}</span><input type="email" bind:value={x.email} autocomplete="off" /></label>{/if}
     </div>{/if}
     <div class="two three">
       <label class="field"><span>{t("Wer kümmert sich?", "Who takes care of it?")}</span><select bind:value={x.owner}><option value="">{t("Wer zuerst kann", "Whoever can first")}</option>{#each people.value?.people ?? [] as p (p.sub)}<option value={p.sub}>{p.sub === here.me?.person.sub ? t("Ich", "Me") : p.name}</option>{/each}</select></label>

@@ -137,7 +137,7 @@ func (s *Service) requestOps() {
 			}
 			if in.Alone {
 				add(`EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND ` + alone + `)`)
-				order = `(SELECT max(m.id) FROM message m WHERE m.request=r.id AND ` + alone + `) DESC`
+				order = `(SELECT max(m.at) FROM message m WHERE m.request=r.id AND ` + alone + `) DESC`
 			}
 			if in.Limit = min(in.Limit, 200); in.Limit <= 0 {
 				in.Limit = 20

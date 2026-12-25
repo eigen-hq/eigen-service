@@ -9,7 +9,7 @@
   import Icon from "@cell/ui/Icon.svelte";
   import type { IconName } from "@cell/ui/icons";
   import { untrack } from "svelte";
-  import { api, backAt, first, keyOf, spanOf, tongue, type Checked, type Decision, type Message, type Passed } from "./api.ts";
+  import { api, backAt, first, keyOf, spanOf, tongue, type Checked, type Decision, type Message, type Passed, type Request } from "./api.ts";
   import Attached from "./Attached.svelte";
   import { recallable, want } from "./back.ts";
   import Change from "./Change.svelte";
@@ -358,6 +358,11 @@
       {#if wording.fault}<Fault fault={asFault(wording.fault)} small />{/if}
     </div>
   {/if}{/snippet}
+  {#snippet number(r: Request)}
+    {#if r.phone}<a class="tel" href="tel:{r.phone.replace(/[^\d+]/g, "")}"><Icon name="phone" size={16} />{r.phone}</a>
+    {:else}<p class="t2">{t("Eine Nummer steht hier noch nicht.", "There is no number here yet.")}{#if !bare}{" "}<a class="lk" href="/requests/{r.id}">{t("Eintragen", "Put it in")}</a>{/if}</p>{/if}
+    {#if r.ownerName || r.dueAt}<p class="t2 when">{[r.ownerName, onDay(r.dueAt ?? ""), r.dueWhy?.replace(/^(Zurückrufen|Call back)(, )?/, "")].filter(Boolean).join(", ")}</p>{/if}
+  {/snippet}
   {#snippet ours()}<div class="ours" class:old={text !== input.text}><p class="small">{text === input.text ? t("Das steht darin", "This is what it says") : t("Das stand darin, bevor du es geändert hast", "What it said before you changed it")}</p><p>{input.ours}</p></div>{/snippet}
   {#if card.state === "timed" && r}
     <div class="ask timed">
@@ -370,9 +375,7 @@
   {#if rings && r}
     <div class="ask ring">
       <h3>{callee ? t(`Ruf ${callee} an`, `Call ${callee}`) : t("Ruf zurück", "Call back")}</h3>
-      {#if r.phone}<a class="tel" href="tel:{r.phone.replace(/[^\d+]/g, "")}"><Icon name="phone" size={16} />{r.phone}</a>
-      {:else}<p class="t2">{t("Eine Nummer steht hier noch nicht.", "There is no number here yet.")}{#if !bare}{" "}<a class="lk" href="/requests/{r.id}">{t("Eintragen", "Put it in")}</a>{/if}</p>{/if}
-      {#if r.ownerName || r.dueAt}<p class="t2">{[r.ownerName, onDay(r.dueAt ?? ""), r.dueWhy?.replace(/^(Zurückrufen|Call back)(, )?/, "")].filter(Boolean).join(", ")}</p>{/if}
+      {@render number(r)}
       {#if kind === "handover"}<p>{card.title}</p>{#if card.why}<p class="t2">{card.why}</p>{/if}
       {:else if working}<p class="t2">{t("Was du sagen kannst, schreibe ich gerade dazu. Du musst nicht darauf warten.", "I am writing down what you can say. You need not wait for it.")}</p>{/if}
     </div>
@@ -418,10 +421,11 @@
       <h3>{question1}</h3>
       {#if more}<p>{more}</p>{/if}
       {#if card.why}<p class="t2">{card.why}</p>{/if}
-      <form onsubmit={(e) => (e.preventDefault(), say.trim() && void said(say.trim()))}>
+      {#if r?.call}{@render number(r)}{/if}
+      {#if !ringing}<form onsubmit={(e) => (e.preventDefault(), say.trim() && void said(say.trim()))}>
         <input class="in" bind:value={say} placeholder={t("Ein Satz genügt mir", "One sentence is enough")} aria-label={card.title} />
         <button class="b p l" disabled={!say.trim() || doing.now}>{t("Sagen", "Tell")}</button>
-      </form>
+      </form>{/if}
       {@render meanwhile()}
     </div>
   {:else if kind === "handover"}
@@ -430,10 +434,10 @@
       <h3>{question1}</h3>
       {#if more}<p>{more}</p>{/if}
       {#if card.why}<p class="t2">{card.why}</p>{/if}
-      <form onsubmit={(e) => (e.preventDefault(), void done())}>
+      {#if !ringing}<form onsubmit={(e) => (e.preventDefault(), void done())}>
         <input class="in" bind:value={say} placeholder={t("Ein Satz dazu (freiwillig)", "A word about it (optional)")} aria-label={t("Was soll ich dazu schreiben?", "What should I write about it?")} />
         <button class="b p l" class:early disabled={early || doing.now}>{t("Ist erledigt", "It is done")}</button>
-      </form>
+      </form>{/if}
       {@render meanwhile()}
     </div>
   {:else if question}
@@ -670,6 +674,9 @@
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     text-decoration: none;
+  }
+  .when::first-letter {
+    text-transform: uppercase;
   }
   .tel:hover {
     text-decoration: underline;

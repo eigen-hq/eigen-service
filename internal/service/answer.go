@@ -321,7 +321,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 			in.InARow++
 		case m.Dir == "out":
 			in.InARow, in.Noted, in.Outside, in.Undone = 0, false, "", ""
-		case m.Dir == "note" && m.Author == "person", m.Dir == rang:
+		case m.Dir == "note" && m.Author == "person", m.Dir == rang && m.Text != "":
 			in.InARow, in.Noted, in.Undone = 0, true, ""
 		case m.Via == undone:
 			in.Undone = first(m.Text, 200)

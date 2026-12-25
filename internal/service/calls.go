@@ -187,15 +187,21 @@ func (s *Service) prepared(ctx context.Context, request int64) (a Answer, ok boo
 // callsBack: what is due is a call.
 var callsBack = regexp.MustCompile(`(?i)zurückruf|zurückzuruf|rückruf|anzurufen|\banruf(en)?\b|\bruf(e|en|t|st)?\b|\bcalls?\b`)
 
-// byPhone: they are called, not written to. They left no address, or somebody said that one of us calls.
+// byPhone: they are called, not written to. They left no address, or somebody said that one of us calls. What was
+// agreed on the phone ("he brings it on Tuesday") is no call until something is to be said again.
 func byPhone(r Request) bool {
-	return r.Channel != ByUs && r.Email == "" || r.DueAt != "" && callsBack.MatchString(r.DueWhy)
+	if r.State == Waiting && r.DueWhy != "" || r.Email != "" {
+		return r.DueAt != "" && callsBack.MatchString(r.DueWhy)
+	}
+	return r.Channel != ByUs
 }
 
 var (
 	// wantsBack: a noted call says that one of us is to call.
-	wantsBack = regexp.MustCompile(`(?i)zurückruf|zurückzuruf|zurückgeruf|rückruf|\bruf(e|en|t|st)?\b.{0,80}zurück|\bcall(s|ed|ing)?\b.{0,40}\bback\b|\b(bitte|soll|sollen|muss|please|should|must)\b.{0,80}(anrufen|angerufen|\bcall\b|\bphone\b)`)
-	partOfDay = regexp.MustCompile(`(?i)\b(?:(?:ab|bis|nach|vor|um|gegen|zwischen|after|before|by|at|until|between)\s+\d{1,2}(?:[:.]\d{2})?(?:\s*(?:und|and|-|bis)\s*\d{1,2}(?:[:.]\d{2})?)?(?:\s*(?:uhr|am|pm|o'clock))?|(?:am\s+|heute\s+|morgen\s+)?(?:vormittags?|mittags?|nachmittags?|abends?)|in the (?:morning|afternoon|evening))`)
+	wantsBack  = regexp.MustCompile(`(?i)zurückruf|zurückzuruf|zurückgeruf|rückruf|\bruf(e|en|t|st)?\b.{0,80}zurück|\bcall(s|ed|ing)?\b.{0,40}\bback\b|\b(bitte|soll|sollen|muss|please|should|must)\b.{0,80}(anrufen|angerufen|\bcall\b|\bphone\b)`)
+	partOfDay  = regexp.MustCompile(`(?i)\b(?:(?:ab|bis|nach|vor|um|gegen|zwischen|after|before|by|at|until|between)\s+\d{1,2}(?:[:.]\d{2})?(?:\s*(?:und|and|-|bis)\s*\d{1,2}(?:[:.]\d{2})?)?(?:\s*(?:uhr|am|pm|o'clock))?|(?:am\s+|heute\s+|morgen\s+)?(?:vormittags?|mittags?|nachmittags?|abends?)|in the (?:morning|afternoon|evening))`)
+	theDayOf   = regexp.MustCompile(`(?i)^(am|heute|morgen)\s+`)
+	germanPart = regexp.MustCompile(`(?i)^(vormittag|mittag|nachmittag|abend)s?$`)
 	// The points in a date end no sentence.
 	sentence = regexp.MustCompile(`(?:\d\.\d{1,2}\.(?:\d|\s+\p{Ll})|\d\.(?:\d|\s*(?:Jan|Feb|Mär|Mar|Apr|Mai|May|Jun|Jul|Aug|Sep|Okt|Oct|Nov|Dez|Dec))|[^.!?\n])+[.!?]*`)
 )
@@ -212,7 +218,11 @@ func (s *Service) callBack(ctx context.Context, text, customer string) (owner, o
 		if owner, err = s.named(ctx, line, customer); err != nil {
 			return "", "", "", err
 		}
-		part := strings.TrimSpace(partOfDay.FindString(line))
+		part := partOfDay.FindString(line)
+		// The day is a date of its own: tomorrow, "morgen Vormittag" would be wrong.
+		if x := theDayOf.ReplaceAllString(part, ""); germanPart.MatchString(x) {
+			part = strings.TrimSuffix(strings.ToLower(x), "s") + "s"
+		}
 		for _, d := range proof.Named(line, local) {
 			if x := day(d); on == "" && x >= day(local) {
 				on = x
@@ -289,7 +299,7 @@ type Noted struct {
 
 var (
 	weSay = regexp.MustCompile(`(?i)(^|[^\pL])(wir|ich|we|i|we['’]ll|i['’]ll)([^\pL]|$)`)
-	weDo  = regexp.MustCompile(`(?i)(^|[^\pL])(meld|ruf|schick|send|liefer|bring|hol|schreib|bescheid|klär|prüf|kümmer|reparier|fertig|call|get back|let you know|deliver|ship|check|look into|write|finish|ready)`)
+	weDo  = regexp.MustCompile(`(?i)(^|[^\pL])(meld|ruf|schick|send|liefer|bring|hol|schreib|bescheid|klär|prüf|kümmer|reparier|überweis|erstatt|zahl|bestell|tausch|komm|fertig|call|get back|let you know|deliver|ship|check|look into|write|finish|ready|repair|fix|refund|pay|transfer|order|exchange|come|get it)`)
 	weDid = regexp.MustCompile(`(?i)(^|[^\pL])(haben|habe|hatten|wurde|wurden|have|had|was|were|könnt|kannst|können sie|can you|could you)([^\pL]|$)`)
 )
 

@@ -284,7 +284,12 @@ func (d *demoWorld) answered(r Request, text, draft, by string, after time.Durat
 	return id, d.s.DB.Update(d.jana, "request", r.ID, store.Set{"answered_at": at, "last_at": at, "waits_since": ""})
 }
 
-func call(name string) string { return strings.Split(name, " ")[0] }
+func call(name string) string {
+	if strings.HasPrefix(name, "Herr ") || strings.HasPrefix(name, "Frau ") {
+		return name
+	}
+	return strings.Split(name, " ")[0]
+}
 
 // past is ten weeks of ordinary days.
 func (d *demoWorld) past() error {
@@ -530,7 +535,7 @@ var (
 	topicLine  = regexp.MustCompile(`(?m)^(\d+)\. ([^:\n]+): `)
 	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\n(?:\([^\n]*\)\n)?What we tell customers:\n(.*?)\n(?:Files that can go along, by number: ([^\n]*)\n)?(?:How we go about it:|</topic>)`)
 	demoTurn   = regexp.MustCompile(`(?s)<(The customer|We answered|We asked|[^|>]*, whom we asked|A colleague[^|>]*)[^>]*>\n(.*?)(?:\n<|\z)`)
-	demoSlips  = strings.NewReplacer("nciht", "nicht", "udn", "und", "wiederrum", "wiederum", "vieleicht", "vielleicht", "ihc", "ich", "morgne", "morgen", "teh ", "the ")
+	demoSlips  = strings.NewReplacer("nciht", "nicht", "udn", "und", "wiederrum", "wiederum", "vieleicht", "vielleicht", "ihc", "ich", "morgne", "morgen", "kanst", "kannst", "zurük", "zurück", "Addresse", "Adresse", "teh ", "the ")
 	demoClause = regexp.MustCompile(`^[^,.!?:]+`)
 	demoFrom   = regexp.MustCompile(`number \d+, (?:by \w+, from|with) ([^,.\n]+)`)
 	demoEnds   = regexp.MustCompile(`[^.!?]+(?:\d\.\d+[^.!?]*)*[.!?]+`)
@@ -602,6 +607,10 @@ func demoThink(q thought) (string, any, string) {
 		if told != "" && strings.Contains(q.text, "nobody has asked us anything") {
 			return "write", beginIn{Subject: strings.TrimRight(first(demoClause.FindString(told), 60), ",.!?: "), writeIn: writeIn{Text: "Hallo" + name + ",\n\n" + told}}, ""
 		}
+		if _, draft, ok := strings.Cut(told, "[Their own draft of the answer."); ok {
+			_, draft, _ = strings.Cut(draft, "]\n")
+			return "write", writeIn{Text: demoSlips.Replace(draft)}, ""
+		}
 		if told != "" {
 			return "write", writeIn{Text: "Hallo" + name + ",\n\n" + strings.ToLower(told[:1]) + told[1:]}, ""
 		}
@@ -633,7 +642,7 @@ func demoThink(q thought) (string, any, string) {
 			}
 		}
 		if len(say) == 0 {
-			return "ask", askIn{Question: orElse(demoGist(newest), "Was antworten wir hier") + "?", Why: name + " wartet auf die Antwort, und in keinem Thema steht etwas dazu."}, ""
+			return "ask", askIn{Question: strings.TrimRight(orElse(demoGist(newest), "Was antworten wir hier"), ".?") + "?", Why: name + " wartet auf die Antwort, und in keinem Thema steht etwas dazu."}, ""
 		}
 		out := writeIn{Text: "Hallo" + name + ",\n\n" + strings.Join(say, " "), Topics: []int64{id}}
 		for _, f := range strings.Split(along, "; ") { // one whose name says what they ask about

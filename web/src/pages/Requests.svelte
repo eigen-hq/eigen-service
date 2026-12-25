@@ -122,7 +122,7 @@
   });
   // Who has it and by when, where the state does not say so already.
   const more = (r: Request) => [r.ownerName && !who(r).includes(r.ownerName) && t(`bei ${first(r.ownerName)}`, `with ${first(r.ownerName)}`), r.dueAt && ours(r) && (daysTo(r.dueAt) < 0 ? t(`überfällig seit ${day(r.dueAt)}`, `overdue since ${day(r.dueAt)}`) : t(`bis ${day(r.dueAt)}`, `by ${day(r.dueAt)}`))].filter(Boolean).join(", ");
-  const who = (r: Request) => (r.later && ours(r) ? backAt(r.later) : r.call && ours(r) ? t("Bitte anrufen", "Please call") : r.state === "working" ? (r.said ? t(`${first(r.said)} hat etwas dazu gesagt`, `${first(r.said)} said something about it`) : t("Ich schreibe gerade", "I am writing")) : r.state === "you" ? (r.ownerName ? t(`Liegt bei ${r.ownerName}`, `${r.ownerName} has it`) : asks.has(r.id) ? needs(asks.get(r.id)!) : t("Braucht dich", "Needs you")) : r.state === "waiting" ? (r.asks ? t(`Wartet auf ${r.asks}`, `Waiting for ${r.asks}`) : r.dueAt ? t(`Kommt ${shortDay(r.dueAt)} wieder`, `Comes back ${shortDay(r.dueAt)}`) : r.channel === "us" ? t("Verschickt", "Sent") : t("Beantwortet", "Answered")) : r.state === "done" ? (r.happy > 0 ? t("Hat geholfen", "Helped") : t("Erledigt", "Done")) : r.why || t("Beiseite", "Set aside"));
+  const who = (r: Request) => (of.show === "alone" && !of.q && ["waiting", "done"].includes(r.state) && !r.happy ? "" : r.later && ours(r) ? backAt(r.later) : r.call && ours(r) ? t("Bitte anrufen", "Please call") : r.state === "working" ? (r.said ? t(`${first(r.said)} hat etwas dazu gesagt`, `${first(r.said)} said something about it`) : t("Ich schreibe gerade", "I am writing")) : r.state === "you" ? (r.ownerName ? t(`Liegt bei ${r.ownerName}`, `${r.ownerName} has it`) : asks.has(r.id) ? needs(asks.get(r.id)!) : t("Braucht dich", "Needs you")) : r.state === "waiting" ? (r.asks ? t(`Wartet auf ${r.asks}`, `Waiting for ${r.asks}`) : r.dueAt ? t(`Kommt ${shortDay(r.dueAt)} wieder`, `Comes back ${shortDay(r.dueAt)}`) : r.channel === "us" ? t("Verschickt", "Sent") : t("Beantwortet", "Answered")) : r.state === "done" ? (r.happy > 0 ? t("Hat geholfen", "Helped") : t("Erledigt", "Done")) : r.why || t("Beiseite", "Set aside"));
 
   let calling = $state(false), beginning = $state(false);
 </script>
@@ -134,7 +134,7 @@
   </header>
   <div class="bar">
     <div class="seg" role="radiogroup" aria-label={t("Was gezeigt wird", "What is shown")}>{#each names as [k, l] (k)}<button role="radio" aria-checked={(show === k || (show === "alone" && k === "done")) && !q} onclick={() => ((text = ""), (limit = 50), lead(k))}><span class="far">{l}</span><span class="near">{short[k]}</span></button>{/each}</div>
-    {#if show === "done" || show === "alone"}<button class="b sm" aria-pressed={show === "alone" && !q} onclick={() => ((text = ""), (limit = 50), lead(show === "alone" ? "done" : "alone"))}><Icon name="ai" size={14} />{t("Allein beantwortet", "Answered alone")}</button>{/if}
+    {#if show === "done" || show === "alone"}<button class="b sm only" aria-pressed={show === "alone" && !q} onclick={() => ((text = ""), (limit = 50), lead(show === "alone" ? "done" : "alone"))}><Icon name="ai" size={14} />{t("Allein beantwortet", "Answered alone")}</button>{/if}
     <label class="search"><Icon name="search" size={16} /><input class="in" type="search" bind:value={text} oninput={search} placeholder={t("Name, Adresse oder Worte", "Name, address or words")} aria-label={t("Anfragen suchen", "Search requests")} /></label>
   </div>
 
@@ -167,7 +167,7 @@
         {#snippet row(r: Request)}
           <a class="row" href="/requests/{r.id}" data-row>
             <Avatar name={r.name} size={36} />
-            <span class="mid"><span class="cut b1">{r.gist || r.subject || t("Neue Anfrage", "New request")}</span><small class="cut">{[r.name, r.topicTitle, more(r)].filter(Boolean).join(", ")}</small>{#if found(r)}<small class="hit">{found(r)}</small>{/if}{#if alarm(r)}<small class="narrow warn">{r.urgentWhy || t("Eilt", "Urgent")}</small>{/if}<small class="near needs" class:warn={open1(r).length}>{#if unsent.about(r.id)}{t("Entwurf von dir, ", "Your draft, ")}{/if}{who(r)}</small></span>
+            <span class="mid"><span class="cut b1">{r.gist || r.subject || t("Neue Anfrage", "New request")}</span><small class="cut">{[r.name, r.topicTitle, more(r)].filter(Boolean).join(", ")}</small>{#if found(r)}<small class="hit" class:two={of.show === "alone"}>{found(r)}</small>{/if}{#if alarm(r)}<small class="narrow warn">{r.urgentWhy || t("Eilt", "Urgent")}</small>{/if}<small class="near needs" class:warn={open1(r).length}>{#if unsent.about(r.id)}{t("Entwurf von dir, ", "Your draft, ")}{/if}{who(r)}</small></span>
             {#if alarm(r)}<span class="tag hot2 cut">{r.urgentWhy || t("Eilt", "Urgent")}</span>{/if}
             {#if unsent.about(r.id)}<span class="tag far">{t("Entwurf", "Draft")}</span>{/if}
             <span class="who small t2 cut" class:warn={open1(r).length} title={who(r)}>{who(r)}</span>
@@ -352,6 +352,17 @@
   }
   .warn {
     color: var(--warn-ink);
+  }
+  .only[aria-pressed="true"] {
+    background: var(--ink) !important;
+    color: var(--bg-page);
+  }
+  .hit.two {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
   .hit {
     margin-top: 2px;

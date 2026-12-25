@@ -259,7 +259,7 @@
                     {#if d.request}<Avatar name={d.request.name} size={32} />{:else}<span class="ic"><Icon name={signs[d.card.kind] ?? "ai"} size={16} /></span>{/if}
                     <span class="mid"><span class="two b1">{called(d)}</span><small class="cut"><span class:ask={unproved(d).length}>{!d.request && d.card.kind === "keep" && d.card.why ? d.card.why : needs(d)}</span>{#if d.request?.waitsSince}, {since(d.request.waitsSince, clock)}{/if}</small></span>
                     {#if unsent.get(key(d))}<span class="tag">{t("Entwurf", "Draft")}</span>{:else if unseen.includes(key(d))}<span class="tag new">{t("Neu", "New")}</span>{/if}
-                    {#if d.request?.urgent}<span class="hot" title={d.request.urgentWhy || t("Eilt", "Urgent")}></span>{/if}
+                    {#if d.request?.urgent || (d.card.kind === "bare" && d.request?.kinds?.includes("danger"))}<span class="hot" title={d.request.urgentWhy || t("Eilt", "Urgent")}></span>{/if}
                   </button>
                 </li>
               {/each}

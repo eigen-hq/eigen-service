@@ -9,6 +9,7 @@
   import { api, type Checked, type Fact } from "./api.ts";
 
   let { request, text, topics = [], more, check, change, still = false, place = "", ending = true, greeting = "", begun = false, unsure = $bindable(false), vouched = $bindable([]), read = $bindable(), under = 0, seen, head, children, beside, tools }: { request: number; text: string; topics?: number[]; /** What else goes with it: another address, files. */ more?: { to?: string; files?: number[]; private?: boolean; written?: string; draft?: string }; check?: Checked; change?: (text: string) => void; still?: boolean; place?: string; ending?: boolean; /** What is put before it for each of many. */ greeting?: string; /** One is in the middle of writing it. */ begun?: boolean; /** Something in it stands nowhere. */ unsure?: boolean; /** What that is: whoever sends it says that it is right. */ vouched?: string[]; /** Its end was on the screen; unknown until one has looked. */ read?: boolean; /** How much of the window's lower edge is covered. */ under?: number; /** Looked up anew. */ seen?: (c: Checked) => void; /** Whom it goes to, above the text. */ head?: Snippet; /** What goes along, below it. */ children?: Snippet; /** The same in the language of the people here. */ beside?: Snippet; /** Beside "Change it". */ tools?: Snippet } = $props();
+  const given = untrack(() => text); // what the check that came along is about
   let now = $state.raw<Checked>();
   let checked = $state(""); // the text the marks belong to
   let writing = $state(untrack(() => !still && (!text || begun)));
@@ -39,7 +40,7 @@
 
   $effect(() => {
     const s = text;
-    if (still || (!writing && check && checked === "" && s === untrack(() => text) && !untrack(() => now))) return;
+    if (still || (!writing && check && checked === "" && s === given && !untrack(() => now))) return;
     if (s === untrack(() => checked)) return;
     let on = true;
     const w = setTimeout(async () => {
