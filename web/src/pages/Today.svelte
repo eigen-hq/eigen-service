@@ -1,6 +1,6 @@
 <script lang="ts">
   // What needs a person, one thing at a time, and what was done without them.
-  import { ago, at, call, data, Doing, first, more, moves, num, t, tell, undo, when, type Data, type Me } from "@cell/app";
+  import { ago, at, call, data, day, Doing, first, more, moves, num, t, tell, undo, when, type Data, type Me } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Empty from "@cell/app/Empty.svelte";
   import Fault from "@cell/app/Fault.svelte";
@@ -8,23 +8,117 @@
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick, untrack } from "svelte";
-  import { api, keyOf as key, many, needs, over, signs, since, span, spanOf, type Decision, type Today } from "../api.ts";
+  import { api, called, keyOf as key, many, needs, over, signs, since, span, spanOf, unproved, type Decision, type Passed, type Today } from "../api.ts";
+  import { want, wanted } from "../back.ts";
   import Bars from "../Bars.svelte";
   import Card from "../Decision.svelte";
   import Drafts from "../Drafts.svelte";
   import First from "../First.svelte";
   import Judge from "../Judge.svelte";
+  import { unsent } from "../kept.ts";
+  import { keys } from "../keys.svelte.ts";
   import Next from "../Next.svelte";
   import Quote from "../Quote.svelte";
 
   let { me, today }: { me: Me; today: Data<Today> } = $props();
   const people = data(() => call<{ people: { sub: string; name: string }[] }>("listPeople"), ["kit_person"]);
   const v = $derived(today.value);
-  let gone = $state<string[]>([]), picked = $state(at.query.get("card") ?? ""), deck = $state<HTMLElement>();
-  const all = $derived((v?.decisions ?? []).filter((d) => !gone.includes(key(d))));
+  let deck = $state<HTMLElement>();
+  /** Settled here just now, and whether the customer has their answer with it. */
+  let gone = $state<Record<string, boolean>>({});
+  // Which one lies open stands in the browser's history: the way back leads to it.
+  let picked = $state(String(history.state?.card ?? at.query.get("card") ?? ""));
+  // It lies open until it is settled or one goes on to another, whatever comes in meanwhile: held is how it
+  // was last seen, spot where in the list it stood.
+  let held = $state.raw<Decision>(), spot = 0, passed = $state.raw<Passed>();
+  // Who came in since one looks stands on top, marked until one has been there.
+  let came = $state<string[]>([]), unseen = $state<string[]>([]);
+  const open = $derived((v?.decisions ?? []).filter((d) => !(key(d) in gone)));
+  const all = $derived.by(() => {
+    const l = [...came.flatMap((k) => open.find((d) => key(d) === k) ?? []), ...open.filter((d) => !came.includes(key(d)))];
+    if (held && key(held) === picked && !(picked in gone) && !l.some((d) => key(d) === picked)) l.splice(Math.min(untrack(() => spot), l.length), 0, held);
+    return l;
+  });
   const now = $derived(all.find((d) => key(d) === picked) ?? all[0]);
   const nowKey = $derived(now && key(now));
   const left = $derived(all.length + (v?.more ?? 0));
+  $effect(() => {
+    if (!now) return;
+    if (open.includes(now)) (held = now), (spot = all.indexOf(now)), (passed = undefined);
+    picked = nowKey!;
+    unseen = untrack(() => (unseen.includes(nowKey!) ? unseen.filter((k) => k !== nowKey) : unseen));
+    history.replaceState({ ...history.state, card: nowKey }, "");
+  });
+  // Led here to one that is too new for the list we have: it opens as soon as it is there.
+  const seek = (k: string) => k && !untrack(() => v?.decisions.some((d) => key(d) === k)) && want((d) => key(d) === k);
+  let led = at.query;
+  untrack(() => seek(picked));
+  $effect(() => {
+    if (led === at.query) return;
+    led = at.query;
+    picked = led.get("card") ?? "";
+    seek(picked);
+  });
+
+  const known = new Set<string>(), mine = new Set<string>();
+  let newest = "";
+  $effect(() => {
+    if (!v) return;
+    const l = v.decisions, keys = l.map(key);
+    untrack(() => {
+      const more = known.size || newest ? l.filter((d) => !known.has(key(d)) && d.card.at >= newest).map(key) : [];
+      if (more.length) (came = [...more, ...came.filter((k) => keys.includes(k))]), (unseen = [...unseen.filter((k) => keys.includes(k)), ...more]);
+      for (const k of keys) known.add(k);
+      newest = l.reduce((x, d) => (d.card.at > x ? d.card.at : x), newest);
+      // What is settled stays away until the list knows it too.
+      for (const k in gone) if (!keys.includes(k)) delete gone[k];
+      // What one took back, one wants to see again, unless one is writing something else by now.
+      const back = wanted(l) ?? l.find((d) => mine.has(key(d)) && !(key(d) in gone));
+      if (!back) return;
+      mine.delete(key(back));
+      unseen = unseen.filter((k) => k !== key(back));
+      if (!unsent.get(picked)) picked = key(back);
+    });
+  });
+
+  // Somebody else took the one that lies open, or it only slid beyond the end of the list. Whoever has typed
+  // nothing goes on to the next, with a line that says why; else the text stays, and what happened stands above it.
+  let asked = "";
+  $effect(() => {
+    const d = held;
+    if (!v || !d || key(d) !== picked || picked in gone || v.decisions.some((x) => key(x) === picked)) return;
+    const k = picked;
+    untrack(() => {
+      if (asked === k) return;
+      asked = k;
+      void what(d).then((x) => {
+        asked = "";
+        if (!x || k !== picked || v?.decisions.some((x) => key(x) === k)) return;
+        if (unsent.get(k)) return void (passed = x);
+        tell(x.says);
+        go(k);
+      }, () => (asked = ""));
+    });
+  });
+  /** What became of it without us; nothing: it is still open. */
+  async function what(d: Decision): Promise<Passed | undefined> {
+    const name = (sub?: string) => first(people.value?.people.find((p) => p.sub === sub)?.name ?? "");
+    if (!d.request) {
+      const p = await call<{ state: string; decidedBy?: string }>("getProposal", { id: d.card.id });
+      return p.state === "open" || p.state === "failed" ? undefined : { says: name(p.decidedBy) ? t(`${name(p.decidedBy)} hat das gerade entschieden.`, `${name(p.decidedBy)} has just decided this.`) : t("Das hat sich gerade erledigt.", "This has just been settled.") };
+    }
+    const w = await api.getRequest({ request: d.request.id }), who = first(d.request.name), r = w.request;
+    const card = w.cards.find((c) => (d.card.id ? c.id === d.card.id : c.kind !== "todo"));
+    if (d.card.id ? card && card.state !== "later" && card.state !== "timed" : !card && r.state === "you" && (!r.owner || r.owner === me.person.sub)) return;
+    const since = w.messages.filter((m) => m.at > (d.card.id ? d.card.at : r.waitsSince || d.card.at)), out = since.findLast((m) => m.dir === "out"), by = out?.author === "agent" ? t("Ich habe", "I have") : out?.byName === me.person.name ? t("Du hast", "You have") : t(`${first(out?.byName || t("Jemand", "Someone"))} hat`, `${first(out?.byName || "Someone")} has`);
+    if (out) return { says: t(`${by} ${who} gerade geantwortet.`, `${by} just answered ${who}.`), text: out.text };
+    if (card?.state === "later" || card?.state === "timed") return { says: t(`Das hat gerade jemand auf ${day(card.until!)} gelegt.`, `Someone has just put this off until ${day(card.until!)}.`) };
+    if (since.some((m) => m.dir === "in")) return { says: t(`${who} hat gerade noch einmal geschrieben. Ich lese es und schreibe die Antwort neu.`, `${who} has just written again. I am reading it and write the answer anew.`) };
+    if (r.owner && r.owner !== me.person.sub) return { says: t(`Das liegt jetzt bei ${first(r.ownerName ?? "")}.`, `${first(r.ownerName ?? "")} has this now.`) };
+    if (r.state === "done" || r.state === "aside") return { says: t("Die Anfrage ist inzwischen abgeschlossen.", "The request has been closed meanwhile.") };
+    return { says: t(`Ich schreibe die Antwort an ${who} gerade neu.`, `I am writing the answer to ${who} anew.`) };
+  }
+
   // Led here to one of them (/?card=c12), the list shows where it stands.
   function reach(list: HTMLElement) {
     const on = list.querySelector<HTMLElement>('[aria-current="true"]');
@@ -35,26 +129,28 @@
     const bar = document.querySelector(".who")?.getBoundingClientRect().bottom ?? 0, top = deck?.getBoundingClientRect().top ?? 0;
     if (top < bar) scrollBy({ top: top - bar - 16, behavior: moves() ? "smooth" : "auto" });
   };
-  const pick = (k: string) => ((picked = k), void tick().then(bring));
-  function settle(k: string) {
-    // The next one comes at once; the server's word follows.
-    const i = all.findIndex((d) => key(d) === k), next = all[i + 1] ?? all[i - 1];
-    gone = [...gone, k];
-    picked = next && next !== all[0] ? key(next) : "";
-    const held = !document.activeElement || document.activeElement === document.body || deck?.contains(document.activeElement);
+  const pick = (k: string) => ((passed = undefined), (picked = k), void tick().then(bring));
+  /** On from this one to the next. */
+  function go(k: string) {
+    const i = all.findIndex((d) => key(d) === k), next = all[i + 1] ?? all.find((d) => key(d) !== k);
+    const inside = !document.activeElement || document.activeElement === document.body || deck?.contains(document.activeElement);
+    held = passed = undefined;
+    came = came.filter((x) => x !== k);
+    picked = next ? key(next) : "";
     void tick().then(() => {
       // Who works with the keyboard goes on with the next one.
-      if (held) deck?.querySelector("article")?.focus({ preventScroll: true });
+      if (inside) deck?.querySelector("article")?.focus({ preventScroll: true });
       bring(); // a shorter card would leave one looking below it
     });
-    void today.again();
-    setTimeout(() => (gone = gone.filter((x) => x !== k)), 5000); // it is still open after all
   }
-  // What is settled stays away until the list knows it too. From then on it may come back, recalled or undone.
-  $effect(() => {
-    const open = new Set(v?.decisions.map(key));
-    untrack(() => gone.some((x) => !open.has(x)) && (gone = gone.filter((x) => open.has(x))));
-  });
+  function settle(k: string, answered = false) {
+    // The next one comes at once; the server's word follows.
+    gone[k] = answered;
+    mine.add(k);
+    go(k);
+    void today.again();
+    setTimeout(() => delete gone[k], 5000); // it is still open after all
+  }
 
   let clock = $state(Date.now());
   $effect(() => {
@@ -69,6 +165,7 @@
   const doing = new Doing();
   const recall = (l: Today["leaving"][number]) =>
     doing.do(async () => {
+      want((d) => d.request?.id === l.request);
       if (l.card) await call("postponeProposal", { id: l.card, until: new Date().toISOString() });
       else await api.recallAnswer({ message: l.message });
       tell(t(`Zurückgeholt. ${first(l.name)} hat nichts bekommen.`, `Recalled. ${first(l.name)} got nothing.`));
@@ -77,11 +174,13 @@
 
   const hour = new Date().getHours();
   const hello = $derived(`${hour < 5 ? t("Gute Nacht", "Good night") : hour < 11 ? t("Guten Morgen", "Good morning") : hour < 18 ? t("Hallo", "Hello") : t("Guten Abend", "Good evening")}${me.person.name ? ", " + first(me.person.name) : ""}`);
+  // The numbers go with the card, not a moment later.
+  const waiting = $derived(Math.max(0, (v?.waiting ?? 0) - (v?.decisions ?? []).reduce((n, d) => n + (gone[key(d)] ? (d.same?.length ?? (d.request?.waitsSince ? 1 : 0)) : 0), 0)));
   const ready = $derived(all.filter((d) => d.card.kind === "sendAnswer").length);
   const headline = $derived.by(() => {
     if (!v) return "";
-    if (!left) return v.waiting ? t("Ich kümmere mich gerade um alle, die warten.", "I am taking care of everyone who waits.") : t("Niemand wartet auf uns.", "Nobody is waiting for us.");
-    const w = v.waiting;
+    if (!left) return waiting ? t("Ich kümmere mich gerade um alle, die warten.", "I am taking care of everyone who waits.") : t("Niemand wartet auf uns.", "Nobody is waiting for us.");
+    const w = waiting;
     if (!w && all.every((d) => d.card.kind === "report")) return t("Ich habe etwas für dich nachgesehen.", "I looked something up for you.");
     if (!w) return left === 1 ? t("Eine Sache möchte ich dich fragen.", "There is one thing I want to ask you.") : t(`${num(left)} Dinge möchte ich dich fragen.`, `There are ${num(left)} things I want to ask you.`);
     return t(`${w === 1 ? "Ein Mensch wartet" : `${num(w)} Menschen warten`}. ${ready ? (ready === 1 ? "Eine Antwort liegt" : `${num(ready)}\u00a0Antworten liegen`) + " bereit." : "Ich brauche dich."}`, `${w === 1 ? "One person is" : `${num(w)} people are`} waiting. ${ready ? (ready === 1 ? "One answer is" : `${num(ready)}\u00a0answers are`) + " ready." : "I need you."}`);
@@ -89,7 +188,7 @@
   const lead = $derived.by(() => {
     if (!v) return "";
     const s: string[] = [];
-    if (v.waiting && v.longest && clock - +new Date(v.longest) > 6e5) s.push(t(`Am längsten wartet jemand seit ${spanOf(v.longest, clock)}.`, `The longest wait is ${spanOf(v.longest, clock)}.`));
+    if (waiting && v.longest && clock - +new Date(v.longest) > 6e5) s.push(t(`Am längsten wartet jemand seit ${spanOf(v.longest, clock)}.`, `The longest wait is ${spanOf(v.longest, clock)}.`));
     if (v.day.alone) s.push(t(`Heute habe ich ${v.day.alone === 1 ? "eine Anfrage" : `${num(v.day.alone)} Anfragen`} schon allein beantwortet.`, `Today I already answered ${v.day.alone === 1 ? "one request" : `${num(v.day.alone)} requests`} by myself.`));
     else if (v.week.alone) s.push(t(`In den letzten sieben Tagen habe ich ${num(v.week.alone)} Anfragen allein beantwortet.`, `In the last seven days I answered ${num(v.week.alone)} requests by myself.`));
     return s.join(" ");
@@ -119,28 +218,33 @@
     {#if now}
       <div class="desk" class:one={all.length === 1}>
         <div class="deck" bind:this={deck} class:more={all.length > 1} class:most={all.length > 2}>
-          {#key nowKey}
-            <section class="card top" class:ready={!!now.card.id}>
-              {#if now.card.kind === "report"}<Proposal p={now.card} again={() => settle(nowKey!)} />
-              {:else}<Card d={now} people={people.value?.people} gone={() => settle(nowKey!)} />{/if}
-            </section>
-          {/key}
+          <!-- The surface stays, only what lies on it changes. -->
+          <section class="card top" class:ready={!!now.card.id}>
+            {#key nowKey}{@const k = nowKey!}
+              <div class="on-it">
+                {#if now.card.kind === "report"}<Proposal p={now.card} again={() => settle(k)} />
+                {:else}<Card d={now} people={people.value?.people} {passed} gone={(answered) => settle(k, answered)} />{/if}
+              </div>
+            {/key}
+          </section>
         </div>
         {#if all.length > 1}
           <aside aria-label={t("Der Reihe nach", "In order")}>
-            <h2 class="ct">{t("Der Reihe nach", "In order")}<span class="end">{num(left)}</span></h2>
-            <ul class="queue" use:more={"y"} use:reach>
+            <h2 class="ct">{t("Der Reihe nach", "In order")}<span class="end">{num(left)}</span><button type="button" class="kbd" title={t("Was die Tasten tun", "What the keys do")} aria-label={t("Was die Tasten tun", "What the keys do")} onclick={() => (keys.shown = true)}>?</button></h2>
+            <ul class="queue" data-walk="cards" use:more={"y"} use:reach>
               {#each all as d (key(d))}
                 <li>
-                  <button class="row" class:on={d === now} aria-current={d === now} onclick={() => pick(key(d))}>
+                  <button class="row" class:on={d === now} aria-current={d === now} data-row onclick={() => pick(key(d))}>
                     {#if d.request}<Avatar name={d.request.name} size={32} />{:else}<span class="ic"><Icon name={signs[d.card.kind] ?? "ai"} size={16} /></span>{/if}
-                    <span class="mid"><span class="cut b1">{d.request ? d.request.gist || d.request.subject : d.card.title}</span><small class="cut">{needs(d)}{#if d.request?.waitsSince}, {since(d.request.waitsSince, clock)}{/if}</small></span>
+                    <span class="mid"><span class="two b1">{called(d)}</span><small class="cut"><span class:ask={unproved(d).length}>{!d.request && d.card.kind === "keep" && d.card.why ? d.card.why : needs(d)}</span>{#if d.request?.waitsSince}, {since(d.request.waitsSince, clock)}{/if}</small></span>
+                    {#if unsent.get(key(d))}<span class="tag">{t("Entwurf", "Draft")}</span>{:else if unseen.includes(key(d))}<span class="tag new">{t("Neu", "New")}</span>{/if}
                     {#if d.request?.urgent}<span class="hot" title={d.request.urgentWhy || t("Eilt", "Urgent")}></span>{/if}
                   </button>
                 </li>
               {/each}
-              {#if v?.more}<li><a class="row" href="/requests"><span class="mid small t2">{t(`Noch ${v.more} mehr`, `${v.more} more`)}</span></a></li>{/if}
+              {#if v?.more}<li><a class="row" href="/requests" data-row><span class="mid small t2">{t(`Noch ${v.more} mehr`, `${v.more} more`)}</span></a></li>{/if}
             </ul>
+            {#if v?.drafts}<Drafts many={v.drafts} small />{/if}
           </aside>
         {/if}
       </div>
@@ -212,9 +316,7 @@
               </ul>
             </section>
           {/if}
-          {#if v.drafts}
-            <Drafts many={v.drafts} />
-          {/if}
+          {#if v.drafts && all.length < 2}<Drafts many={v.drafts} />{/if}
         </div>
       </div>
     {/if}
@@ -288,17 +390,19 @@
   }
   .top {
     padding: var(--s5) var(--s6) var(--s6);
-    animation: deal 0.42s var(--ease) both !important;
+  }
+  .on-it {
+    animation: deal 0.36s var(--ease) both;
   }
   @keyframes deal {
     from {
       opacity: 0;
-      transform: translateY(14px) scale(0.985);
+      transform: translateY(10px);
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .top {
-      animation: none !important;
+    .on-it {
+      animation: none;
     }
   }
   aside .ct {
@@ -313,6 +417,39 @@
   .b1 {
     display: block;
     font-weight: 500;
+  }
+  .two {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    line-height: 1.35;
+    text-wrap: pretty;
+  }
+  .queue :global(+ .card) {
+    margin-top: var(--s3);
+  }
+  .kbd {
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .kbd:hover {
+    color: var(--ink);
+  }
+  @media (hover: none) and (pointer: coarse) {
+    .kbd {
+      display: none;
+    }
+  }
+  .ask {
+    color: var(--warn-ink);
+    font-weight: 500;
+  }
+  .new {
+    background: var(--ink);
+    color: var(--bg-page);
   }
   small {
     display: block;

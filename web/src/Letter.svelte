@@ -2,17 +2,18 @@
   // An answer as the customer will read it. Every price, day and number in it
   // is marked with where it stands; pressing one shows the place. Pressing
   // the text lets one write in it, and the marks follow while one types.
-  import { pathOf, t } from "@cell/app";
+  import { moves, pathOf, t } from "@cell/app";
+  import End from "./End.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import { tick, untrack, type Snippet } from "svelte";
   import { api, type Checked, type Fact } from "./api.ts";
 
-  let { request, text, topics = [], more, check, change, still = false, place = "", ending = true, unsure = $bindable(false), seen, head, children, beside, tools }: { request: number; text: string; topics?: number[]; /** What else goes with it: another address, files. */ more?: { to?: string; files?: number[]; private?: boolean; written?: string; draft?: string }; check?: Checked; change?: (text: string) => void; still?: boolean; place?: string; ending?: boolean; /** Something in it stands nowhere. */ unsure?: boolean; /** Looked up anew. */ seen?: (c: Checked) => void; /** Whom it goes to, above the text. */ head?: Snippet; /** What goes along, below it. */ children?: Snippet; /** The same in the language of the people here. */ beside?: Snippet; /** Beside "Change it". */ tools?: Snippet } = $props();
+  let { request, text, topics = [], more, check, change, still = false, place = "", ending = true, greeting = "", begun = false, unsure = $bindable(false), vouched = $bindable([]), read = $bindable(), under = 0, seen, head, children, beside, tools }: { request: number; text: string; topics?: number[]; /** What else goes with it: another address, files. */ more?: { to?: string; files?: number[]; private?: boolean; written?: string; draft?: string }; check?: Checked; change?: (text: string) => void; still?: boolean; place?: string; ending?: boolean; /** What is put before it for each of many. */ greeting?: string; /** One is in the middle of writing it. */ begun?: boolean; /** Something in it stands nowhere. */ unsure?: boolean; /** What that is: whoever sends it says that it is right. */ vouched?: string[]; /** Its end was on the screen; unknown until one has looked. */ read?: boolean; /** How much of the window's lower edge is covered. */ under?: number; /** Looked up anew. */ seen?: (c: Checked) => void; /** Whom it goes to, above the text. */ head?: Snippet; /** What goes along, below it. */ children?: Snippet; /** The same in the language of the people here. */ beside?: Snippet; /** Beside "Change it". */ tools?: Snippet } = $props();
   let now = $state.raw<Checked>();
   let checked = $state(""); // the text the marks belong to
-  let writing = $state(untrack(() => !still && !text));
+  let writing = $state(untrack(() => !still && (!text || begun)));
   let picked = $state.raw<Fact>();
-  let area = $state<HTMLTextAreaElement>();
+  let area = $state<HTMLTextAreaElement>(), end = $state<ReturnType<typeof End>>(), source = $state<HTMLElement>();
 
   const known = $derived(now ?? check);
   const facts = $derived((known?.facts ?? []).filter((f) => text.slice(f.start, f.end) === f.text));
@@ -21,7 +22,20 @@
   const doubts = $derived((known?.doubts ?? []).filter((d) => text.includes(d)));
   $effect(() => {
     unsure = open.length + doubts.length > 0;
+    vouched = [...open.map((f) => f.text), ...doubts];
   });
+  /** The keyboard goes into the text, to its end. */
+  export function focus() {
+    writing = true;
+    void tick().then(() => {
+      area?.focus({ preventScroll: true });
+      area?.setSelectionRange(text.length, text.length);
+      area?.closest(".l")?.scrollIntoView({ block: "nearest", behavior: moves() ? "smooth" : "auto" });
+    });
+  }
+  export const on = () => end?.on();
+  // On a phone the line that says where it stands lies below the edge.
+  const press = (f: Fact) => ((picked = f), void tick().then(() => source?.scrollIntoView({ block: "nearest", behavior: moves() ? "smooth" : "auto" })));
 
   $effect(() => {
     const s = text;
@@ -77,6 +91,7 @@
 <div class="l" class:still>
   {@render head?.()}
   <div class="both" class:two={beside}><div>
+  {#if greeting}<div class="end hello">{greeting}</div>{/if}
   {#if writing}
     <div class="w">
       <div class="paper mirror" aria-hidden="true">{#each parts as p, i (i)}{#if p.f}<mark class={p.f.state}>{p.s}</mark>{:else}{p.s}{/if}{/each}{"\u200b"}</div>
@@ -85,14 +100,15 @@
   {:else}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="paper read" onclick={write}>
-      {#each parts as p, i (i)}{#if p.f}<span class="hold"><button type="button" class="f {p.f.state}" aria-pressed={picked === p.f} onmouseenter={() => (picked = p.f)} onfocus={() => (picked = p.f)} onclick={(e) => (e.stopPropagation(), (picked = p.f))}>{p.s}</button>{#if tight[i]}<span data-from={starts[i + 1]}>{tight[i]}</span>{/if}</span>{:else}{@const cut = tight[i - 1]?.length ?? 0}<span data-from={starts[i]! + cut}>{p.s.slice(cut)}</span>{/if}{/each}
+      {#each parts as p, i (i)}{#if p.f}<span class="hold"><button type="button" class="f {p.f.state}" aria-pressed={picked === p.f} onmouseenter={() => (picked = p.f)} onfocus={() => (picked = p.f)} onclick={(e) => (e.stopPropagation(), press(p.f!))}>{p.s}</button>{#if tight[i]}<span data-from={starts[i + 1]}>{tight[i]}</span>{/if}</span>{:else}{@const cut = tight[i - 1]?.length ?? 0}<span data-from={starts[i]! + cut}>{p.s.slice(cut)}</span>{/if}{/each}
     </div>
   {/if}
+  {#if !still}<End bind:this={end} bind:read {under} />{/if}
   {#if ending && known?.ending}<div class="end">{known.ending.trim().replace(/\n+/g, still ? "\n" : ", ")}</div>{/if}
   </div>{@render beside?.()}</div>
   {@render children?.()}
   {#if !still}
-    <div class="src" aria-live="polite">
+    <div class="src" aria-live="polite" bind:this={source}>
       {#if picked && !writing}
         <span class="dot {picked.state}"></span>
         <span class="mid"><b>{picked.text}</b> {says(picked)}{#if picked.quote && picked.state !== "open" && picked.ref !== "calendar"}<q>{picked.quote}</q>{/if}</span>
@@ -126,6 +142,7 @@
     }
   }
   .l {
+    scroll-margin: 80px 0 200px;
     container-type: inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -169,8 +186,17 @@
     overflow: hidden;
     outline: none;
   }
+  /* One ring, around the letter: the text field has none of its own. */
+  textarea:focus-visible {
+    outline: none;
+  }
   .l:has(textarea:focus-visible) {
     box-shadow: inset 0 0 0 1.5px var(--ink);
+  }
+  .end.hello {
+    padding-top: 14px;
+    padding-bottom: 0;
+    font-size: var(--t-lead);
   }
   mark {
     color: transparent;
@@ -213,6 +239,7 @@
     white-space: pre-line;
   }
   .src {
+    scroll-margin-bottom: 190px;
     display: flex;
     align-items: center;
     gap: 10px;

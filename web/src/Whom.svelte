@@ -25,12 +25,23 @@
   let search = $state<HTMLInputElement>();
   const found = data(async () => (whom.trim().length > 1 && !to ? (await api.findCustomers({ text: whom.trim(), limit: 5 })).customers.filter((c) => c.email || !mail) : []), ["customer"]);
   const fits = $derived(to ? [] : (found.value ?? []));
+  // The whole name of the one person who has it: that is them, not a second one of the same name. One sees it
+  // and can say otherwise; then it is not asked again.
+  let not = $state(""), here = $state(false), list = $state<HTMLElement>();
+  const same = (a = "", b = "") => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const them = $derived.by(() => {
+    const l = fits.filter((c) => same(c.name, whom));
+    return l.length === 1 && whom.trim().includes(" ") && !same(not, whom) ? l[0] : undefined;
+  });
+  $effect(() => {
+    if (!here && them) to = them;
+  });
   const address = $derived(/^\S+@\S+\.\S+$/.test(whom.trim()) ? whom.trim().toLowerCase() : "");
   const pick = (c: Known) => ((to = c), setTimeout(() => picked?.()));
-  const other = () => ((to = undefined), setTimeout(() => search?.select()));
+  const other = () => ((not = to!.name), (to = undefined), setTimeout(() => search?.select()));
   const about = (c: Known) => [c.name && (c.email || c.phone), c.company].filter(Boolean).join(", ");
   // Enter takes the first one that fits, unless a whole address stands there that is somebody new.
-  const enter = (e: KeyboardEvent) => e.key === "Enter" && fits[0] && (!address || fits.some((c) => c.email === address)) && (e.preventDefault(), pick(fits[0]));
+  const enter = (e: KeyboardEvent) => e.key === "Tab" && !e.shiftKey && them ? (e.preventDefault(), pick(them)) : e.key === "Enter" && fits[0] && (!address || fits.some((c) => c.email === address)) && (e.preventDefault(), pick(fits[0]));
 </script>
 
 {#if to}
@@ -39,8 +50,8 @@
 {:else}
   <div>
     <!-- svelte-ignore a11y_autofocus -->
-    <label class="field"><span>{label}</span><input autofocus bind:this={search} bind:value={whom} autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={enter} /></label>
-    <div aria-live="polite">
+    <label class="field"><span>{label}</span><input autofocus bind:this={search} bind:value={whom} autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={enter} onfocus={() => (here = true)} onblur={(e) => (here = !!list?.contains(e.relatedTarget as Node))} /></label>
+    <div aria-live="polite" bind:this={list}>
       {#if fits.length}<ul class="rows fits" aria-label={t("Kunden, die passen", "Customers who fit")}>{#each fits as c (c.id)}<li><button type="button" class="row" onclick={() => pick(c)}><Avatar name={c.name || c.email || c.phone || ""} size={32} /><span class="mid"><span class="cut b1">{c.name || c.email || c.phone}</span><small class="cut mute">{about(c)}</small></span></button></li>{/each}</ul>
       {:else if none && whom.trim().length > 1 && found.value && !address}<p class="small t2 none">{none}</p>{/if}
     </div>

@@ -5,11 +5,22 @@
   import Fault from "@cell/app/Fault.svelte";
   import Sheet from "@cell/app/Sheet.svelte";
   import { api } from "./api.ts";
+  import { unsent } from "./kept.ts";
   import Whom, { type Known } from "./Whom.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
-  let whom = $state(""), name = $state(""), say = $state("");
-  let to = $state.raw<Known>();
+  // As with a call: what one began stands there again.
+  type Half = { whom: string; to?: Known; name: string; say: string };
+  const was = unsent.get<Half>("begin");
+  let whom = $state(was?.whom ?? ""), name = $state(was?.name ?? ""), say = $state(was?.say ?? "");
+  let to = $state.raw(was?.to);
+  const some = $derived(!!(to || whom.trim() || say.trim()));
+  let done = false;
+  $effect(() => {
+    const now: Half = { whom, to, name, say };
+    if (!done) some ? unsent.put("begin", now) : unsent.drop("begin");
+  });
+  const end = () => ((done = true), unsent.drop("begin"), onclose());
   let field = $state<HTMLTextAreaElement>();
   const address = $derived(/^\S+@\S+\.\S+$/.test(whom.trim()) ? whom.trim() : "");
   const ready = $derived(!!say.trim() && (!!to || !!address));
@@ -17,7 +28,7 @@
   const write = () =>
     doing.do(async () => {
       const r = await api.writeFirst({ ...(to ? { customer: to.id } : { email: address, name: name.trim() }), say: say.trim() });
-      onclose();
+      end();
       tell(t("Ich schreibe die Nachricht. Raus geht sie erst mit deinem Ja.", "I am writing the message. It leaves only with your yes."));
       go(`/requests/${r.id}`);
     }, true);
@@ -32,7 +43,7 @@
     <label class="field"><span>{t("Was soll darin stehen?", "What should it say?")}</span><textarea bind:this={field} bind:value={say} onkeydown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready && (e.preventDefault(), void write())} placeholder={t("Das Rad ist fertig, abholen geht heute bis 18 Uhr. Die Bremsen haben wir auch gemacht, zusammen 89 Euro.", "The bike is ready, to be picked up today until 6 pm. We did the brakes too, 89 euros in all.")}></textarea></label>
     {#if doing.fault}<Fault fault={doing.fault} small />{/if}
   </form>
-  {#snippet foot()}<button class="b p l" form="begin" disabled={!ready || doing.now}>{t("Schreib die Nachricht", "Write the message")}</button><button class="b l" onclick={onclose}>{t("Abbrechen", "Cancel")}</button>{/snippet}
+  {#snippet foot()}<button class="b p l" form="begin" disabled={!ready || doing.now}>{t("Schreib die Nachricht", "Write the message")}</button>{#if some}<button class="b l" onclick={end}>{t("Verwerfen", "Drop it")}</button>{:else}<button class="b l" onclick={onclose}>{t("Abbrechen", "Cancel")}</button>{/if}{/snippet}
 </Sheet>
 
 <style>
