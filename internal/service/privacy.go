@@ -263,8 +263,8 @@ func (s *Service) collectCustomer(ctx context.Context, in customerIn) (Collected
 		line(t("Vom", "From"), at(r.At))
 		line(t("Erledigt", "Settled"), map[bool]string{true: "", false: at(orElse(r.DoneAt, r.At))}[r.DoneAt == ""])
 		for _, m := range ms {
-			by := map[string]string{"in": c.Called(), "out": orElse(m.ByName, t("Unsere KI", "Our AI")), "note": t("Notiz bei uns, ", "Our note, ") + orElse(m.ByName, t("KI", "AI")), between: t("Automatische Nachricht", "Automatic message")}[m.Dir]
-			fmt.Fprintf(&b, "\n[%s, %s]\n%s\n", at(m.At), by, strings.TrimSpace(m.Text+"\n"+map[bool]string{true: m.Signature}[m.Dir == "in"]))
+			by := map[string]string{asked: t("Unsere Frage an ", "Our question to ") + m.whom(), told: m.whom(), "in": c.Called(), "out": orElse(m.ByName, t("Unsere KI", "Our AI")), "note": t("Notiz bei uns, ", "Our note, ") + orElse(m.ByName, t("KI", "AI")), between: t("Automatische Nachricht", "Automatic message")}[m.Dir]
+			fmt.Fprintf(&b, "\n[%s, %s]\n%s\n", at(m.At), by, strings.TrimSpace(m.Text+"\n"+map[bool]string{true: m.Signature}[m.Dir == "in" || m.Dir == told]))
 			for _, f := range m.Files {
 				fmt.Fprintf(&b, "%s: %s (%d KB)\n", t("Datei", "File"), f.Name, max(1, f.Size/1024))
 			}

@@ -80,7 +80,7 @@
     font-size: var(--t-cap);
   }
   .say {
-    font-size: 17px;
+    font-size: 1.0625rem;
     font-weight: 700;
     letter-spacing: -0.02em;
     line-height: 1.15;

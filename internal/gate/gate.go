@@ -147,6 +147,8 @@ type In struct {
 	Twice     bool     // they wrote about the same before, and that waits for an answer, too
 	Relayed   bool     // an AI put a colleague's words in while they talked: what it wrote down, nobody has read
 	Noted     bool     // a colleague told the agent something since our last answer: that is for it, not for the customer
+	Inner     bool     // it was written knowing how we go about things: that is for us, not for the customer
+	Outside   string   // whom we asked outside and who wrote back since our last answer: that is for us, too
 	Doubtful  bool     // a machine wrote it, or someone under another's name
 	Before    bool     // a colleague should look at something before it leaves
 	Besides   bool     // a colleague has something to do beside the answer: who would tell them otherwise
@@ -250,6 +252,11 @@ func Holds(in In, lang string) []Reason {
 		add("relayed", "Darin steckt etwas aus einem Gespräch mit mir. Lies es bitte, bevor es rausgeht.", "There is something in it from a talk with me. Please read it before it leaves.")
 	} else if in.Noted && leaves {
 		add("noted", "Ihr habt mir dazu intern etwas gesagt. Sieh bitte nach, ob es so hinausdarf.", "One of you told me something about it internally. Please check that it may leave like this.")
+	}
+	if in.Outside != "" {
+		add("outside", "Darin steckt, was "+in.Outside+" uns geschrieben hat.", "What "+in.Outside+" wrote to us is in it.")
+	} else if in.Inner && leaves {
+		add("inner", "Beim Schreiben wusste ich auch, was nur für euch ist. Sieh bitte nach, ob es so hinausdarf.", "While writing I also knew what is only for you. Please check that it may leave like this.")
 	}
 	if leaves && !slices.Contains(spoken, in.Lang) {
 		add("language", "In dieser Sprache erkenne ich noch nicht sicher, was immer zu euch gehört.", "In this language I cannot yet tell for sure what always belongs with you.")

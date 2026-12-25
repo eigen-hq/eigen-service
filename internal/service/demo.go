@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -69,7 +70,7 @@ var demoTopics = []demoTopic{
 		"klar, was nicht gefahren wurde, nehmen wir 30 Tage lang zurück. Das Etikett für die Rücksendung bekommst du gleich per Mail, und dein Geld ist spätestens 14 Tage nach dem Eingang wieder da."},
 	{"Ersatzteile", "Welches Teil passt, ob es da ist, was es kostet",
 		"Welches Teil passt, finden wir über die Rahmennummer heraus. Sie steht unter dem Tretlager. Bremsbeläge kosten 14,90 € pro Paar, ein Schlauch 7,90 €, eine Kette ab 24,90 €. Was nicht da ist, bestellen wir in 3 bis 5 Werktagen.",
-		"Bestand im Lagerbuch nachsehen, die Website hängt einen Tag hinterher.", false, true, 5, "ersatzteil|bremsbel|schlauch|kette|rahmennummer|ladegerät|passt das|sattel",
+		"Bestand im Lagerbuch nachsehen, die Website hängt einen Tag hinterher. Was wir nicht führen, fragen wir beim Großhandel an: teile@berg-grosshandel.example.", false, true, 5, "ersatzteil|bremsbel|schlauch|kette|rahmennummer|ladegerät|passt das|sattel",
 		[]string{"Welche Bremsbeläge brauche ich für mein Stadtrad?", "Habt ihr Schläuche für 28 Zoll da?", "Was kostet eine neue Kette?", "Wo finde ich die Rahmennummer?"},
 		"schick mir gern deine Rahmennummer, sie steht unter dem Tretlager, dann suche ich das passende Teil heraus. Bremsbeläge kosten 14,90 € pro Paar, eine Kette ab 24,90 €."},
 	{"Probefahrt", "Räder vor dem Kauf fahren, Termine, was man mitbringt",
@@ -406,6 +407,18 @@ func (d *demoWorld) now() error {
 		"Hallo Rolf,\n\nacht Tage sind zu lang, gerade bei einem Geschenk. Wir fragen heute bei der Post nach, wo dein Paket steckt, und melden uns, sobald wir es wissen."); err != nil {
 		return err
 	}
+	// Nobody here knows it, and someone outside does.
+	r, err := d.request(demoRequest{name: "Henrik Thoma", topic: "Ersatzteile", subject: "Kettenschutz", ago: 58 * time.Minute, gist: "Sucht einen Kettenschutz für sein altes Stadtrad",
+		text: "Hallo,\n\nan meinem alten Stadtrad ist der Kettenschutz gebrochen, vorn hat es 38 Zähne. Bekommt man so einen noch, und was kostet er?\n\nViele Grüße\nHenrik Thoma"}, Working)
+	if err != nil {
+		return err
+	}
+	if err = s.putOutside(d.agent, r, outsideIn{To: "teile@berg-grosshandel.example", Name: "Berg Großhandel", Subject: "Kettenschutz für 38 Zähne",
+		Why:       "Zum Kettenschutz steht bei uns nichts. Der Großhandel weiß, ob es ihn noch gibt und was er kostet.",
+		Text:      "Guten Tag,\n\nwir suchen einen Kettenschutz für ein älteres Stadtrad mit 38 Zähnen vorn. Haben Sie so einen noch da?\n\nWenn ja: Was kostet er im Verkauf, und wann könnte er bei uns sein?",
+		Meanwhile: "Hallo Henrik,\n\nwir fragen gerade bei unserem Lieferanten, ob es so einen Kettenschutz noch gibt. Sobald wir es wissen, schreiben wir dir."}); err != nil {
+		return err
+	}
 	// He hears nothing and asks again, on the page this time.
 	again, err := d.request(demoRequest{name: "Rolf Pabst", topic: "Versand", channel: ByPage, ago: 34 * time.Minute, gist: "Fragt noch einmal, wo sein Geschenk bleibt", text: "Wo bleibt denn nun mein Paket? Samstag ist der Geburtstag."}, Working)
 	if err != nil {
@@ -419,7 +432,7 @@ func (d *demoWorld) now() error {
 	}
 
 	// Answered, but the address on the page had a typo: the mail came back.
-	r, err := d.request(demoRequest{name: "Lina Paulsen", topic: "Probefahrt", channel: ByPage, ago: 95 * time.Minute, gist: "Möchte das Tourenrad E3 am Freitag Probe fahren", text: "Kann ich das Tourenrad E3 am Freitag Probe fahren, und muss ich etwas mitbringen?"}, Waiting)
+	r, err = d.request(demoRequest{name: "Lina Paulsen", topic: "Probefahrt", channel: ByPage, ago: 95 * time.Minute, gist: "Möchte das Tourenrad E3 am Freitag Probe fahren", text: "Kann ich das Tourenrad E3 am Freitag Probe fahren, und muss ich etwas mitbringen?"}, Waiting)
 	if err != nil {
 		return err
 	}
@@ -509,7 +522,7 @@ func (d *demoWorld) now() error {
 var (
 	topicLine  = regexp.MustCompile(`(?m)^(\d+)\. ([^:\n]+): `)
 	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\n(?:\([^\n]*\)\n)?What we tell customers:\n(.*?)\n(?:Files that can go along, by number: ([^\n]*)\n)?(?:How we go about it:|</topic>)`)
-	demoTurn   = regexp.MustCompile(`(?s)<(The customer|We answered|A colleague[^|>]*)[^>]*>\n(.*?)(?:\n<|\z)`)
+	demoTurn   = regexp.MustCompile(`(?s)<(The customer|We answered|We asked|[^|>]*, whom we asked|A colleague[^|>]*)[^>]*>\n(.*?)(?:\n<|\z)`)
 	demoClause = regexp.MustCompile(`^[^,.!?:]+`)
 	demoFrom   = regexp.MustCompile(`number \d+, (?:by \w+, from|with) ([^,.\n]+)`)
 	demoEnds   = regexp.MustCompile(`[^.!?]+(?:\d\.\d+[^.!?]*)*[.!?]+`)
@@ -519,11 +532,14 @@ var (
 // demoThink answers in the example where no model is connected: by words, enough to see how it goes.
 func demoThink(q thought) (string, any, string) {
 	turns := demoTurn.FindAllStringSubmatch(strings.ReplaceAll(q.text, "\n<", "\n<\n<"), -1)
-	newest, told := q.text, ""
+	newest, told, heard := q.text, "", ""
 	for _, t := range turns {
+		heard = ""
 		switch {
 		case t[1] == "The customer":
 			newest = strings.TrimSpace(t[2])
+		case strings.HasSuffix(t[1], ", whom we asked"):
+			heard = strings.TrimSpace(t[2])
 		case strings.HasPrefix(t[1], "A colleague"):
 			told = strings.TrimSpace(t[2])
 		}
@@ -559,6 +575,18 @@ func demoThink(q thought) (string, any, string) {
 			if name = call(m[1]); strings.Contains(m[1], "@") {
 				name = "du"
 			}
+		}
+		if strings.Contains(heard, "Kettenschutz") {
+			return "write", writeIn{Text: "Hallo " + name + ",\n\nden Kettenschutz gibt es noch, er passt für Räder mit 38 Zähnen und kostet 24,90 €.\n\nMöchtest du ihn haben? Dann bestellen wir ihn, und du kannst ihn bei uns abholen."}, ""
+		}
+		if heard != "" {
+			return "write", writeIn{Text: "Hallo " + name + ",\n\nwir haben nachgefragt, und es ist spätestens in zwei Tagen erledigt."}, ""
+		}
+		if to := letter.Addresses(told); len(to) > 0 && slices.Contains(q.tools, "askOutside") {
+			_, what, _ := strings.Cut(told, ": ")
+			return "askOutside", outsideIn{To: to[0], Name: demoHouse(to[0]), Subject: demoGist(newest), Why: "Du hast gesagt, dort weiß es jemand.",
+				Text:      "Guten Tag,\n\nwir brauchen Ihre Hilfe bei einer Anfrage: " + cmp.Or(what, demoGist(newest)) + "\n\nKönnen Sie bitte nachsehen und uns kurz schreiben, wie es steht?",
+				Meanwhile: "Hallo " + name + ",\n\nwir fragen gerade nach und schreiben dir, sobald wir es wissen."}, ""
 		}
 		if right, ok := strings.CutPrefix(told, "Deine Antwort stimmte nicht. "); ok {
 			return "write", writeIn{Text: "Hallo " + name + ",\n\nin meiner letzten Antwort stimmte etwas nicht, entschuldige. Richtig ist: " + right}, ""
@@ -612,11 +640,22 @@ func demoThink(q thought) (string, any, string) {
 			return "answer", kept{}, ""
 		}
 		what := strings.TrimSpace(q.text[i+len("about this request:\n"):])
+		if strings.HasPrefix(what, "Frag bitte per Mail") {
+			return "answer", kept{}, ""
+		}
 		return "answer", kept{Keep: true, What: first(what, 160), Tell: strings.TrimSpace(m[3] + " " + what)}, ""
 	case "gather":
 		return "answer", demoFound(q.text), ""
 	case "cause":
 		return "answer", Cause{Cause: "Viele fragen dasselbe, der Grund steht in keiner der Anfragen.", End: "Die Antwort sichtbar auf die Website schreiben."}, ""
+	}
+	if slices.Contains(q.tools, "addRoutine") {
+		if said, ok := demoOrdered(q.last); ok {
+			return "", nil, said
+		}
+		if in := demoOrder(strings.Split(q.text, "\n\n[They are looking at")[0]); in != nil && q.round == 0 {
+			return "addRoutine", in, ""
+		}
 	}
 	if q.round == 0 && slices.Contains(q.tools, "findRequests") {
 		ask := strings.Split(q.text, "\n\n[They are looking at")[0]
@@ -635,6 +674,16 @@ func demoThink(q thought) (string, any, string) {
 		fmt.Fprintf(&b, "- [%s](#request/%d): %s\n", r.Name, r.ID, r.Gist)
 	}
 	return "", nil, b.String()
+}
+
+// demoHouse is what the house behind an address is called, as far as the address says.
+func demoHouse(address string) string {
+	_, d, _ := strings.Cut(address, "@")
+	d, _, _ = strings.Cut(d, ".")
+	if d == "" {
+		return address
+	}
+	return strings.ToUpper(d[:1]) + d[1:]
 }
 
 var demoDocument = regexp.MustCompile(`(?s)<document "([^"]+)">\n(.*)\n</document>`)

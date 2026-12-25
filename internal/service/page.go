@@ -192,7 +192,7 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 		if m.Dir == "in" {
 			here = m.Via == string(ByPage)
 		}
-		if m.Dir != between {
+		if m.Dir != between && m.Who == nil {
 			judged = m.Dir == "in"
 		}
 		switch {
@@ -387,7 +387,7 @@ func (s *Service) more(ctx context.Context, x Request, in moreIn) (any, error) {
 				return err
 			}
 			if x.State == Waiting && x.DueAt == "" {
-				_, err := s.close(ctx, x, Done, words.T{De: "Hat geholfen", En: "It helped"}.In(s.Lang()))
+				_, err := s.close(ctx, x, Done, words.T{De: "Hat geholfen", En: "It helped"}.Both())
 				return err
 			}
 			return nil

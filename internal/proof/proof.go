@@ -375,6 +375,7 @@ var (
 	rePercent = rx(`(` + num + `)\s?(?:%|prozent|percent|pour cent|por ciento|per cento|procent|por cento)`)
 	reSpanR   = rx(`(` + num + `|` + words1 + `|` + words2 + `|` + one + `)` + dash + `(` + num + `|` + words1 + `|` + words2 + `)[\s-]?(` + units1 + `)`)
 	reSpan    = rx(`(` + num + `|` + words1 + `|` + words2 + `|` + one + `)[\s-]?(` + units1 + `)`)
+	reTwice   = rx(`(` + num + `|` + words1 + `)[\s-]?(?:mal|x)`)
 	reDays    = rx(`(` + days1 + `)\.?` + dash + `(` + days1 + `)\.?`)
 	reDay     = rx(days1)
 	reDaySets = rx(`werktags|wochentags|(?:am )?wochenende|täglich|jeden tag|weekdays?|week-?ends?|daily|every day|tous les jours|en semaine|todos los días|entre semana|fin de semana|tutti i giorni|(?:nei )?giorni feriali|fine settimana|dagelijks|doordeweeks|codziennie|todos os dias|(?:em )?dias úteis|fim de semana|her gün|hafta sonu|hafta içi`)
@@ -601,6 +602,16 @@ func claims(text string) []claim {
 				c.kind = "span"
 			}
 		}
+		c.need(k)
+		return c
+	})
+	// "Twice in stock" are two pieces. An answer that says "twice" says mostly something else.
+	take(reTwice, true, func(m []string) *claim {
+		k := measure(m[1], "stück")
+		if k == "" {
+			return nil
+		}
+		c := &claim{}
 		c.need(k)
 		return c
 	})

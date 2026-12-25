@@ -1,5 +1,6 @@
 // How the steps look that the agent prepares in the talk.
 import { cards } from "@cell/app";
+import Outside from "./Outside.svelte";
 import Said from "./Said.svelte";
 import Words from "./Words.svelte";
 
@@ -7,6 +8,7 @@ type Look = Parameters<typeof cards>[0][string];
 export const looks: Record<string, Look> = {
   sendAnswer: { card: Said, yes: { de: "Senden", en: "Send" }, did: { de: "Geht raus.", en: "On its way." }, later: true },
   answerMany: { card: Said, yes: { de: "An alle senden", en: "Send to all" }, did: { de: "Geht an alle raus.", en: "On its way to all of them." } },
+  askOutside: { card: Outside, yes: { de: "Frage senden", en: "Send the question" }, did: { de: "Geht raus. Was sie antworten, steht dann in der Anfrage.", en: "On its way. What they answer will stand in the request." } },
   changeHouse: { card: Words, yes: { de: "Ja, so machen", en: "Yes, do that" }, did: { de: "Gemerkt.", en: "Kept in mind." } },
   changeAddress: { card: Words, yes: { de: "Ja, dorthin", en: "Yes, there" }, did: { de: "Gut, Antworten gehen jetzt dorthin.", en: "Good, answers go there now." } },
   readWebsite: { card: Words, yes: { de: "Ja, lies sie", en: "Yes, read it" }, did: { de: "Ich lese sie. Was ich finde, steht gleich unter Themen.", en: "I am reading it. What I find will stand under Topics." } },

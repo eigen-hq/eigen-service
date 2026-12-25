@@ -50,7 +50,10 @@ func (s *Service) returned(ctx context.Context, m mail.Mail) error {
 		back.Raw = strings.TrimSpace(back.Raw + " " + first(m.Text, 400))
 	}
 	for _, id := range b.IDs {
-		if x, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE mail_id=? AND dir='out' AND state='sent'`, id); err == nil {
+		if x, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE mail_id=? AND dir IN ('out','asked') AND state='sent'`, id); err == nil {
+			if x.Dir == asked {
+				return s.unheard(ctx, x, back)
+			}
 			return s.cameBack(ctx, x, back)
 		}
 	}
@@ -89,7 +92,7 @@ func (s *Service) cameBack(ctx context.Context, m Message, b Back) error {
 		note(ctx, r)
 		if b.Why == "full" && m.Tries < mostTries {
 			at := now().Add(time.Duration(m.Tries+1) * 24 * time.Hour)
-			b.Says, b.Again = words.T{De: "Das Postfach " + b.To + " ist voll.", En: "The mailbox " + b.To + " is full."}.In(s.Lang()), store.Time(at)
+			b.Says, b.Again = words.T{De: "Das Postfach " + b.To + " ist voll.", En: "The mailbox " + b.To + " is full."}.Both(), store.Time(at)
 			return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
 				if err := s.DB.Update(ctx, "message", m.ID, store.Set{"state": "failed", "back": b}); err != nil {
 					return err
@@ -100,7 +103,7 @@ func (s *Service) cameBack(ctx context.Context, m Message, b Back) error {
 		if b.Meant, err = s.meant(ctx, r, b.To); err != nil {
 			return err
 		}
-		b.Says = b.says(c.Phone).In(s.Lang())
+		b.Says = b.says(c.Phone).Both()
 		return s.lost(ctx, r, m, b)
 	})
 }
@@ -163,23 +166,34 @@ func (s *Service) meant(ctx context.Context, r Request, to string) (string, erro
 // it came back like any other; or it says no to us, then the answer waits for our mailbox.
 func (s *Service) stuck(ctx context.Context, r Request, m Message, box string, cause error) error {
 	s.Log.Warn("an answer did not go out", "request", r.ID, "error", cause)
-	b := refusal(cause, r.Email)
+	b := refusal(cause, m.to(r))
+	if m.Dir == asked {
+		if b.Says = b.says("").Both(); onUs(b.Why) {
+			b.Says = reason(cause)
+		}
+		return s.unheard(ctx, m, b)
+	}
 	if m.Dir == between { // only a word in the meantime: the answer itself is still to come
-		b.Says = fault.Of(cause).Say(s.Lang()).Error
+		b.Says = fault.Of(cause).Both().Error
 		return s.DB.Update(ctx, "message", m.ID, store.Set{"state": "failed", "back": b})
 	}
 	switch {
 	case onUs(b.Why) && b.Why != "box":
-		said := fault.Of(cause).Say(s.Lang())
-		b.Says = strings.TrimSpace(said.Error + " " + said.Next)
+		b.Says = reason(cause)
 	case b.Why != "box":
 		return s.cameBack(ctx, m, b)
 	case box == "":
-		b.Says = words.T{De: "Es ist kein Postfach mehr verbunden. Sobald eines verbunden ist, geht die Antwort von selbst hinaus.", En: "No mailbox is connected any more. Once one is, the answer leaves by itself."}.In(s.Lang())
+		b.Says = words.T{De: "Es ist kein Postfach mehr verbunden. Sobald eines verbunden ist, geht die Antwort von selbst hinaus.", En: "No mailbox is connected any more. Once one is, the answer leaves by itself."}.Both()
 	default:
-		b.Says = words.T{De: "Es liegt an uns: Von " + box + " kann ich gerade nichts senden. Verbinde das Postfach neu, dann geht die Antwort von selbst hinaus.", En: "It is on our side: I cannot send from " + box + " right now. Connect the mailbox again, and the answer leaves by itself."}.In(s.Lang())
+		b.Says = words.T{De: "Es liegt an uns: Von " + box + " kann ich gerade nichts senden. Verbinde das Postfach neu, dann geht die Antwort von selbst hinaus.", En: "It is on our side: I cannot send from " + box + " right now. Connect the mailbox again, and the answer leaves by itself."}.Both()
 	}
 	return s.lost(ctx, r, m, b)
+}
+
+// reason is what went wrong and what helps, for whoever reads it later.
+func reason(cause error) string {
+	said := fault.Of(cause).Both()
+	return strings.TrimSpace(said.Error + " " + said.Next)
 }
 
 // onUs: the customer's address has nothing to do with it.
@@ -195,10 +209,16 @@ func refusal(cause error, to string) Back {
 	f := fault.Of(cause)
 	b := Back{Why: "here", To: to, Raw: f.Say("en").Raw}
 	var e *smtp.SMTPError
-	if !errors.As(cause, &e) {
-		if f.Code == "no-box" || f.Code == "no-cell-mail" || f.Code == "mailbox-refused" || f.Code == "mailbox-away" {
+	answered := errors.As(cause, &e)
+	switch f.Code {
+	case "no-box", "no-cell-mail", "mailbox-refused", "mailbox-gone", "mailbox-no-passwords", "mailbox-not-allowed":
+		b.Why = "box"
+	case "mailbox-away":
+		if !answered {
 			b.Why = "box"
 		}
+	}
+	if !answered {
 		return b
 	}
 	if b.Raw = strings.TrimSpace(e.Message); !strings.HasPrefix(b.Raw, itoa(int64(e.Code))) {
@@ -206,6 +226,7 @@ func refusal(cause error, to string) Back {
 	}
 	class, detail := e.EnhancedCode[1], e.EnhancedCode[2]
 	switch {
+	case b.Why == "box", f.Code == "mail-too-big":
 	case class == 1 && (detail == 7 || detail == 8), class == 7 && detail == 60, e.Code == 530, e.Code == 535, notFrom.MatchString(e.Message):
 		b.Why = "box"
 	case class == 2 && detail == 2:
@@ -226,15 +247,14 @@ const (
 
 // notTaken: a mail server did not take an answer. What passes by itself is waited for; a person hears of the rest.
 func (s *Service) notTaken(ctx context.Context, r Request, m Message, b Box, cause error) error {
-	var e *smtp.SMTPError
-	code := fault.Of(cause).Code
-	passes := code != "mail-refused" && code != "mailbox-refused" // away
-	if code == "mail-refused" && (!errors.As(cause, &e) || e.Temporary()) {
-		passes = true // it hung up, or it says "later"
+	passes := true // away, or it says "later"
+	switch fault.Of(cause).Code {
+	case "mail-refused", "mail-too-big", "mailbox-refused", "mailbox-gone", "mailbox-no-passwords", "mailbox-not-allowed":
+		passes = false
 	}
 	due := cmp.Or(m.SendAt, m.At)
 	switch {
-	case s.young(b) && onUs(refusal(cause, r.Email).Why):
+	case s.young(b) && onUs(refusal(cause, m.to(r)).Why):
 		return fault.Of(cause).After(15 * time.Second)
 	case passes && now().Sub(store.Parse(due)) < longEnough:
 		return fault.Of(cause).After(askAgainIn)
@@ -267,7 +287,7 @@ func (s *Service) lost(ctx context.Context, r Request, m Message, b Back) error 
 			weight = 10 // it stands on the page where they asked, too
 		}
 		_, err = s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r) + weight,
-			Title: words.T{De: "Antwort an " + r.Name + " kam nicht an", En: "The answer to " + r.Name + " did not arrive"}.In(s.Lang()), Why: b.Says})
+			Title: words.T{De: "Antwort an " + r.Name + " kam nicht an", En: "The answer to " + r.Name + " did not arrive"}.Both(), Why: b.Says})
 		return err
 	})
 }

@@ -175,10 +175,24 @@ func TestLiveMail(t *testing.T) {
 	w.ok(w.s.readBox(ctx, boxJob{id}))
 	b, err := w.s.box(ctx, id)
 	w.ok(err)
-	if b.Fault == nil || b.Fault.Code != "no-inbox" {
+	if b.Fault == nil || b.Fault.Code != "mailbox-gone" {
 		t.Errorf("the mailbox: %+v", b.Fault)
 	}
 	w.ok(w.s.DB.Update(ctx, "box", id, store.Set{"address": "kontakt@svc.test"}))
 	w.ok(w.s.readBox(ctx, boxJob{id}))
 	until("sent once the mailbox is back", 20*time.Second, func() bool { return w.out().State == "sent" })
+
+	// Someone outside is asked, gets the mail as from anyone, and what they answer comes into the request.
+	open := do[Request](w, "createRequest", map[string]any{"text": "Gibt es den Kettenschutz noch?", "name": "Henrik", "email": "henrik@nowhere.invalid"})
+	run = mail.NewID("x@svc.test")[:8]
+	do[Sent](w, "askOutside", map[string]any{"request": open.ID, "to": "mia@svc.test", "name": "Berg Großhandel", "subject": "Kettenschutz " + run, "text": "Guten Tag,\n\nhaben Sie den Kettenschutz noch?"})
+	last := func() Message {
+		x := do[Whole](w, "getRequest", map[string]any{"request": open.ID})
+		return x.Messages[len(x.Messages)-1]
+	}
+	w.ok(w.s.deliver(ctx, sendJob{last().ID}))
+	until("asked", 10*time.Second, func() (ok bool) { m, ok = got(); return })
+	_, err = mia.Send(ctx, mail.Out{To: []mail.Who{{Address: "kontakt@svc.test"}}, Subject: "Re: " + m.Subject, InReplyTo: m.ID, Text: "Ja, zweimal, für 24,90 €."})
+	w.ok(err)
+	until("their reply", 70*time.Second, func() bool { l := last(); return l.Dir == told && l.Text == "Ja, zweimal, für 24,90 €." })
 }

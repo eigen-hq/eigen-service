@@ -93,9 +93,9 @@
         ]
       : [],
   );
-  const by = (m: Message) => (m.dir === "in" ? (r?.name ?? "") : m.author === "agent" ? t("Von mir, allein beantwortet", "From me, answered alone") : (m.byName || t("Jemand von euch", "One of you")) + (m.via === "talk" ? t(", im Gespräch mit mir", ", in a talk with me") : ""));
+  const by = (m: Message) => (m.dir === "told" ? [m.byName, m.who?.name !== m.byName && m.who?.name].filter(Boolean).join(", ") : m.dir === "asked" ? t(`${m.byName || "Jemand von euch"} an ${m.who?.name || m.who?.address}`, `${m.byName || "One of you"} to ${m.who?.name || m.who?.address}`) : m.dir === "in" ? (r?.name ?? "") : m.author === "agent" ? t("Von mir, allein beantwortet", "From me, answered alone") : (m.byName || t("Jemand von euch", "One of you")) + (m.via === "talk" ? t(", im Gespräch mit mir", ", in a talk with me") : ""));
   const status = $derived(
-    !r ? "" : r.state === "working" ? begun ? t("Ich schreibe gerade die Nachricht.", "I am writing the message.") : t("Ich schreibe gerade die Antwort.", "I am writing the answer.") : r.state === "you" && begun ? (w?.cards.some((c) => c.kind === "sendAnswer") ? t("Liegt bereit und geht mit deinem Ja raus.", "Lies ready and leaves with your yes.") : t("Noch nicht verschickt.", "Not sent yet.")) : r.state === "you" ? t(`Wartet seit ${since(r.waitsSince || r.lastAt)} auf uns.`, `Waiting for us for ${since(r.waitsSince || r.lastAt)}.`) : r.state === "waiting" ? (r.dueAt ? t(`Beantwortet. Ich melde mich ${day(r.dueAt)} wieder: ${r.dueWhy || "Zusage"}.`, `Answered. I come back ${day(r.dueAt)}: ${r.dueWhy || "a promise"}.`) : begun ? t(`Verschickt. Schreibt ${first(r.name)} zurück, steht es hier.`, `Sent. When ${first(r.name)} writes back, it stands here.`) : t(`Beantwortet. ${first(r.name)} ist am Zug.`, `Answered. It is ${first(r.name)}'s turn.`)) : r.state === "done" ? (r.happy > 0 ? t(`Erledigt. ${first(r.name)} sagt, es hat geholfen.`, `Done. ${first(r.name)} says it helped.`) : t("Erledigt.", "Done.")) : t(`Beiseitegelegt${r.why ? `: ${r.why}` : "."}`, `Set aside${r.why ? `: ${r.why}` : "."}`),
+    !r ? "" : r.state === "working" ? begun ? t("Ich schreibe gerade die Nachricht.", "I am writing the message.") : t("Ich schreibe gerade die Antwort.", "I am writing the answer.") : r.state === "you" && begun ? (w?.cards.some((c) => c.kind === "sendAnswer") ? t("Liegt bereit und geht mit deinem Ja raus.", "Lies ready and leaves with your yes.") : t("Noch nicht verschickt.", "Not sent yet.")) : r.state === "you" ? t(`Wartet seit ${since(r.waitsSince || r.lastAt)} auf uns.`, `Waiting for us for ${since(r.waitsSince || r.lastAt)}.`) : r.state === "waiting" ? (r.asks ? t(`Wartet auf Antwort von ${r.asks}. Kommt bis ${day(r.dueAt ?? "")} nichts, melde ich mich.`, `Waiting for an answer from ${r.asks}. If nothing comes by ${day(r.dueAt ?? "")}, I will say so.`) : r.dueAt ? t(`Beantwortet. Ich melde mich ${day(r.dueAt)} wieder: ${r.dueWhy || "Zusage"}.`, `Answered. I come back ${day(r.dueAt)}: ${r.dueWhy || "a promise"}.`) : begun ? t(`Verschickt. Schreibt ${first(r.name)} zurück, steht es hier.`, `Sent. When ${first(r.name)} writes back, it stands here.`) : t(`Beantwortet. ${first(r.name)} ist am Zug.`, `Answered. It is ${first(r.name)}'s turn.`)) : r.state === "done" ? (r.happy > 0 ? t(`Erledigt. ${first(r.name)} sagt, es hat geholfen.`, `Done. ${first(r.name)} says it helped.`) : t("Erledigt.", "Done.")) : t(`Beiseitegelegt${r.why ? `: ${r.why}` : "."}`, `Set aside${r.why ? `: ${r.why}` : "."}`),
   );
   const pending = $derived(w?.messages.findLast((m) => m.dir === "out")?.back);
   const how = $derived(!r ? "" : { mail: t("per Mail", "by mail"), page: t("über eure Seite", "through your page"), phone: t("am Telefon", "on the phone"), assistant: t("über einen Assistenten", "through an assistant"), us: t("von euch begonnen", "begun by you") }[r.channel] ?? "");
@@ -116,10 +116,10 @@
           {#each w.messages as m (m.id)}
             {#if m.dir === "between" && m.author === "rule"}
               <li class="note"><p class="small mute">{day(m.at)}, {time(m.at)}: {t("Bescheid gegeben, dass die Nachricht da ist und ein Mensch sie liest.", "Told them that their message is here and a person is reading it.")}{#if m.state === "failed"}{" "}<b class="bad">{t("Kam nicht an.", "Did not arrive.")}</b>{/if}</p></li>
-            {:else}<li class={{ in: "theirs", note: "note" }[m.dir] ?? "ours"} class:agent={m.author === "agent"}>
-              {#if m.dir !== "note"}<span class="face">{#if m.author === "agent"}<Mascot mood="neutral" size={32} />{:else}<Avatar name={m.dir === "in" ? r.name : m.byName || "?"} size={32} />{/if}</span>{/if}
+            {:else}<li class={{ in: "theirs", told: "theirs", note: "note" }[m.dir] ?? "ours"} class:agent={m.author === "agent"} class:outside={m.dir === "asked" || m.dir === "told"}>
+              {#if m.dir !== "note"}<span class="face">{#if m.author === "agent"}<Mascot mood="neutral" size={32} />{:else}<Avatar name={m.dir === "in" ? r.name : (m.dir === "told" && m.who?.name) || m.byName || "?"} company={m.dir === "told"} size={32} />{/if}</span>{/if}
               <div class="msg">
-                <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}{#if m.dir === "between"}, {t("schon mal Bescheid gegeben", "word in the meantime")}{/if}{#if m.cc?.length}, {t("Kopie an", "copy to")} {m.cc.map((x) => x.name || x.address).join(", ")}{/if}{#if m.came}, {t(`Anfrage ${m.came}`, `request ${m.came}`)}{/if}</span></p>
+                <p class="by small"><b>{by(m)}</b> <span class="mute">{day(m.at)}, {time(m.at)}{#if m.dir === "between"}, {t("schon mal Bescheid gegeben", "word in the meantime")}{/if}{#if m.cc?.length}, {t("Kopie an", "copy to")} {m.cc.map((x) => x.name || x.address).join(", ")}{/if}{#if m.came}, {t(`Anfrage ${m.came}`, `request ${m.came}`)}{/if}{#if m.dir === "told" || m.dir === "asked"}, {t("seht nur ihr", "only you see it")}{/if}</span></p>
                 <div class="bub">
                   <Quote text={m.text} ours={m.ours} lang={r.lang} />
                   <Attached files={m.files ?? []} />
@@ -262,6 +262,12 @@
   }
   .ours.agent .bub {
     background: var(--shade);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--hl3);
+  }
+  /* Between us and someone outside: the customer sees none of it. */
+  .outside .bub {
+    background: none;
     color: var(--ink);
     box-shadow: inset 0 0 0 1px var(--hl3);
   }

@@ -84,6 +84,18 @@ func FuzzCheck(f *testing.F) {
 	f.Fuzz(func(t *testing.T, a, b string) { Check(a, []Source{{Text: b}}) })
 }
 
+func TestHowManyThereAre(t *testing.T) {
+	src := []Source{{Ref: "told/1", Text: "Den haben wir noch zweimal da, den anderen 4x."}}
+	for in, want := range map[string]State{"Zwei Stück sind noch zu haben.": Proved, "Es gibt noch 4 Stück.": Proved, "Es gibt noch drei Stück.": Open} {
+		if f := Check(in, src); len(f) != 1 || f[0].State != want {
+			t.Errorf("%s: %+v", in, f)
+		}
+	}
+	if f := Check("Wir haben dir zweimal geschrieben.", nil); len(f) != 0 {
+		t.Errorf("%+v", f)
+	}
+}
+
 func TestFreeKnowsWhatItMeans(t *testing.T) {
 	src := []Source{{Ref: "topic/1", Name: "Versand", Text: "Der Versand kostet 4,90 €. Ab 80 € ist er kostenlos. Eine Rückgabe kostet 5 €."}}
 	for answer, want := range map[string]State{"Ab 80 € ist der Versand kostenlos.": Proved, "Die Rückgabe ist kostenlos.": Open, "Zum Versand: Der kostet 4,90 €. Ab 80 € ist er gratis.": Proved} {

@@ -81,6 +81,7 @@ type Request struct {
 	OwnerName  string      `json:"ownerName,omitempty" db:"owner_name"`
 	DueAt      string      `json:"dueAt,omitempty" db:"due_at" jsonschema:"the day we promised something, or the law set"`
 	DueWhy     string      `json:"dueWhy,omitempty" db:"due_why"`
+	Asks       string      `json:"asks,omitempty" jsonschema:"whom outside we asked about it and wait for, by name; the customer goes on waiting for us"`
 	WaitsSince string      `json:"waitsSince,omitempty" db:"waits_since" jsonschema:"since when the customer waits for us; empty: they do not"`
 	Maybe      int64       `json:"maybe,omitempty" jsonschema:"their other open request this seems to belong to; joinRequests makes them one"`
 	MaybeGist  string      `json:"maybeGist,omitempty" db:"maybe_gist"`
@@ -95,7 +96,7 @@ type Request struct {
 }
 
 const requests = `SELECT r.id, r.customer, c.name, c.email, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds,
-  r.urgent, r.urgent_why, r.lang, r.owner, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, r.waits_since, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
+  r.urgent, r.urgent_why, r.lang, r.owner, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, r.asks, r.waits_since, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
   FROM request r JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic LEFT JOIN kit_person p ON p.sub=r.owner
   LEFT JOIN request o ON o.id=r.maybe AND o.customer=r.customer AND o.state IN ('working','you','waiting') `
 
@@ -130,8 +131,9 @@ func (s *Service) customer(ctx context.Context, id int64) (Customer, error) {
 type Message struct {
 	ID        int64        `json:"id"`
 	Request   int64        `json:"request"`
-	Dir       string       `json:"dir" jsonschema:"in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet"`
-	Author    string       `json:"author" jsonschema:"customer, person, agent or rule"`
+	Dir       string       `json:"dir" jsonschema:"in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet; asked: our question to someone outside; told: what they wrote back. The customer never sees these two"`
+	Author    string       `json:"author" jsonschema:"customer, person, agent or rule; outside: someone we asked"`
+	Who       *mail.Who    `json:"who,omitempty" db:"who,json" jsonschema:"of asked and told: whom we asked, or who wrote back"`
 	BySub     string       `json:"-" db:"by_sub"`
 	ByName    string       `json:"byName,omitempty" db:"by_name"`
 	Via       string       `json:"via,omitempty" jsonschema:"mail, page or phone; of a note: talk when an AI wrote it down in a talk with them"`

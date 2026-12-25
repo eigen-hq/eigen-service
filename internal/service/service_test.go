@@ -19,6 +19,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
 )
 
@@ -84,6 +85,14 @@ func do[O any](w *world, name string, in any) O {
 	w.Helper()
 	o, err := op.Call[O](w.ctx, w.s.R, name, in)
 	w.ok(err)
+	// What was kept in both languages is read in one, as on every way out.
+	raw, err := json.Marshal(o)
+	w.ok(err)
+	if read := words.ReadJSON(raw, "de"); !bytes.Equal(read, raw) {
+		var out O
+		w.ok(json.Unmarshal(read, &out))
+		return out
+	}
 	return o
 }
 

@@ -51,6 +51,7 @@ type Answer struct {
 	Besides    string `json:"besides,omitempty" jsonschema:"what a colleague has to do beside this answer; the customer never sees it, and it stays on the list until it is done"`
 	// Doubts are what the second look did not find anywhere.
 	Doubts []string `json:"doubts,omitempty" jsonschema:"what the second look found nowhere; leave it as it is"`
+	Inner  bool     `json:"inner,omitempty" jsonschema:"the agent wrote it knowing how we go about things; leave it as it is"`
 }
 
 // Sent is what became of an answer.
@@ -185,8 +186,10 @@ func (s *Service) sources(ctx context.Context, r Request, ms []Message, topics [
 			x.Text += "\n" + m.Signature
 		case m.Dir == "out" && m.State == "failed", m.Dir == between:
 			continue
-		case m.Author == "agent" && m.Dir == "note":
+		case m.Author == "agent" && m.Dir == "note", m.Dir == asked:
 			continue
+		case m.Dir == told: // under the name of whoever wrote it
+			x.Text += "\n" + m.Signature
 		}
 		// What a colleague wrote, in an answer or a note, is our word.
 		if m.Via == relayed {
@@ -224,7 +227,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		return nil, err
 	}
 	facts := s.calendar(a, proof.Check(a.Text, src))
-	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: facts, Owned: r.Owner != "", Unfounded: a.Doubts, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang)}
+	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: facts, Owned: r.Owner != "", Unfounded: a.Doubts, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner}
 	var ts []Topic
 	if t, err := s.topic(ctx, r.Topic); err == nil {
 		in.Topic, in.Released, in.Alone, ts = true, t.Released, t.Alone, append(ts, t)
@@ -248,11 +251,15 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		case m.Dir == "out" && m.Author == "agent":
 			in.InARow++
 		case m.Dir == "out":
-			in.InARow, in.Noted = 0, false
+			in.InARow, in.Noted, in.Outside = 0, false, ""
 		case m.Dir == "note" && m.Author == "person":
 			in.InARow, in.Noted = 0, true
+		case m.Dir == told:
+			in.Outside = m.whom()
 		case m.Dir == "in":
 			theirs = theirs || len(m.Files)+len(m.Lost) > 0
+		}
+		if m.Dir == "in" || m.Dir == told {
 			for _, f := range m.Files {
 				if !readable(f.Mime, f.Size) {
 					in.Unread++
@@ -340,7 +347,7 @@ const mostFiles = 6
 func readables(ms []Message) (n int) {
 	for _, m := range ms {
 		for _, f := range m.Files {
-			if m.Dir != "out" && readable(f.Mime, f.Size) {
+			if m.Dir != "out" && m.Dir != asked && readable(f.Mime, f.Size) {
 				n++
 			}
 		}
@@ -353,7 +360,7 @@ func (s *Service) attached(ctx context.Context, ms []Message) ([]ai.File, error)
 	var out []ai.File
 	for i := len(ms) - 1; i >= 0; i-- {
 		for _, f := range ms[i].Files {
-			if ms[i].Dir != "out" && readable(f.Mime, f.Size) && len(out) < mostFiles {
+			if ms[i].Dir != "out" && ms[i].Dir != asked && readable(f.Mime, f.Size) && len(out) < mostFiles {
 				_, data, err := s.Files.Read(ctx, f.ID)
 				if err != nil {
 					return nil, err
@@ -460,7 +467,7 @@ func needsOurs() *fault.Fault {
 }
 
 func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error) {
-	a := Answer{Request: w.Request, Text: w.Text, Subject: first(w.Subject, 150), Topics: w.Topics, Files: w.Files, Ours: strings.TrimSpace(w.Ours), Promise: w.Promise, PromiseDay: w.PromiseDay, Before: strings.TrimSpace(w.Before), Besides: strings.TrimSpace(w.Besides)}
+	a := Answer{Request: w.Request, Inner: inside(ctx), Text: w.Text, Subject: first(w.Subject, 150), Topics: w.Topics, Files: w.Files, Ours: strings.TrimSpace(w.Ours), Promise: w.Promise, PromiseDay: w.PromiseDay, Before: strings.TrimSpace(w.Before), Besides: strings.TrimSpace(w.Besides)}
 	var out Prepared
 	r, err := s.request(ctx, a.Request)
 	if err != nil {
@@ -521,9 +528,8 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 		r.Gist = a.Subject
 		set["subject"], set["gist"] = a.Subject, a.Subject
 	}
-	lang := s.Lang()
 	p, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r),
-		Title: titled(r).In(lang), Why: out.Holds[0].Says})
+		Title: titled(r).Both(), Why: out.Holds[0].Says})
 	if err != nil {
 		return out, err
 	}
@@ -651,7 +657,7 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		if opening {
 			q["subject"], q["gist"] = a.Subject, a.Subject
 		}
-		if !law { // the law's day stays until the matter is closed
+		if !law && r.Asks == "" { // the law's day stays until the matter is closed, and so does whom we wait for
 			q["due_at"], q["due_why"] = "", ""
 		}
 		if a.Promise != "" && !promised.IsZero() {
@@ -694,7 +700,7 @@ func (s *Service) leave(ctx context.Context, r Request, message int64, what stri
 	}
 	in, _ := json.Marshal(map[string]int64{"request": r.ID})
 	_, err := s.Desk.Propose(ctx, desk.Proposal{Kind: "todo", Ref: todoRef(message), Input: in, For: r.Owner, Rank: 20, Title: what,
-		Why: words.T{De: "Das gehört zur Antwort an " + r.Name + ". Die ist raus.", En: "This belongs to the answer to " + r.Name + ". That one has left."}.In(s.Lang())})
+		Why: words.T{De: "Das gehört zur Antwort an " + r.Name + ". Die ist raus.", En: "This belongs to the answer to " + r.Name + ". That one has left."}.Both()})
 	return err
 }
 
@@ -719,7 +725,7 @@ type sendJob struct {
 func (s *Service) recall(ctx context.Context, in struct {
 	Message int64 `json:"message"`
 }) (Request, error) {
-	m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE id=? AND dir='out'`, in.Message)
+	m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE id=? AND dir IN ('out','asked')`, in.Message)
 	if err != nil {
 		return Request{}, fault.Missing("Diese Antwort", "This answer").With(err)
 	}
@@ -731,6 +737,9 @@ func (s *Service) recall(ctx context.Context, in struct {
 	r, err := s.request(ctx, m.Request)
 	if err != nil {
 		return r, err
+	}
+	if m.Dir == asked {
+		return s.unask(ctx, r, m)
 	}
 	besides, _ := store.One[string](ctx, s.DB, `SELECT title FROM proposal WHERE ref=? AND state IN ('open','later') ORDER BY id DESC LIMIT 1`, todoRef(m.ID))
 	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
@@ -744,7 +753,7 @@ func (s *Service) recall(ctx context.Context, in struct {
 		}
 		note(ctx, r)
 		if _, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAnswer", Input: raw, Kind: "sendAnswer", Ref: ref(r.ID), For: r.Owner, Rank: rank(r),
-			Title: titled(r).In(s.Lang()), Why: words.T{De: "Du hast sie zurückgeholt.", En: "You recalled it."}.In(s.Lang())}); err != nil {
+			Title: titled(r).Both(), Why: words.T{De: "Du hast sie zurückgeholt.", En: "You recalled it."}.Both()}); err != nil {
 			return err
 		}
 		set["state"] = You
@@ -825,7 +834,7 @@ func (s *Service) takeBack(ctx context.Context, r Request, m Message) (store.Set
 	}
 	since, _ := store.One[string](ctx, s.DB, `SELECT at FROM message WHERE request=? AND dir='in' AND id>coalesce((SELECT max(id) FROM message WHERE request=? AND dir='out'),0) ORDER BY id LIMIT 1`, r.ID, r.ID)
 	set := store.Set{"waits_since": since}
-	if !slices.Contains(r.Kinds, gate.Privacy) { // the law's day stays
+	if !lawful(r) && r.Asks == "" { // the law's day stays
 		set["due_at"], set["due_why"] = "", ""
 	}
 	if n, _ := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request=? AND dir='out'`, r.ID); n == 0 {
@@ -848,13 +857,16 @@ func (s *Service) deliver(ctx context.Context, in sendJob) error {
 	if out.To[0].Name == r.Email {
 		out.To[0].Name = ""
 	}
+	if m.Who != nil {
+		out.To[0] = *m.Who
+	}
 	if n := len(m.Refs); n > 0 {
 		out.InReplyTo, out.References = m.Refs[n-1], m.Refs[:n-1]
 	}
 	// What came from the public page is not quoted: anyone can type anyone's address there, and we
 	// would carry their words to a stranger.
 	// A mail's sender proves no more, so an answer nobody read quotes nothing.
-	if last, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='in' AND via IN ('mail','doubt') AND id<? ORDER BY id DESC LIMIT 1`, r.ID, m.ID); err == nil && m.Author != "agent" {
+	if last, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='in' AND via IN ('mail','doubt') AND id<? ORDER BY id DESC LIMIT 1`, r.ID, m.ID); err == nil && m.Author != "agent" && m.Dir != asked {
 		out.Text += "\n\n" + s.quote(last, r)
 	}
 	for _, id := range m.FileIDs {
@@ -866,7 +878,10 @@ func (s *Service) deliver(ctx context.Context, in sendJob) error {
 	}
 	ctx = store.Begin(ctx, &store.Act{Op: "-"})
 	if s.Demo {
-		return s.DB.Update(ctx, "message", m.ID, store.Set{"state": "sent"})
+		if err := s.DB.Update(ctx, "message", m.ID, store.Set{"state": "sent"}); err != nil || m.Dir != asked {
+			return err
+		}
+		return s.Jobs.Add(ctx, "told", itoa(m.ID), sendJob{m.ID}, now().Add(demoWait))
 	}
 	b, err := s.boxFor(ctx, r)
 	if err != nil {

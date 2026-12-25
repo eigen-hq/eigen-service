@@ -25,6 +25,7 @@ type post struct {
 	to   func(address string) error
 	got  []string // the recipients of what it took, one line per mail
 	rcpt []string
+	keep func(raw []byte)
 }
 
 func (p *post) NewSession(*smtp.Conn) (smtp.Session, error) { return p, nil }
@@ -49,7 +50,10 @@ func (p *post) Data(r io.Reader) error {
 	p.Lock()
 	defer p.Unlock()
 	p.got = append(p.got, strings.Join(p.rcpt, " "))
-	_, err := io.Copy(io.Discard, r)
+	b, err := io.ReadAll(r)
+	if p.keep != nil {
+		p.keep(b)
+	}
 	return err
 }
 

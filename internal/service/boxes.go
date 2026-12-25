@@ -593,6 +593,9 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 		return s.returned(ctx, m)
 	}
 	ours := s.ours(ctx)
+	if took, err := s.fromOutside(ctx, m, ours, sent); err != nil || took {
+		return err
+	}
 	belongs, answers, err := s.belongs(ctx, m, ours)
 	if err != nil {
 		return err
@@ -634,30 +637,36 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 	}
 	switch {
 	case kind == letter.Newsletter:
-		c.aside = words.T{De: "Ein Rundschreiben", En: "Sent to many"}.In(s.Lang())
+		c.aside = words.T{De: "Ein Rundschreiben", En: "Sent to many"}.Both()
 	case belongs == 0 && s.never(ctx, c.who.Address):
-		c.aside, c.never = words.T{De: "Von hier kam noch nie eine Anfrage", En: "Never a request from here"}.In(s.Lang()), true
+		c.aside, c.never = words.T{De: "Von hier kam noch nie eine Anfrage", En: "Never a request from here"}.Both(), true
 	}
+	c.files, c.lost = s.keepFiles(ctx, m)
+	return s.act(ctx, "receive", words.T{De: "Mail bekommen", En: "Got a mail"}, func(ctx context.Context) error {
+		_, err := s.open(ctx, c)
+		return err
+	})
+}
+
+// keepFiles keeps what is attached to a mail, and names what could not be kept.
+func (s *Service) keepFiles(ctx context.Context, m mail.Mail) (kept []int64, lost []string) {
 	for _, f := range m.Files {
 		if len(f.Data) == 0 {
 			continue
 		}
-		if len(c.files) == 20 {
-			c.lost = append(c.lost, first(f.Name, 120))
+		if len(kept) == 20 {
+			lost = append(lost, first(f.Name, 120))
 			continue
 		}
 		x, err := s.Files.Put(ctx, f.Name, strings.NewReader(string(f.Data)))
 		if err != nil {
 			s.Log.Warn("an attachment was not kept", "name", f.Name, "error", err)
-			c.lost = append(c.lost, first(f.Name, 120))
+			lost = append(lost, first(f.Name, 120))
 			continue
 		}
-		c.files = append(c.files, x.ID)
+		kept = append(kept, x.ID)
 	}
-	return s.act(ctx, "receive", words.T{De: "Mail bekommen", En: "Got a mail"}, func(ctx context.Context) error {
-		_, err := s.open(ctx, c)
-		return err
-	})
+	return kept, lost
 }
 
 // never: a person here said more than once that what this address sends is no request, and nothing

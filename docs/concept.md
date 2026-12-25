@@ -265,6 +265,19 @@ asked on the page shows from then on only what was said there before; the answer
 the agent, and any assistant, counts any days and compares them with as many before. It counts the team as a whole,
 never one colleague.
 
+**S-46 It asks whoever knows.** Half of what a team does for a customer is asking someone else: the parcel service,
+the wholesaler, the maker. The agent writes that mail, a person reads it and sends it with one press, and the
+customer hears in the same moment that we are asking. What comes back lands in the request, seen only by us, and the
+answer is written with it. If nobody answers in time it says so and asks once more, then a colleague calls.
+The agent writes only to addresses that stand in a topic, in a colleague's note, that we asked before, or that
+whoever we asked sent us on to (the card says so); never to one only the customer named. An answer that rests on
+what someone outside wrote never leaves by itself, and a price they ask of us is not shown to the customer. We leave
+out what others do here: a thread inside the thread with a status of its own ("side conversations"). There is one
+conversation, and it says whom it is waiting for. *Learned from:* Zendesk's side conversations, Front.
+
+**S-47 Standing orders.** "Tell me every Friday who is still waiting" is said once, in the line or in the settings.
+What it finds lies on Today for whoever ordered it, not for the team. This takes the place of a page of reports.
+
 ## What people see
 
 | Page | Answers | Picture |

@@ -73,8 +73,8 @@ func (s *Service) stillOn(ctx context.Context) error {
 		hours = 24
 	}
 	// Nobody hears late that their question of last week arrived.
-	l, err := s.list(ctx, `WHERE r.state='you' AND r.waits_since<>'' AND r.waits_since<? AND r.waits_since>? AND r.heard_at='' AND c.email<>'' AND r.channel IN ('mail','page')
-		AND NOT EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.dir='out' AND m.state='leaving') ORDER BY r.waits_since LIMIT 30`,
+	l, err := s.list(ctx, `WHERE (r.state='you' OR r.state='waiting' AND r.asks<>'') AND r.waits_since<>'' AND r.waits_since<? AND r.waits_since>? AND r.heard_at='' AND c.email<>'' AND r.channel IN ('mail','page')
+		AND NOT EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.dir IN ('out','between') AND m.state='leaving') ORDER BY r.waits_since LIMIT 30`,
 		store.Time(now().Add(-time.Duration(hours)*time.Hour)), store.Time(now().Add(-time.Duration(hours+24)*time.Hour)))
 	if err != nil || len(l) == 0 {
 		return err
@@ -99,9 +99,9 @@ func (s *Service) offerSoon(ctx context.Context, n int) error {
 	}
 	return s.act(ctx, "tellWhoWaits", words.T{De: "Etwas vorgeschlagen", En: "Suggested something"}, func(ctx context.Context) error {
 		_, err := s.Desk.Propose(ctx, desk.Proposal{Op: "tellWhoWaits", Input: []byte(`{"hours":4}`), Kind: "soon", Ref: "house/soon", Rank: 12,
-			Title:   words.T{De: "Soll ich Bescheid geben, wenn es länger dauert?", En: "Shall I say so when it takes longer?"}.In(s.Lang()),
-			Why:     words.T{De: "Jemand wartet seit über einem Tag und weiß nicht, ob die Nachricht angekommen ist. Nach vier Stunden schreibe ich dann einmal, dass sie da ist und bei einem von euch liegt.", En: "Someone has been waiting for more than a day and does not know whether their message arrived. After four hours I would write once that it is here and lies with one of you."}.In(s.Lang()),
-			Without: words.T{De: "Kunden hören erst mit der Antwort von uns.", En: "Customers first hear from us with the answer."}.In(s.Lang())})
+			Title:   words.T{De: "Soll ich Bescheid geben, wenn es länger dauert?", En: "Shall I say so when it takes longer?"}.Both(),
+			Why:     words.T{De: "Jemand wartet seit über einem Tag und weiß nicht, ob die Nachricht angekommen ist. Nach vier Stunden schreibe ich dann einmal, dass sie da ist und bei einem von euch liegt.", En: "Someone has been waiting for more than a day and does not know whether their message arrived. After four hours I would write once that it is here and lies with one of you."}.Both(),
+			Without: words.T{De: "Kunden hören erst mit der Antwort von uns.", En: "Customers first hear from us with the answer."}.Both()})
 		return err
 	})
 }
@@ -117,12 +117,12 @@ func (s *Service) sayOnIt(ctx context.Context, r Request) error {
 		}
 	}
 	return s.act(ctx, "sayOnIt", words.T{De: "Bescheid gegeben, dass jemand dran ist", En: "Said that someone is on it"}, func(ctx context.Context) error {
-		return s.word(ctx, r, store.Set{"author": "rule", "text": fmt.Sprintf(onIt[lang], r.ID), "signature": s.Company(ctx)})
+		return s.word(ctx, r, store.Set{"author": "rule", "text": fmt.Sprintf(onIt[lang], r.ID), "signature": s.Company(ctx)}, now())
 	})
 }
 
 // word sends something that is no answer yet: whoever has to do something still has to.
-func (s *Service) word(ctx context.Context, r Request, set store.Set) error {
+func (s *Service) word(ctx context.Context, r Request, set store.Set, leaves time.Time) error {
 	box, err := s.boxFor(ctx, r)
 	if err != nil {
 		return err
@@ -132,7 +132,7 @@ func (s *Service) word(ctx context.Context, r Request, set store.Set) error {
 		return err
 	}
 	maps.Copy(set, store.Set{"request": r.ID, "dir": between, "via": "mail", "mail_id": mail.NewID(box.Address), "topic": 0,
-		"state": "leaving", "send_at": store.Now(), "at": store.Now(), "subject": letter.WithNumber(r.Subject, r.ID)})
+		"state": "leaving", "send_at": store.Time(leaves), "at": store.Now(), "subject": letter.WithNumber(r.Subject, r.ID)})
 	for _, m := range ms {
 		if m.Dir == "in" && m.MailID != "" {
 			set["refs"], set["subject"] = append(append([]string{}, m.Refs...), m.MailID), letter.WithNumber(orElse(m.Subject, r.Subject), r.ID)
@@ -147,7 +147,7 @@ func (s *Service) word(ctx context.Context, r Request, set store.Set) error {
 		if err := s.DB.Update(ctx, "request", r.ID, store.Set{"heard_at": store.Now()}); err != nil {
 			return err
 		}
-		return s.Jobs.Add(ctx, "send", itoa(id), sendJob{id}, now())
+		return s.Jobs.Add(ctx, "send", itoa(id), sendJob{id}, leaves)
 	})
 }
 
@@ -170,11 +170,11 @@ func (s *Service) sendWord(ctx context.Context, in wordIn) (Request, error) {
 		return r, fault.New(409, "no-address", r.Name+" hat keine Mailadresse. | | Ruf kurz an, oder trag eine Adresse ein.", r.Name+" has no mail address. | | Give them a call, or put in an address.").Then("changeAddress")
 	}
 	me := who.From(ctx)
-	if err := s.word(ctx, r, store.Set{"author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": in.Text, "ours": in.Ours, "signature": s.ending(ctx, r, me, false)}); err != nil {
+	if err := s.word(ctx, r, store.Set{"author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": in.Text, "ours": in.Ours, "signature": s.ending(ctx, r, me, false)}, now()); err != nil {
 		return r, err
 	}
 	// What the card offered is said.
-	if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET input=json_remove(input,'$.meanwhile','$.meanwhileOurs') WHERE ref=? AND op='tellAgent' AND state IN ('open','later','timed','failed')`, ref(r.ID)); err != nil {
+	if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET input=json_remove(input,'$.meanwhile','$.meanwhileOurs') WHERE ref=? AND op IN ('tellAgent','askOutside') AND state IN ('open','later','timed','failed')`, ref(r.ID)); err != nil {
 		return r, err
 	}
 	return s.request(ctx, r.ID)

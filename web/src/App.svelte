@@ -1,20 +1,23 @@
 <script lang="ts">
-  import { at, call, data, go, t, things, type Proposal } from "@cell/app";
-  import Empty from "@cell/app/Empty.svelte";
+  import { at, call, data, go, lazy, pages, t, things, type Proposal } from "@cell/app";
   import Frame from "@cell/app/Frame.svelte";
   import type { Hit } from "@cell/app/Line.svelte";
+  import Pages from "@cell/app/Pages.svelte";
   import Start from "@cell/app/Start.svelte";
   import { api, live } from "./api.ts";
-  import Look from "./pages/Look.svelte";
-  import Log from "./pages/Log.svelte";
-  import Request from "./pages/Request.svelte";
-  import Requests from "./pages/Requests.svelte";
-  import Settings from "./pages/Settings.svelte";
   import Today from "./pages/Today.svelte";
-  import Topic from "./pages/Topic.svelte";
-  import Topics from "./pages/Topics.svelte";
   import "./cards.ts";
 
+  pages({
+    "/": Today,
+    "/requests": lazy(() => import("./pages/Requests.svelte")),
+    "/requests/:id": lazy(() => import("./pages/Request.svelte")),
+    "/topics": lazy(() => import("./pages/Topics.svelte")),
+    "/topics/:id": lazy(() => import("./pages/Topic.svelte")),
+    "/settings/log": lazy(() => import("./pages/Log.svelte")),
+    "/settings/look": lazy(() => import("./pages/Look.svelte")),
+    "/settings*": lazy(() => import("./pages/Settings.svelte")),
+  });
   things((ref) => {
     const [kind, id] = ref.split("/");
     return kind === "request" ? `/requests/${id}` : kind === "topic" ? `/topics/${id}` : kind === "box" || kind === "house" ? "/settings" : undefined;
@@ -28,8 +31,6 @@
     }, () => {});
   });
   const today = data(() => api.getToday(), live);
-  const part = $derived(at.path.split("/").filter(Boolean));
-  const id = $derived(Number(part[1]) || 0);
   const todo = $derived((today.value?.decisions.length ?? 0) + (today.value?.more ?? 0));
   const broken = $derived(today.value?.boxes.some((b) => b.fault));
 
@@ -55,7 +56,7 @@
         { href: "/requests", label: t("Anfragen", "Requests"), icon: "chat" },
         { href: "/topics", label: t("Themen", "Topics"), icon: "book" },
       ]}
-      tabs={part[0] === "settings"
+      tabs={at.path.startsWith("/settings")
         ? [
             { href: "/settings", label: t("Wie ich arbeite", "How I work") },
             { href: "/settings/log", label: t("Verlauf", "What was done") },
@@ -69,14 +70,7 @@
         t("Wer wartet am längsten?", "Who has been waiting longest?"),
       ]}
     >
-      {#if !part.length}<Today {me} {today} />
-      {:else if part[0] === "requests" && id}{#key id}<Request {id} {me} />{/key}
-      {:else if part[0] === "requests"}<Requests decisions={today.value?.decisions ?? []} />
-      {:else if part[0] === "topics" && id}{#key id}<Topic {id} />{/key}
-      {:else if part[0] === "topics"}<Topics />
-      {:else if part[0] === "settings"}
-        {#if part[1] === "log"}<Log />{:else if part[1] === "look"}<Look />{:else}<Settings {me} />{/if}
-      {:else}<div class="page"><Empty mood="think" title={t("Hier ist nichts.", "There is nothing here.")} text={t("Die Adresse stimmt nicht, oder es wurde gelöscht.", "The address is wrong, or it was deleted.")}><a class="b p l" href="/">{t("Zu heute", "To today")}</a></Empty></div>{/if}
+      <Pages {me} {today} decisions={today.value?.decisions ?? []} />
     </Frame>
   {/snippet}
 </Start>

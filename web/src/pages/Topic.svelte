@@ -281,7 +281,7 @@
   }
   @media (max-width: 720px) {
     .name.headline {
-      font-size: 32px !important; /* the fields of a phone are 16px, a headline is none */
+      font-size: 2rem !important; /* the fields of a phone are 16px, a headline is none */
     }
     .call {
       flex-wrap: wrap;

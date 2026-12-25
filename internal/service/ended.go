@@ -95,7 +95,7 @@ func (s *Service) didThisHelp(ctx context.Context, t Topic) error {
 		if err := s.DB.Update(ctx, "topic", t.ID, set); err != nil {
 			return err
 		}
-		_, err := s.DB.Insert(ctx, "lesson", store.Set{"topic": t.ID, "at": store.Now(), "what": what.In(s.Lang())})
+		_, err := s.DB.Insert(ctx, "lesson", store.Set{"topic": t.ID, "at": store.Now(), "what": what.Both()})
 		return err
 	})
 }

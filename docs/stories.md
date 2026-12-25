@@ -26,6 +26,8 @@ in place of a model. How good the words of a real model are, `TestModel` shows (
 | T17 | give a form or a drawing once and have it go along wherever it helps; be told when I forgot to attach something | |
 | T18 | learn what would end a question for good, get the words for it, and hear later whether it helped | |
 | T19 | give one answer to someone who asked twice, and part the two again when they were not the same | |
+| T20 | have a supplier or the parcel service asked when only they know, and get the customer's answer written from their reply | |
+| T21 | say once what I want to know every week, and find it on Today | |
 
 ## Their customers
 

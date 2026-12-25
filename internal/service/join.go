@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"maps"
 
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/op"
@@ -85,7 +86,7 @@ func (s *Service) joinOps() {
 
 // settled: no answer is on its way out of these.
 func (s *Service) settled(ctx context.Context, ids ...int64) error {
-	n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request IN (`+numbers(ids)+`) AND state='leaving'`)
+	n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request IN (`+numbers(ids)+`) AND state='leaving' AND dir<>'between'`)
 	if err == nil && n > 0 {
 		return oneLeaves()
 	}
@@ -99,15 +100,24 @@ func (s *Service) resume(ctx context.Context, r Request) error {
 		return err
 	}
 	set := store.Set{"state": Waiting, "why": "", "done_at": "", "waits_since": "", "read_to": 0}
+	asks := ""
 	for _, m := range ms {
 		switch {
 		case m.Dir == "out" && m.State != "failed":
 			set["waits_since"] = ""
 		case m.Dir == "in" && set["waits_since"] == "":
 			set["waits_since"] = m.At
+		case m.Dir == asked && m.State != "failed":
+			asks = orElse(m.Who.Name, m.Who.Address)
+		case m.Dir == told:
+			asks = ""
 		}
 	}
-	if set["waits_since"] != "" {
+	set["asks"] = asks
+	if asks != "" && !lawful(r) {
+		maps.Copy(set, s.askedUntil(asks, 0))
+	}
+	if set["waits_since"] != "" && asks == "" {
 		set["state"] = Working
 	}
 	if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
@@ -139,7 +149,7 @@ func (s *Service) join(ctx context.Context, r, into Request) error {
 		return err
 	}
 	if err := s.DB.Update(ctx, "request", r.ID, store.Set{"joined": into.ID, "maybe": 0, "state": Aside, "no_by": "", "waits_since": "", "done_at": store.Now(),
-		"why": words.T{De: "Gehört zu #" + itoa(into.ID), En: "Belongs to #" + itoa(into.ID)}.In(s.Lang())}); err != nil {
+		"why": words.T{De: "Gehört zu #" + itoa(into.ID), En: "Belongs to #" + itoa(into.ID)}.Both()}); err != nil {
 		return err
 	}
 	earlier := func(a, b string) string {
@@ -148,7 +158,7 @@ func (s *Service) join(ctx context.Context, r, into Request) error {
 		}
 		return a
 	}
-	set := store.Set{"maybe": 0, "last_at": max(into.LastAt, r.LastAt), "waits_since": earlier(into.WaitsSince, r.WaitsSince), "answered_at": earlier(into.AnsweredAt, r.AnsweredAt), "kinds": kindsOf(into.Kinds, r.Kinds)}
+	set := store.Set{"maybe": 0, "last_at": max(into.LastAt, r.LastAt), "waits_since": earlier(into.WaitsSince, r.WaitsSince), "answered_at": earlier(into.AnsweredAt, r.AnsweredAt), "kinds": kindsOf(into.Kinds, r.Kinds), "asks": orElse(into.Asks, r.Asks)}
 	if r.Urgent > into.Urgent {
 		set["urgent"], set["urgent_why"] = r.Urgent, r.UrgentWhy
 	}

@@ -417,8 +417,8 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 		}
 		note(ctx, r)
 		if c.shut {
-			return s.lay(ctx, r, "handover", words.T{De: "Lies diese Mail bitte im Postfach", En: "Please read this mail in the mailbox"}.In(s.Lang()),
-				words.T{De: "Ich kann sie nicht öffnen: Sie ist zu groß oder kaputt. Sag mir in einem Satz, was darin steht, dann schreibe ich die Antwort.", En: "I cannot open it: it is too big or broken. Tell me in a sentence what it says, and I write the answer."}.In(s.Lang()), Word{})
+			return s.lay(ctx, r, "handover", words.T{De: "Lies diese Mail bitte im Postfach", En: "Please read this mail in the mailbox"}.Both(),
+				words.T{De: "Ich kann sie nicht öffnen: Sie ist zu groß oder kaputt. Sag mir in einem Satz, was darin steht, dann schreibe ich die Antwort.", En: "I cannot open it: it is too big or broken. Tell me in a sentence what it says, and I write the answer."}.Both(), Word{})
 		}
 		if r.State == Working {
 			return s.look(ctx, r.ID)
@@ -516,7 +516,7 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 
 func (s *Service) close(ctx context.Context, r Request, state State, why string) (Request, error) {
 	note(ctx, r)
-	set := store.Set{"state": state, "why": why, "waits_since": "", "done_at": store.Now()}
+	set := store.Set{"state": state, "why": why, "waits_since": "", "done_at": store.Now(), "asks": ""}
 	switch state {
 	case Done:
 		set["due_at"], set["due_why"] = "", ""
@@ -551,10 +551,14 @@ func (s *Service) due(ctx context.Context) error {
 	for _, r := range l {
 		err := s.act(ctx, "comeBack", words.T{De: "Zusage fällig", En: "A promise is due"}, func(ctx context.Context) error {
 			note(ctx, r)
-			if err := s.DB.Update(ctx, "request", r.ID, store.Set{"state": Working, "waits_since": store.Now()}); err != nil {
+			set := store.Set{"state": Working, "asks": ""}
+			if r.WaitsSince == "" { // else they have waited all along, while we asked someone else
+				set["waits_since"] = store.Now()
+			}
+			if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
 				return err
 			}
-			if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "agent", "text": words.T{De: "Heute fällig: " + r.DueWhy, En: "Due today: " + r.DueWhy}.In(s.Lang()), "at": store.Now()}); err != nil {
+			if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "agent", "text": words.Read(words.T{De: "Heute fällig: ", En: "Due today: "}.Both()+r.DueWhy, s.Lang()), "at": store.Now()}); err != nil {
 				return err
 			}
 			return s.look(ctx, r.ID)
@@ -570,7 +574,7 @@ func (s *Service) due(ctx context.Context) error {
 	}
 	for _, r := range l {
 		err := s.act(ctx, "closeRequest", words.T{De: "Abgeschlossen", En: "Closed a request"}, func(ctx context.Context) error {
-			_, err := s.close(ctx, r, Done, words.T{De: "Eine Woche nichts mehr gehört", En: "Nothing heard for a week"}.In(s.Lang()))
+			_, err := s.close(ctx, r, Done, words.T{De: "Eine Woche nichts mehr gehört", En: "Nothing heard for a week"}.Both())
 			return err
 		})
 		if err != nil {

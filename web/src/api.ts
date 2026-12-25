@@ -54,6 +54,7 @@ export const needs = (d: Decision): string =>
     sendAnswer: d.check?.back ? t("Antwort kam nicht an", "Answer did not arrive") : d.check?.first ? t("Nachricht liegt bereit", "Message is ready") : t("Antwort liegt bereit", "Answer is ready"),
     question: t("Ich brauche eine Auskunft", "I need to know something"),
     handover: t("Das kannst nur du", "Only you can do this"),
+    askOutside: t("Darf ich nachfragen?", "May I ask them?"),
     bare: d.tells ? t("Noch nicht geschrieben", "Not written yet") : t("Noch ohne Antwort", "No answer yet"),
     sudden: t("Plötzlich viele", "Suddenly many"),
     growing: t("Kommt immer öfter", "Comes more and more"),
@@ -63,9 +64,10 @@ export const needs = (d: Decision): string =>
     along: t("Soll das immer mit?", "Shall this always go along?"),
     soon: t("Soll ich Bescheid geben?", "Shall I tell them?"),
     todo: t("Steht noch aus", "Still to be done"),
+    report: t("Das habe ich gefunden", "This is what I found"),
   })[d.card.kind] ?? t("Ein Vorschlag", "A suggestion");
 
-export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", along: "clip", soon: "clock", todo: "todo" };
+export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", along: "clip", soon: "clock", todo: "todo", askOutside: "mail", report: "clock" };
 
 /** What people found who read over what left alone. */
 export const over = (read: number, wrong: number) =>

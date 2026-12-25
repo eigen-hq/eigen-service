@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// The built program with its example shop, one for the team and one for its customers, and an empty one for
-// the first day. PORT0 moves all three.
+// The built program with its example shop, one each for the team, its customers and how it looks, and an empty
+// one for the first day. PORT0 moves all four.
 const port = Number(process.env.PORT0 ?? 8190);
 export default defineConfig({
   testDir: "e2e",
@@ -16,6 +16,7 @@ export default defineConfig({
     { name: "team", testMatch: "team.spec.ts" },
     { name: "customers", testMatch: "customers.spec.ts", use: { ...devices["Pixel 7"], locale: "de-DE", baseURL: `http://localhost:${port + 1}` } },
     { name: "first", testMatch: "first.spec.ts", use: { baseURL: `http://localhost:${port + 2}` } },
+    { name: "look", testMatch: "look.spec.ts", use: { baseURL: `http://localhost:${port + 3}` } },
   ],
-  webServer: ["", "", "-empty"].map((flag, i) => ({ command: `go run . demo ${flag} -port ${port + i}`, url: `http://localhost:${port + i}/ask`, reuseExistingServer: false, timeout: 120_000 })),
+  webServer: ["", "", "-empty", ""].map((flag, i) => ({ command: `go run . demo ${flag} -port ${port + i}`, url: `http://localhost:${port + i}/ask`, reuseExistingServer: false, timeout: 120_000 })),
 });

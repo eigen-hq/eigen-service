@@ -186,7 +186,7 @@
     box-shadow: inset 0 0 0 1px var(--edge);
     color: var(--ink);
     font: inherit;
-    font-size: 18px;
+    font-size: 1.125rem;
     line-height: 1.5;
     outline: none;
     resize: none;

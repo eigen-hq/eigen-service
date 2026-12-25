@@ -174,9 +174,9 @@ func (s *Service) offerAlong(ctx context.Context, in sendJob) error {
 		}
 		return s.act(ctx, "sendAlong", words.T{De: "Vorgeschlagen, etwas immer mitzuschicken", En: "Suggested to always send something along"}, func(ctx context.Context) error {
 			_, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAlong", Input: raw, Kind: "along", Ref: topicRef(t.ID), Rank: 10,
-				Title:   words.T{De: "Soll „" + f.Name + "“ immer mitgehen?", En: "Shall “" + f.Name + "” always go along?"}.In(s.Lang()),
-				Why:     words.T{De: "Ihr habt es bei „" + t.Title + "“ jetzt zum zweiten Mal angehängt. Ich kann es von selbst mitschicken, wenn jemand es braucht.", En: "You attached it a second time now on “" + t.Title + "”. I can send it along by myself when someone needs it."}.In(s.Lang()),
-				Without: words.T{De: "Ihr hängt es weiter von Hand an.", En: "You go on attaching it by hand."}.In(s.Lang())})
+				Title:   words.T{De: "Soll „" + f.Name + "“ immer mitgehen?", En: "Shall “" + f.Name + "” always go along?"}.Both(),
+				Why:     words.T{De: "Ihr habt es bei „" + t.Title + "“ jetzt zum zweiten Mal angehängt. Ich kann es von selbst mitschicken, wenn jemand es braucht.", En: "You attached it a second time now on “" + t.Title + "”. I can send it along by myself when someone needs it."}.Both(),
+				Without: words.T{De: "Ihr hängt es weiter von Hand an.", En: "You go on attaching it by hand."}.Both()})
 			return err
 		})
 	}

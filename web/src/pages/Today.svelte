@@ -4,6 +4,7 @@
   import Avatar from "@cell/app/Avatar.svelte";
   import Empty from "@cell/app/Empty.svelte";
   import Fault from "@cell/app/Fault.svelte";
+  import Proposal from "@cell/app/Proposal.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick, untrack } from "svelte";
@@ -117,7 +118,8 @@
         <div class="deck" bind:this={deck} class:more={all.length > 1} class:most={all.length > 2}>
           {#key nowKey}
             <section class="card top" class:ready={!!now.card.id}>
-              <Card d={now} people={people.value?.people} gone={() => settle(nowKey!)} />
+              {#if now.card.kind === "report"}<Proposal p={now.card} again={() => settle(nowKey!)} />
+              {:else}<Card d={now} people={people.value?.people} gone={() => settle(nowKey!)} />{/if}
             </section>
           {/key}
         </div>
@@ -252,13 +254,19 @@
   }
   .deck {
     position: relative;
+    isolation: isolate;
     min-width: 0;
+  }
+  /* A menu opened on the card lies over everything that follows. */
+  .deck:has(:global([aria-haspopup="menu"][aria-expanded="true"])) {
+    z-index: 5;
   }
   /* What comes next lies underneath. */
   .deck.more::before,
   .deck.most::after {
     content: "";
     position: absolute;
+    z-index: -1;
     top: 100%;
     left: 18px;
     right: 18px;
@@ -368,7 +376,7 @@
     margin-top: var(--s5);
   }
   .nums dd {
-    font-size: 20px;
+    font-size: 1.25rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }

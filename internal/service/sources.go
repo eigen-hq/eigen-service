@@ -274,8 +274,8 @@ func parted(text string, most int) []string {
 // suggest lays a change of a confirmed topic before a person, with what is new in it.
 func (s *Service) suggest(ctx context.Context, x Source, t Topic, c TopicChange, news string) error {
 	return s.askToChange(ctx, t, c, desk.Proposal{Kind: "renew",
-		Title: words.T{De: "Soll ich „" + t.Title + "“ ändern?", En: "Shall I change “" + t.Title + "”?"}.In(s.Lang()),
-		Why:   words.T{De: "Das ist neu in „" + x.Name + "“: ", En: "This is new in “" + x.Name + "”: "}.In(s.Lang()) + strings.TrimSpace(news)})
+		Title: words.T{De: "Soll ich „" + t.Title + "“ ändern?", En: "Shall I change “" + t.Title + "”?"}.Both(),
+		Why:   words.T{De: "Das ist neu in „" + x.Name + "“: ", En: "This is new in “" + x.Name + "”: "}.Both() + strings.TrimSpace(news)})
 }
 
 // askToChange lays a change of a confirmed topic before a person. One topic, one thing to decide: what was

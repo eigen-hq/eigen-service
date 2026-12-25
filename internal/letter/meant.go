@@ -54,6 +54,15 @@ func slip(a, b string) bool {
 
 var address = regexp.MustCompile(`[\p{L}\d._%+-]+@[\p{L}\d-]+(\.[\p{L}\d-]+)+`)
 
+// SameHouse: both addresses are of one company, such as sales@ and paula@ its domain. Everyone has a
+// mailbox at a big provider, so there only the same address counts.
+func SameHouse(a, b string) bool {
+	a, b = strings.ToLower(a), strings.ToLower(b)
+	_, x, _ := strings.Cut(a, "@")
+	_, y, _ := strings.Cut(b, "@")
+	return a == b || x != "" && x == y && !has(providers, x)
+}
+
 // Addresses are the mail addresses a text names.
 func Addresses(text string) []string {
 	var out []string

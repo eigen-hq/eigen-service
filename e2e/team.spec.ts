@@ -11,6 +11,32 @@ const open = async (page: Page, who: string) => {
   await expect(page).toHaveURL(/requests\/\d+/);
 };
 
+// First, because it takes longest: a mail waits a moment before it leaves, and they take a moment to answer.
+test("T20 what only someone outside knows gets asked by mail, and their reply becomes the answer", async ({ page }) => {
+  await page.goto("/");
+  await row(page, /Kettenschutz/).click();
+  const card = page.getByRole("article", { name: "Soll ich bei Berg Großhandel nachfragen?" });
+  await expect(card.getByLabel("Mailadresse, an die die Frage geht")).toHaveValue("teile@berg-grosshandel.example");
+  await expect(card).toContainText("Henrik sieht davon nichts.");
+  await card.getByLabel("Was Henrik hört").fill("Hallo Henrik,\n\nwir fragen kurz beim Lieferanten nach.");
+  await card.getByRole("button", { name: "Senden", exact: true }).click();
+  await expect(said(page)).toContainText("Geht an Berg Großhandel raus.");
+
+  // Taken back within the moment it waits, both texts lie ready again as they were sent.
+  await said(page).getByRole("button", { name: "Zurückholen" }).click();
+  await row(page, /Kettenschutz/).click();
+  await expect(card.getByLabel("Was Henrik hört")).toHaveValue(/wir fragen kurz beim Lieferanten/);
+  await card.getByRole("button", { name: "Senden", exact: true }).click();
+  await expect(said(page)).toContainText("Geht an Berg Großhandel raus.");
+
+  await open(page, "Henrik Thoma");
+  await expect(page.getByText("Wartet auf Antwort von Berg Großhandel.")).toBeVisible();
+  await expect(page.locator("li.ours", { hasText: "wir fragen kurz beim Lieferanten nach" })).toBeVisible();
+  // Their reply comes in, only we see it, and the answer is written with it.
+  await expect(page.locator("li.theirs", { hasText: "Empfohlener Verkaufspreis 24,90 €" })).toContainText("seht nur ihr", { timeout: 35_000 });
+  await expect(page.getByRole("article", { name: "Antwort an Henrik Thoma" })).toContainText("24,90 €", { timeout: 10_000 });
+});
+
 test("T1 an answer lies ready, and one press sends it; recalled, it lies there as before", async ({ page }) => {
   await page.goto("/");
   await row(page, /Bremsbeläge/).click();
@@ -319,4 +345,37 @@ test("T19 and C8 who asked twice gets one answer by mail, and the two can be par
   await expect(page.getByRole("heading", { name: "Wir antworten dir per Mail." })).toBeVisible();
   await expect(page.getByText("Und passt der Korb auch hinten?")).toBeHidden();
   await expect(page.getByRole("button", { name: "Senden" })).toBeHidden();
+});
+
+test("T20 whoever knows whom to ask names the address, and the question gets written", async ({ page, request }) => {
+  await request.post("/ask/api/new", { data: { text: "Restauriert ihr eine Rikscha von 1950?", email: "ida.v@mail.example", sure: true } });
+  await page.goto("/");
+  await row(page, /Rikscha/).click({ timeout: 15_000 });
+  const card = page.getByRole("article", { name: /Rikscha/ });
+  await card.getByRole("button", { name: "Mehr" }).click();
+  await page.getByRole("menuitem", { name: "Jemanden per Mail fragen" }).click();
+  await expect(card.getByRole("button", { name: "Frage schreiben" })).toBeDisabled();
+  await card.getByLabel("Wer könnte es wissen?").fill("werkstatt@rikscha.example");
+  await card.getByLabel(/Was wollen wir wissen/).fill("Macht ihr auch Rahmen aus Stahl?");
+  await card.getByRole("button", { name: "Frage schreiben" }).click();
+  await expect(said(page)).toContainText("Ich schreibe die Frage, du liest sie vorher.");
+  await row(page, /Rikscha/).click();
+  const ask = page.getByRole("article", { name: /nachfragen\?$/ });
+  await expect(ask.getByLabel("Mailadresse, an die die Frage geht")).toHaveValue("werkstatt@rikscha.example", { timeout: 10_000 });
+  await expect(ask.getByLabel("Die Frage", { exact: true })).toHaveValue(/Rahmen aus Stahl/);
+});
+
+test("T21 a standing order is said once, and what it finds lies on Today", async ({ page }) => {
+  await page.goto("/settings");
+  await page.locator("#routines").getByRole("button", { name: /Wer wartet noch/ }).click();
+  await page.getByRole("button", { name: "Auftrag geben" }).click();
+  await expect(page.locator("#routines")).toContainText("Freitag um 15:00", { timeout: 15_000 });
+  const { routines } = await (await page.request.post("/api/listRoutines", { data: {} })).json();
+  await page.request.post("/api/runRoutine", { data: { id: routines[0].id } });
+  await page.goto("/");
+  await row(page, /Das habe ich gefunden/).click({ timeout: 15_000 });
+  const card = page.getByRole("main").getByRole("article").first();
+  await expect(card).toContainText("Jeden Freitag um 15:00");
+  await card.getByRole("button", { name: "Gelesen" }).click();
+  await expect(row(page, /Das habe ich gefunden/)).toBeHidden();
 });

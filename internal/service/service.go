@@ -11,8 +11,11 @@ import (
 
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/op"
+	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
 )
 
@@ -29,10 +32,15 @@ type Service struct{ *app.Kit }
 func App(ui fs.FS, version string) app.App {
 	var s *Service
 	return app.App{
-		Name: "service", Title: Title, Version: version, Migrations: migrations, UI: ui,
+		Name: "service", Title: Title, Version: version, Migrations: migrations, UI: ui, WorksWith: []string{"crm", "erp"},
 		Setup: func(k *app.Kit) error {
 			s = &Service{k}
 			return s.setup()
+		},
+		Answers: func(ctx context.Context, _ *app.Kit) mail.Who { return s.answers(ctx) },
+		Shortcuts: []app.Shortcut{
+			{Name: words.T{De: "Einen Anruf notieren", En: "Note a call"}, URL: "/?say"},
+			{Name: words.T{De: "Anfragen", En: "Requests"}, URL: "/requests"},
 		},
 		Prompt:     func(ctx context.Context, _ *app.Kit) string { return s.prompt(ctx) },
 		Short:      func(ctx context.Context, p desk.Proposal) app.Short { return s.short(ctx, p) },
@@ -64,6 +72,7 @@ func (s *Service) setup() error {
 	s.endedOps()
 	s.alongOps()
 	s.answerOps()
+	s.outsideOps()
 	s.todayOps()
 	s.spanOps()
 	s.judgeOps()
@@ -78,6 +87,12 @@ func (s *Service) setup() error {
 	s.Desk.Decided = s.decided
 	s.Desk.Share(nil) // everyone here sees every customer, so also what is prepared for them
 	return nil
+}
+
+// answers is where an answer to a mail from the app's own address goes: where customers write.
+func (s *Service) answers(ctx context.Context) mail.Who {
+	a, _ := store.One[string](ctx, s.DB, `SELECT address FROM box ORDER BY id LIMIT 1`)
+	return mail.Who{Name: s.Company(ctx), Address: a}
 }
 
 // rule is the app itself acting by a fixed rule, in the company's language.

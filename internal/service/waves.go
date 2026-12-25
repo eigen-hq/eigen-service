@@ -80,7 +80,7 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 	if still && w.Now > t.EndedN {
 		title = words.T{De: fmt.Sprintf("Nach „%s“ fragen jetzt noch mehr: %d in dieser Woche, vorher %d", t.Title, w.Now, t.EndedN), En: fmt.Sprintf("Even more ask about “%s” now: %d this week, %d before", t.Title, w.Now, t.EndedN)}
 	}
-	p := desk.Proposal{Kind: kind, Ref: topicRef(t.ID), Rank: rnk, Title: title.In(s.Lang())}
+	p := desk.Proposal{Kind: kind, Ref: topicRef(t.ID), Rank: rnk, Title: title.Both()}
 	if !sudden {
 		p.Op = "endCause"
 		p.Input, _ = json.Marshal(EndIn{Topic: t.ID})
@@ -112,7 +112,7 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 		}
 		c, err := ai.Ask[Cause](ctx, s.AI, ai.Req{What: "cause", Max: 2000, Msgs: []ai.Msg{
 			{Role: "system", Text: "Many customers of a company write about the same. You work out what makes them write and what would end it, so nobody has to ask any more. Rest on what they write; name no customer. " + warning + "\n\n" + known + s.voice(h)},
-			{Role: "user", Text: told(t) + tried + "What they wrote:\n" + b.String()}}})
+			{Role: "user", Text: tells(t) + tried + "What they wrote:\n" + b.String()}}})
 		if f := (*fault.Fault)(nil); errors.As(err, &f) && f.Wait > 0 {
 			return err // nobody thinks right now: in a while
 		} else if err != nil { // that more ask is worth knowing without the why, too

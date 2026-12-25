@@ -21,7 +21,7 @@ import (
 
 // Tried is what would happen with a question.
 type Tried struct {
-	Does string `json:"does" jsonschema:"answers: it writes this; asks: it would ask a colleague; hands: a person has to do something first; aside: it takes this for no request"`
+	Does string `json:"does" jsonschema:"answers: it writes this; asks: it would ask a colleague; hands: a person has to do something first; outside: it would ask someone outside; aside: it takes this for no request"`
 	Text string `json:"text" jsonschema:"the answer, the question or the step"`
 	Why  string `json:"why,omitempty"`
 	Ours string `json:"ours,omitempty" jsonschema:"the answer in the company's language, where it is in another one"`
@@ -116,6 +116,13 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 				return "", false, bad(err)
 			}
 			out.Does, out.Text, out.Why, out.Word = "hands", h.What, h.Found, Word(h.hold)
+			return "ok", true, nil
+		case "askOutside":
+			var o outsideIn
+			if err := json.Unmarshal(c.Args, &o); err != nil {
+				return "", false, bad(err)
+			}
+			out.Does, out.Text, out.Why, out.Word = "outside", askTitle(Ask{Name: o.Name, To: o.To}).In(lang)+"\n\n"+o.Text, o.Why, Word{Meanwhile: o.Meanwhile, MeanwhileOurs: o.Ours}
 			return "ok", true, nil
 		case "readTopic":
 			var t readIn

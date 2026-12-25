@@ -20,7 +20,7 @@
   const says = $derived(
     !out
       ? ""
-      : { answers: out.alone ? t("Das ginge gleich so raus.", "This would leave as it is.") : t("Das würde ich dir vorher zeigen.", "I would show you this first."), asks: t("Hier würde ich euch fragen:", "Here I would ask you:"), hands: t("Das müsste einer von euch tun:", "One of you would have to do this:"), aside: t("Das hielte ich nicht für eine Anfrage:", "I would not take this for a request:") }[out.does],
+      : { answers: out.alone ? t("Das ginge gleich so raus.", "This would leave as it is.") : t("Das würde ich dir vorher zeigen.", "I would show you this first."), asks: t("Hier würde ich euch fragen:", "Here I would ask you:"), hands: t("Das müsste einer von euch tun:", "One of you would have to do this:"), outside: t("Hier würde ich jemanden fragen, der es weiß:", "Here I would ask someone who knows:"), aside: t("Das hielte ich nicht für eine Anfrage:", "I would not take this for a request:") }[out.does],
   );
 </script>
 

@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/addRoutine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set up a standing order
+         * @description Takes a standing order: something this person wants done again and again at a fixed time. You then do it by yourself, as them, and what you find lies on their desk. For "tell me every Monday who has not been in touch", "each Friday at 3: what came in this week", "on the 1st, which invoices are overdue", "check every morning whether". Not for something that is wanted once. If they look at routines while they write, what they write is a standing order, also where they name no time: take the one that suits it. When it is set up, say back in one sentence when it runs, as when has it, and when for the first time; they can change that in words.
+         */
+        post: operations["addRoutine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/answerMany": {
         parameters: {
             query?: never;
@@ -58,6 +78,26 @@ export interface paths {
          * @description Makes the agent ask a person again before each answer on a topic.
          */
         post: operations["askFirst"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/askOutside": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asked someone outside
+         * @description Asks someone who is neither the customer nor a colleague here about a request, by mail: the parcel service, a supplier. What they answer comes into the same request, and the agent writes the customer's answer with it. Until then the customer goes on waiting for us. To have the agent write the question, tell it with tellAgent whom to ask and at which address.
+         */
+        post: operations["askOutside"];
         delete?: never;
         options?: never;
         head?: never;
@@ -378,6 +418,26 @@ export interface paths {
          * @description Stops reading a mailbox. The mail in it and the requests here stay.
          */
         post: operations["disconnectBox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dropRoutine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deleted a standing order
+         * @description Ends a standing order of this person. For "you need not tell me that any more". To stop it only for a while, pause it with updateRoutine.
+         */
+        post: operations["dropRoutine"];
         delete?: never;
         options?: never;
         head?: never;
@@ -784,6 +844,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/listAsked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Whom we asked before
+         * @description Names the people outside who were asked about a request before, the last ones first, with their mail address: for askOutside.
+         */
+        post: operations["listAsked"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listBoxes": {
         parameters: {
             query?: never;
@@ -878,6 +958,26 @@ export interface paths {
          * @description Lists the prepared steps that wait for a decision, most important first: each with what it would do, why, and what happens without it.
          */
         post: operations["listProposals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listRoutines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See standing orders
+         * @description The person's own standing orders: what they want done again and again, such as every Monday telling them who has gone quiet. Each with when it runs, when it runs next, and what became of it the last time. Look here before you add, change or stop one.
+         */
+        post: operations["listRoutines"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1164,6 +1264,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runRoutine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Did a standing order right away
+         * @description Carries out a standing order once, now, in the background; what it finds lies on their desk in a few minutes. Its fixed times stay as they are. If they want to know right here, do the task yourself instead.
+         */
+        post: operations["runRoutine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/say": {
         parameters: {
             query?: never;
@@ -1178,6 +1298,26 @@ export interface paths {
          * @description Says something to the app's agent. The answer comes live and is in getTalk. Not for an AI: it is the conversation itself.
          */
         post: operations["say"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sayLater": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write to the agent
+         * @description Says something to the app's agent that waited on a device without a network. The answer is in the talk. Not for an AI: it is the conversation itself.
+         */
+        post: operations["sayLater"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1384,6 +1524,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/updateRoutine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Changed a standing order
+         * @description Changes a standing order of this person: what to do, the days, the time, or pauses it and lets it run again. Give only what is different. Say back when it runs from now on.
+         */
+        post: operations["updateRoutine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/writeFirst": {
         parameters: {
             query?: never;
@@ -1509,6 +1669,83 @@ export interface operations {
             };
         };
     };
+    addRoutine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description what it is about in two to six words, in their language, without the when */
+                    title: string;
+                    /** @description what to do each time, as close to their own words as can be, without the when. It is read later without this conversation: names instead of "them" or "this one" */
+                    task: string;
+                    /** @description weekdays, 1 is Monday and 7 is Sunday; left out: every day */
+                    days?: number[];
+                    /** @description once a month instead of on weekdays: the day, 1 to 31; a shorter month takes its last day */
+                    monthDay?: number;
+                    /** @description the time of day where the company is, such as 15:00; left out: 08:00 */
+                    time?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        title: string;
+                        /** @description what to do each time, in the person's words */
+                        task: string;
+                        /** @description weekdays, 1 is Monday; empty: every day, or once a month where monthDay is set */
+                        days: number[];
+                        /** @description once a month on this day; a shorter month takes its last */
+                        monthDay?: number;
+                        /** @description the time of day where the company is */
+                        time: string;
+                        paused: boolean;
+                        /** @description when it runs, in words, to say it back to them */
+                        when: string;
+                        /** @description when it runs next (UTC); missing while it is paused */
+                        next?: string;
+                        /** @description the agent is at it right now */
+                        running: boolean;
+                        /** @description it did not work just now and is tried once more at this time (UTC) */
+                        again?: string;
+                        /** @description what became of it the last time; missing before the first */
+                        last?: {
+                            at: string;
+                            /**
+                             * @description said: it found something; nothing: there was nothing to say; failed: it did not work
+                             * @enum {string}
+                             */
+                            how: "said" | "nothing" | "failed";
+                            /** @description the conversation it was done in */
+                            talk: number;
+                            /** @description the number of the card with what it found */
+                            card?: number;
+                        };
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     answerMany: {
         parameters: {
             query?: never;
@@ -1619,6 +1856,63 @@ export interface operations {
                         }[];
                         at: string;
                         changedAt: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    askOutside: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    request: number;
+                    /** @description their mail address, never the customer's */
+                    to: string;
+                    /** @description who they are, as one says it here, such as Deutsche Post */
+                    name?: string;
+                    /** @description what it is about, in three to eight words */
+                    subject?: string;
+                    /** @description the whole mail from the greeting on, without closing words and name: those are added. Of the customer only what they need to find the matter */
+                    text: string;
+                    /** @description files of this request to send along, by number, such as the photo of a part */
+                    files?: number[];
+                    /** @description after how many days it comes back when nobody answered; 3 when left out */
+                    days?: number;
+                    /** @description what the customer hears from us at the same time: that we are asking, in their language, from the greeting on; empty: nothing */
+                    meanwhile?: string;
+                    /** @description where that is another language than the company's: the same in the company's */
+                    meanwhileOurs?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: number;
+                        /** @description until then recallAnswer takes it back */
+                        leavesAt: string;
+                        /** @description there is no mail address: it counts as told by phone */
+                        told?: boolean;
                     };
                 };
             };
@@ -1994,6 +2288,8 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                        asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -2159,6 +2455,8 @@ export interface operations {
                     besides?: string;
                     /** @description what the second look found nowhere; leave it as it is */
                     doubts?: string[];
+                    /** @description the agent wrote it knowing how we go about things; leave it as it is */
+                    inner?: boolean;
                 };
             };
         };
@@ -2309,6 +2607,8 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                        asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -2634,6 +2934,8 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                        asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -2783,6 +3085,75 @@ export interface operations {
                             /** @description topics found */
                             topics: number;
                             at: string;
+                        };
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    dropRoutine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description its number, from listRoutines */
+                    id: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        title: string;
+                        /** @description what to do each time, in the person's words */
+                        task: string;
+                        /** @description weekdays, 1 is Monday; empty: every day, or once a month where monthDay is set */
+                        days: number[];
+                        /** @description once a month on this day; a shorter month takes its last */
+                        monthDay?: number;
+                        /** @description the time of day where the company is */
+                        time: string;
+                        paused: boolean;
+                        /** @description when it runs, in words, to say it back to them */
+                        when: string;
+                        /** @description when it runs next (UTC); missing while it is paused */
+                        next?: string;
+                        /** @description the agent is at it right now */
+                        running: boolean;
+                        /** @description it did not work just now and is tried once more at this time (UTC) */
+                        again?: string;
+                        /** @description what became of it the last time; missing before the first */
+                        last?: {
+                            at: string;
+                            /**
+                             * @description said: it found something; nothing: there was nothing to say; failed: it did not work
+                             * @enum {string}
+                             */
+                            how: "said" | "nothing" | "failed";
+                            /** @description the conversation it was done in */
+                            talk: number;
+                            /** @description the number of the card with what it found */
+                            card?: number;
                         };
                     };
                 };
@@ -3043,6 +3414,8 @@ export interface operations {
                             /** @description the day we promised something, or the law set */
                             dueAt?: string;
                             dueWhy?: string;
+                            /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                            asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
                             /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -3193,6 +3566,8 @@ export interface operations {
                             /** @description the day we promised something, or the law set */
                             dueAt?: string;
                             dueWhy?: string;
+                            /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                            asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
                             /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -3419,6 +3794,7 @@ export interface operations {
                             groups: string[];
                             admin: boolean;
                             lang: string;
+                            home?: string;
                         };
                         app: string;
                         /** @description the app's name for people */
@@ -3696,6 +4072,8 @@ export interface operations {
                             /** @description the day we promised something, or the law set */
                             dueAt?: string;
                             dueWhy?: string;
+                            /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                            asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
                             /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -3722,10 +4100,15 @@ export interface operations {
                         messages: {
                             id: number;
                             request: number;
-                            /** @description in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet */
+                            /** @description in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet; asked: our question to someone outside; told: what they wrote back. The customer never sees these two */
                             dir: string;
-                            /** @description customer, person, agent or rule */
+                            /** @description customer, person, agent or rule; outside: someone we asked */
                             author: string;
+                            /** @description of asked and told: whom we asked, or who wrote back */
+                            who?: {
+                                name?: string;
+                                address: string;
+                            };
                             byName?: string;
                             /** @description mail, page or phone; of a note: talk when an AI wrote it down in a talk with them */
                             via?: string;
@@ -3959,6 +4342,8 @@ export interface operations {
                             /** @description the day we promised something, or the law set */
                             dueAt?: string;
                             dueWhy?: string;
+                            /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                            asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
                             /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -4150,6 +4535,8 @@ export interface operations {
                                 /** @description the day we promised something, or the law set */
                                 dueAt?: string;
                                 dueWhy?: string;
+                                /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                                asks?: string;
                                 /** @description since when the customer waits for us; empty: they do not */
                                 waitsSince?: string;
                                 /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -4319,6 +4706,8 @@ export interface operations {
                                 /** @description the day we promised something, or the law set */
                                 dueAt?: string;
                                 dueWhy?: string;
+                                /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                                asks?: string;
                                 /** @description since when the customer waits for us; empty: they do not */
                                 waitsSince?: string;
                                 /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -4372,6 +4761,8 @@ export interface operations {
                             /** @description the day we promised something, or the law set */
                             dueAt?: string;
                             dueWhy?: string;
+                            /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                            asks?: string;
                             /** @description since when the customer waits for us; empty: they do not */
                             waitsSince?: string;
                             /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -4886,6 +5277,8 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                        asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -4971,6 +5364,8 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                        asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -4982,6 +5377,47 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    listAsked: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: {
+                            name: string;
+                            address: string;
+                            /** @description what we asked them last */
+                            about: string;
+                            at: string;
+                        }[];
                     };
                 };
             };
@@ -5124,6 +5560,8 @@ export interface operations {
                             /** @description the operation that takes it back instead of undo */
                             counter?: string;
                         }[];
+                        /** @description there are older ones: ask again with before */
+                        more?: boolean;
                     };
                 };
             };
@@ -5286,6 +5724,74 @@ export interface operations {
                             at: string;
                             decidedBy?: string;
                             decidedAt?: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    listRoutines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        routines: {
+                            id: number;
+                            title: string;
+                            /** @description what to do each time, in the person's words */
+                            task: string;
+                            /** @description weekdays, 1 is Monday; empty: every day, or once a month where monthDay is set */
+                            days: number[];
+                            /** @description once a month on this day; a shorter month takes its last */
+                            monthDay?: number;
+                            /** @description the time of day where the company is */
+                            time: string;
+                            paused: boolean;
+                            /** @description when it runs, in words, to say it back to them */
+                            when: string;
+                            /** @description when it runs next (UTC); missing while it is paused */
+                            next?: string;
+                            /** @description the agent is at it right now */
+                            running: boolean;
+                            /** @description it did not work just now and is tried once more at this time (UTC) */
+                            again?: string;
+                            /** @description what became of it the last time; missing before the first */
+                            last?: {
+                                at: string;
+                                /**
+                                 * @description said: it found something; nothing: there was nothing to say; failed: it did not work
+                                 * @enum {string}
+                                 */
+                                how: "said" | "nothing" | "failed";
+                                /** @description the conversation it was done in */
+                                talk: number;
+                                /** @description the number of the card with what it found */
+                                card?: number;
+                            };
                         }[];
                     };
                 };
@@ -5684,6 +6190,8 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                        asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -6034,6 +6542,8 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                        asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -6228,6 +6738,8 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                        asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -6239,6 +6751,75 @@ export interface operations {
                         lastAt: string;
                         answeredAt?: string;
                         doneAt?: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    runRoutine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description its number, from listRoutines */
+                    id: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        title: string;
+                        /** @description what to do each time, in the person's words */
+                        task: string;
+                        /** @description weekdays, 1 is Monday; empty: every day, or once a month where monthDay is set */
+                        days: number[];
+                        /** @description once a month on this day; a shorter month takes its last */
+                        monthDay?: number;
+                        /** @description the time of day where the company is */
+                        time: string;
+                        paused: boolean;
+                        /** @description when it runs, in words, to say it back to them */
+                        when: string;
+                        /** @description when it runs next (UTC); missing while it is paused */
+                        next?: string;
+                        /** @description the agent is at it right now */
+                        running: boolean;
+                        /** @description it did not work just now and is tried once more at this time (UTC) */
+                        again?: string;
+                        /** @description what became of it the last time; missing before the first */
+                        last?: {
+                            at: string;
+                            /**
+                             * @description said: it found something; nothing: there was nothing to say; failed: it did not work
+                             * @enum {string}
+                             */
+                            how: "said" | "nothing" | "failed";
+                            /** @description the conversation it was done in */
+                            talk: number;
+                            /** @description the number of the card with what it found */
+                            card?: number;
+                        };
                     };
                 };
             };
@@ -6320,6 +6901,61 @@ export interface operations {
                         running: boolean;
                     };
                 };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    sayLater: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Your own name for this call: sent again within 14 days, it counts once. */
+                "Idempotency-Key"?: string;
+                /** @description When the person did it, if that was earlier; at most 14 days ago. */
+                "X-At"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the conversation to go on with; left out, a new one starts */
+                    talk?: number;
+                    text: string;
+                    /** @description files uploaded before, by number; a recording is written down first */
+                    files?: number[];
+                    /** @description what the person looked at, such as company/12 */
+                    ref?: string;
+                    /** @description it was on its way through say when the network went, so it may have arrived */
+                    tried?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description This key was here before, so nothing was done again. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description It did not work: what happened, why and what helps. */
             default: {
@@ -6448,6 +7084,8 @@ export interface operations {
                     besides?: string;
                     /** @description what the second look found nowhere; leave it as it is */
                     doubts?: string[];
+                    /** @description the agent wrote it knowing how we go about things; leave it as it is */
+                    inner?: boolean;
                 };
             };
         };
@@ -6536,6 +7174,8 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                        asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -6731,6 +7371,8 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                        asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */
@@ -6924,7 +7566,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description answers: it writes this; asks: it would ask a colleague; hands: a person has to do something first; aside: it takes this for no request */
+                        /** @description answers: it writes this; asks: it would ask a colleague; hands: a person has to do something first; outside: it would ask someone outside; aside: it takes this for no request */
                         does: string;
                         /** @description the answer, the question or the step */
                         text: string;
@@ -7112,6 +7754,86 @@ export interface operations {
             };
         };
     };
+    updateRoutine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description its number, from listRoutines */
+                    id: number;
+                    title?: null | string;
+                    /** @description what to do each time, whole and without the when */
+                    task?: null | string;
+                    /** @description weekdays, 1 is Monday and 7 is Sunday; empty: every day. Takes the place of monthDay */
+                    days?: number[];
+                    /** @description once a month: the day, 1 to 31. Takes the place of days */
+                    monthDay?: null | number;
+                    /** @description the time of day where the company is, such as 15:00 */
+                    time?: null | string;
+                    /** @description true: it does not run until it is set to false */
+                    paused?: null | boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        title: string;
+                        /** @description what to do each time, in the person's words */
+                        task: string;
+                        /** @description weekdays, 1 is Monday; empty: every day, or once a month where monthDay is set */
+                        days: number[];
+                        /** @description once a month on this day; a shorter month takes its last */
+                        monthDay?: number;
+                        /** @description the time of day where the company is */
+                        time: string;
+                        paused: boolean;
+                        /** @description when it runs, in words, to say it back to them */
+                        when: string;
+                        /** @description when it runs next (UTC); missing while it is paused */
+                        next?: string;
+                        /** @description the agent is at it right now */
+                        running: boolean;
+                        /** @description it did not work just now and is tried once more at this time (UTC) */
+                        again?: string;
+                        /** @description what became of it the last time; missing before the first */
+                        last?: {
+                            at: string;
+                            /**
+                             * @description said: it found something; nothing: there was nothing to say; failed: it did not work
+                             * @enum {string}
+                             */
+                            how: "said" | "nothing" | "failed";
+                            /** @description the conversation it was done in */
+                            talk: number;
+                            /** @description the number of the card with what it found */
+                            card?: number;
+                        };
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     writeFirst: {
         parameters: {
             query?: never;
@@ -7172,6 +7894,8 @@ export interface operations {
                         /** @description the day we promised something, or the law set */
                         dueAt?: string;
                         dueWhy?: string;
+                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+                        asks?: string;
                         /** @description since when the customer waits for us; empty: they do not */
                         waitsSince?: string;
                         /** @description their other open request this seems to belong to; joinRequests makes them one */

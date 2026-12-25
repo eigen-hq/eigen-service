@@ -118,7 +118,7 @@
     text-underline-offset: 3px;
   }
   main :global(h1) {
-    font-size: clamp(30px, 7vw, 48px);
+    font-size: clamp(1.875rem, 7vw, 3rem);
     font-weight: var(--fw-h);
     letter-spacing: var(--tr-d);
     line-height: 1.08;
@@ -159,7 +159,7 @@
     backdrop-filter: blur(14px);
   }
   main.inside :global(h1) {
-    font-size: 26px;
+    font-size: 1.625rem;
     line-height: 1.15;
   }
 </style>
