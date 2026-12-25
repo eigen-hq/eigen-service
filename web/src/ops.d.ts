@@ -195,7 +195,7 @@ export interface paths {
         put?: never;
         /**
          * Kept in mind
-         * @description Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. On a topic the agent answers alone, your change counts once a person confirms it on the topic's page: then released is false, and you say so with a link to the topic.
+         * @description Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. On a topic the agent answers alone, or that stands on the page for customers, your change counts once a person confirms it on the topic's page: then released is false, and you say so with a link to the topic.
          */
         post: operations["changeTopic"];
         delete?: never;
@@ -935,7 +935,7 @@ export interface paths {
         put?: never;
         /**
          * Merged topics
-         * @description Puts one topic into another when they are about the same: requests move along. Afterwards change the texts of the one that stays, if something of the other is missing there.
+         * @description Puts one topic into another when they are about the same: requests move along. Afterwards change the texts and files of the one that stays, if something of the other is missing there.
          */
         post: operations["mergeTopics"];
         delete?: never;
@@ -1118,6 +1118,26 @@ export interface paths {
          * @description Says something to the app's agent. The answer comes live and is in getTalk. Not for an AI: it is the conversation itself.
          */
         post: operations["say"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sendAlong": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Goes along from now on
+         * @description Sends one more file along with the answers on a topic from now on, wherever a customer needs it: a form, a manual, a size chart. It reaches everyone who asks, so nothing that belongs to one customer. To take one away, give changeTopic the files that stay.
+         */
+        post: operations["sendAlong"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5932,6 +5952,81 @@ export interface operations {
                             at: string;
                         }[];
                         running: boolean;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    sendAlong: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    topic: number;
+                    /** @description its number */
+                    file: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        title: string;
+                        /** @description which questions belong to it, in one sentence */
+                        covers: string;
+                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
+                        tell: string;
+                        /** @description how we go about it here; never reaches a customer */
+                        how?: string;
+                        /** @description a person here confirmed what it tells customers */
+                        released: boolean;
+                        releasedBy?: string;
+                        /** @description the agent answers it without asking */
+                        alone: boolean;
+                        aloneAt?: string;
+                        /** @description customers find what it tells on the page where they ask, before they write */
+                        shown: boolean;
+                        /** @description where it comes from: mail, website, document, answer or person */
+                        origin?: string;
+                        /** @description what makes people ask this, and what would end it */
+                        cause?: string;
+                        /** @description what people did about the cause, and after an empty line the words they put on the website */
+                        ended?: string;
+                        /** @description when; two weeks later the agent looks whether it helped */
+                        endedAt?: string;
+                        /** @description how many requests about it came in the week before */
+                        endedN?: number;
+                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+                        files?: {
+                            id: number;
+                            sha256: string;
+                            name: string;
+                            mime: string;
+                            size: number;
+                            at: string;
+                        }[];
+                        at: string;
+                        changedAt: string;
                     };
                 };
             };

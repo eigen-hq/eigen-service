@@ -235,8 +235,8 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 			in.Released, ts = in.Released && t.Released, append(ts, t)
 		}
 	}
-	in.Stray = len(strays(a.Files, ts)) > 0
-	speaks := letter.Attached(a.Text)
+	in.Stray = len(strays(a.Files, ts, r.Topic)) > 0
+	theirs := false // files that came from them
 	for _, m := range ms {
 		in.Relayed, in.Doubtful = in.Relayed || m.Via == relayed, in.Doubtful || m.Via == doubtful
 		switch {
@@ -247,9 +247,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		case m.Dir == "note" && m.Author == "person":
 			in.InARow, in.Noted = 0, true
 		case m.Dir == "in":
-			if len(m.Files)+len(m.Lost) > 0 {
-				speaks = "" // it may speak of theirs
-			}
+			theirs = theirs || len(m.Files)+len(m.Lost) > 0
 			for _, f := range m.Files {
 				if !readable(f.Mime, f.Size) {
 					in.Unread++
@@ -270,6 +268,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		}
 		in.Often = n >= gate.MostADay
 	}
+	speaks := letter.Attached(a.Text, theirs)
 	if len(a.Files) == 0 {
 		in.Bare = speaks
 	}

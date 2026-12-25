@@ -61,6 +61,7 @@ func (s *Service) setup() error {
 	s.requestOps()
 	s.beginOps()
 	s.endedOps()
+	s.alongOps()
 	s.answerOps()
 	s.todayOps()
 	s.judgeOps()

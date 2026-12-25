@@ -44,6 +44,12 @@ func TestItStaysUntilFewerAsk(t *testing.T) {
 		w.ok(w.s.waves(w.s.rule(w.ctx)))
 		return do[Today](w, "getToday", app.None{}).Decisions
 	}
+	// What nobody has confirmed goes on no website.
+	do[Topic](w, "changeTopic", map[string]any{"topic": parts.ID, "released": false})
+	if ready(says, do[TopicWhole](w, "getTopic", map[string]any{"topic": parts.ID}).Topic) != "" {
+		t.Error("words for the website that nobody here has confirmed")
+	}
+	do[Topic](w, "changeTopic", map[string]any{"topic": parts.ID, "released": true})
 	l := laid()
 	var in EndIn
 	if len(l) != 1 || l[0].Card.Kind != "growing" || l[0].Card.Op != "endCause" || json.Unmarshal(l[0].Card.Input, &in) != nil || in.Words != says || in.What != "Es auf die Seite mit den Ketten schreiben." {
@@ -94,5 +100,40 @@ func TestItStaysUntilFewerAsk(t *testing.T) {
 	x = do[TopicWhole](w, "getTopic", map[string]any{"topic": parts.ID})
 	if len(d.Lessons) != 1 || d.Lessons[0].What != "Das hat geholfen: Nach „Ersatzteile“ hat in dieser Woche nur noch einer gefragt, vorher waren es 8." || x.EndedAt != "" || x.Cause != "" {
 		t.Fatalf("%+v %+v", d.Lessons, x.Topic)
+	}
+
+	// With few of them one cannot tell yet, and it says that, too.
+	do[Topic](w, "endCause", map[string]any{"topic": parts.ID, "what": "Eine Liste"})
+	later(15 * day)
+	asked(2, day)
+	if l = laid(); len(l) != 0 {
+		t.Fatalf("%+v", l)
+	}
+	if d = do[Today](w, "getToday", app.None{}); len(d.Lessons) != 2 || d.Lessons[0].What != "Ob es geholfen hat, sieht man noch nicht: Nach „Ersatzteile“ haben in dieser Woche 2 gefragt, vorher waren es 1." {
+		t.Fatalf("%+v", d.Lessons)
+	}
+
+	// A model that cannot say why keeps nobody from hearing that something broke.
+	do[Topic](w, "endCause", map[string]any{"topic": parts.ID, "what": "Eine Liste"})
+	later(15 * day)
+	asked(7, day)
+	pay, calls := w.topic("Bezahlen", "Mit Karte, Lastschrift oder auf Rechnung.", false), 0
+	at := parts.ID
+	parts.ID = pay.ID
+	for range 6 {
+		asked(1, time.Minute)
+	}
+	parts.ID = at
+	w.think = func(q thought) (string, any, string) {
+		calls++
+		return "", nil, "Das weiß ich nicht."
+	}
+	l = laid()
+	if len(l) != 2 || l[0].Card.Kind != "sudden" || l[1].Card.Kind != "growing" || l[1].Card.Op != "endCause" {
+		t.Fatalf("%+v", l)
+	}
+	was := calls
+	if laid(); calls != was {
+		t.Fatal("it asks the model again and again")
 	}
 }

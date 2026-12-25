@@ -3,12 +3,15 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/eigen-hq/eigen-kit/ai"
 	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/cause"
@@ -24,9 +27,6 @@ type Cause struct {
 
 // waves tells people when something makes many customers write: today, or more every week.
 func (s *Service) waves(ctx context.Context) error {
-	if err := s.didItHelp(ctx); err != nil {
-		return err
-	}
 	type row struct {
 		Topic int64  `json:"topic"`
 		At    string `json:"at"`
@@ -39,22 +39,19 @@ func (s *Service) waves(ctx context.Context) error {
 	for i, r := range l {
 		asks[i] = cause.Ask{Topic: r.Topic, At: store.Parse(r.At)}
 	}
+	var bad []error // one that does not work out keeps no other back
 	broke := map[int64]bool{}
 	for _, w := range cause.Sudden(asks, now()) {
 		broke[w.Topic] = true
-		if err := s.wave(ctx, w, true); err != nil {
-			return err
-		}
+		bad = append(bad, s.wave(ctx, w, true))
 	}
 	for _, w := range cause.Growing(asks, now()) {
 		if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM proposal WHERE ref=? AND kind='sudden' AND at>=?`, topicRef(w.Topic), store.Time(now().AddDate(0, 0, -7))); err != nil || n > 0 || broke[w.Topic] {
 			continue // that is why there are more
 		}
-		if err := s.wave(ctx, w, false); err != nil {
-			return err
-		}
+		bad = append(bad, s.wave(ctx, w, false))
 	}
-	return nil
+	return errors.Join(append(bad, s.didItHelp(ctx))...)
 }
 
 func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
@@ -79,6 +76,9 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 	}
 	if still {
 		title = words.T{De: fmt.Sprintf("Nach „%s“ fragen immer noch viele: %d in dieser Woche, vorher %d", t.Title, w.Now, t.EndedN), En: fmt.Sprintf("Many still ask about “%s”: %d this week, %d before", t.Title, w.Now, t.EndedN)}
+	}
+	if still && w.Now > t.EndedN {
+		title = words.T{De: fmt.Sprintf("Nach „%s“ fragen jetzt noch mehr: %d in dieser Woche, vorher %d", t.Title, w.Now, t.EndedN), En: fmt.Sprintf("Even more ask about “%s” now: %d this week, %d before", t.Title, w.Now, t.EndedN)}
 	}
 	p := desk.Proposal{Kind: kind, Ref: topicRef(t.ID), Rank: rnk, Title: title.In(s.Lang())}
 	if !sudden {
@@ -112,9 +112,11 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 		}
 		c, err := ai.Ask[Cause](ctx, s.AI, ai.Req{What: "cause", Max: 2000, Msgs: []ai.Msg{
 			{Role: "system", Text: "Many customers of a company write about the same. You work out what makes them write and what would end it, so nobody has to ask any more. Rest on what they write; name no customer. " + warning + "\n\n" + known + s.voice(h)},
-			{Role: "user", Text: sheet(t) + tried + "What they wrote:\n" + b.String()}}})
-		if err != nil {
-			return err
+			{Role: "user", Text: told(t) + tried + "What they wrote:\n" + b.String()}}})
+		if f := (*fault.Fault)(nil); errors.As(err, &f) && f.Wait > 0 {
+			return err // nobody thinks right now: in a while
+		} else if err != nil { // that more ask is worth knowing without the why, too
+			slog.Warn("no cause", "topic", t.ID, "error", err)
 		}
 		p.Why = strings.TrimSpace(c.Cause + "\n\n" + c.End) // why they write, and what would end it
 		if sudden && c.Say != "" {

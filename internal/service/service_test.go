@@ -348,7 +348,11 @@ func TestATalkIsNotARelease(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	do[Topic](w, "askFirst", map[string]any{"topic": ship.ID})
-	if got := do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping}); !got.Released {
+	if got := do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping, "released": true}); got.Released || !got.Shown {
+		t.Fatalf("customers would read on the page what nobody here has read: %+v", got)
+	}
+	do[Topic](w, "hideTopic", map[string]any{"topic": ship.ID})
+	if got := do[Topic](w, "changeTopic", map[string]any{"topic": ship.ID, "tell": shipping + " Auch nach Basel."}); !got.Released {
 		t.Fatalf("%+v", got)
 	}
 	do[any](w, "trustTopic", map[string]any{"topic": ship.ID})

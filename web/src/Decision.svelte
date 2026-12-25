@@ -57,8 +57,13 @@
     return c && back ? { ...c, to: undefined } : c;
   });
   // It says that something is attached, and nothing is: the slip everyone knows.
-  let forgot = $state("");
-  const bareWords = $derived(letter && !along.length ? ((live ?? d.check)?.speaks ?? "") : "");
+  // It says that something is attached, and nothing is: that is said before it leaves, and how it would leave then.
+  let forgot = $state<{ word: string; anyway: () => void }>();
+  const missing = async (anyway: () => void, at?: string) => {
+    const x = letter && !along.length ? await api.checkAnswer({ request: r!.id, text, topics: input.topics ?? [], leaves: at }) : undefined;
+    forgot = x?.speaks ? { word: x.speaks, anyway } : undefined;
+    return x;
+  };
   // The people here read another language than the customer.
   const foreign = $derived(!!r?.lang && (!!d.ours || !!input.ours) ? r.lang : "");
   const translate = () => said(t(`Antworte genau das, in der Sprache, in der angefragt wurde: ${text}`, `Answer exactly this, in the language of the request: ${text}`));
@@ -74,7 +79,8 @@
   };
   const send = (sure = false) =>
     doing.do(async () => {
-      if ((forgot = !sure && bareWords && text.includes(bareWords) ? bareWords : "")) return;
+      if (putting.now) return; // a file is still on its way up
+      if (!sure && (await missing(() => void send(true)), forgot)) return;
       const { id, name, email } = r!;
       if (kind === "sendAnswer" && card.id) await call("acceptProposal", { id: card.id, changes: changed() });
       else await api.sendAnswer({ request: id, text, subject: begins ? subject.trim() : undefined, files: along.map((f) => f.id), private: only || undefined });
@@ -126,8 +132,13 @@
   // "Today" is another day by then: that is said first, and not found out by the customer.
   let shifts = $state("");
   const sendAt = (at: string, sure = false) => doing.do(async () => {
-    const off = sure ? undefined : (await api.checkAnswer({ request: r!.id, text, topics: input.topics ?? [], leaves: at })).facts.find((f) => f.off === "stale");
-    if ((shifts = off?.text ?? "")) return;
+    if (putting.now) return;
+    if (!sure) {
+      const x = await missing(() => void sendAt(at, true), at);
+      if (forgot) return;
+      const off = (x ?? (await api.checkAnswer({ request: r!.id, text, topics: input.topics ?? [], leaves: at }))).facts.find((f) => f.off === "stale");
+      if ((shifts = off?.text ?? "")) return;
+    }
     await call("acceptProposal", { id: card.id, at, changes: changed() });
     tell(t(`Abgemacht: ${when(at)}.`, `Agreed: ${when(at)}.`), { undo: true });
     leave();
@@ -262,7 +273,7 @@
       <h2>{card.title}</h2>
       <p class="lead">{card.why}</p>
       {#if d.topic}
-        <div class="tells"><p class="small t2">{t("Das würde ich sagen:", "I would say this:")}</p><p>{d.topic.tell}</p></div>
+        <div class="tells"><p class="small t2">{t("Das würde ich sagen:", "I would say this:")}</p><p>{d.topic.tell}</p>{#if d.topic.files?.length}<Attached files={d.topic.files} small />{/if}</div>
         <p class="small t2">{t("Beschwerden, Kündigungen, Rechtliches und alles, was ich nicht belegen kann, kommen weiter zu dir. Ändern kannst du es jederzeit.", "Complaints, cancellations, legal matters and anything I cannot trace still come to you. You can change this at any time.")}</p>
       {/if}
     </div>
@@ -289,7 +300,7 @@
   {/if}
 
   {#if doing.fault}<Fault fault={asFault(doing.fault)} small />{/if}
-  {#if forgot && bareWords}<p class="offer" role="alert"><span>{t(`Darin steht „${forgot}“, es hängt aber nichts an.`, `It says “${forgot}”, but nothing is attached.`)}</span><button class="b sm" disabled={putting.now} onclick={() => picker?.click()}><Icon name="clip" size={14} />{t("Datei anhängen", "Attach a file")}</button><button class="b sm" disabled={doing.now} onclick={() => send(true)}>{t("Ohne Anhang senden", "Send without a file")}</button></p>{/if}
+  {#if forgot && !along.length && text.includes(forgot.word)}<p class="offer" role="alert"><span>{t(`Darin steht „${forgot.word}“, es hängt aber nichts an.`, `It says “${forgot.word}”, but nothing is attached.`)}</span><button class="b sm" disabled={putting.now} onclick={() => picker?.click()}><Icon name="clip" size={14} />{t("Datei anhängen", "Attach a file")}</button><button class="b sm" disabled={doing.now} onclick={forgot.anyway}>{t("Ohne Anhang senden", "Send without a file")}</button></p>{/if}
   {#if shifts && text.includes(shifts)}<p class="offer" role="status"><span>{t(`Darin steht „${shifts}“. Morgen ist das ein anderer Tag. Ändere es im Text, oder sag mir, was dort stehen soll.`, `It says “${shifts}”. Tomorrow that is another day. Change it in the text, or tell me what it should say.`)}</span><button class="b sm" disabled={doing.now} onclick={() => sendAt(ahead(1, 8), true)}>{t("Trotzdem morgen um 8", "Tomorrow at 8 all the same")}</button></p>{/if}
 
   {#if telling}
@@ -302,7 +313,7 @@
     {#if bar}<div class="veil" aria-hidden="true"><i></i></div>{/if}
     <div class={["acts", bar && "bar"]}>
       {#if letter}
-        <button class="b p l" disabled={doing.now || !text.trim() || nowhere} onclick={() => send()} title={hint} aria-keyshortcuts="Control+Enter Meta+Enter"><Icon name={r?.email ? "up" : "check"} size={14} />{r?.email ? t("Senden", "Send") : t("Ist gesagt", "I told them")}</button>
+        <button class="b p l" disabled={doing.now || putting.now || !text.trim() || nowhere} onclick={() => send()} title={hint} aria-keyshortcuts="Control+Enter Meta+Enter"><Icon name={r?.email ? "up" : "check"} size={14} />{r?.email ? t("Senden", "Send") : t("Ist gesagt", "I told them")}</button>
         <button class="b l" disabled={doing.now} onclick={tellMe}><Icon name="ai" size={14} />{t("Sag, was anders soll", "Say what to change")}</button>
       {:else if kind === "question" || kind === "handover"}
         {#if r && here.me?.tools}<button class="b l" disabled={talk.busy} onclick={look}><Icon name="search" size={14} />{t("Sieh in den anderen Apps nach", "Look in the other apps")}</button>{/if}

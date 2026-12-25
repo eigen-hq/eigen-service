@@ -3,6 +3,7 @@
   // and until when they hold. A yes to a topic is one to what it says.
   import { day, t, type Proposal } from "@cell/app";
   import { api, type Topic } from "./api.ts";
+  import Attached from "./Attached.svelte";
   import Change from "./Change.svelte";
   let { p, input, done }: { p: Proposal; input: Record<string, any>; change: (x: Record<string, any>) => void; done?: boolean } = $props();
   // What changes about how we answer, each by the name it has on the page.
@@ -16,7 +17,7 @@
   });
 </script>
 
-{#if topic?.tell && !changes}<div class="n"><p class="small t2">{t("Das würde ich sagen:", "I would say this:")}</p><p class="w">{topic.tell}</p></div>{/if}
+{#if topic?.tell && !changes}<div class="n"><p class="small t2">{t("Das würde ich sagen:", "I would say this:")}</p><p class="w">{topic.tell}</p>{#if topic.files?.length}<Attached files={topic.files} small />{/if}</div>{/if}
 {#if changes}<Change {input} {topic} />{/if}
 {#if input.text}<p class="w">{input.text}</p>{/if}
 {#each set as [k, name] (k)}<div class="n"><p class="small t2">{name}</p><p class="w">{input[k] || t("wird leer", "becomes empty")}</p></div>{/each}

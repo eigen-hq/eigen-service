@@ -147,6 +147,12 @@ func (s *Service) forget(ctx context.Context, rs []Request, customers ...int64) 
 					if n > 0 {
 						continue
 					}
+					// Whether it should always go along is no question any more.
+					ps, err := store.All[int64](ctx, s.DB, `SELECT id FROM proposal WHERE kind='along' AND json_extract(input,'$.file')=?`, f)
+					if err != nil {
+						return err
+					}
+					rows["proposal"] = append(rows["proposal"], ps...)
 					if err := s.Files.Forget(ctx, f); err != nil && fault.Of(err).Status != 404 {
 						return err
 					}

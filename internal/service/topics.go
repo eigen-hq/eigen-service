@@ -120,7 +120,7 @@ func (s *Service) topicOps() {
 			return out, err
 		})
 	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
-		About: "Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. On a topic the agent answers alone, your change counts once a person confirms it on the topic's page: then released is false, and you say so with a link to the topic."},
+		About: "Keeps something for all answers to come: writes a new topic, or changes one. Look the topic up first and give the whole new text of what you change. Facts for customers go into tell, how colleagues handle it into how, what is always sent along into files. On a topic the agent answers alone, or that stands on the page for customers, your change counts once a person confirms it on the topic's page: then released is false, and you say so with a link to the topic."},
 		s.changeTopic)
 	// Reach: from then on answers leave the house without anyone reading them.
 	op.Add(s.R, op.Op{Name: "trustTopic", Kind: op.Reach, Title: words.T{De: "Allein antworten lassen", En: "Let it answer alone"},
@@ -189,7 +189,7 @@ func (s *Service) topicOps() {
 			return s.settleTopic(ctx, t, store.Set{"shown": false, "changed_at": store.Now()})
 		})
 	op.Add(s.R, op.Op{Name: "mergeTopics", Kind: op.Write, Title: words.T{De: "Themen zusammengelegt", En: "Merged topics"},
-		About: "Puts one topic into another when they are about the same: requests move along. Afterwards change the texts of the one that stays, if something of the other is missing there."},
+		About: "Puts one topic into another when they are about the same: requests move along. Afterwards change the texts and files of the one that stays, if something of the other is missing there."},
 		func(ctx context.Context, in struct {
 			From int64 `json:"from" jsonschema:"the topic that goes"`
 			Into int64 `json:"into" jsonschema:"the topic that stays"`
@@ -202,6 +202,15 @@ func (s *Service) topicOps() {
 			if err != nil || a.ID == b.ID {
 				return b, err
 			}
+			// What nobody has confirmed does not become confirmed by moving.
+			set := store.Set{}
+			if a.Released || who.From(ctx).Via == who.Page {
+				all, err := s.carried(ctx, union(b.FileIDs, a.FileIDs))
+				if err != nil {
+					return b, err
+				}
+				set["files"] = all
+			}
 			store.Note(ctx, topicRef(b.ID), a.Title+" → "+b.Title)
 			err = s.DB.Do(ctx, func(ctx context.Context, tx *store.Tx) error {
 				for _, q := range []string{`UPDATE request SET topic=? WHERE topic=?`, `UPDATE message SET topic=? WHERE topic=?`} {
@@ -209,14 +218,24 @@ func (s *Service) topicOps() {
 						return err
 					}
 				}
-				if all := union(b.FileIDs, a.FileIDs); len(all) > len(b.FileIDs) && len(all) <= alongMost {
-					if err := s.DB.Update(ctx, "topic", b.ID, store.Set{"files": all}); err != nil {
+				if b.EndedAt != "" { // the week it is measured by had more of them now
+					n, err := s.askedBefore(ctx, b.ID, store.Parse(b.EndedAt))
+					if err != nil {
+						return err
+					}
+					set["ended_n"] = n
+				}
+				if len(set) > 0 {
+					if err := s.DB.Update(ctx, "topic", b.ID, set); err != nil {
 						return err
 					}
 				}
 				return s.dropTopic(ctx, a)
 			})
-			return b, err
+			if err != nil {
+				return b, err
+			}
+			return s.topic(ctx, b.ID)
 		})
 	op.Add(s.R, op.Op{Name: "removeTopic", Kind: op.Write, Title: words.T{De: "Thema entfernt", En: "Removed a topic"},
 		About: "Takes a topic away. Its requests stay; new ones like them have no topic until one fits."},
@@ -284,15 +303,14 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 		}
 		if !slices.Equal(ids, t.FileIDs) {
 			set["files"] = ids
-			if err := s.Desk.Drop(ctx, topicRef(t.ID), "along"); err != nil { // it named the files as they were
-				return t, err
-			}
 		}
 	}
 	// What a person writes is released by writing it. What an AI writes while a person talks to it is that
-	// person's word too, as long as they read each answer that comes of it: where answers leave alone, they
-	// read the text first (S-12). By itself an agent can only suggest: Auto reaches this through a card.
-	read := me.Via == who.Page || me.Via != who.Auto && !t.Alone
+	// person's word too, as long as they read each answer that comes of it: where answers leave alone, or
+	// customers read it on the page, they read the text first (S-12). By itself an agent can only suggest:
+	// Auto reaches this through a card.
+	open := t.Alone || t.Shown
+	read := me.Via == who.Page || me.Via != who.Auto && !open
 	_, told := set["tell"]
 	_, gives := set["files"]
 	switch {
@@ -300,7 +318,7 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 		set["released"] = *in.Released && read
 	case told || gives && (t.Released || !read):
 		set["released"] = me.Sub != "" && read
-	case len(set) > 1 && t.Alone && !read: // the rest steers the same answers
+	case len(set) > 1 && open && !read: // the rest steers the same answers
 		set["released"] = false
 	}
 	if r, _ := set["released"].(bool); r {

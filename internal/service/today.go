@@ -156,12 +156,10 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 			if t, err := s.topic(ctx, n); err == nil {
 				d.Topic = &t
 				if c.Kind == "along" { // what would go along from now on
-					var in TopicChange
-					if json.Unmarshal(c.Input, &in) == nil && in.Files != nil {
-						for _, f := range union(t.FileIDs, *in.Files)[len(t.FileIDs):] {
-							if x, err := s.Files.Get(ctx, f); err == nil {
-								d.Files = append(d.Files, x)
-							}
+					var in AlongIn
+					if json.Unmarshal(c.Input, &in) == nil {
+						if x, err := s.Files.Get(ctx, in.File); err == nil {
+							d.Files = append(d.Files, x)
 						}
 					}
 				}

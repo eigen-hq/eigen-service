@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/eigen-hq/eigen-kit/ai"
 	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/jobs"
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/words"
@@ -39,11 +41,18 @@ type kept struct {
 	Covers string `json:"covers,omitempty" jsonschema:"which questions the new topic covers, in one sentence"`
 }
 
+// onItsWay has a job come back once an answer has left, as it takes a mail server a moment. An answer that is
+// taken back drops the job.
+func onItsWay() error { return jobs.Again{At: now().Add(10 * time.Second)} }
+
 // learn looks at what a person did with a draft or said to the agent, and keeps what holds for the future.
 func (s *Service) learn(ctx context.Context, in sendJob) error {
 	m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE id=?`, in.Message)
-	if err != nil || m.State == "leaving" {
+	if err != nil {
 		return nil // taken back
+	}
+	if m.State == "leaving" {
+		return onItsWay()
 	}
 	r, err := s.request(ctx, m.Request)
 	if err != nil {

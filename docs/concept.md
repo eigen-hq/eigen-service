@@ -115,8 +115,8 @@ as that person and may do there what it may do here: what leaves the house waits
 writes to a customer by itself, it does not look there: nobody would be there to say what of it a customer
 may hear. In a talk it may have read a stranger's mail or an unpaid invoice right before it writes, so
 code, not the prompt, keeps apart what a person wrote and what an AI wrote down for them: an answer with
-something from a talk in it waits for a yes, a changed topic it answers alone waits until someone has read
-the change, and letting it answer a topic alone is always a card.
+something from a talk in it waits for a yes, a changed topic it answers alone or customers read on the page
+waits until someone has read the change, and letting it answer a topic alone is always a card.
 
 **S-13 Nobody releases what they cannot read.** People write in their own language and get their answer in
 it. A request in another language than the company's comes with a translation, and so does the answer to
@@ -247,13 +247,13 @@ one thing to decide. What had left already is said.
 **S-42 What we always send along goes along by itself.** A form, a manual, a drawing belong to a topic like its
 facts. The agent attaches them where a customer needs them, and customers find them beside the answer on their page.
 Someone attaches the same file by hand a second time: it asks once whether it should do that from now on. The code
-sees to the rest: no other file ever leaves without a person, and nothing leaves that says "attached" with nothing
-attached. Who writes "attached" themselves and forgets the file hears it before the mail is gone.
+sees to the rest: no other file ever leaves without a person, what one customer sent or got goes to nobody else, and
+nothing leaves that says "attached" with nothing attached. Who writes "attached" themselves and forgets the file hears it before the mail is gone.
 
 **S-43 It stays until fewer ask.** Where words on the website would end a question (S-06), they lie ready to be
 copied, and every fact in them stands in the topic, or they are not shown. "It is done" is the yes. Two weeks later
-the agent looks: a third fewer or better, and it says that it helped; else it thinks again, knows what was tried, and
-recommends something else.
+the agent looks and says what it sees: a third fewer or better, and it helped; else it thinks again, knows what was
+tried, and recommends something else.
 
 ## What people see
 

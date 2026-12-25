@@ -11,6 +11,7 @@ import (
 
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
+	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
@@ -24,6 +25,24 @@ const (
 	alongMost = 5        // files of one topic
 	alongSize = 10 << 20 // all of them together: a mail has to carry them
 )
+
+// AlongIn is one file more that goes with a topic.
+type AlongIn struct {
+	Topic int64 `json:"topic"`
+	File  int64 `json:"file" jsonschema:"its number"`
+}
+
+func (s *Service) alongOps() {
+	op.Add(s.R, op.Op{Name: "sendAlong", Kind: op.Write, Title: words.T{De: "Geht ab jetzt mit", En: "Goes along from now on"},
+		About: "Sends one more file along with the answers on a topic from now on, wherever a customer needs it: a form, a manual, a size chart. It reaches everyone who asks, so nothing that belongs to one customer. To take one away, give changeTopic the files that stay."},
+		func(ctx context.Context, in AlongIn) (Topic, error) {
+			t, err := s.topic(ctx, in.Topic)
+			if err != nil {
+				return t, err
+			}
+			return s.changeTopic(ctx, TopicChange{Topic: t.ID, Files: new(union(t.FileIDs, []int64{in.File}))})
+		})
+}
 
 // filled is a topic with the files that go along with its answers.
 func (s *Service) filled(ctx context.Context, t Topic) Topic {
@@ -50,8 +69,10 @@ func (s *Service) carried(ctx context.Context, ids []int64) ([]int64, error) {
 			return nil, fault.New(415, "not-this-kind", "„"+f.Name+"“ kann ich Kunden nicht schicken. | Viele Postfächer nehmen diese Art Datei nicht an. | Als PDF oder Bild geht es.",
 				"I cannot send “"+f.Name+"” to customers. | Many mailboxes refuse this kind of file. | As a PDF or a picture it works.")
 		}
-		// What one customer sent, or what was put together for one, is not for all the others.
-		n, err := store.One[int](ctx, s.DB, `SELECT EXISTS (SELECT 1 FROM x_upload WHERE file=?1) OR EXISTS (SELECT 1 FROM message m JOIN request r ON r.id=m.request, json_each(m.files) f WHERE f.value=?1 AND (m.dir='in' OR r.kinds LIKE '%"privacy"%'))`, id)
+		// What one customer sent, what was put together for one, or what only one ever got from us, is not for all
+		// the others.
+		n, err := store.One[int](ctx, s.DB, `SELECT EXISTS (SELECT 1 FROM x_upload WHERE file=?1) OR EXISTS (SELECT 1 FROM message m JOIN request r ON r.id=m.request, json_each(m.files) f WHERE f.value=?1 AND (m.dir='in' OR r.kinds LIKE '%"privacy"%'))
+			OR EXISTS (SELECT 1 FROM message m, json_each(m.files) f WHERE f.value=?1) AND (SELECT count(DISTINCT r.customer) FROM message m JOIN request r ON r.id=m.request, json_each(m.files) x JOIN kit_file f ON f.id=x.value WHERE f.sha256=?2)=1`, id, f.SHA256)
 		if err != nil {
 			return nil, err
 		}
@@ -68,11 +89,14 @@ func (s *Service) carried(ctx context.Context, ids []int64) ([]int64, error) {
 	return out, nil
 }
 
-// strays are the files of an answer that belong to none of these topics as a person confirmed them.
-func strays(ids []int64, ts []Topic) []int64 {
+// strays are the files of an answer that none of these topics hands out as a person confirmed it: the topic of
+// the request (its), or another one that customers get answers from without anyone reading them.
+func strays(ids []int64, ts []Topic, its int64) []int64 {
 	var out []int64
 	for _, id := range ids {
-		if !slices.ContainsFunc(ts, func(t Topic) bool { return t.Released && slices.Contains(t.FileIDs, id) }) {
+		if !slices.ContainsFunc(ts, func(t Topic) bool {
+			return t.Released && (t.ID == its || t.Alone || t.Shown) && slices.Contains(t.FileIDs, id)
+		}) {
 			out = append(out, id)
 		}
 	}
@@ -109,11 +133,14 @@ func goesAlong(t Topic) string {
 }
 
 // offerAlong asks whether a file goes with a topic from now on, once people attached it by hand for the
-// second time.
+// second time, for someone else.
 func (s *Service) offerAlong(ctx context.Context, in sendJob) error {
 	m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE id=?`, in.Message)
-	if err != nil || m.State == "leaving" || m.Author != "person" {
+	if err != nil || m.Author != "person" {
 		return nil // taken back
+	}
+	if m.State == "leaving" {
+		return onItsWay()
 	}
 	t, err := s.topic(ctx, m.Topic)
 	if err != nil {
@@ -128,23 +155,25 @@ func (s *Service) offerAlong(ctx context.Context, in sendJob) error {
 		if err != nil || has[f.SHA256] {
 			continue
 		}
-		n, err := store.One[int](ctx, s.DB, `SELECT count(DISTINCT m.request) FROM message m, json_each(m.files) x JOIN kit_file f ON f.id=x.value WHERE m.dir='out' AND m.author='person' AND m.topic=? AND f.sha256=? AND m.at>=?`, t.ID, f.SHA256, store.Time(now().AddDate(0, 0, -90)))
+		n, err := store.One[int](ctx, s.DB, `SELECT count(DISTINCT r.customer) FROM message m JOIN request r ON r.id=m.request, json_each(m.files) x JOIN kit_file f ON f.id=x.value WHERE m.dir='out' AND m.author='person' AND m.topic=? AND f.sha256=? AND m.at>=?`, t.ID, f.SHA256, store.Time(now().AddDate(0, 0, -90)))
 		if err != nil || n < 2 {
 			return err
 		}
 		if _, err := s.carried(ctx, append(slices.Clone(t.FileIDs), id)); err != nil {
 			continue // not for everyone, or no room for it
 		}
-		raw, err := json.Marshal(TopicChange{Topic: t.ID, Files: new(append(slices.Clone(t.FileIDs), id))})
+		raw, err := json.Marshal(AlongIn{Topic: t.ID, File: id})
 		if err != nil {
 			return err
 		}
-		// Asked once is enough, whatever they said.
-		if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM proposal WHERE ref=? AND kind='along' AND input=?`, topicRef(t.ID), string(raw)); err != nil || n > 0 {
+		// Asked once is enough, whatever they said. Attached again it has another number, and is the same file.
+		if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM proposal p JOIN kit_file f ON f.id=json_extract(p.input,'$.file') WHERE p.ref=? AND p.kind='along' AND f.sha256=?`, topicRef(t.ID), f.SHA256); err != nil {
 			return err
+		} else if n > 0 {
+			continue
 		}
-		return s.act(ctx, "changeTopic", words.T{De: "Vorgeschlagen, etwas immer mitzuschicken", En: "Suggested to always send something along"}, func(ctx context.Context) error {
-			_, err := s.Desk.Propose(ctx, desk.Proposal{Op: "changeTopic", Input: raw, Kind: "along", Ref: topicRef(t.ID), Rank: 10,
+		return s.act(ctx, "sendAlong", words.T{De: "Vorgeschlagen, etwas immer mitzuschicken", En: "Suggested to always send something along"}, func(ctx context.Context) error {
+			_, err := s.Desk.Propose(ctx, desk.Proposal{Op: "sendAlong", Input: raw, Kind: "along", Ref: topicRef(t.ID), Rank: 10,
 				Title:   words.T{De: "Soll „" + f.Name + "“ immer mitgehen?", En: "Shall “" + f.Name + "” always go along?"}.In(s.Lang()),
 				Why:     words.T{De: "Ihr habt es bei „" + t.Title + "“ jetzt zum zweiten Mal angehängt. Ich kann es von selbst mitschicken, wenn jemand es braucht.", En: "You attached it a second time now on “" + t.Title + "”. I can send it along by myself when someone needs it."}.In(s.Lang()),
 				Without: words.T{De: "Ihr hängt es weiter von Hand an.", En: "You go on attaching it by hand."}.In(s.Lang())})
