@@ -12,6 +12,10 @@ import (
 func TestANoticeIsReadDayByDay(t *testing.T) {
 	w := start(t)
 	w.on(2026, 12, 22)
+	const eves = "Many close early or all day, and nobody has said how it is here: Thursday, 24 December"
+	if x := w.s.free(w.ctx); !strings.Contains(x, eves) || strings.Contains(x, "as on any other day") {
+		t.Error(x)
+	}
 	for text, want := range map[string]string{
 		"Am 25. und 26. Dezember haben wir geschlossen, am 29. und 30. Dezember normal offen (die Werkstatt am 29. nur bis 14 Uhr) und an Silvester, 31. Dezember, von 10 bis 13 Uhr. Am 1. und 2. Januar ist zu, ab Dienstag, den 5. Januar, gelten wieder die gewohnten Zeiten.": "25 shut 26 shut 27 28 29 open 30 open 31 short 1 shut 2 shut 3 4 5",
 		"Vom 24. Dezember bis 3. Januar haben wir zu, nur am 29. Dezember ist von 10 bis 14 Uhr offen.":                                                      "24 shut 25 shut 26 shut 27 shut 28 shut 29 short 30 shut 31 shut 1 shut 2 shut 3 shut 4 5",
@@ -35,6 +39,9 @@ func TestANoticeIsReadDayByDay(t *testing.T) {
 		if got := strings.Join(got, " "); got != want {
 			t.Errorf("%s\n got %s\nwant %s", text, got, want)
 		}
+	}
+	if x := w.s.free(w.ctx); strings.Contains(x, "Many close early") {
+		t.Error(x)
 	}
 }
 

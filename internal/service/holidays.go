@@ -117,27 +117,34 @@ func (f feast) is(d, now time.Time) words.T {
 
 // free names the holidays of the next days to a model: a Friday looks like any other in a date.
 func (s *Service) free(ctx context.Context) string {
-	var l, open []string
+	var l, open, eves []string
 	said, _ := s.saidHolidays(ctx)
 	ns, _ := s.notices(ctx)
 	for i, t := 0, now().In(s.Config.Zone); i < 9; i++ {
 		d := t.AddDate(0, 0, i)
 		f, ok := feasted(d)
-		if !ok || f.eve || f.some {
+		if !ok || f.some {
 			continue
 		}
-		if x := d.Format("Monday, 2 January"); said[f.key(d)] && !slices.ContainsFunc(ns, func(n Notice) bool { return s.shutOn(n, d) }) {
+		x, known := d.Format("Monday, 2 January"), said[f.key(d)]
+		switch {
+		case f.eve && !known && !slices.ContainsFunc(ns, func(n Notice) bool { return s.speaks(n, d) }):
+			eves = append(eves, x)
+		case f.eve:
+		case known && !slices.ContainsFunc(ns, func(n Notice) bool { return s.shutOn(n, d) }):
 			open = append(open, x)
-		} else {
+		default:
 			l = append(l, x)
 		}
 	}
 	out := ""
-	if len(l) > 0 {
-		out += ". Public holidays in many places: " + strings.Join(l, "; ")
-	}
-	if len(open) > 0 {
-		out += ". Public holidays on which we work as on any other day: " + strings.Join(open, "; ")
+	for _, x := range []struct {
+		says string
+		days []string
+	}{{"Public holidays in many places", l}, {"Many close early or all day, and nobody has said how it is here", eves}, {"Public holidays on which we work as on any other day", open}} {
+		if len(x.days) > 0 {
+			out += ". " + x.says + ": " + strings.Join(x.days, "; ")
+		}
 	}
 	return out
 }
