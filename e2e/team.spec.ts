@@ -123,7 +123,7 @@ test("T6 an answer nobody read is read over: not right puts it right", async ({ 
   await card.getByRole("textbox", { name: "Was stimmt stattdessen?" }).fill("Nach Österreich kostet er 9,90 Euro.");
   const at = (await card.getByRole("link").first().getAttribute("href"))!; // some of them have asked more than once
   await card.getByRole("button", { name: /schreiben, was stimmt/ }).click();
-  await expect(said(page)).toContainText("was stimmt, und zeige es dir vorher");
+  await expect(said(page)).toContainText("was stimmt, und du liest es vorher. Das gilt jetzt wieder für jede Antwort zu diesem Thema.");
   await page.goto(at);
   await expect(page.getByText(/Richtig ist: Nach Österreich kostet er 9,90 Euro/)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/hat gegengelesen: passt nicht/)).toBeVisible();
@@ -205,7 +205,19 @@ test("T11 and T16 an answer is agreed for the morning and taken back after all; 
   await page.goto("/");
   await expect(row(page, /Paul das Etikett|Kinderrad/)).toContainText("Steht noch aus", { timeout: 15_000 });
   await row(page, /Paul das Etikett|Kinderrad/).click();
-  await page.getByRole("article", { name: /Paul das Etikett/ }).getByRole("button", { name: "Ist erledigt" }).click();
+  // T51: it goes to a colleague or to a day like any other card, by keyboard too.
+  const task = page.getByRole("article", { name: /Paul das Etikett/ });
+  await task.getByRole("button", { name: "Mehr", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "An Tom geben" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "An einem anderen Tag wieder" }).click();
+  await expect(task.getByLabel("Kommt wieder am")).toBeFocused();
+  await task.getByLabel("Kommt wieder am").fill(new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10));
+  await task.getByLabel("Kommt wieder am").press("Enter");
+  await expect(said(page)).toContainText(/Kommt am .+ um 7 wieder/);
+  await expect(row(page, /Paul das Etikett|Kinderrad/)).toBeHidden();
+  await said(page).getByRole("button", { name: "Rückgängig" }).click();
+  await row(page, /Paul das Etikett|Kinderrad/).click();
+  await task.getByRole("button", { name: "Ist erledigt" }).click();
   await expect(row(page, /Paul das Etikett|Kinderrad/)).toBeHidden();
 });
 
@@ -549,13 +561,14 @@ test("T26 what is put off says when it comes back, and T27 a colleague gets a wo
   await page.goto("/");
   await row(page, /mein Faltrad/).click();
   const card = page.getByRole("article", { name: "Antwort an Vera Blum" });
-  const more = async (what: string) => (await card.getByRole("button", { name: "Mehr" }).click(), await page.getByRole("menuitem", { name: what }).click());
-  await more("Morgen wieder");
-  await expect(said(page)).toContainText("Kommt morgen um 7 wieder.");
+  const more = async (what: string | RegExp) => (await card.getByRole("button", { name: "Mehr" }).click(), await page.getByRole("menuitem", { name: what }).click());
+  const back = /Kommt (morgen|am [\p{L}\d. ]+) um 7 wieder/u; // the next day somebody is here
+  await more(/^(Morgen|Am .+) wieder$/);
+  await expect(said(page)).toContainText(back);
   await page.goto(`/requests?q=Vera`);
-  await expect(page.locator("a[data-row]", { hasText: "Vera Blum" })).toContainText("Kommt morgen um 7 wieder");
+  await expect(page.locator("a[data-row]", { hasText: "Vera Blum" })).toContainText(back);
   await page.goto(`/requests/${id}`);
-  await expect(page.locator("header.head")).toContainText("Kommt morgen um 7 wieder.");
+  await expect(page.locator("header.head")).toContainText(back);
   await expect(card).toContainText("69 €"); // the draft is there all the same
   await more("Jetzt schon vornehmen");
 
@@ -594,7 +607,7 @@ test("T29 topics: first what wants a yes, and how many it takes until it asks", 
   await page.goto("/topics");
   const group = (name: string) => page.locator("section", { has: page.getByRole("heading", { name }) });
   await expect(group("Hier zeige ich dir jede Antwort vorher").getByRole("link", { name: /Bezahlen im Shop/ })).toContainText(/noch \d+, dann frage ich dich/);
-  await group("Hier fehlt dein Ja").getByRole("link", { name: /Werkstatt/ }).click();
+  await group("Darf ich das allein?").getByRole("link", { name: /Werkstatt/ }).click();
   await expect(page.getByRole("heading", { name: "Darf ich das allein?" })).toBeVisible();
   // Not yet: that is heard, and it does not ask right back.
   await page.getByRole("button", { name: "Zeig mir weiter jede" }).click();

@@ -5166,6 +5166,8 @@ export interface operations {
                             /** @description looked for with alone: how the answer it gave by itself begins */
                             answer?: string;
                         }[];
+                        /** @description the next day somebody is here, 2026-01-31: what is put off best comes back then */
+                        next: string;
                     };
                 };
             };
@@ -5893,6 +5895,8 @@ export interface operations {
                         aside: number;
                         /** @description a model answers */
                         thinks: boolean;
+                        /** @description the next day somebody is here, 2026-01-31: what is put off best comes back then */
+                        next: string;
                     };
                 };
             };

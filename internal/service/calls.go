@@ -296,6 +296,19 @@ func works(d time.Time) bool {
 	return d.Weekday() != time.Saturday && d.Weekday() != time.Sunday && !festive(d)
 }
 
+// nextDay is the next day somebody is here: what is put off comes back then, not on a holiday nobody works on.
+func (s *Service) nextDay(ctx context.Context) string {
+	l, _ := s.notices(ctx) // without them it is still a day people work on
+	d := now().In(s.Config.Zone).AddDate(0, 0, 1)
+	for range 60 {
+		if works(d) && !slices.ContainsFunc(l, func(n Notice) bool { return closes.MatchString(n.Text) && s.shutOn(n, d) }) {
+			break
+		}
+		d = d.AddDate(0, 0, 1)
+	}
+	return day(d)
+}
+
 // lies says that something lay with one colleague for more than a working day: then it is everyone's (S-87).
 func (s *Service) lies(since string) bool {
 	t := store.Parse(since).In(s.Config.Zone)

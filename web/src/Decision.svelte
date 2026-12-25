@@ -1,7 +1,7 @@
 <script lang="ts">
   // One thing a person decides: who asks what, what the agent prepared, and a
   // yes. What is not right is said in words, and it comes back better.
-  import { ahead, asFault, call, data, day, Doing, Fault as Broken, go, here, lastAct, onDay, sinceDay, t, talk, tell, upload, when } from "@cell/app";
+  import { ahead, asFault, call, data, day, Doing, Fault as Broken, go, here, lastAct, local, onDay, sinceDay, t, talk, tell, upload, when } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import Forgetting from "@cell/app/Forgetting.svelte";
@@ -29,7 +29,7 @@
   import Ring from "./Ring.svelte";
   import Spell from "./Spell.svelte";
 
-  let { d, people = [], bare = false, write = false, passed, gone }: { d: Decision; people?: { sub: string; name: string }[]; /** On the request's own page: who and what stand there already. */ bare?: boolean; /** One came to write: the keyboard goes into the letter. */ write?: boolean; /** Somebody else took it, while one was typing here. */ passed?: Passed; gone?: (answered: boolean) => void } = $props();
+  let { d, people = [], next, bare = false, write = false, passed, gone }: { d: Decision; people?: { sub: string; name: string }[]; /** The next day somebody is here: 2026-01-31. */ next?: string; /** On the request's own page: who and what stand there already. */ bare?: boolean; /** One came to write: the keyboard goes into the letter. */ write?: boolean; /** Somebody else took it, while one was typing here. */ passed?: Passed; gone?: (answered: boolean) => void } = $props();
   const card = $derived(d.card), r = $derived(d.request), kind = $derived(card.kind);
   const input = $derived(card.input as Record<string, any>);
   // Half an answer stays when one looks at something else in between.
@@ -160,7 +160,7 @@
   /** It is settled here. What was typed goes with it, unless one comes back to it later. */
   const leave = (answered = false, keep = false) => {
     settled = !keep;
-    [giving, hint] = [undefined, ""];
+    [giving, hint, moving, onto] = [undefined, "", false, ""];
     if (!keep) unsent.drop(at);
     if (answered) for (let k; r && (k = unsent.about(r.id)); ) unsent.drop(k);
     gone?.(answered);
@@ -225,10 +225,9 @@
       const m = (await api.getRequest({ request: id })).messages.findLast((x: Message) => x.dir === "between" && x.state === "leaving");
       if (m) recallable(t(`Geht an ${first(name)} raus. Die Antwort kommt danach.`, `On its way to ${first(name)}. The answer comes after it.`), async () => (await api.recallAnswer({ message: m.id }), (told = false), tell(t("Zurückgeholt.", "Recalled."))), m.sendAt);
     }, true);
-  const later = (days: number) => {
-    const x = new Date();
-    x.setDate(x.getDate() + days);
-    x.setHours(7, 0, 0, 0);
+  let moving = $state(false), onto = $state("");
+  const later = (on: string) => {
+    const x = new Date(`${on}T07:00`);
     return settle(() => call("postponeProposal", { id: card.id, until: x.toISOString().replace(/\.\d+Z/, "Z") }), `${backAt(x.toISOString())}.`, { undo: true, keep: true });
   };
   const close = (aside: boolean, did = aside ? t("Beiseitegelegt.", "Set aside.") : t("Abgeschlossen, ohne Antwort.", "Closed without an answer.")) => settle(() => api.closeRequest({ request: r!.id, aside }), did, { undo: true, answered: true });
@@ -283,7 +282,13 @@
     const l = card.title.length > 80 ? card.title.split(/(?<=[^.\d\s]{3}[.!?])(?<!(?:^|[^\p{L}])(?:bzw|ggf|evtl|inkl|exkl|zzgl|usw|etc|vgl|sog|max|min|incl|approx|Str|Mrs)\.)\s+(?=[\p{Lu}„“"])/u) : [card.title], i = Math.max(0, l.findIndex((x) => x.endsWith("?")));
     return [l[i]!, l.filter((_, j) => j !== i).join(" ")];
   });
-  const ways = $derived<Item[]>(passed ? [] : kind === "todo" ? [{ label: t("Morgen wieder", "Again tomorrow"), press: () => later(1) }] : [
+  /** Put off to the next day somebody is here, or to a day one picks. */
+  const off = $derived.by<Item[]>(() => {
+    const on = next ?? local(ahead(1, 12)).slice(0, 10), when = onDay(on);
+    return [{ label: t(`${when.replace(/^./, (c) => c.toUpperCase())} wieder`, `Again ${when}`), press: () => later(on) }, { label: t("An einem anderen Tag wieder", "Again on another day"), press: () => (moving = true) }];
+  });
+  const hands = $derived<Item[]>(r ? people.filter((p) => p.sub !== r.owner).slice(0, 6).map((p) => ({ label: t(`An ${first(p.name)} geben`, `Give it to ${first(p.name)}`), press: () => (giving = p) })) : []);
+  const ways = $derived<Item[]>(passed ? [] : kind === "todo" ? [...off, ...hands] : [
     ...(r && (kind === "question" || kind === "handover") && !own ? [{ label: t("Jemanden per Mail fragen", "Ask someone by mail"), press: () => (asking = true) } as Item] : []),
     ...(kind === "askOutside" && !own ? [{ label: t("Selbst antworten", "Answer it myself"), press: mine } as Item] : []),
     ...(r && !rings && kind !== "forgetPerson" ? [{ label: t("Ich habe angerufen", "I called them"), press: () => (ringing = true) } as Item] : []),
@@ -291,10 +296,10 @@
     ...(r && here.me?.tools && letter ? [{ label: t("In den anderen Apps nachsehen", "Look in the other apps"), press: look }] : []),
     ...(kind === "sendAnswer" && r?.email && !nowhere && !lacks && text.trim() ? [{ label: t("Morgen um 8 senden", "Send tomorrow at 8"), press: () => sendAt(ahead(1, 8)) } as Item] : []),
     ...(back && r ? [{ label: t("Am Telefon geklärt", "Settled on the phone"), press: () => close(false, t("Gut, abgeschlossen.", "Good, closed.")) } as Item] : []),
-    ...(card.state === "later" ? [{ label: t("Jetzt schon vornehmen", "Take it up now"), press: notYet } as Item] : card.id ? [{ label: t("Morgen wieder", "Again tomorrow"), press: () => later(1) } as Item] : []),
+    ...(card.state === "later" ? [{ label: t("Jetzt schon vornehmen", "Take it up now"), press: notYet } as Item] : card.id ? off : []),
     ...(kind === "holidays" ? (["-", { label: t("Nicht danach fragen", "Do not ask about it"), press: () => no(t("Gut. Antworten zu diesen Tagen zeige ich dir weiter.", "All right. I go on showing you the answers about these days.")) }] as Item[]) : []),
     ...(kind === "growing" ? (["-", { label: t("Das lassen wir so", "We leave it as it is"), press: () => no(t("Gut, es bleibt, wie es ist.", "All right, it stays as it is.")) }] as Item[]) : []),
-    ...(r ? people.filter((p) => p.sub !== r.owner).slice(0, 6).map((p): Item => ({ label: t(`An ${first(p.name)} geben`, `Give it to ${first(p.name)}`), press: () => (giving = p) })) : []),
+    ...hands,
     ...(r && begins ? (["-", { label: t("Doch nicht schreiben", "Do not write after all"), press: () => close(false, t("Gut, ich schreibe nichts.", "All right, I write nothing.")) }] as Item[]) : r ? (["-", { label: t("Braucht keine Antwort", "Needs no answer"), press: () => close(false) }, { label: t("Ist keine Anfrage", "Is no request"), press: () => close(true) }] as Item[]) : []),
   ]);
   const tellMe = () => ((telling = true), setTimeout(() => field?.focus()));
@@ -348,7 +353,7 @@
     if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.defaultPrevented || !box) return;
     const el = e.target as Element, inside = box.contains(el);
     if (typing(el) ? !inside || !!el.closest("form, .mean") : !inside && (covered() || !!el.closest("article") || (bare && !letter))) return;
-    if (telling || asking || giving || ringing || card.state === "timed") return;
+    if (telling || asking || giving || moving || ringing || card.state === "timed") return;
     e.preventDefault();
     if (early || doing.now || e.repeat) return;
     if (passed && !seeing && passed.text) (seeing = true), wait(); // the hand was faster than the news: first what they already have
@@ -589,6 +594,12 @@
       <input class="in" bind:value={hint} autocomplete="off" placeholder={t(`Ein Satz an ${first(giving.name)} (freiwillig): Schau bitte, ob L noch da ist.`, `A word to ${first(giving.name)} (optional): Please look whether L is still there.`)} aria-label={t(`Ein Satz an ${first(giving.name)}`, `A word to ${first(giving.name)}`)} onkeydown={(e) => e.key === "Escape" && ((giving = undefined), e.stopPropagation())} {@attach (n: HTMLInputElement) => n.focus()} />
       <button class="b p l" disabled={doing.now}>{t(`An ${first(giving.name)} geben`, `Give it to ${first(giving.name)}`)}</button>
       <button type="button" class="b q l" onclick={() => (giving = undefined)}>{t("Doch nicht", "Never mind")}</button>
+    </form>
+  {:else if moving}
+    <form class="tell" onsubmit={(e) => (e.preventDefault(), onto && void later(onto))}>
+      <input class="in" type="date" min={local(ahead(1, 12)).slice(0, 10)} bind:value={onto} aria-label={t("Kommt wieder am", "Comes back on")} onkeydown={(e) => e.key === "Escape" && ((moving = false), e.stopPropagation())} {@attach (n: HTMLInputElement) => n.focus()} />
+      <button class="b p l" disabled={!onto || doing.now}>{t("Dann wieder", "Again then")}</button>
+      <button type="button" class="b q l" onclick={() => (moving = false)}>{t("Doch nicht", "Never mind")}</button>
     </form>
   {:else if ringing && r}
     <Ring {r} missed={!rings} done={(reached) => leave(reached)} cancel={() => (ringing = false)} />

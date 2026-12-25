@@ -250,7 +250,7 @@
             {#key nowKey}{@const k = nowKey!}
               <div class="on-it">
                 {#if now.card.kind === "report"}<Proposal p={now.card} again={() => settle(k)} />
-                {:else}<Card d={now} people={people.value?.people} {passed} gone={(answered) => settle(k, answered)} />{/if}
+                {:else}<Card d={now} people={people.value?.people} next={v?.next} {passed} gone={(answered) => settle(k, answered)} />{/if}
               </div>
             {/key}
           </section>

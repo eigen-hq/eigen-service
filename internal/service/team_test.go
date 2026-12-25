@@ -139,3 +139,33 @@ func TestARewriteHasTheAnswerBeforeIt(t *testing.T) {
 		t.Error(read)
 	}
 }
+
+// What is still to be done goes to whoever takes the request, and what is put off comes back when somebody is here.
+func TestATaskGoesToSomebodyAndToADay(t *testing.T) {
+	w := start(t)
+	w.on(2026, 12, 24)
+	ship := w.topic("Versand", shipping, true)
+	w.think = func(q thought) (string, any, string) {
+		if q.what == "write" {
+			return "write", writeIn{Text: "Hallo Lena, der Versand kostet 4,90 €.", Topics: []int64{ship.ID}, Besides: "Das Etikett schicken."}, ""
+		}
+		return "answer", sorts(ship.ID), ""
+	}
+	if _, _, err := w.s.DB.Exec(w.ctx, `INSERT INTO kit_person (sub, name) VALUES ('tom', 'Tom Brandt') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	w.mail("lena@kunde.example", "Versand", "Was kostet der Versand?")
+	x := w.only()
+	if x.Next != "2026-12-28" {
+		t.Error(x.Next)
+	}
+	do[any](w, "acceptProposal", map[string]any{"id": x.Cards[0].ID})
+	do[Request](w, "changeRequest", map[string]any{"request": x.Request.ID, "owner": "tom", "word": "Du hast den Drucker."})
+	if x = w.only(); len(x.Cards) != 1 || x.Cards[0].Kind != "todo" || x.Cards[0].For != "tom" {
+		t.Fatalf("%+v", x.Cards)
+	}
+	do[any](w, "changeNotice", map[string]any{"text": "Wir haben am 28. und 29. Dezember geschlossen.", "ends": "2026-12-29"})
+	if d := do[Today](w, "getToday", app.None{}); d.Next != "2026-12-30" {
+		t.Error(d.Next)
+	}
+}

@@ -46,6 +46,7 @@ type Whole struct {
 	Check    *Checked        `json:"check,omitempty" jsonschema:"where the facts of the answer that waits come from, and why it waits"`
 	Topic    *Topic          `json:"topic,omitempty"`
 	Others   []Request       `json:"others" jsonschema:"the customer's other requests, the newest first"`
+	Next     string          `json:"next" jsonschema:"the next day somebody is here, 2026-01-31: what is put off best comes back then"`
 }
 
 // owed is what we said we would do and have not yet, byDay the order of that.
@@ -307,8 +308,7 @@ func badAddress() *fault.Fault {
 }
 
 func (s *Service) whole(ctx context.Context, id int64) (Whole, error) {
-	var w Whole
-	var err error
+	w, err := Whole{Next: s.nextDay(ctx)}, error(nil)
 	if w.Request, err = s.request(ctx, id); err != nil {
 		return w, err
 	}
@@ -678,8 +678,8 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 		}
 	}
 	if o, ok := set["owner"].(string); ok {
-		// What waits is theirs to decide.
-		if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET for_sub=? WHERE ref=? AND state IN ('open','later','timed','failed')`, o, ref(r.ID)); err != nil {
+		// What waits is theirs to decide, and what is still to be done for it is theirs to do.
+		if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET for_sub=? WHERE (ref=? OR kind='todo' AND ref IN (SELECT 'todo/'||id FROM message WHERE request=?)) AND state IN ('open','later','timed','failed')`, o, ref(r.ID), r.ID); err != nil {
 			return r, err
 		}
 		if w := strings.TrimSpace(in.Word); w != "" && o != "" {

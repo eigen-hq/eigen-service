@@ -111,6 +111,7 @@ type Today struct {
 	Topics    int        `json:"topics"`
 	Aside     int        `json:"aside" jsonschema:"what it set aside since yesterday as no request"`
 	Thinks    bool       `json:"thinks" jsonschema:"a model answers"`
+	Next      string     `json:"next" jsonschema:"the next day somebody is here, 2026-01-31: what is put off best comes back then"`
 }
 
 // Sent1 is one answer in the list of what it did.
@@ -134,7 +135,7 @@ func (s *Service) todayOps() {
 const shown = 40 // decisions with all around them
 
 func (s *Service) today(ctx context.Context) (Today, error) {
-	out := Today{Thinks: s.AI.Still() == nil}
+	out := Today{Thinks: s.AI.Still() == nil, Next: s.nextDay(ctx)}
 	me := who.From(ctx)
 	cards, err := s.cards(ctx, "")
 	if err != nil {
