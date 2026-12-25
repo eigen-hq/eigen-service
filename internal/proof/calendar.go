@@ -20,7 +20,7 @@ const (
 var (
 	reToday = rx(`heute|today|aujourd['’]hui|hoy|oggi|vandaag|dzisiaj|dziś|hoje|bugün`)
 	// What may stand between "today" and its day, and between a weekday and its date.
-	beside = regexp.MustCompile(`^(?:,? ?\(|[, ]) ?(?:also |am |den |dem |der |on |the |le |el |il )?$`)
+	beside = regexp.MustCompile(`^(?: (?:morgen|früh|vormittag|mittag|nachmittag|abend|morning|afternoon|evening))?(?:,? ?\(|[, ]) ?(?:also |am |den |dem |der |on |the |le |el |il )?$`)
 	soon   = regexp.MustCompile(`^rel:[12]$`)
 	wdKey  = regexp.MustCompile(`^wd:(\d)$`)
 	dayKey = regexp.MustCompile(`^date:(?:(\d{4})-)?(\d\d-\d\d)$`)
@@ -36,7 +36,7 @@ func Days(answer string, facts []Fact, written, leaves time.Time) []Fact {
 	written, leaves = midnight(written), midnight(leaves)
 	u := utf16.Encode([]rune(answer))
 	near := func(from, to int) bool {
-		return from <= to && to-from <= 8 && beside.MatchString(strings.ToLower(string(utf16.Decode(u[from:to]))))
+		return from <= to && to-from <= 20 && beside.MatchString(strings.ToLower(string(utf16.Decode(u[from:to]))))
 	}
 	next := func(end int, kinds ...string) *Fact {
 		for i := range facts {

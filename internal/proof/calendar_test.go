@@ -13,6 +13,8 @@ func TestDays(t *testing.T) {
 		written time.Time
 		want    map[string]string // text: state and what is off
 	}{
+		{"Seit heute Morgen, Freitag, klemmt die Zahlung.", friday, map[string]string{"Freitag": "proved"}},
+		{"Seit heute Vormittag, Samstag, klemmt die Zahlung.", friday, map[string]string{"Samstag": "open wrong"}},
 		{"Heute, Freitag, bis 18 Uhr.", friday, map[string]string{"Freitag": "proved", "18 Uhr": "open"}},
 		{"Du kannst heute (Freitag) oder morgen, Samstag, kommen.", friday, map[string]string{"Freitag": "proved", "morgen": "open", "Samstag": "open"}},
 		{"Komm morgen, Sonntag, vorbei.", friday, map[string]string{"morgen": "open", "Sonntag": "open wrong"}},
