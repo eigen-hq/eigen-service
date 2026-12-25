@@ -5,12 +5,12 @@ import { lang, t } from "@cell/app/words";
 /** lang is what a text is written in: the page's language, or the company's where nobody translated it yet. */
 export type Notice = { id: number; text: string; lang: string; /** It cannot wait below the question. */ today?: boolean };
 export type Shown = { topic: number; title: string; text: string; lang?: string; best?: string; /** What one can take along. */ files?: { id: number; name: string; mime: string }[] };
-export type House = { company: string; hello: string; open: boolean; website: string; imprint?: string; privacy?: string; keep?: number; mail?: string; phone?: string; logo?: string; pale?: boolean; often?: Shown[]; notices?: Notice[]; /** What hello is written in. */ lang?: string };
-export type Turn = { mine: boolean; by?: string; ai?: boolean; text: string; at: string; files?: { id: number; name: string; mime: string }[] };
-export type Asked = { number: number; state: "working" | "people" | "answered" | "done"; turns: Turn[]; mail?: string; /** Nothing went there yet. */ unsent?: boolean; phone?: string; /** We called. */ rang?: boolean; lost?: boolean; happy: number; company: string; /** By when, such as "by this afternoon". */ usually?: string; late?: boolean; byMail?: boolean; /** It goes on by mail alone. */ shut?: boolean };
+export type House = { company: string; hello: string; open: boolean; website: string; imprint?: string; privacy?: string; keep?: number; mail?: string; phone?: string; logo?: string; pale?: boolean; /** The language of the company's own files. */ speaks?: string; often?: Shown[]; notices?: Notice[]; /** What hello is written in. */ lang?: string };
+export type Turn = { mine: boolean; by?: string; ai?: boolean; /** Said on the phone. */ call?: boolean; text: string; at: string; files?: { id: number; name: string; mime: string }[] };
+export type Asked = { number: number; state: "working" | "people" | "answered" | "done"; turns: Turn[]; mail?: string; /** Nothing went there yet. */ unsent?: boolean; phone?: string; /** When we rang, and nobody picked up. */ missed?: string; /** Who took it. */ who?: string; /** Nobody smiles at that. */ grave?: "unsafe" | "sorry"; lost?: boolean; happy: number; company: string; /** By when, such as "by this afternoon". */ usually?: string; late?: boolean; byMail?: boolean; /** It goes on by mail alone. */ shut?: boolean };
 
-/** How many answers there are, one by phone or by mail alone counted with the rest. */
-export const answers = (a: Asked) => a.turns.filter((x) => !x.mine).length + (a.rang || (a.shut && a.state !== "working" && a.state !== "people") ? 1 : 0);
+/** How many answers there are, one by mail alone counted with the rest. */
+export const answers = (a: Asked) => a.turns.filter((x) => !x.mine).length + (a.shut && !waits(a) ? 1 : 0);
 /** Something is still to come. */
 export const waits = (a: Asked) => a.state === "working" || a.state === "people";
 
@@ -48,8 +48,26 @@ export const patient = (e: unknown): never => {
   throw e;
 };
 
-/** A web address in a text opens; everything else stays plain text: the odd parts are addresses. */
-export const parts = (s: string) => s.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/g);
+/** What they typed as the way to them, by question: whether it is right shows only in full. It lives in this open
+ * page and nowhere else; after a reload a part of it stands there. */
+export const typed: Record<string, string> = {};
+
+const LINK = /https?:\/\/[^\s<>"]+|(?:www\.|(?:[a-z0-9-]+\.)+[a-z]{2,12}\/)[^\s<>"]*|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:\+\d|0\d\d)[\d ()/-]{3,}\d/gi;
+/** What can be pressed in a text: a web address, a mail address, a phone number. Everything else stays plain text, and
+ * a price keeps its currency in the same line. */
+export function parts(s: string): { text: string; to?: string }[] {
+  const out: { text: string; to?: string }[] = [], firm = (x: string) => ({ text: x.replace(/(\d) (?=€|%|EUR\b|Uhr\b|k?g\b|[kcm]?m\b)/g, "$1\u00a0") });
+  let from = 0;
+  for (const m of s.matchAll(LINK)) {
+    const x = m[0].replace(m[0].includes("(") ? /[.,;:!?»“"'…]+$/ : /[.,;:!?»“"'…)]+$/, ""), before = s.slice(Math.max(0, m.index - 2), m.index), n = x.replace(/\D/g, "").length;
+    if (/[\p{L}\d@./-]$/u.test(before)) continue; // in the middle of something longer
+    const to = /^https?:/i.test(x) ? x : /^[+0][\d ()/-]+$/.test(x) ? (n > 6 && n < 16 && !/\d $/.test(before) ? "tel:" + x.replace(/[^\d+]/g, "") : "") : /^[^/]+@/.test(x) ? "mailto:" + x : "https://" + x;
+    if (!to) continue;
+    out.push(firm(s.slice(from, m.index)), { text: x, to });
+    from = m.index + x.length;
+  }
+  return [...out, firm(s.slice(from))];
+}
 
 /** What waits for the connection is tried the moment it is back, and every few seconds while it says it is
  * there; never in the middle of a sentence someone is still writing. */

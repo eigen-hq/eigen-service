@@ -181,6 +181,7 @@ type In struct {
 	Unread    int      // attachments no model could read
 	InARow    int      // answers it already gave alone since a person last wrote in this request
 	Owned     bool     // a colleague took this request
+	Person    bool     // they asked for a person once, or one of us writes with them on their page
 	Twice     bool     // they wrote about the same before, and that waits for an answer, too
 	Relayed   bool     // an AI put a colleague's words in while they talked: what it wrote down, nobody has read
 	Away      []Reason // it has someone come on a day we are closed, or on a holiday nobody has said anything about
@@ -333,6 +334,9 @@ func Holds(in In, lang string) []Reason {
 	}
 	if in.Owned {
 		add("owned", "Jemand aus dem Team kümmert sich darum.", "Someone on the team is on it.")
+	}
+	if in.Person && !seen[Person] {
+		add("stays", "Hier schreibt ein Mensch mit ihnen, und dabei bleibt es.", "A person writes with them here, and it stays that way.")
 	}
 	if in.Twice {
 		add("twice", "In derselben Sache wartet schon eine Anfrage auf Antwort.", "Another request about the same waits for an answer already.")

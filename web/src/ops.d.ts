@@ -2543,6 +2543,8 @@ export interface operations {
                         why?: string;
                         /** @description why a person always looks at this one */
                         kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                        /** @description they asked for a person: nothing here is answered without one, until it is over */
+                        person?: boolean;
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -2899,6 +2901,8 @@ export interface operations {
                         why?: string;
                         /** @description why a person always looks at this one */
                         kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                        /** @description they asked for a person: nothing here is answered without one, until it is over */
+                        person?: boolean;
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -3242,6 +3246,8 @@ export interface operations {
                         why?: string;
                         /** @description why a person always looks at this one */
                         kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                        /** @description they asked for a person: nothing here is answered without one, until it is over */
+                        person?: boolean;
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -3868,6 +3874,8 @@ export interface operations {
                             why?: string;
                             /** @description why a person always looks at this one */
                             kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                            /** @description they asked for a person: nothing here is answered without one, until it is over */
+                            person?: boolean;
                             /** @description 0 not, 1 soon, 2 now */
                             urgent: number;
                             urgentWhy?: string;
@@ -4603,6 +4611,8 @@ export interface operations {
                             why?: string;
                             /** @description why a person always looks at this one */
                             kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                            /** @description they asked for a person: nothing here is answered without one, until it is over */
+                            person?: boolean;
                             /** @description 0 not, 1 soon, 2 now */
                             urgent: number;
                             urgentWhy?: string;
@@ -4907,6 +4917,8 @@ export interface operations {
                             why?: string;
                             /** @description why a person always looks at this one */
                             kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                            /** @description they asked for a person: nothing here is answered without one, until it is over */
+                            person?: boolean;
                             /** @description 0 not, 1 soon, 2 now */
                             urgent: number;
                             urgentWhy?: string;
@@ -5113,6 +5125,8 @@ export interface operations {
                                 why?: string;
                                 /** @description why a person always looks at this one */
                                 kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                                /** @description they asked for a person: nothing here is answered without one, until it is over */
+                                person?: boolean;
                                 /** @description 0 not, 1 soon, 2 now */
                                 urgent: number;
                                 urgentWhy?: string;
@@ -5315,6 +5329,8 @@ export interface operations {
                                 why?: string;
                                 /** @description why a person always looks at this one */
                                 kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                                /** @description they asked for a person: nothing here is answered without one, until it is over */
+                                person?: boolean;
                                 /** @description 0 not, 1 soon, 2 now */
                                 urgent: number;
                                 urgentWhy?: string;
@@ -5427,6 +5443,8 @@ export interface operations {
                             why?: string;
                             /** @description why a person always looks at this one */
                             kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                            /** @description they asked for a person: nothing here is answered without one, until it is over */
+                            person?: boolean;
                             /** @description 0 not, 1 soon, 2 now */
                             urgent: number;
                             urgentWhy?: string;
@@ -5976,6 +5994,8 @@ export interface operations {
                         why?: string;
                         /** @description why a person always looks at this one */
                         kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                        /** @description they asked for a person: nothing here is answered without one, until it is over */
+                        person?: boolean;
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -6076,6 +6096,8 @@ export interface operations {
                         why?: string;
                         /** @description why a person always looks at this one */
                         kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                        /** @description they asked for a person: nothing here is answered without one, until it is over */
+                        person?: boolean;
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -7068,6 +7090,8 @@ export interface operations {
                         why?: string;
                         /** @description why a person always looks at this one */
                         kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                        /** @description they asked for a person: nothing here is answered without one, until it is over */
+                        person?: boolean;
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -7166,6 +7190,8 @@ export interface operations {
                         why?: string;
                         /** @description why a person always looks at this one */
                         kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                        /** @description they asked for a person: nothing here is answered without one, until it is over */
+                        person?: boolean;
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -7534,6 +7560,8 @@ export interface operations {
                         why?: string;
                         /** @description why a person always looks at this one */
                         kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                        /** @description they asked for a person: nothing here is answered without one, until it is over */
+                        person?: boolean;
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -7753,6 +7781,8 @@ export interface operations {
                         why?: string;
                         /** @description why a person always looks at this one */
                         kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                        /** @description they asked for a person: nothing here is answered without one, until it is over */
+                        person?: boolean;
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -8294,6 +8324,8 @@ export interface operations {
                         why?: string;
                         /** @description why a person always looks at this one */
                         kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                        /** @description they asked for a person: nothing here is answered without one, until it is over */
+                        person?: boolean;
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -8517,6 +8549,8 @@ export interface operations {
                         why?: string;
                         /** @description why a person always looks at this one */
                         kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                        /** @description they asked for a person: nothing here is answered without one, until it is over */
+                        person?: boolean;
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;
@@ -9089,6 +9123,8 @@ export interface operations {
                         why?: string;
                         /** @description why a person always looks at this one */
                         kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+                        /** @description they asked for a person: nothing here is answered without one, until it is over */
+                        person?: boolean;
                         /** @description 0 not, 1 soon, 2 now */
                         urgent: number;
                         urgentWhy?: string;

@@ -305,7 +305,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		}
 	}
 	away = append(away, s.priced(ctx, a, from, days, facts)...)
-	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: append(slices.Clip(facts), proof.Check(a.Ours, src)...), Owned: r.Owner != "", Unfounded: a.Doubts, Unasked: a.Unasked, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner, Away: away}
+	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: append(slices.Clip(facts), proof.Check(a.Ours, src)...), Owned: r.Owner != "", Person: byPerson(r, ms), Unfounded: a.Doubts, Unasked: a.Unasked, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner, Away: away}
 	var ts []Topic
 	if t, err := s.topic(ctx, r.Topic); err == nil {
 		in.Topic, in.Released, in.Alone, ts = true, t.Released, t.Alone, append(ts, t)

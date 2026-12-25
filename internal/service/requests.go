@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"maps"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -497,6 +498,12 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 				old.Kinds = spoken(old.Kinds)
 			}
 			set["kinds"] = kindsOf(grave(c.subject, c.text), old.Kinds)
+			if (old.State == Waiting || old.State == Done) && len(c.files)+len(c.lost) == 0 && !c.relayed && !c.doubtful && onlyThanks.MatchString(c.text) {
+				set = store.Set{"last_at": at} // nothing to look up; what we promised for a day stays
+				if old.DueAt == "" {
+					maps.Copy(set, store.Set{"state": Done, "why": words.T{De: "Haben sich bedankt", En: "Said thanks"}.Both(), "done_at": at, "happy": 1})
+				}
+			}
 			if err := s.DB.Update(ctx, "request", old.ID, set); err != nil {
 				return err
 			}
@@ -565,6 +572,9 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 	})
 	return r, err
 }
+
+// onlyThanks is a message that wants nothing: no model has to read it, and whoever wrote it waits for nobody.
+var onlyThanks = regexp.MustCompile(`(?i)^\W*((super|prima|perfekt|toll|ok|okay|alles klar|great|perfect)\W+)?((vielen|herzlichen|besten|lieben) dank|danke?( ?schön| sehr)?|thanks( a lot| so much)?|thank you( (so|very) much)?)\W*$`)
 
 // spoken: a person has written to them since they asked for one.
 func spoken(kinds []gate.Kind) []gate.Kind {

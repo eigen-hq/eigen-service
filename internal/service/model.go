@@ -77,6 +77,7 @@ type Request struct {
 	State      State       `json:"state" jsonschema:"working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request"`
 	Why        string      `json:"why,omitempty" jsonschema:"why it is done or set aside"`
 	Kinds      []gate.Kind `json:"kinds" db:"kinds,json" jsonschema:"why a person always looks at this one"`
+	Person     bool        `json:"person,omitempty" jsonschema:"they asked for a person: nothing here is answered without one, until it is over"`
 	Urgent     int         `json:"urgent" jsonschema:"0 not, 1 soon, 2 now"`
 	UrgentWhy  string      `json:"urgentWhy,omitempty" db:"urgent_why"`
 	UrgentBy   string      `json:"-" db:"urgent_by"`
@@ -106,7 +107,7 @@ type Request struct {
 	Answer     string      `json:"answer,omitempty" db:"-" jsonschema:"looked for with alone: how the answer it gave by itself begins"`
 }
 
-const requests = `SELECT r.id, r.customer, c.name, c.email, c.phone, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds,
+const requests = `SELECT r.id, r.customer, c.name, c.email, c.phone, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds, r.person,
   r.urgent, r.urgent_why, r.urgent_by, r.lang, r.owner, r.owner_at, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, coalesce((SELECT title FROM proposal WHERE kind='todo' AND state IN ('open','later') AND ref IN (SELECT 'todo/'||id FROM message WHERE request=r.id) ORDER BY id LIMIT 1),'') AS todo,
   coalesce((SELECT by_name FROM message WHERE request=r.id AND author='person' AND id>coalesce((SELECT max(id) FROM message WHERE request=r.id AND dir='in'),0) ORDER BY id DESC LIMIT 1),'') AS said, r.asks, r.waits_since, coalesce((SELECT max(until) FROM proposal WHERE ref='request/'||r.id AND state='later'),'') AS later, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at
   FROM request r JOIN customer c ON c.id=r.customer LEFT JOIN topic t ON t.id=r.topic LEFT JOIN kit_person p ON p.sub=r.owner

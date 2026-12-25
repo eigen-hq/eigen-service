@@ -3,22 +3,23 @@
   // on. It looks again by itself: often while the answer is written, seldom later.
   import { asFault, type Fault as Wrong } from "@cell/app/api";
   import Fault from "@cell/app/Fault.svelte";
-  import { day, num, t, time } from "@cell/app/words";
+  import { day, num, onDay, t, time } from "@cell/app/words";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick, untrack } from "svelte";
   import Clip from "./Clip.svelte";
   import DoubtOf from "./Doubt.svelte";
   import { Files } from "./files.svelte.ts";
-  import { draft, last as kept } from "./keep.ts";
-  import { answers, arrived, get, once, parts, patient, say, waits, whenBack, type Asked, type Doubt } from "./net.ts";
+  import { draft, own } from "./keep.ts";
+  import { answers, arrived, get, once, patient, say, typed, waits, whenBack, type Asked, type Doubt, type Turn } from "./net.ts";
+  import Say from "./Say.svelte";
   import Without from "./Without.svelte";
 
-  let { token, anew, led = false, open = true, company = $bindable(""), headline = $bindable("") }: { token: string; anew: () => void; /** One came here from another view of this page. */ led?: boolean; /** Someone can see it: the corner of a website may be shut. */ open?: boolean; company?: string; headline?: string } = $props();
+  let { token, anew, phone: ours = "", led = false, open = true, company = $bindable(""), headline = $bindable("") }: { token: string; anew: () => void; /** The number of the company. */ phone?: string; /** One came here from another view of this page. */ led?: boolean; /** Someone can see it: the corner of a website may be shut. */ open?: boolean; company?: string; headline?: string } = $props();
   type Want = { happy?: number; person?: boolean; email?: string; sure?: boolean };
   const had = draft.get(untrack(() => token));
   let asked = $state.raw<Asked>(), fault = $state.raw<Wrong>(), busy = $state(false);
-  let more = $state(had.text ?? ""), other = $state(""), form = $state<"" | "why" | "address">(""), moved = $state(false);
+  let more = $state(had.text ?? ""), other = $state(""), form = $state<"" | "why" | "address" | "call">(""), moved = $state(false);
   let head1 = $state<HTMLElement>(), list = $state<HTMLElement>(), field = $state<HTMLTextAreaElement>(), place = $state<HTMLInputElement>();
   let want = $state.raw<Want>(), without = $state(false); // what was pressed and has not arrived; and that a file would stay behind
   const files = new Files(had.files), MOST = 20000; // as the server takes it
@@ -26,7 +27,7 @@
 
   // The top of what was said last comes to where one looks, unless it stands there already.
   let fresh = $state(false), still = true; // still: they are where the page put them
-  const newest = () => list?.querySelector<HTMLElement>(":scope > .said:last-of-type, :scope > .said:has(+ .think)");
+  const newest = () => list?.querySelector<HTMLElement>(":scope > .said:last-of-type, :scope > .said:has(+ .after)");
   const seen = () => (newest()?.getBoundingClientRect().top ?? 0) < innerHeight * 0.7;
   function bring(at = newest()) {
     fresh = false;
@@ -56,7 +57,7 @@
     } catch (e) {
       if (!on || me !== turn) return;
       if (!asked) fault = asFault(e);
-      if (asFault(e).status === 404) return kept.drop(token);
+      if (asFault(e).status === 404) return own.drop(token);
     }
     looks++;
     later();
@@ -79,10 +80,9 @@
   // What they have read, and whether something is still to come: for this device, and for the button on a website.
   $effect(() => {
     if (!asked) return;
-    const l = kept.get(), n = answers(asked), to = waits(asked), sees = open && !document.hidden;
-    if (l?.token !== token) return void (l || say({ ask: "state", waits: false, news: false })); // another one is the last
-    if (sees) (asked.happy > 0 && !to) || asked.state === "done" ? kept.drop(token) : kept.put(token, n, to);
-    say({ ask: "state", waits: to, news: !sees && n > l.seen });
+    const l = own.of(token), others = own.all().some((x) => x.token !== token && x.waits), n = answers(asked), to = waits(asked), sees = open && !document.hidden;
+    if (l && sees) own.put(token, n, to);
+    if (l || !others) say({ ask: "state", waits: (!!l && to) || others, news: !!l && !sees && n > l.seen }); // of one asked elsewhere this device keeps nothing
   });
 
   let gone: { text: string; files: string[]; mine: number } | undefined; // what left with it, and maybe got there
@@ -110,7 +110,8 @@
       settle();
       const said = asked!.turns.length < a.turns.length;
       if (me === turn) asked = a;
-      if ((moved = !!w.email)) other = "";
+      if (w.email) ((typed[token] = w.email), (other = ""));
+      moved = !!w.email && !said; // else the number stands in their own words now
       form = "";
       looks = 0;
       await tick();
@@ -148,40 +149,83 @@
   async function show(x: typeof form) {
     form = x;
     await tick();
-    (x === "address" ? place : field)?.focus();
+    (x === "address" || x === "call" ? place : field)?.focus();
   }
 
   const last = $derived(asked?.turns.at(-1)), wait4 = $derived(!!asked && waits(asked));
   /** A person of ours wrote last: nobody judges that, one writes back. */
   const person = $derived(!!last && !last.mine && !last.ai);
   // Whoever wrote a mail comes here from its last line: did it help, or rather a person?
-  const judge = $derived(!!asked && !asked.shut && asked.state === "answered" && !asked.happy && !asked.rang && (asked.byMail ? !last?.mine : !!last?.ai));
+  const judge = $derived(!!asked && !asked.shut && asked.state === "answered" && !asked.happy && (asked.byMail ? !last?.mine : !!last?.ai));
   /** They say what was missing. */
   const why = $derived(form === "why" && judge);
+  /** A letter: first that it is here and what happens now, then its first lines. */
+  const long = (x: Turn) => x.mine && (x.text.length > 600 || x.text.split("\n").length > 12);
+  /** Only their question stands here yet: what happens now stands above it. */
+  const early = $derived(wait4 && asked!.turns.length === 1);
+  let read = $state<Record<number, boolean>>({}), broken = $state<Record<number, boolean>>({}); // letters they opened; pictures this browser cannot show
   const head = $derived(
     !asked ? ""
       : asked.shut ? (wait4 ? t("Die Antwort kommt per Mail.", "The answer comes by mail.") : t("Unsere Antwort ist in der Mail.", "Our answer is in the mail."))
-      : asked.state === "working" ? t("Moment, ich lese nach.", "One moment, I am looking it up.")
-      : asked.state === "people" ? (person && last!.by ? t(`${last!.by} ist dran.`, `${last!.by} is on it.`) : t("Das beantwortet ein Mensch.", "A person answers this."))
+      : wait4 && asked.who ? t(`${asked.who} kümmert sich darum.`, `${asked.who} is taking care of it.`)
+      : early && long(last!) ? t("Danke, der Brief ist da.", "Thank you, your letter is here.")
+      : asked.state === "working" ? (asked.late ? t("Das dauert heute länger.", "This takes longer today.") : t("Moment, ich lese nach.", "One moment, looking it up."))
+      : asked.state === "people" ? (person && last!.by ? t(`${last!.by} ist dran.`, `${last!.by} is on it.`) : asked.phone ? t("Ein Mensch ruft an.", "A person will call.") : t("Das beantwortet ein Mensch.", "A person answers this."))
       : asked.happy > 0 ? t("Schön, dass es geholfen hat.", "Good to hear it helped.")
-      : asked.rang ? t("Wir haben telefoniert.", "We talked on the phone.")
+      : last?.call ? t("Wir haben telefoniert.", "We talked on the phone.")
       : person ? (last!.by ? t(`${last!.by} hat geschrieben.`, `${last!.by} has written.`) : t("Wir haben geschrieben.", "We have written."))
       : asked.byMail && judge ? t("Hat unsere Antwort geholfen?", "Did our answer help?")
-      : last && !last.mine ? t("Hier ist die Antwort.", "Here is the answer.") : t("Danke, das ist angekommen.", "Thank you, it arrived."),
+      : last && !last.mine ? t("Hier ist die Antwort.", "Here is the answer.")
+      : asked.state === "done" ? t("Die Anfrage ist abgeschlossen.", "This request is closed.") : t("Danke, das ist angekommen.", "Thank you, it arrived."),
   );
   $effect(() => void (headline = head));
-  const mail = $derived(asked?.mail?.replace("…", "…\u2060")); // it does not break there
+  /** What they typed here a moment ago stands in full, so they see whether it is right; else a part of it. */
+  const full = (part = "") => (part && typed[token]?.replace(part.includes("@") ? "" : /\D/g, "").toLowerCase().endsWith(part.replace(/^.*…\s*/, "")) ? typed[token]! : part.replace("…@", "…\u2060@")); // it does not break there
+  const mail = $derived(full(asked?.mail)), phone = $derived(full(asked?.phone).replace(/ /g, "\u00a0"));
   /** Where it will be, and by when. */
-  const where = $derived(!asked ? "" : asked.phone ? t(`Wir rufen an: ${asked.phone}.`, `We will call: ${asked.phone}.`) : asked.byMail ? t(`Die Antwort kommt per Mail an ${mail}.`, `The answer comes by mail to ${mail}.`) : asked.mail ? t(`Die Antwort erscheint hier und geht an ${mail}.`, `The answer appears here and goes to ${mail}.`) : t("Die Antwort erscheint hier.", "The answer appears here."));
-  const when = $derived(asked?.late ? t(" Es dauert länger als sonst, die Frage liegt weiter bei uns.", " It takes longer than usual, the question is still with us.") : asked?.usually ? (asked.phone ? t(` Meist ${asked.usually}.`, ` Mostly ${asked.usually}.`) : t(` Meist kommt sie ${asked.usually}.`, ` It mostly comes ${asked.usually}.`)) : "");
-  const by = (x: Asked["turns"][number]) => (x.mine ? t("Gefragt", "Asked") : x.ai ? t("Beantwortet von unserer KI", "Answered by our AI") : x.by && company ? t(`${x.by} von ${company}`, `${x.by} from ${company}`) : x.by || company || t("Von uns", "From us"));
+  const where = $derived.by(() => {
+    const a = asked;
+    if (!a) return "";
+    const tried = a.missed && `${onDay(a.missed)} ${t("um", "at")} ${time(a.missed)}`, mostly = a.usually && !a.late ? a.usually : "";
+    const late = a.late ? t(" Es dauert länger als sonst, die Frage liegt weiter bei uns.", " It takes longer than usual, the question is still with us.") : "";
+    if (a.phone) return (tried ? t(`Wir haben es ${tried} versucht und probieren es noch einmal, unter ${phone}.`, `We tried ${tried} and will try ${phone} once more.`) : t(`Wir rufen unter ${phone} an${mostly && `, meist ${mostly}`}.`, `We will call ${phone}${mostly && `, usually ${mostly}`}.`)) + late;
+    return (tried ? t(`Wir haben ${tried} angerufen und niemanden erreicht. `, `We called ${tried} and reached nobody. `) : "")
+      + (a.byMail ? t(`Die Antwort kommt per Mail an ${mail}.`, `The answer comes by mail to ${mail}.`) : a.mail ? t(`Die Antwort erscheint hier und geht an ${mail}.`, `The answer appears here and goes to ${mail}.`) : t("Die Antwort erscheint hier.", "The answer appears here."))
+      + (mostly && t(` Meist kommt sie ${mostly}.`, ` It usually comes ${mostly}.`)) + late;
+  });
+  const now = $derived(asked?.state !== "working" ? (early && !asked?.who && long(last!) ? t("Ein Mensch liest ihn. ", "A person reads it. ") : "") + where : asked.late ? t(`Die Frage ist angekommen. Die Antwort geht an ${mail}, die Seite kann also zu.`, `The question arrived. The answer goes to ${mail}, so the page can be closed.`) : t("Das dauert meist unter einer Minute. Die Antwort kommt auch per Mail, die Seite kann also zu.", "It usually takes less than a minute. The answer comes by mail too, so the page can be closed."));
+  const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+  const by = (x: Asked["turns"][number]) => (x.mine ? "" : x.call ? (x.by ? t(`${x.by} am Telefon`, `${x.by} on the phone`) : t("Am Telefon", "On the phone")) : x.ai ? t("Beantwortet von unserer KI", "Answered by our AI") : x.by && company ? t(`${x.by} von ${company}`, `${x.by} from ${company}`) : x.by || company || t("Von uns", "From us"));
 </script>
 
 <svelte:window onscroll={() => fresh && seen() && (fresh = false)} onpointerdown={() => (still = false)} onwheel={() => (still = false)} onkeydown={() => (still = false)} />
 {#snippet address()}
+  {@const says = asked!.lost ? t("Richtige Mailadresse", "The right mail address") : form === "call" ? t("Telefonnummer", "Phone number") : t("Mailadresse oder Telefonnummer", "Mail address or phone number")}
   <form novalidate onsubmit={(e) => (e.preventDefault(), move(other))}>
-    <div class="more"><input class="in" type="email" autocomplete="email" bind:this={place} bind:value={other} placeholder={t("Richtige Mailadresse", "The right mail address")} aria-label={t("Richtige Mailadresse", "The right mail address")} /><button class="b p l" disabled={!other.trim() || busy}>{asked?.lost ? t("Dorthin senden", "Send it there") : t("Ändern", "Change")}</button></div>
+    <div class="more"><input class="in" type={form === "call" ? "tel" : "email"} inputmode={form === "address" ? "text" : undefined} autocomplete={form === "call" ? "tel" : "email"} bind:this={place} bind:value={other} placeholder={says} aria-label={says} />{#if !asked!.lost}<button type="button" class="b l q" onclick={() => ((doubt = fault = undefined), show(""))}>{t("Zurück", "Back")}</button>{/if}<button class="b p l" disabled={!other.trim() || busy}>{asked!.lost ? t("Dorthin senden", "Send it there") : form === "call" ? t("Bitte anrufen", "Please call") : t("Ändern", "Change")}</button></div>
   </form>
+{/snippet}
+{#snippet next()}
+  <div class="think">
+    {#if !asked!.grave}<Mascot mood={asked!.state === "working" ? "think" : "listen"} size={44} />{/if}
+    <div>
+      {#if asked!.grave}<p class="b1">{t("Das tut uns leid.", "We are sorry to hear that.")}{#if asked!.grave === "unsafe"}{" "}{t("Was nicht sicher ist, bitte erst einmal nicht weiter benutzen.", "If something is not safe, please stop using it for now.")}{/if}</p>{/if}
+      {#if !stuck}<p class="t2" role={early ? "status" : undefined}>{now}</p>{/if}
+      <div class="ways small">
+        {#if asked!.state === "working"}<button type="button" class="b l" disabled={busy} onclick={() => tell({ person: true })}><Icon name="user" size={16} />{t("Lieber ein Mensch", "Talk to a person instead")}</button>{/if}
+        {#if asked!.mail}<button type="button" class="lk" onclick={() => show("call")}>{t("Lieber ein Anruf", "Get a call instead")}</button>{/if}
+        {#if asked!.unsent}<button type="button" class="lk" onclick={() => show("address")}>{asked!.phone ? t("Nummer ändern", "Change the number") : t("Adresse ändern", "Change the address")}</button>{/if}
+        {#if ours}<a class="lk" href="tel:{ours.replace(/[^\d+]/g, "")}">{t("Selbst anrufen", "Call us")}: {ours}</a>{/if}
+      </div>
+    </div>
+  </div>
+  {#if form === "address" || form === "call"}
+    <div class="put">
+      <p class="b1">{form === "call" ? t("Welche Nummer sollen wir anrufen?", "Which number should we call?") : t("Wohin soll die Antwort?", "Where should the answer go?")}</p>
+      {@render address()}
+      {@render asks()}
+    </div>
+  {/if}
 {/snippet}
 {#snippet asks()}
   {#if doubt && doubt.at === other.trim()}<DoubtOf {doubt} email={doubt.at} {busy} swap={(a) => ((other = a), move(a))} keep={() => move(other, true)} edit={() => ((doubt = undefined), place?.focus(), place?.select())} />{/if}
@@ -192,29 +236,28 @@
   <h1 tabindex="-1" bind:this={head1}>{head}</h1>
   {#if asked.byMail && !asked.turns.length && judge}<p class="t2 lead">{t("Sie steht in unserer Mail. Hier zeigen wir sie nicht, damit sie niemand sonst liest.", "It is in our mail. We do not show it here, so nobody else reads it.")}</p>{/if}
   {#if asked.shut}<p class="t2 lead">{t(`Sie geht an ${mail}. Hier zeigen wir sie nicht, damit sie niemand sonst liest. Fehlt noch etwas, genügt eine Antwort auf die Mail.`, `It goes to ${mail}. We do not show it here, so nobody else reads it. If something is missing, a reply to the mail is enough.`)}</p>{/if}
+  {#if asked.state === "done" && last?.mine && !asked.shut && asked.happy <= 0}<p class="t2 lead">{t("Fehlt noch etwas? Hier ist Platz dafür, dann geht es weiter.", "Is something missing? Write it here, and it goes on.")}</p>{/if}
+  {#if early && !asked.shut}{@render next()}{/if}
   <ol aria-live="polite" bind:this={list} onloadcapture={() => still && !led && last && !last.mine && bring()}>
     {#each asked.turns as x, i (i)}
       <li class="said" class:mine={x.mine}>
-        <p class="by small">{by(x)}, {day(x.at)}, {time(x.at)}</p>
-        <div class="bub">{#each x.mine ? [x.text] : parts(x.text) as p, k (k)}{#if k % 2}<a href={p} rel="noreferrer" target="_blank">{p}</a>{:else}{p}{/if}{/each}{#if x.files?.length}<ul class="files">{#each x.files as f (f.id)}{@const at = `/ask/api/at/${token}/file/${f.id}`}<li>{#if f.mime.startsWith("image/")}<a href={at} target="_blank" rel="noreferrer"><img src={at} alt={f.name} loading="lazy" /></a>{:else}<a class="file" href={at} target="_blank" rel="noreferrer"><Icon name="clip" size={14} />{f.name}</a>{/if}</li>{/each}</ul>{/if}</div>
+        <p class="by small">{cap([by(x), day(x.at), time(x.at)].filter(Boolean).join(", "))}</p>
+        {#if x.text || x.files?.length}
+          <div class="bub">
+            <p class:fold={long(x) && !read[i]}>{#if x.mine}{x.text}{:else}<Say text={x.text} />{/if}</p>
+            {#if long(x)}<button type="button" class="lk small" aria-expanded={!!read[i]} onclick={() => (read[i] = !read[i])}>{read[i] ? t("Weniger", "Less") : t("Ganz lesen", "Read all of it")}</button>{/if}
+            {#if x.files?.length}<ul class="files">{#each x.files as f (f.id)}{@const at = `/ask/api/at/${token}/file/${f.id}`}<li>{#if f.mime.startsWith("image/") && !broken[f.id]}<a href={at} target="_blank" rel="noreferrer"><img src={at} alt={f.name} loading="lazy" onerror={() => (broken[f.id] = true)} /></a>{:else}<a class="file" href={at} target="_blank" rel="noreferrer"><Icon name="clip" size={14} />{f.name}</a>{/if}</li>{/each}</ul>{/if}
+          </div>
+        {/if}
       </li>
     {/each}
-    {#if wait4 && !asked.shut}
-      <li class="think"><Mascot mood={asked.state === "working" ? "think" : "listen"} size={44} /><p class="t2">{#if asked.state === "working"}{t("Das dauert meist unter einer Minute. Die Antwort kommt auch per Mail, die Seite kann also zu.", "It usually takes less than a minute. The answer comes by mail too, so the page can be closed.")}{:else}{where}{when}{/if}{#if asked.unsent && asked.mail && form !== "address"}{" "}<button type="button" class="lk" onclick={() => show("address")}>{t("Adresse ändern", "Change the address")}</button>{/if}</p></li>
-    {/if}
+    {#if wait4 && !early && !asked.shut}<li class="after">{@render next()}</li>{/if}
   </ol>
-  {#if form === "address" && asked.unsent && !asked.shut}
-    <div class="put">
-      <p class="b1">{t("Wohin soll die Antwort?", "Where should the answer go?")}</p>
-      {@render address()}
-      {@render asks()}
-    </div>
-  {/if}
   {#if judge && !why}
     <div class="acts judge">
       <button class={["b l", !asked.lost && "p"]} disabled={busy} onclick={() => tell({ happy: 1 })}><Icon name="check" size={14} />{t("Das hat geholfen", "That helped")}</button>
       <button class="b l" disabled={busy} onclick={() => show("why")}>{t("Das hat nicht geholfen", "That did not help")}</button>
-      <button class="lk small" disabled={busy} onclick={() => tell({ person: true })}>{t("Lieber mit einem Menschen", "Rather a person")}</button>
+      <button class="lk small" disabled={busy} onclick={() => tell({ person: true })}>{t("Lieber ein Mensch", "Talk to a person instead")}</button>
     </div>
   {/if}
   {#if asked.lost && !asked.shut}
@@ -228,7 +271,7 @@
     </div>
     {@render asks()}
   {:else if moved}
-    <p class="moved" role="status"><Icon name="check" size={16} />{t(`Danke. Die Antwort geht jetzt an ${mail}.`, `Thank you. The answer now goes to ${mail}.`)}</p>
+    <p class="moved" role="status"><Icon name="check" size={16} />{asked.phone ? t(`Danke. Wir rufen jetzt dort an: ${phone}.`, `Thank you. We will call there: ${phone}.`) : t(`Danke. Die Antwort geht jetzt an ${mail}.`, `Thank you. The answer now goes to ${mail}.`)}</p>
   {/if}
   {#if fault}<Fault {fault} small />{/if}
   {#if !asked.shut}<form class="on" onsubmit={(e) => (e.preventDefault(), send())}>
@@ -236,7 +279,7 @@
     <Clip {files} list />
     {#if without && files.bad.length}<Without {files} go={() => ((without = false), void tell(want ?? {}))} />{/if}
     {#if more.length > MOST}<p class="small long" role="status">{t(`Das sind ${num(more.length)} Zeichen, ${num(MOST)} gehen auf einmal. Der Rest passt als Datei dazu.`, `That is ${num(more.length)} characters, ${num(MOST)} work at once. The rest fits in as a file.`)}</p>{/if}
-    <div class="more" class:why><textarea class="in" rows={why ? 3 : 1} bind:this={field} bind:value={more} onpaste={files.paste} onkeydown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && (e.preventDefault(), send())} placeholder={why ? t("Zum Beispiel: Es ging um das andere Rad.", "For example: it was about the other bike.") : person ? t("Zurückschreiben", "Write back") : t("Noch etwas dazu", "Something more")} aria-label={why ? t("Was fehlt noch?", "What is still missing?") : t("Noch etwas dazu schreiben", "Write something more")}></textarea><Clip {files} />{#if why}<button type="button" class="b l q" onclick={() => show("")}>{t("Zurück", "Back")}</button>{/if}<button class={["b l", why && "p"]} disabled={(!why && !more.trim() && !files.list.length) || more.length > MOST || busy}>{busy && files.busy ? t(`Lädt hoch, ${files.part} %`, `Uploading, ${files.part} %`) : why ? t("An einen Menschen", "To a person") : t("Senden", "Send")}</button></div>
+    <div class="more" class:why><textarea class="in" rows={why ? 3 : 1} bind:this={field} bind:value={more} onpaste={files.paste} onkeydown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && (e.preventDefault(), send())} placeholder={why ? t("Zum Beispiel: Es ging um das andere Rad.", "For example: it was about the other bike.") : person ? t("Zurückschreiben", "Reply") : t("Noch etwas dazu", "Add something")} aria-label={why ? t("Was fehlt noch?", "What is still missing?") : t("Noch etwas dazu schreiben", "Add something")}></textarea><Clip {files} />{#if why}<button type="button" class="b l q" onclick={() => show("")}>{t("Zurück", "Back")}</button>{/if}<button class={["b l", why && "p"]} disabled={(!why && !more.trim() && !files.list.length) || more.length > MOST || busy}>{busy && files.busy ? t(`Lädt hoch, ${files.part} %`, `Uploading, ${files.part} %`) : why ? t("An einen Menschen", "To a person") : t("Senden", "Send")}</button></div>
   </form>{/if}
   <p class="small mute foot"><span>{t(`Anfrage ${asked.number}. Diese Seite sieht nur, wer den Link hat.`, `Request ${asked.number}. Only people with the link see this page.`)}</span><button class="lk" onclick={anew}>{t("Etwas anderes fragen", "Ask something else")}</button></p>
   {#if fresh}<button class="b p l new" onclick={() => bring()}>{t("Neue Antwort", "New answer")}<Icon name="arrow" size={14} /></button>{/if}
@@ -279,6 +322,7 @@
   }
   .put {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
   .new {
@@ -304,10 +348,21 @@
     box-shadow: 0 0 0 1px var(--hl);
     font-size: var(--t-lead);
     line-height: 1.6;
-    white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  .bub a:not(.file) {
+  .bub > p {
+    white-space: pre-wrap;
+  }
+  .bub > .fold {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
+    overflow: hidden;
+  }
+  .bub .lk {
+    min-height: 32px;
+    color: inherit;
     text-decoration: underline;
     text-underline-offset: 3px;
   }
@@ -351,12 +406,35 @@
   }
   .think {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 14px;
   }
+  .think > div {
+    display: grid;
+    flex: 1;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   .think p {
-    max-width: 46ch;
+    max-width: 52ch;
     line-height: 1.45;
+  }
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 20px;
+  }
+  .ways > :global(*) {
+    min-height: 2.5rem;
+  }
+  .ways .b {
+    text-align: left;
+  }
+  .ways a {
+    display: inline-flex;
+    align-items: center;
   }
   .on {
     display: grid;
@@ -365,22 +443,21 @@
   }
   .more {
     display: flex;
+    flex-wrap: wrap; /* the field takes a line of its own where there is little room, or the letters are large */
     align-items: flex-end;
+    justify-content: space-between;
     gap: 8px;
   }
   .more .in {
-    flex: 1;
+    flex: 1 1 15rem;
     min-width: 0;
-    min-height: 44px;
+    min-height: var(--h-l);
     max-height: 40vh;
-    padding-block: 10px;
-    line-height: 1.375;
+    padding-block: calc((var(--h-l) - 1.5em) / 2);
+    background: var(--bg-page);
+    line-height: 1.5;
     resize: none;
     field-sizing: content;
-  }
-  .more > .b {
-    flex: none;
-    height: 44px;
   }
   .lost .more {
     margin-top: 8px;
@@ -396,18 +473,11 @@
       flex: 1 1 auto;
       padding-inline: 14px;
     }
-    .on .more {
-      flex-wrap: wrap;
-      justify-content: space-between;
-    }
-    .on .why :global(.q) {
-      margin-left: auto;
-    }
-    .on .more .in {
+    .more .in {
       flex-basis: 100%;
     }
-    .lost .more {
-      flex-wrap: wrap;
+    .more > .q {
+      margin-left: auto;
     }
     .lost .more .b {
       width: 100%;

@@ -12,7 +12,7 @@ var demoEnglish = map[string]Tongue{
 	"Versand":        {"Shipping", "Shipping costs €4.90 and is free within Germany for orders of €80 or more. Parcels arrive within 2 to 4 working days, bikes within 5 to 8 working days by freight. We deliver to Germany and Austria; to Austria shipping is always €9.90. The link in the shipping mail shows where a parcel is."},
 	"Öffnungszeiten": {"Opening hours", "The shop at Kanalstraße 12 in Leipzig is open Tuesday to Friday from 10:00 to 18:30 and Saturday from 10:00 to 15:00. We are closed on Sunday and Monday. You can park in the yard behind the building."},
 	"Werkstatt":      {"Workshop", "A full check costs €69, or €89 for an e-bike. Appointments are usually available within 10 days, to be booked at radwerk.example/werkstatt or by phone on 030 23125 014. The bike can be dropped off the evening before. We do repairs under €50 without asking; above that we call first."},
-	"Rückgabe":       {"Returns", "We take back anything that has not been ridden for 30 days. We send the return label by mail, and returning is free. The money is back within 14 days after the return arrives."},
+	"Rückgabe":       {"Returns", "You have 30 days to return anything you have not ridden. We send the return label by mail, and returning is free. The money is back within 14 days after the return arrives."},
 	"Ersatzteile":    {"Spare parts", "We find the right part by the frame number. It is under the bottom bracket. Brake pads cost €14.90 a pair, an inner tube €7.90, a chain from €24.90. What is not in stock we order within 3 to 5 working days."},
 }
 

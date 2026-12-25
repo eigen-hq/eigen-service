@@ -198,7 +198,7 @@ func (s *Service) join(ctx context.Context, r, into Request) error {
 		}
 		return a
 	}
-	set := store.Set{"maybe": 0, "last_at": max(into.LastAt, r.LastAt), "waits_since": earlier(into.WaitsSince, r.WaitsSince), "answered_at": earlier(into.AnsweredAt, r.AnsweredAt), "kinds": kindsOf(into.Kinds, r.Kinds), "asks": orElse(into.Asks, r.Asks)}
+	set := store.Set{"maybe": 0, "last_at": max(into.LastAt, r.LastAt), "waits_since": earlier(into.WaitsSince, r.WaitsSince), "answered_at": earlier(into.AnsweredAt, r.AnsweredAt), "kinds": kindsOf(into.Kinds, r.Kinds), "person": into.Person || r.Person, "asks": orElse(into.Asks, r.Asks)}
 	if r.Urgent > into.Urgent {
 		set["urgent"], set["urgent_why"] = r.Urgent, r.UrgentWhy
 	}

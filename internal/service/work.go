@@ -409,7 +409,7 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 				return err // a person was faster
 			}
 			note(ctx, r)
-			set := store.Set{"wave": x.Wave, "read_to": last, "kinds": kinds, "urgent": max(0, min(2, x.Urgent)), "urgent_why": x.UrgentWhy}
+			set := store.Set{"wave": x.Wave, "read_to": last, "kinds": kinds, "person": r.Person || slices.Contains(kinds, gate.Person), "urgent": max(0, min(2, x.Urgent)), "urgent_why": x.UrgentWhy}
 			if now, err := s.itself(ctx, r.ID); err == nil && now.UrgentBy != "" && now.Urgent > x.Urgent { // a colleague knows better
 				set["urgent"], set["urgent_why"] = now.Urgent, now.UrgentWhy
 			}

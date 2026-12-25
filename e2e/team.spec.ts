@@ -292,7 +292,7 @@ test("T17 what we always send along goes along by itself, and a forgotten attach
   await ask.getByRole("textbox").first().fill("Hallo, wo finde ich die Rahmennummer an meinem Rad?");
   await ask.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
   await ask.locator("input[type=email]").fill("rita.moll@mail.example");
-  await ask.getByRole("button", { name: "Fragen", exact: true }).click();
+  await ask.getByRole("button", { name: "Abschicken", exact: true }).click();
   await expect(ask).toHaveURL(/\/ask\/.{20,}/);
   await open(page, "rita.moll");
   const card = page.getByRole("article", { name: /Antwort an rita/ });

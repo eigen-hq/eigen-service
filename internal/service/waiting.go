@@ -122,5 +122,5 @@ func (s *Service) bare(ctx context.Context) ([]Request, error) {
 // presses: someone should see this one at once, whatever the agent is going to write. Their words or a
 // colleague's say so.
 func (s *Service) presses(r Request) bool {
-	return r.Urgent > 1 || r.Call || slices.Contains(r.Kinds, gate.Danger) || slices.Contains(r.Kinds, gate.Person) || r.DueAt != "" && r.DueAt <= day(now().In(s.Config.Zone))
+	return r.Urgent > 1 || r.Call || r.Person || slices.Contains(r.Kinds, gate.Danger) || slices.Contains(r.Kinds, gate.Person) || r.DueAt != "" && r.DueAt <= day(now().In(s.Config.Zone))
 }
