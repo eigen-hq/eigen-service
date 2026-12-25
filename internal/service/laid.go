@@ -43,13 +43,13 @@ func trustable(t Topic) error {
 // an answer beside its text. The kit knows neither.
 func (s *Service) laying() {
 	ask := s.R.Ask
-	s.R.Ask = func(ctx context.Context, o *op.Op, in json.RawMessage, title, about, why string) (any, error) {
-		kind, id := split(about)
+	s.R.Ask = func(ctx context.Context, o *op.Op, in json.RawMessage, w op.Wait) (any, error) {
+		kind, id := split(w.Ref)
 		if o.Name == "trustTopic" && o.Text(ctx, in) != "" { // the text itself stands on the card
-			why = strings.TrimSpace(words.T{De: "Mit deinem Ja sagst du auch, dass das stimmt.", En: "Your yes also says that this is right."}.In(who.From(ctx).Lang) + " " + why)
+			w.Why = strings.TrimSpace(words.T{De: "Mit deinem Ja sagst du auch, dass das stimmt.", En: "Your yes also says that this is right."}.In(who.From(ctx).Lang) + " " + w.Why)
 		}
 		if kind != "request" {
-			return ask(ctx, o, in, title, about, why)
+			return ask(ctx, o, in, w)
 		}
 		r, err := s.request(ctx, id)
 		if err != nil {
@@ -65,21 +65,21 @@ func (s *Service) laying() {
 				return nil, err
 			}
 			if len(c.Holds) > 0 {
-				why = strings.TrimSpace(c.Holds[0].Says + " " + why)
+				w.Why = strings.TrimSpace(c.Holds[0].Says + " " + w.Why)
 			}
 		}
-		out, err := ask(ctx, o, in, title, about, why)
-		w, ok := out.(desk.Waiting)
+		out, err := ask(ctx, o, in, w)
+		waits, ok := out.(desk.Waiting)
 		if err != nil || !ok {
 			return out, err
 		}
-		if err := s.DB.Update(store.Begin(ctx, &store.Act{Op: "-"}), "proposal", w.Proposal, store.Set{"rank": rank(r)}); err != nil {
+		if err := s.DB.Update(store.Begin(ctx, &store.Act{Op: "-"}), "proposal", waits.Proposal, store.Set{"rank": rank(r)}); err != nil {
 			return nil, err
 		}
 		if c == nil {
 			return out, nil
 		}
-		l := Laid{Waiting: w, To: c.To, Copies: c.Copies, Holds: c.Holds}
+		l := Laid{Waiting: waits, To: c.To, Copies: c.Copies, Holds: c.Holds}
 		for _, f := range c.Files {
 			l.Files = append(l.Files, f.Name)
 		}
