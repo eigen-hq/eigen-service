@@ -150,14 +150,25 @@
     if (answered) for (let k; r && (k = unsent.about(r.id)); ) unsent.drop(k);
     gone?.(answered);
   };
+  // The same mistake, told to others: whoever is taken out does not get it.
+  let spared = $state<number[]>([]);
+  const those = $derived((d.same ?? []).filter((x) => !spared.includes(x.id)));
+  const spare = (id: number) => (spared = spared.includes(id) ? spared.filter((x) => x !== id) : [...spared, id]);
+  /** How it begins for the first who gets it. */
+  const hello = $derived.by(() => {
+    const a = d.same?.[0]?.name ?? "", b = those[0]?.name ?? a;
+    return a === b ? d.hello : d.hello?.includes(a) ? d.hello.replace(a, b) : d.hello?.replace(first(a), first(b));
+  });
   /** Sends one message to all of them. Like any other it can come back until it leaves. */
   const sendAll = () =>
     doing.do(async () => {
-      const { id, ref } = card, all = d.same?.length ?? 0; // by the time it is recalled, another card lies here
-      await call("acceptProposal", { id, changes: text !== input.text ? { text } : undefined });
+      const { id, ref } = card, all = those.length; // by the time it is recalled, another card lies here
+      const changes = { ...(text !== input.text && { text }), ...(spared.length && { requests: those.map((x) => x.id) }) };
+      const one = all === 1 ? first(those[0]!.name) : "";
+      await call("acceptProposal", { id, changes: Object.keys(changes).length ? changes : undefined });
       leave(true);
-      recallable(all ? t(`Geht an alle ${all} raus.`, `On its way to all ${all}.`) : t("Geht an alle raus.", "On its way to all of them."), async () => {
-        want((x) => x.card.kind === "sudden" && x.card.ref === ref);
+      recallable(one ? t(`Geht an ${one} raus.`, `On its way to ${one}.`) : all ? t(`Geht an alle ${all} raus.`, `On its way to all ${all}.`) : t("Geht an alle raus.", "On its way to all of them."), async () => {
+        want((x) => x.card.kind === kind && x.card.ref === ref);
         const x = await api.recallMany({ card: id });
         tell(x.gone ? t(`${x.recalled} zurückgeholt, ${x.gone} waren schon draußen.`, `${x.recalled} recalled, ${x.gone} had left already.`) : t("Alle zurückgeholt. Niemand hat etwas bekommen.", "Recalled them all. Nobody got anything."));
       });
@@ -240,7 +251,7 @@
   // What stands nowhere leaves on the word of whoever sends it: so the button says that.
   const vouch = $derived(!vouched.length ? "" : vouched.length > 1 ? t("Stimmt alles", "All of it is right") : /^.{3,18}$/.test(vouched[0]!) ? t(`${vouched[0]} stimmt`, `${vouched[0]} is right`) : t("Stimmt so", "It is right"));
   const main = $derived.by((): Step | undefined => {
-    if ((letter ? text.trim() : kind === "sudden" || question) && read === false) return { label: t("Weiterlesen", "Read on"), icon: "caret", press: () => (wait(), (sheet ?? foot)?.on()) };
+    if ((letter ? text.trim() : kind === "sudden" || kind === "others" || question) && read === false) return { label: t("Weiterlesen", "Read on"), icon: "caret", press: () => (wait(), (sheet ?? foot)?.on()) };
     if (letter && r) return { label: !r.email ? (vouch ? t("Stimmt, ist gesagt", "Right, I told them") : t("Ist gesagt", "I told them")) : vouch ? t(`${vouch}, senden`, `${vouch}, send`) : passed ? t("Trotzdem senden", "Send all the same") : t("Senden", "Send"), icon: r.email ? "up" : "check", press: () => send(), off: putting.now || !text.trim() || nowhere };
     if (passed) return;
     const look = looks[card.op ?? ""], n = d.same?.length ?? 0;
@@ -253,6 +264,8 @@
       case "sudden":
         if (n < 2) return { label: t("Gut zu wissen", "Good to know"), icon: "check", press: () => no(t("Gut. Wer noch wartet, steht einzeln hier.", "Good. Whoever still waits stands here one by one.")) };
         return { label: t(`${vouch ? `${vouch}, an` : "An"} alle ${n} senden`, `${vouch ? `${vouch}, send` : "Send"} to all ${n}`), icon: "up", press: sendAll, off: !text.trim() };
+      case "others":
+        return { label: those.length === 1 ? t(`An ${first(those[0]!.name)} senden`, `Send to ${first(those[0]!.name)}`) : t(`${vouch ? `${vouch}, an` : "An"} alle ${those.length} senden`, `${vouch ? `${vouch}, send` : "Send"} to all ${those.length}`), icon: "up", press: sendAll, off: !text.trim() || !those.length };
       case "todo":
         return { label: t("Ist erledigt", "It is done"), icon: "check", press: () => yes(t("Gut, das ist erledigt.", "Good, that is done.")) };
       case "growing":
@@ -403,6 +416,15 @@
         </Letter>
       {/if}
     </div>
+  {:else if kind === "others"}
+    <div class="ask">
+      <h2>{card.title}</h2>
+      {#if card.why}<p class="lead">{card.why}</p>{/if}
+      <div class="folk" role="group" aria-label={t("Wer es bekommt", "Who gets it")}>{#each d.same ?? [] as p (p.id)}<button type="button" class="b sm" class:spared={spared.includes(p.id)} aria-pressed={!spared.includes(p.id)} title={p.gist} onclick={() => spare(p.id)}><Avatar name={p.name} size={20} />{p.name}<Icon name={spared.includes(p.id) ? "plus" : "x"} size={12} /></button>{/each}</div>
+      {#if those.length}<Letter bind:this={sheet} bind:unsure bind:vouched bind:read {under} begun={text !== String(input.text ?? "")} request={those[0]!.id} {text} topics={d.topic ? [d.topic.id] : []} check={d.check} greeting={hello} change={(x) => (text = x)}>
+        {#snippet head()}{#if those.length > 1}<p class="all"><Icon name="team" size={14} /><span>{t(`So liest es ${first(those[0]!.name)}. Alle anderen bekommen dasselbe mit ihrem Namen.`, `This is how ${first(those[0]!.name)} reads it. Everyone else gets the same with their name.`)}</span></p>{/if}{/snippet}
+      </Letter>{/if}
+    </div>
   {:else if kind === "trustTopic"}
     <div class="ask">
       <h2>{card.title}</h2>
@@ -501,7 +523,7 @@
       {:else if kind === "growing"}
         {#if d.topic}<a class="b l" href="/topics/{d.topic.id}">{t("Wer fragt danach?", "Who is asking?")}</a>{/if}
       {:else}
-        {@const [label, did] = { todo: [t("Nicht mehr nötig", "No longer needed"), t("Gut, dann nicht.", "All right, then not.")], trustTopic: [t("Zeig mir weiter jede", "Keep showing me each"), t("Gut, ich zeige dir weiter jede.", "All right, I go on showing you each one.")], renew: [t("Nein, so lassen", "No, leave it"), t("Gut, es bleibt, wie es ist.", "All right, it stays as it is.")], along: [t("Lieber von Hand", "Rather by hand"), t("Gut, ihr hängt es weiter selbst an.", "All right, you go on attaching it yourselves.")], forgetPerson: [t("Doch nicht löschen", "Do not delete after all"), t("Gut, es bleibt gespeichert.", "All right, it stays.")], keep: [t("Nur dieses Mal", "Only this time"), t("Gut, das galt nur dieses Mal.", "All right, it was only for this time.")] }[kind] ?? [t("Lieber nicht", "Rather not"), t("Gut, dann nicht.", "All right, then not.")]}
+        {@const [label, did] = { todo: [t("Nicht mehr nötig", "No longer needed"), t("Gut, dann nicht.", "All right, then not.")], trustTopic: [t("Zeig mir weiter jede", "Keep showing me each"), t("Gut, ich zeige dir weiter jede.", "All right, I go on showing you each one.")], others: [t("Nein, so lassen", "No, leave it"), t("Gut, ich schreibe niemandem.", "All right, I write to nobody.")], renew: [t("Nein, so lassen", "No, leave it"), t("Gut, es bleibt, wie es ist.", "All right, it stays as it is.")], along: [t("Lieber von Hand", "Rather by hand"), t("Gut, ihr hängt es weiter selbst an.", "All right, you go on attaching it yourselves.")], forgetPerson: [t("Doch nicht löschen", "Do not delete after all"), t("Gut, es bleibt gespeichert.", "All right, it stays.")], keep: [t("Nur dieses Mal", "Only this time"), t("Gut, das galt nur dieses Mal.", "All right, it was only for this time.")] }[kind] ?? [t("Lieber nicht", "Rather not"), t("Gut, dann nicht.", "All right, then not.")]}
         <button class="b l" disabled={doing.now} onclick={() => no(did!)}>{label}</button>
       {/if}
       {#if ways.length}<Menu label={t("Mehr", "More")} class="b l round" items={ways}><Icon name="dots" size={16} /></Menu>{/if}
@@ -776,6 +798,15 @@
   }
   .faces span {
     margin-left: 8px;
+  }
+  .folk {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .spared {
+    opacity: 0.6;
+    text-decoration: line-through;
   }
   .acts :global(.b.l.round) {
     width: var(--h-l);

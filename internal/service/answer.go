@@ -879,6 +879,9 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 	if err == nil && a.Draft != "" && !byItself && !opening { // what we tell one customer unasked is no rule for others
 		err = s.Jobs.Add(ctx, "learn", itoa(out.Message), sendJob{out.Message}, at.Add(time.Second))
 	}
+	if wrong, ok := notHelped(r, ms); err == nil && ok && !byItself {
+		err = s.lookForOthers(ctx, wrong, "", out.Message)
+	}
 	return out, err
 }
 
@@ -1006,7 +1009,9 @@ func (s *Service) recallMany(ctx context.Context, in struct {
 			if err != nil {
 				return err
 			}
-			set["state"], set["done_at"] = You, ""
+			if set["waits_since"] != "" { // the others were through already
+				set["state"], set["done_at"] = You, ""
+			}
 			if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
 				return err
 			}
@@ -1282,6 +1287,7 @@ type ManyIn struct {
 	Wave     bool    `json:"wave,omitempty" jsonschema:"with topic: only those who write because of what makes many write right now"`
 	Text     string  `json:"text" jsonschema:"what everyone reads, after a greeting with their name, which is added"`
 	Done     bool    `json:"done,omitempty" jsonschema:"their requests are settled with it"`
+	Again    bool    `json:"again,omitempty" jsonschema:"it puts right what we wrote them before: whoever has written since is left out, their next answer is about that"`
 }
 
 type ManyOut struct {
@@ -1319,6 +1325,9 @@ func (s *Service) greets(ctx context.Context, r Request) string {
 
 // many are the requests one answer goes to.
 func (s *Service) many(ctx context.Context, in ManyIn) ([]int64, error) {
+	if in.Again {
+		return store.All[int64](ctx, s.DB, `SELECT id FROM request WHERE id IN (`+numbers(in.Requests)+`) AND waits_since='' ORDER BY id`)
+	}
 	if in.Topic == 0 {
 		return in.Requests, nil
 	}
@@ -1351,7 +1360,7 @@ func (s *Service) answerMany(ctx context.Context, in ManyIn) (ManyOut, error) {
 			continue
 		}
 		out.Sent, out.Messages = out.Sent+1, append(out.Messages, x.Message)
-		if in.Done {
+		if in.Done || r.State == Done { // what was settled stays so: nobody waits for an answer to this
 			if err := s.DB.Update(ctx, "request", id, store.Set{"state": Done, "done_at": store.Now()}); err != nil {
 				return out, err
 			}

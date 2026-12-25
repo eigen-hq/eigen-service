@@ -26,7 +26,7 @@ type Decision struct {
 	Files   []files.File  `json:"files,omitempty" jsonschema:"what came along"`
 	Check   *Checked      `json:"check,omitempty"`
 	Topic   *Topic        `json:"topic,omitempty"`
-	Same    []Request     `json:"same,omitempty" jsonschema:"everyone who waits because of the same"`
+	Same    []Request     `json:"same,omitempty" jsonschema:"everyone who waits because of the same; on a card of the kind others whom the same mistake was told"`
 	Handed  *Handed       `json:"handed,omitempty" jsonschema:"what the colleague said who gave this to someone"`
 	Off     []gate.Reason `json:"off,omitempty" jsonschema:"what the customer could hear meanwhile names a day that does not work, and why"`
 	Holiday *HolidayCard  `json:"holiday,omitempty" jsonschema:"the public holidays a card asks about; sayHolidays answers it"`
@@ -123,6 +123,16 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 	along := map[int64]bool{}
 	same := map[int64][]Request{}
 	for _, c := range cards {
+		if c.Kind == "others" { // whom the same mistake was told, as far as they have not written since
+			var in ManyIn
+			_ = json.Unmarshal(c.Input, &in)
+			if same[c.ID], err = s.list(ctx, `WHERE r.id IN (`+numbers(in.Requests)+`) AND r.waits_since='' ORDER BY r.id`); err != nil {
+				return out, err
+			}
+			if len(same[c.ID]) == 0 {
+				along[-c.ID] = true
+			}
+		}
 		if c.Kind != "sudden" {
 			continue
 		}
@@ -147,7 +157,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		}
 	}
 	for _, c := range cards {
-		if k, id := split(c.Ref); k == "request" && along[id] {
+		if k, id := split(c.Ref); k == "request" && along[id] || along[-c.ID] {
 			continue
 		}
 		if c.For != "" && me.Sub != "" && c.For != me.Sub {
@@ -163,6 +173,14 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		}
 		if len(d.Same) > 0 {
 			d.Hello = s.greets(ctx, d.Same[0])
+			if c.Kind == "others" {
+				if t, err := s.topic(ctx, d.Same[0].Topic); err == nil {
+					d.Topic = &t
+				}
+				if d.Check, err = s.othersCheck(ctx, c, d.Same[0]); err != nil {
+					return out, err
+				}
+			}
 		}
 		var id int64
 		switch k, n := split(c.Ref); k {

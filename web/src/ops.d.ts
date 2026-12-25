@@ -1942,6 +1942,8 @@ export interface operations {
                     text: string;
                     /** @description their requests are settled with it */
                     done?: boolean;
+                    /** @description it puts right what we wrote them before: whoever has written since is left out, their next answer is about that */
+                    again?: boolean;
                 };
             };
         };
@@ -5104,7 +5106,7 @@ export interface operations {
                                 /** @description what a person still has to do about what was just changed */
                                 next?: string;
                             };
-                            /** @description everyone who waits because of the same */
+                            /** @description everyone who waits because of the same; on a card of the kind others whom the same mistake was told */
                             same?: {
                                 /** @description its number, which customers see too */
                                 id: number;

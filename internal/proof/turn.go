@@ -149,6 +149,9 @@ func Turns(text string, near time.Time) []Turn {
 		if slices.ContainsFunc(append(slices.Clip(olds), news...), func(a amount) bool { return a.key == "" }) {
 			continue
 		}
+		if len(olds) != len(news) && len(news) > 1 {
+			news = news[:1] // "69 €, ab 1. Januar 75 €, beim E-Bike 89 €": only the first one is new for sure
+		}
 		if len(olds) != len(news) {
 			olds, where = nil, where[:1]
 		}

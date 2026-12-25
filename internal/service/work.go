@@ -41,6 +41,7 @@ func (s *Service) work() {
 	jobs.Handle(s.Jobs, "learnFile", 1, 3, s.learnFile)
 	jobs.Handle(s.Jobs, "logoOf", 1, 3, s.findLogo)
 	s.reckonJobs()
+	s.othersJobs()
 	s.Jobs.Every("logo", 24*time.Hour, s.seekLogo)
 	s.Jobs.Every("catchUp", 5*time.Minute, s.catchUp)
 }

@@ -539,6 +539,7 @@ func (d *demoWorld) now() error {
 
 var (
 	topicLine  = regexp.MustCompile(`(?m)^(\d+)\. ([^:\n]+): `)
+	demoAsked  = regexp.MustCompile(`(?m)^to (\d+), who asked: (.*)$`)
 	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\n(?:\([^\n]*\)\n)?What we tell customers:\n(.*?)\n(?:Files that can go along, by number: ([^\n]*)\n)?(?:How we go about it:|</topic>)`)
 	demoTurn   = regexp.MustCompile(`(?s)<(The customer|We answered|We asked|[^|>]*, whom we asked|A colleague[^|>]*)[^>]*>\n(.*?)(?:\n<|\z)`)
 	demoClause = regexp.MustCompile(`^[^,.!?:]+`)
@@ -664,10 +665,27 @@ func demoThink(q thought) (string, any, string) {
 			return "answer", kept{}, ""
 		}
 		what := strings.TrimSpace(q.text[i+len("about this request:\n"):])
+		if _, newer, ok := strings.Cut(what, "disagrees with that:\n"); ok {
+			what = newer
+		}
 		if strings.HasPrefix(what, "Frag bitte per Mail") {
 			return "answer", kept{}, ""
 		}
 		return "answer", kept{Keep: true, What: first(what, 160), Tell: strings.TrimSpace(m[3] + " " + what)}, ""
+	case "others":
+		out := sameMistake{Same: []int64{}}
+		_, asked, _ := strings.Cut(q.text, "The customer had asked: ")
+		asked, wrong, _ := strings.Cut(asked, "\nThe wrong answer:\n")
+		_, right, _ := strings.Cut(wrong, "\n\nWhat a colleague said is right:\n")
+		right, _, _ = strings.Cut(right, "\n\nThe other answers:\n")
+		for _, m := range demoAsked.FindAllStringSubmatch(q.text, -1) {
+			if id, err := strconv.ParseInt(m[1], 10, 64); err == nil && m[2] == asked {
+				out.Same, out.Text = append(out.Same, id), "in meiner letzten Antwort stimmte etwas nicht, entschuldige. Richtig ist: "+right
+			}
+		}
+		return "answer", out, ""
+	case "turn":
+		return "answer", turned{}, ""
 	case "gather":
 		return "answer", demoFound(q.text), ""
 	case "translate":

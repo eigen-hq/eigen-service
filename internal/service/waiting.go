@@ -40,6 +40,8 @@ func (s *Service) short(ctx context.Context, p desk.Proposal) app.Short {
 			out.Yes = words.T{De: "An den Feiertagen zu", En: "Closed on the holidays"}
 		}
 		out.No = words.T{De: "Nicht danach fragen", En: "Do not ask"}
+	case "others":
+		out.Yes, out.No = words.T{De: "Ja, stell es richtig", En: "Yes, put it right"}, words.T{De: "Nein, so lassen", En: "No, leave it"}
 	case "soon":
 		out.Yes, out.No = words.T{De: "Ja, sag Bescheid", En: "Yes, tell them"}, words.T{De: "Nein", En: "No"}
 	}

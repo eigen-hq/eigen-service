@@ -21,6 +21,8 @@ func TestTurns(t *testing.T) {
 		"Durchsicht 69 €, große Durchsicht 129 €, ab 1. Januar 75 € und 139 €.":                          "",
 		"Durchsicht 69 €, große Durchsicht 129 €, ab 1. Januar 75 €.":                                    "2027-01-01  75 €",
 		"Durchsicht 69 €, ab 1. Januar 75 €, ab 1. März 80 €.":                                           "2027-01-01 69 € 75 €, 2027-03-01 75 € 80 €",
+		"Eine Durchsicht kostet 69 €, ab 1. Januar 75 €, beim E-Bike 89 €.":                              "2027-01-01 69 € 75 €",
+		"Eine Durchsicht kostet 69 €, beim E-Bike 89 €. Ab 1. Januar 75 €, beim E-Bike 95 €.":            "2027-01-01 69 € 75 €, 2027-01-01 89 € 95 €",
 		"An inspection is €69. From 1 January it costs €75.":                                             "2027-01-01 €69 €75",
 		"Ab 80 € ist der Versand kostenlos. Vom 24. Dezember bis 3. Januar ist zu.":                      "",
 		"Dein Angebot vom 3. Januar: 20 €.":                                                              "",

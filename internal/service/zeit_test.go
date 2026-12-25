@@ -376,3 +376,80 @@ func TestAPriceFromADayOn(t *testing.T) {
 		t.Fatalf("taken back, it stays: %d %s", turns, tell())
 	}
 }
+
+// One answer it gave by itself was wrong: who else read the same (S-82)? One card names them, one yes puts it right for
+// all of them, and nobody who was through waits again.
+func TestTheSameMistakeToldToOthers(t *testing.T) {
+	w := start(t)
+	w.idle()
+	ship := w.topic("Versand", shipping, true)
+	answers := map[string]string{
+		"a": "Hallo Lena,\n\nab 80 € ist der Versand kostenlos.",
+		"b": "Hallo Bert,\n\nab 80 € ist der Versand kostenlos.",
+		"c": "Hallo Cem, wer für mehr als 80 € bestellt, zahlt keinen Versand.",
+		"d": "Hallo Dora,\n\nPakete kommen in 2 bis 4 Tagen.",
+		"e": "Hallo Edda,\n\nab 80 € ist der Versand kostenlos.",
+		"f": "Hallo Fritz,\n\nab 80 € ist der Versand kostenlos.",
+	}
+	who, id := "", map[string]int64{}
+	var asked string
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", sorts(ship.ID), ""
+		case "write":
+			return "write", writeIn{Text: answers[who], Topics: []int64{ship.ID}}, ""
+		case "others":
+			asked = q.text
+			return "answer", sameMistake{Same: []int64{id["b"], id["c"], id["e"], 4711}, Text: "wir haben etwas Falsches geschrieben: Der Versand ist erst ab 100 € kostenlos."}, ""
+		case "learn":
+			return "answer", kept{}, ""
+		}
+		return "answer", Doubts{}, ""
+	}
+	for _, who = range []string{"b", "c", "d", "e", "f", "a"} {
+		w.mail(who+"@kunde.example", "Versand", "Ab wann ist der Versand umsonst?")
+		m := w.out()
+		if m.Author != "agent" {
+			t.Fatalf("%s: %+v", who, m)
+		}
+		w.ok(w.s.deliver(w.ctx, sendJob{m.ID}))
+		id[who] = m.Request
+	}
+	do[Request](w, "closeRequest", map[string]any{"request": id["b"]})
+	wrong := w.out()
+	// Fritz wrote once more since: he gets it with his own answer.
+	w.ok(w.s.DB.Update(w.ctx, "request", id["f"], store.Set{"waits_since": store.Now()}))
+	do[Request](w, "judgeAnswer", map[string]any{"message": wrong.ID, "right": false, "say": "Kostenlos ist er erst ab 100 €."})
+	w.idle()
+	l := w.cards("others")
+	if len(l) != 1 || strings.Count(asked, "<answer>") != 3 || strings.Count(asked, ", who asked: Fragt nach dem Versand") != 4 {
+		t.Fatalf("%+v\n%s", l, asked)
+	}
+	var in ManyIn
+	w.ok(json.Unmarshal(l[0].Input, &in))
+	want := []int64{id["b"], id["c"], id["e"]}
+	if !slices.Equal(in.Requests, want) || !strings.Contains(l[0].Title, "Dasselbe habe ich noch 3 Menschen geschrieben.") {
+		t.Fatalf("%+v %v", l[0], want)
+	}
+	d := do[Today](w, "getToday", app.None{})
+	at := slices.IndexFunc(d.Decisions, func(d Decision) bool { return d.Card.Kind == "others" })
+	if at < 0 || len(d.Decisions[at].Same) != 3 || d.Decisions[at].Hello != "Hallo Lena Vogt," || slices.ContainsFunc(d.Decisions[at].Check.Facts, func(f proof.Fact) bool { return !f.Holds() }) {
+		t.Fatalf("%+v", d.Decisions)
+	}
+	// One of them is taken out, and it can come back until it leaves.
+	do[any](w, "acceptProposal", map[string]any{"id": l[0].ID, "changes": map[string]any{"requests": []int64{id["b"], id["c"]}}})
+	of := func(who string) Request {
+		return do[Whole](w, "getRequest", map[string]any{"request": id[who]}).Request
+	}
+	if n, err := store.One[int](w.ctx, w.s.DB, `SELECT count(*) FROM message WHERE state='leaving' AND text LIKE '%erst ab 100 €%'`); err != nil || n != 2 {
+		t.Fatalf("%d on their way %v", n, err)
+	}
+	if b := of("b"); b.State != Done || b.WaitsSince != "" {
+		t.Errorf("he was through: %+v", b)
+	}
+	do[Recalled](w, "recallMany", map[string]any{"card": l[0].ID})
+	if b, c := of("b"), of("c"); b.State != Done || c.State != Waiting || b.WaitsSince+c.WaitsSince != "" || len(w.cards("others")) != 1 {
+		t.Errorf("after the recall: %+v %+v", b, c)
+	}
+}

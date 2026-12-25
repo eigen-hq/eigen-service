@@ -82,6 +82,7 @@ export const needs = (d: Decision): string =>
     askOutside: t("Darf ich nachfragen?", "May I ask them?"),
     bare: d.tells ? t("Noch nicht geschrieben", "Not written yet") : t("Noch ohne Antwort", "No answer yet"),
     sudden: t("Plötzlich viele", "Suddenly many"),
+    others: t("Eine Richtigstellung", "A correction"),
     growing: t("Kommt immer öfter", "Comes more and more"),
     trustTopic: t("Darf ich das allein?", "May I do this alone?"),
     keep: t("Soll ich mir das merken?", "Shall I keep this?"),
@@ -94,7 +95,7 @@ export const needs = (d: Decision): string =>
     report: t("Das habe ich gefunden", "This is what I found"),
   })[d.card.kind] ?? t("Ein Vorschlag", "A suggestion");
 
-export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", along: "clip", soon: "clock", holidays: "calendar", forgetPerson: "x", todo: "todo", askOutside: "mail", report: "clock" };
+export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", along: "clip", soon: "clock", holidays: "calendar", others: "team", forgetPerson: "x", todo: "todo", askOutside: "mail", report: "clock" };
 
 /** What people found who read over what left alone. */
 export const over = (read: number, wrong: number) =>
