@@ -22,6 +22,7 @@
     /** What to say when nobody fits. */
     none?: string;
   } = $props();
+  const id = $props.id();
   let search = $state<HTMLInputElement>();
   const found = data(async () => (whom.trim().length > 1 && !to ? (await api.findCustomers({ text: whom.trim(), limit: 5 })).customers.filter((c) => c.email || !mail) : []), ["customer"]);
   const fits = $derived(to ? [] : (found.value ?? []));
@@ -55,9 +56,9 @@
 {:else}
   <div>
     <!-- svelte-ignore a11y_autofocus -->
-    <label class="field"><span>{label}</span><input autofocus bind:this={search} bind:value={whom} autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={enter} onfocus={() => (here = true)} onblur={(e) => (here = !!list?.contains(e.relatedTarget as Node))} /></label>
+    <label class="field"><span>{label}</span><input autofocus bind:this={search} bind:value={whom} role="combobox" aria-expanded={fits.length > 0} aria-controls={fits.length ? `${id}-fits` : undefined} aria-autocomplete="list" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={enter} onfocus={() => (here = true)} onblur={(e) => (here = !!list?.contains(e.relatedTarget as Node))} /></label>
     <div aria-live="polite" bind:this={list}>
-      {#if fits.length}<ul class="rows fits" aria-label={t("Kunden, die passen", "Customers who fit")}>{#each fits as c (c.id)}<li><button type="button" class="row" tabindex="-1" onkeydown={go} onclick={() => pick(c)}><Avatar name={c.name || c.email || c.phone || ""} size={32} /><span class="mid"><span class="cut b1">{c.name || c.email || c.phone}</span><small class="cut mute">{about(c)}</small></span></button></li>{/each}</ul>
+      {#if fits.length}<ul class="rows fits" id="{id}-fits" role="listbox" aria-label={t("Kunden, die passen", "Customers who fit")}>{#each fits as c (c.id)}<li role="presentation"><button type="button" role="option" aria-selected="false" class="row" tabindex="-1" onkeydown={go} onclick={() => pick(c)}><Avatar name={c.name || c.email || c.phone || ""} size={32} /><span class="mid"><span class="cut b1">{c.name || c.email || c.phone}</span><small class="cut mute">{about(c)}</small></span></button></li>{/each}</ul>
       {:else if none && whom.trim().length > 1 && found.value && !address}<p class="small t2 none">{none}</p>{/if}
     </div>
   </div>

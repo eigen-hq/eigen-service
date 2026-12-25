@@ -9,11 +9,11 @@ const note = async (page: Page) => (await page.goto("/requests"), await page.get
 test("T36 a call is noted with who calls back, then made: nobody there, and later what was agreed", async ({ page }) => {
   const sheet = await note(page);
   // From the name on with Tab: nobody is picked, and the next field is what it is about.
-  await sheet.getByRole("textbox", { name: "Name" }).fill("Rolf");
-  await expect(sheet.getByRole("button", { name: /Rolf Pabst/ })).toBeVisible();
+  await sheet.getByRole("combobox", { name: "Name" }).fill("Rolf");
+  await expect(sheet.getByRole("option", { name: /Rolf Pabst/ })).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(words(sheet)).toBeFocused();
-  await sheet.getByRole("textbox", { name: "Name" }).fill("Herr Wolters");
+  await sheet.getByRole("combobox", { name: "Name" }).fill("Herr Wolters");
   await words(sheet).fill("Was kostet eine Durchsicht für sein Rennrad? Tom soll nachmittags zurückrufen.");
   await sheet.getByRole("textbox", { name: "Telefon" }).fill("0171 5557788");
   await sheet.getByRole("button", { name: "Notieren", exact: true }).click();

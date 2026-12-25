@@ -57,6 +57,18 @@ test("T44 whoever wants to be deleted hears it first, and only what is true", as
   expect((await (await page.request.post("/api/findRequests", { data: { text: "rosa.keil@mail.example" } })).json()).requests).toHaveLength(0);
 });
 
+test("T29 topics: first what wants a yes, and how many it takes until it asks", async ({ page }) => {
+  await page.goto("/topics");
+  const group = (name: string) => page.locator("section", { has: page.getByRole("heading", { name }) });
+  await expect(group("Hier zeige ich dir jede Antwort vorher").getByRole("link", { name: /Bezahlen im Shop/ })).toContainText(/noch \d+, dann frage ich dich/);
+  await group("Darf ich das allein?").getByRole("link", { name: /Werkstatt/ }).click();
+  await expect(page.getByRole("heading", { name: "Darf ich das allein?" })).toBeVisible();
+  // Not yet: that is heard, and it does not ask right back.
+  await page.getByRole("button", { name: "Zeig mir weiter jede" }).click();
+  await expect(page.getByText("Hier zeige ich dir jede Antwort vorher.")).toBeVisible();
+  await expect(page.getByText(/Gehen (noch )?\d+ Antworten .*unverändert raus, frage ich dich/)).toBeVisible();
+});
+
 test("T46 what we tell people is found by any word of it, and the example has more than one pair of eyes", async ({ page }) => {
   await page.goto("/requests");
   await page.getByRole("button", { name: "Anruf notieren" }).click();

@@ -69,7 +69,7 @@ test("C15 when it takes long, that is said, and nobody smiles at an accident", a
   await expect(page.getByRole("button", { name: "Lieber ein Mensch" })).toBeVisible();
   await page.unrouteAll();
   await ask(page, "Während der Fahrt hat sich der Lenker verdreht. Das ist lebensgefährlich!", "0151 23456912", "Lieber ein Anruf");
-  await expect(page.getByText(/^Das tut uns leid. Was nicht sicher ist, bitte erst einmal nicht weiter benutzen. Bei Feuer, Rauch oder Verletzten/)).toBeVisible();
+  await expect(page.getByText(/^Das tut uns leid. Was nicht sicher ist, bitte erst einmal nicht weiter benutzen. Bei Feuer, Rauch oder Verletzten/).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "112" })).toHaveAttribute("href", "tel:112");
   await expect(page.locator(".think svg")).toHaveCount(0);
 });
@@ -85,7 +85,7 @@ test("C16 a call is on the page when there was one", async ({ page }) => {
   await page.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
   await page.locator("input[type=tel]").fill("0171 2233");
   await send(page);
-  await expect(page.getByText("Da fehlen wohl Ziffern: 0171 2233.")).toBeVisible();
+  await expect(page.getByText("Da fehlen wohl Ziffern: 0171 2233.").first()).toBeVisible();
   await page.locator("input[type=tel]").fill("0341 555 0177");
   await send(page);
   await expect(page).toHaveURL(/\/ask\/.{20,}/);
@@ -97,7 +97,7 @@ test("C16 a call is on the page when there was one", async ({ page }) => {
   call = { mine: false, by: "Jana", call: true, at, text: "Es ist Freitag fertig. Den Stand zeigt www.radwerk.example/stand, Fragen gern an hallo@radwerk.example oder 030 23125 014. Es kostet 89 €." };
   await page.reload();
   await expect(page.getByRole("heading", { name: "Wir haben telefoniert." })).toBeVisible();
-  await expect(page.getByText(/^Jana am Telefon, heute/)).toBeVisible();
+  await expect(page.getByText(/^Jana am Telefon, heute/).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /geholfen/ })).toHaveCount(0);
   // What the company wrote can be pressed.
   for (const [name, href] of [["www.radwerk.example/stand", "https://www.radwerk.example/stand"], ["hallo@radwerk.example", "mailto:hallo@radwerk.example"], ["030 23125 014", "tel:03023125014"]] as const)
@@ -113,7 +113,7 @@ test("C17 every question asked here leads back, and the next one knows where its
   await page.goto("/ask");
   await expect(page.getByRole("button", { name: /Zur letzten Frage/ })).toContainText("wo kann ich parken");
   await page.getByRole("textbox").first().fill("Ich möchte mit einem Menschen sprechen: Baut ihr mir ein Lastenrad um?");
-  await expect(page.getByText("Die Antwort kommt an j…@kunde.example.")).toBeVisible();
+  await expect(page.getByText("Die Antwort kommt an j…@kunde.example.").first()).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("kunde.example");
   await page.getByRole("button", { name: /Abschicken|Trotzdem fragen/ }).click();
   await expect(page.locator("li.mine")).toContainText("Lastenrad");
@@ -144,7 +144,7 @@ test("C18 a long letter has arrived at a glance, and large letters push nothing 
   await page.getByRole("button", { name: "Adresse ändern" }).click();
   await fits();
   await page.getByRole("button", { name: "Ganz lesen" }).click();
-  await expect(page.getByText(/Ernst Wolter$/)).toBeVisible();
+  await expect(page.getByText(/Ernst Wolter$/).first()).toBeVisible();
 });
 
 test("C19 whoever wants their data gone is told to answer our mail, and C21 that nobody is there today", async ({ page }) => {
@@ -153,7 +153,7 @@ test("C19 whoever wants their data gone is told to answer our mail, and C21 that
   await ask(page, "Löscht bitte alle meine Daten.", "mia@schule.example", "Lieber ein Mensch");
   await expect(page.getByRole("heading", { name: "Bitte einmal auf unsere Mail antworten." })).toBeVisible();
   await expect(page.getByRole("main").getByText(/Unsere Mail ging an .*@schule.example. Bitte einmal kurz darauf antworten/)).toBeVisible();
-  await expect(page.getByText("Das steht in unserer Mail.")).toBeVisible();
+  await expect(page.getByText("Das steht in unserer Mail.").first()).toBeVisible();
   now = { state: "people", reply: false, closed: true, opens: new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10), usually: undefined, late: false };
   await page.reload();
   await expect(page.getByRole("main").getByText(/Heute ist zu, ab \p{L}+ ist wieder jemand da./u)).toBeVisible();

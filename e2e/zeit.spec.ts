@@ -72,7 +72,7 @@ test("T35 what a supplier says on the phone needs no answer, and whoever asks fo
   await page.getByRole("button", { name: "Anruf notieren" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("textbox", { name: "Worum geht es?" }).fill("Bremsbeläge kommen eine Woche später.");
-  await sheet.getByRole("textbox", { name: "Name" }).fill("Großhandel Meyer");
+  await sheet.getByRole("combobox", { name: "Name" }).fill("Großhandel Meyer");
   await sheet.getByRole("button", { name: /Notieren|Merken|Schreib/ }).click();
   await expect(page.getByText("Beiseitegelegt: Keine Frage, sondern eine Neuigkeit")).toBeVisible({ timeout: 15_000 });
   await page.goto("/");

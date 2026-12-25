@@ -38,8 +38,8 @@ test("handing over a file holds together", async ({ page }) => {
 test("writing to someone who did not ask holds together", async ({ page }) => {
   const open = async (p: Page) => {
     await p.getByRole("button", { name: "Nachricht schreiben" }).click();
-    await p.getByRole("textbox", { name: "Name oder Mailadresse" }).fill("ha");
-    await p.getByRole("button", { name: /Paul Hartmann/ }).waitFor();
+    await p.getByRole("combobox", { name: "Name oder Mailadresse" }).fill("ha");
+    await p.getByRole("option", { name: /Paul Hartmann/ }).waitFor();
   };
   expect(await audit(page, { name: "Write first", path: "/requests" }, { scope: "[role=dialog]", lang: "de", open })).toEqual([]);
 });

@@ -163,7 +163,7 @@ test("T10 a call is noted, and the answer is prepared like any other", async ({ 
   await page.getByRole("button", { name: "Anruf notieren" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("textbox", { name: "Worum geht es?" }).fill("Was kostet eine Durchsicht für mein Rennrad?");
-  await sheet.getByRole("textbox", { name: "Name" }).fill("Uwe Falk");
+  await sheet.getByRole("combobox", { name: "Name" }).fill("Uwe Falk");
   await sheet.getByRole("textbox", { name: "Telefon" }).fill("0341 555 201");
   await sheet.getByRole("button", { name: /Notieren|Merken|Schreib/ }).click();
   await expect(page).toHaveURL(/requests\/\d+/);
@@ -172,8 +172,8 @@ test("T10 a call is noted, and the answer is prepared like any other", async ({ 
   // Someone we know stands there once, with what is still open.
   await page.goto("/requests");
   await page.getByRole("button", { name: "Anruf notieren" }).click();
-  await sheet.getByRole("textbox", { name: "Name" }).fill("Krüg");
-  await sheet.getByRole("button", { name: /Sabine Krüger/ }).click();
+  await sheet.getByRole("combobox", { name: "Name" }).fill("Krüg");
+  await sheet.getByRole("option", { name: /Sabine Krüger/ }).click();
   await expect(sheet.getByText(/Mit Sabine ist noch etwas offen/)).toBeVisible();
   await sheet.getByRole("link", { name: "Dann sag es mir dort" }).click();
   await expect(page.getByRole("heading", { name: "Sabine Krüger" })).toBeVisible();
@@ -249,11 +249,11 @@ test("T14 a customer who did not ask hears something: one sentence is enough", a
   await page.getByRole("button", { name: "Nachricht schreiben" }).click();
   const sheet = page.getByRole("dialog");
   // Someone we know, with something still open: it says so.
-  await sheet.getByRole("textbox", { name: "Name oder Mailadresse" }).fill("Hartmann");
-  await sheet.getByRole("button", { name: /Paul Hartmann/ }).click();
+  await sheet.getByRole("combobox", { name: "Name oder Mailadresse" }).fill("Hartmann");
+  await sheet.getByRole("option", { name: /Paul Hartmann/ }).click();
   await expect(sheet.getByText(/Mit Paul ist noch etwas offen/)).toBeVisible();
   await sheet.getByRole("button", { name: "Jemand anderes" }).click();
-  await sheet.getByRole("textbox", { name: "Name oder Mailadresse" }).fill("mara.klein@mail.example");
+  await sheet.getByRole("combobox", { name: "Name oder Mailadresse" }).fill("mara.klein@mail.example");
   await sheet.getByRole("textbox", { name: "Wie heißt der Mensch dort?" }).fill("Mara Klein");
   await sheet.getByRole("textbox", { name: "Was soll darin stehen?" }).fill("Dein Rad ist fertig, abholen geht heute bis 18 Uhr.");
   await sheet.getByRole("button", { name: "Schreib die Nachricht" }).click();
@@ -514,7 +514,7 @@ test("T24 a call half written down is still there after Escape and a reload", as
   await sheet.getByRole("button", { name: "Weiterschreiben" }).click();
   await expect(sheet.getByRole("textbox", { name: "Worum geht es?" })).toHaveValue(/Rennrad in 56/);
   // Who is known by the whole name is taken, visibly, and what is open with them is offered.
-  await sheet.getByRole("textbox", { name: "Name" }).fill("sabine krüger");
+  await sheet.getByRole("combobox", { name: "Name" }).fill("sabine krüger");
   await sheet.getByRole("textbox", { name: "Telefon" }).or(sheet.getByRole("button", { name: "Jemand anderes" })).first().focus();
   await expect(sheet.getByRole("button", { name: "Jemand anderes" })).toBeVisible();
   await expect(sheet.getByText(/Mit Sabine ist noch etwas offen/)).toBeVisible();
@@ -601,18 +601,6 @@ test("T28 what stands nowhere leaves only on the word of whoever sends it, and n
   await long.getByRole("button", { name: "Weiterlesen" }).click();
   await expect(long.getByRole("button", { name: "Halten wir, senden" })).toBeVisible();
   await expect(long.getByText(/^Viele Grüße/)).toBeInViewport();
-});
-
-test("T29 topics: first what wants a yes, and how many it takes until it asks", async ({ page }) => {
-  await page.goto("/topics");
-  const group = (name: string) => page.locator("section", { has: page.getByRole("heading", { name }) });
-  await expect(group("Hier zeige ich dir jede Antwort vorher").getByRole("link", { name: /Bezahlen im Shop/ })).toContainText(/noch \d+, dann frage ich dich/);
-  await group("Darf ich das allein?").getByRole("link", { name: /Werkstatt/ }).click();
-  await expect(page.getByRole("heading", { name: "Darf ich das allein?" })).toBeVisible();
-  // Not yet: that is heard, and it does not ask right back.
-  await page.getByRole("button", { name: "Zeig mir weiter jede" }).click();
-  await expect(page.getByText("Hier zeige ich dir jede Antwort vorher.")).toBeVisible();
-  await expect(page.getByText(/Gehen (noch )?\d+ Antworten .*unverändert raus, frage ich dich/)).toBeVisible();
 });
 
 test("T30 a tone is taken with one tap and taken back with one, and what one is typing beside it stays", async ({ page }) => {

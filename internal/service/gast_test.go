@@ -106,8 +106,8 @@ func TestClosedTodayIsSaid(t *testing.T) {
 			in := store.Time(d.Add(-2 * time.Hour))
 			r, err := w.s.DB.Insert(w.ctx, "request", store.Set{"customer": 1, "channel": "mail", "state": "done", "at": in, "last_at": in, "token": secret()})
 			w.ok(err)
-			for dir, m := range map[string]string{"in": in, "out": store.Time(d)} {
-				_, err := w.s.DB.Insert(w.ctx, "message", store.Set{"request": r, "dir": dir, "author": "person", "state": "sent", "text": "x", "at": m, "files": []int64{}})
+			for _, m := range [][2]string{{"in", in}, {"out", store.Time(d)}} { // first asked, then answered
+				_, err := w.s.DB.Insert(w.ctx, "message", store.Set{"request": r, "dir": m[0], "author": "person", "state": "sent", "text": "x", "at": m[1], "files": []int64{}})
 				w.ok(err)
 			}
 		}
