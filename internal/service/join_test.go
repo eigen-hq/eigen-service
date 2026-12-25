@@ -2,6 +2,7 @@ package service
 
 import (
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,6 +10,8 @@ import (
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
+
+	"github.com/eigen-hq/eigen-service/internal/gate"
 )
 
 func TestTwoRequestsBecomeOne(t *testing.T) {
@@ -139,9 +142,13 @@ func TestTwoRequestsBecomeOne(t *testing.T) {
 	// Two matters after all: each is on its own again, and gets its own answer.
 	do[Request](w, "partRequests", map[string]any{"request": page.Request.ID})
 	w.idle()
-	for id, n := range map[int64]int{page.Request.ID: 1, mail.ID: 5} {
+	for id, n := range map[int64]int{page.Request.ID: 2, mail.ID: 5} {
 		x := do[Whole](w, "getRequest", map[string]any{"request": id})
-		if x.Request.ID != id || len(x.Messages) != n || n == 1 && (x.Request.State != You || len(x.Cards) != 1 || x.Request.WaitsSince != page.Request.WaitsSince) || n == 5 && x.Request.State != Waiting {
+		// What left while they were one is told, and the answer it writes now waits for someone.
+		if n == 2 && (x.Check == nil || !slices.ContainsFunc(x.Check.Holds, func(h gate.Reason) bool { return h.Code == "undone" }) || !strings.Contains(x.Messages[1].Text, "zu beidem")) {
+			t.Errorf("what left before: %+v", x)
+		}
+		if x.Request.ID != id || len(x.Messages) != n || n == 2 && (x.Request.State != You || len(x.Cards) != 1 || x.Request.WaitsSince != page.Request.WaitsSince) || n == 5 && x.Request.State != Waiting {
 			t.Errorf("parted: %+v", x)
 		}
 	}
@@ -185,5 +192,52 @@ func TestTwoRequestsBecomeOne(t *testing.T) {
 	w.idle()
 	if x := do[Whole](w, "getRequest", map[string]any{"request": r.ID}); x.Request.State != You || len(x.Cards) != 1 {
 		t.Errorf("not written on: %+v", x)
+	}
+}
+
+// What lies with a person outlives joining and parting, and nothing about it leaves alone.
+func TestJoiningSettlesNothing(t *testing.T) {
+	w := start(t)
+	ship := w.topic("Versand", shipping, true)
+	w.think = func(q thought) (string, any, string) {
+		switch {
+		case q.what == "sort":
+			return "answer", sorts(ship.ID), ""
+		case q.what != "write":
+			return "answer", Doubts{}, ""
+		case strings.Contains(q.text, "umbuchen") && !strings.Contains(q.text, "Still open"):
+			return "handOver", handIn{What: "Die Lieferung umbuchen", Found: "Sie will Freitag."}, ""
+		}
+		return "write", writeIn{Text: "Hallo Lena, ab 80 € ist der Versand kostenlos.", Topics: []int64{ship.ID}}, ""
+	}
+	w.mail("lena@kunde.example", "Lieferung", "Bitte umbuchen auf Freitag")
+	first := w.only()
+	if len(first.Cards) != 1 || first.Request.State != You {
+		t.Fatalf("no task: %+v", first)
+	}
+	w.mail("lena@kunde.example", "Versand", "Ab wann ist der Versand umsonst?")
+	var second Request
+	for _, r := range do[Requests](w, "findRequests", map[string]any{}).Requests {
+		if r.ID != first.Request.ID {
+			second = r
+		}
+	}
+	do[Topic](w, "trustTopic", map[string]any{"topic": ship.ID})
+	if left := do[Whole](w, "getRequest", map[string]any{"request": second.ID}).Messages; len(left) == 2 {
+		w.ok(w.s.deliver(w.ctx, sendJob{left[1].ID}))
+	} else {
+		t.Fatalf("not answered alone: %+v", left)
+	}
+	do[Request](w, "joinRequests", map[string]any{"request": second.ID, "with": first.Request.ID})
+	w.idle()
+	x := w.only()
+	if x.Request.State != You || len(x.Cards) != 1 || x.Check == nil || !slices.ContainsFunc(x.Check.Holds, func(h gate.Reason) bool { return h.Code == "undone" && strings.Contains(h.Says, "umbuchen") }) {
+		t.Fatalf("the task is gone: %+v", x)
+	}
+	do[Request](w, "partRequests", map[string]any{"request": second.ID})
+	w.idle()
+	x = do[Whole](w, "getRequest", map[string]any{"request": first.Request.ID})
+	if x.Request.State != You || len(x.Cards) != 1 || !strings.Contains(x.Cards[0].Why+x.Cards[0].Title, "umbuchen") {
+		t.Fatalf("the task is gone after parting: %+v", x)
 	}
 }

@@ -201,7 +201,7 @@ func TestItAnswersAlone(t *testing.T) {
 		case "write":
 			return "write", writeIn{Text: text, Topics: []int64{ship.ID}}, ""
 		case "second-look":
-			return "answer", Doubts{doubts}, ""
+			return "answer", Doubts{Statements: doubts}, ""
 		}
 		return "", nil, "?"
 	}
@@ -309,7 +309,7 @@ func TestATalkIsNotARelease(t *testing.T) {
 		case q.what == "sort":
 			return "answer", sorts(ship.ID), ""
 		case q.what != "write":
-			return "answer", map[string]any{"statements": []any{}}, ""
+			return "answer", Doubts{}, ""
 		case ask && !strings.Contains(q.text, "A colleague, only to you"):
 			return "ask", askIn{Question: "Stimmt das?", Why: "Ich bin unsicher."}, ""
 		}
@@ -489,7 +489,7 @@ func TestForgetting(t *testing.T) {
 	w.s.AI.URL = ""
 	w.mail("lena@kunde.example", "Versand", "Ab wann ist der Versand umsonst? Geheimnis.")
 	x := w.only()
-	do[Requests](w, "forgetCustomer", map[string]any{"customer": x.Customer.ID})
+	do[Forgotten](w, "forgetCustomer", map[string]any{"customer": x.Customer.ID})
 	if l := do[Requests](w, "findRequests", map[string]any{"text": "Geheimnis"}); len(l.Requests) != 0 {
 		t.Fatal(l)
 	}
@@ -519,7 +519,7 @@ func TestForgettingReachesTheTalks(t *testing.T) {
 	turn(talk, "assistant", "Sie fragt nach dem Versand, ihre Nummer ist 0171 2345678.")
 	turn(talk, "user", "Und Lena Bergerhoff?")
 	turn(talk, "assistant", "Von ihr ist nichts da.")
-	do[Requests](w, "forgetCustomer", map[string]any{"customer": a.Customer.ID})
+	do[Forgotten](w, "forgetCustomer", map[string]any{"customer": a.Customer.ID})
 	left, err := store.All[string](w.ctx, w.s.DB, `SELECT body FROM kit_turn ORDER BY id`)
 	w.ok(err)
 	if len(left) != 2 || !strings.Contains(left[0], "Bergerhoff") {
@@ -539,7 +539,7 @@ func TestForgettingReachesTheTalks(t *testing.T) {
 	turn(talk, "user", "Was will Max Kern?")
 	id, err := store.One[int64](w.ctx, w.s.DB, `SELECT id FROM customer WHERE email='max@kunde.example'`)
 	w.ok(err)
-	do[Requests](w, "forgetCustomer", map[string]any{"customer": id})
+	do[Forgotten](w, "forgetCustomer", map[string]any{"customer": id})
 	if n, err := store.One[int](w.ctx, w.s.DB, `SELECT count(*) FROM kit_turn WHERE body LIKE '%Max Kern%'`); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}

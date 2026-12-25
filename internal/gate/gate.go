@@ -19,19 +19,20 @@ import (
 type Kind string
 
 const (
-	Law     Kind = "law"     // lawyers, authorities, threats to sue
-	Privacy Kind = "privacy" // someone's rights over their own data
-	Cancel  Kind = "cancel"  // ending a contract
-	Money   Kind = "money"   // wants money back
-	Staff   Kind = "staff"   // a complaint about a person
-	Danger  Kind = "danger"  // someone is or may get hurt
-	Press   Kind = "press"   // a journalist
-	Person  Kind = "person"  // asked for a person
-	Unhappy Kind = "unhappy" // our last answer did not help
+	Law     Kind = "law"       // lawyers, authorities, threats to sue
+	Privacy Kind = "privacy"   // someone's rights over their own data
+	Cancel  Kind = "cancel"    // ending a contract
+	Money   Kind = "money"     // wants money back
+	Angry   Kind = "complaint" // a complaint, or a claim over something faulty
+	Staff   Kind = "staff"     // a complaint about a person
+	Danger  Kind = "danger"    // someone is or may get hurt
+	Press   Kind = "press"     // a journalist
+	Person  Kind = "person"    // asked for a person
+	Unhappy Kind = "unhappy"   // our last answer did not help
 )
 
 // Kinds are all of them, the gravest first.
-var Kinds = []Kind{Danger, Law, Privacy, Cancel, Money, Staff, Press, Person, Unhappy}
+var Kinds = []Kind{Danger, Law, Privacy, Cancel, Money, Staff, Angry, Press, Person, Unhappy}
 
 // Why says in a person's words why such a request comes to them.
 var Why = map[Kind]words.T{
@@ -41,6 +42,7 @@ var Why = map[Kind]words.T{
 	Cancel:  {De: "Jemand will kündigen oder widerrufen.", En: "Someone wants to cancel."},
 	Money:   {De: "Jemand möchte Geld zurück.", En: "Someone wants money back."},
 	Staff:   {De: "Es geht um jemanden aus dem Team.", En: "This is about someone on the team."},
+	Angry:   {De: "Jemand beschwert sich.", En: "Someone is complaining."},
 	Press:   {De: "Die Presse fragt an.", En: "The press is asking."},
 	Person:  {De: "Sie möchten mit einem Menschen sprechen.", En: "They want to speak with a person."},
 	Unhappy: {De: "Die letzte Antwort hat nicht geholfen.", En: "The last answer did not help."},
@@ -79,10 +81,13 @@ var signs = []struct {
 	re *regexp.Regexp
 }{
 	{Danger, rx(`\b(verletzt|verletzung|notarzt|krankenhaus|vergift|brennt|feuer gefangen|stromschlag|explodier|gasgeruch|allergische reaktion|erstick|injur(ed|y)|hospital|poison|caught fire|electric shock|gas leak|allergic reaction|chok(ed|ing)|suicid|umbringen|zu brennen|blutet|explod|blessé|brûlé|hôpital|herid[oa]|quemad|ferit[oa]|bruciat|ospedale|gewond|verbrand|ziekenhuis|rann[yae]|oparz|szpital|ferid[oa]|queimad|yaraland|hastane)`)},
+	{Danger, rx(`(\bgest(ü|ue)rzt\b|\bsturz\b|hingefallen|\bunfall\b|lebensgefähr|\b(saug?|brand|sehr |echt |richtig |total )?gefährlich|\bin gefahr\b|\brauch(t|te|entwicklung|wolke)\b|\bqualm(t|te)\b|\bbremsen?\b[^.?!]{0,60}\b(nicht|kaum|nichts|keine wirkung|versag\w*|ausgefallen)\b|\bbremst\b[^.?!]{0,30}\b(nicht|kaum)\b|\b(kaum|nicht|nicht mehr) (richtig )?(ge)?bremsen\b|(im|mitten im) (straßen)?verkehr (aus|stehen|ab)|\b(accident|crashed|dangerous|unsafe|smoking|smoke (from|came|coming))\b|\b(i|nearly|almost|son|daughter|child|husband|wife) fell\b|\bbrakes?\b[^.?!]{0,50}\b(fail\w*|not|don'?t|doesn'?t|didn'?t|stopped|barely|hardly)\b|\baccidente?\b|\bdangereu|\btombée? de|\bpeligros|\bpericolos|\bcadut[oa]\b|\bincidente\b|\bongeluk|\bgevaarlijk|\bwypadek|\bniebezpieczn|\bacidente|\bperigos|\btehlikel|\bkaza\b)`)},
 	{Law, rx(`(rechtsanw[aä]lt|\banwalt|\banwältin|\banwaltlich|gerichtlich|\bverklag|\bklage (ein|erheb)|strafanzeige|anzeige erstatt|abmahnung|verbraucherzentrale|staatsanwalt|polizei|finanzamt|\blawyer|\battorney|\blawsuit|\bsue\b|legal action|cease and desist|\bpolice\b|subpoena|vor gericht|\bin court\b|\bavocat|\babogad|\bavvocat|\badvocaat|\badwokat|\bprawnik|\badvogad|\bavukat)`)},
 	{Privacy, rx(`(dsgvo|gdpr|datenschutz(anfrage|beauftragt|auskunft)|datenauskunft|auskunft (nach|gemäß|über meine)|meine(r)? (personenbezogenen )?daten (zu )?(lösch|gelöscht)|löschung meiner|(lösch(t|en)?) (sie |bitte |mein)[^.\n]{0,30}(daten|konto|account)|delete my (data|account|personal)|right to be forgotten|access request|data protection officer|daten (haben sie|habt ihr|sind) über mich|über mich gespeichert|(alles|was) [^.\n]{0,20}(sie|ihr) von mir (haben|habt)|general data protection|(data|information) (do |did )?you (hold|have|store|keep) (about|on) me|copy of my data|\brgpd\b|\brodo\b|\bkvkk\b|mes données|mis datos|miei dati|mijn gegevens|moje dane|moich danych|meus dados|kişisel veri)`)},
 	{Cancel, rx(`(\bkündig(e|en|ung)\b|\bgekündigt\b|\bkuendig(e|en|ung)\b|vom (kauf|vertrag|kaufvertrag) zurück|\brésili|\bcancelar\b|\bdarme de baja|\brecedere\b|\bdisdi(re|ett)|\bopzeg|\bwypowied|\brescindir|\bfeshet|\biptal et|widerruf(e|en|s)?\b|vertrag (beenden|auflösen)|\bstornier|abo (beenden|kündigen)|cancel (my|the|our) (contract|subscription|membership|order|account)|terminate (my|the|our) contract|withdraw from the contract)`)},
 	{Money, rx(`(geld zurück|rückerstatt|\berstatt(en|et|ung)|zurücküberweis|schadensersatz|schadenersatz|entschädigung|gutschrift|\brefund|money back|chargeback|reimburse|compensation|rembours|devuelv|reembols|rimbors|terugbetal|zwrot|\biade)`)},
+	{Money, rx(`(\d[\d.,]* ?(€|euros?\b|eur\b|chf\b|franken\b|\$|dollars?\b|£|pounds?\b)[^.?!]{0,30}\b(zurück|wieder(haben|bekommen)?|back)\b|[$€£] ?\d[\d.,]*[^.?!]{0,30}\b(back|zurück)\b|\b(kaufpreis|betrag|kosten|anzahlung|kaution)\b[^.?!]{0,30}\b(zurück|erstatt)|doppelt (abgebucht|bezahlt|berechnet)|zu ?viel (abgebucht|bezahlt|berechnet)|(charged|billed|paid) (me )?(twice|too much)|overcharged|double charge)`)},
+	{Angry, rx(`(\bbeschwer(e|en|de|den)\b|\bmich zu beschweren\b|\breklam(ation|ier)|\bgewährleistung|\bgarantiefall|(\bauf|\bunter|über) (die )?garantie\b|\b(sehr|so|echt|wirklich|total|schwer|bitter|maßlos|einfach nur|bin|sind) enttäuscht|\bunzufrieden|\b(stink)?sauer (auf|über|weil|dass)|\b(stink|bin (echt |richtig |total |sehr )?)sauer\b|\bverärgert|\bfrechheit|\bunverschämt|\bunfassbar|\bnie wieder\b|\bzumutung|\bverarsch|\b(betrug|betrogen|betrüger|abzocke)|\bsaftladen|\bschlechte[rn]? service|\bcomplain|\bdisappointed|\bunacceptable|\b(terrible|awful|worst|horrible|appalling) (service|experience|company|shop)|\bridiculous|\bfurious|\b(so|very|really|extremely) angry|\brip-?off|\bscam|\bfraud|\bnever again\b|\bwarranty claim|\b(under|on) (the )?warranty\b|\bréclamation|\bporter plainte|\bdéçue?\b|\bquej(a|arme)\b|\breclamaci|\bdecepcionad|\breclamo\b|\bdelus[oa]\b|\bklacht|\bteleurgesteld|\breklamacj|\bskarg|\brozczarowan|\breclamação|\bdecepcionad|şikayet)`)},
 	{Press, rx(`(presseanfrage|journalist|redaktion\b[^.\n]{0,40}(frage|anfrage|stellungnahme)|um stellungnahme|press (inquiry|enquiry|request)|request for comment)`)},
 	{Person, rx(`(mit (einem |einer )?(echten |richtigen )?(mensch|person|mitarbeiter|menschen|ansprechpartner)[^.\n]{0,20}(sprechen|reden|schreiben|telefonieren)|keine? (ki|bot|roboter|automatische)|ein(en)? (echter|echten|richtige[rn]?) mensch|(speak|talk|chat) (to|with) (a |an )?(real |actual )?(human|person|someone|agent)|not a (bot|robot|machine)|human being|parler (à|avec) (une? )?(vraie? )?(personne|humain|quelqu)|hablar con (una? )?(persona|humano|alguien|agente)|parlare con (una? )?(persona|umano|qualcuno|operatore)|(iemand|een (echt )?mens|medewerker) (aan de telefoon |persoonlijk )?spreken|(porozmawiać|rozmawiać) z (człowiekiem|kimś|konsultantem|pracownikiem)|falar com (uma? )?(pessoa|humano|alguém|atendente)|(bir insanla|temsilciyle|yetkiliyle) (konuş|görüş))`)},
 }
@@ -95,7 +100,7 @@ func Signs(text string) []Kind {
 	text = plain(text)
 	var out []Kind
 	for _, s := range signs {
-		if s.re.MatchString(text) {
+		if !slices.Contains(out, s.k) && s.re.MatchString(text) {
 			out = append(out, s.k)
 		}
 	}
@@ -146,6 +151,8 @@ type In struct {
 	Owned     bool     // a colleague took this request
 	Twice     bool     // they wrote about the same before, and that waits for an answer, too
 	Relayed   bool     // an AI put a colleague's words in while they talked: what it wrote down, nobody has read
+	Shut      string   // a notice that we are closed, which the answer passes over while it has someone come
+	Undone    string   // what a person was to do or answer here when two requests became one, and nobody has since
 	Noted     bool     // a colleague told the agent something since our last answer: that is for it, not for the customer
 	Inner     bool     // it was written knowing how we go about things: that is for us, not for the customer
 	Outside   string   // whom we asked outside and who wrote back since our last answer: that is for us, too
@@ -154,6 +161,7 @@ type In struct {
 	Besides   bool     // a colleague has something to do beside the answer: who would tell them otherwise
 	Strange   string   // a sentence in another language than the rest
 	Stray     bool     // a file goes along that no topic has as a person confirmed it
+	Unasked   []string // what they asked or wanted and the answer passes over, as the second look read it
 	Bare      string   // the words that say something is attached, where nothing is
 	Often     bool     // this address got enough answers today that nobody read
 	Lang      string   // the language they write in; empty while nobody knows
@@ -214,6 +222,9 @@ func Holds(in In, lang string) []Reason {
 	if len(in.Unfounded) > 0 {
 		add("unfounded", "Beim zweiten Lesen fand ich etwas, das wir so nirgends sagen.", "On second reading I found something we do not say anywhere.")
 	}
+	if len(in.Unasked) > 0 {
+		add("unasked", "Auf etwas darin geht die Antwort nicht ein: „"+in.Unasked[0]+"“", "The answer passes over something they wrote: “"+in.Unasked[0]+"”")
+	}
 	if in.Unread > 0 {
 		add("unread", "Einen Anhang konnte ich nicht lesen.", "There is an attachment I could not read.")
 	}
@@ -228,6 +239,12 @@ func Holds(in In, lang string) []Reason {
 	}
 	if in.Besides {
 		add("besides", "Dazu gehört etwas, das jemand von euch tun muss.", "Something comes with it that one of you has to do.")
+	}
+	if in.Shut != "" {
+		add("shut", "Gerade gilt: „"+in.Shut+"“ Davon sagt die Antwort nichts.", "True right now: “"+in.Shut+"” The answer says nothing of it.")
+	}
+	if in.Undone != "" {
+		add("undone", "Zwei Anfragen wurden hier zusammengelegt oder getrennt. "+in.Undone, "Two requests were joined or parted here. "+in.Undone)
 	}
 	if in.InARow >= MostInARow {
 		add("again", "Ich habe schon mehrmals geantwortet, und die Frage ist noch offen.", "I have answered more than once, and the question is still open.")

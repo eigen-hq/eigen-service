@@ -95,6 +95,7 @@ type Request struct {
 	LastAt     string      `json:"lastAt" db:"last_at"`
 	AnsweredAt string      `json:"answeredAt,omitempty" db:"answered_at"`
 	DoneAt     string      `json:"doneAt,omitempty" db:"done_at"`
+	Found      string      `json:"found,omitempty" jsonschema:"looked for by words: the line they stand in"`
 }
 
 const requests = `SELECT r.id, r.customer, c.name, c.email, c.phone, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds,

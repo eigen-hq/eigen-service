@@ -133,8 +133,11 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 			if same[c.ID], err = s.list(ctx, `WHERE r.id IN (SELECT value FROM json_each(?)) AND r.waits_since<>'' ORDER BY r.id`, string(l)); err != nil {
 				return out, err
 			}
-		} else if same[c.ID], err = s.list(ctx, `WHERE r.topic=? AND r.waits_since<>'' AND r.at>=? AND r.kinds='[]' ORDER BY r.id`, in.Topic, in.Since); err != nil {
+		} else if same[c.ID], err = s.list(ctx, `WHERE r.topic=? AND r.waits_since<>'' AND r.at>=? AND r.kinds='[]' AND r.wave>=? ORDER BY r.id`, in.Topic, in.Since, in.Wave); err != nil {
 			return out, err
+		}
+		if len(same[c.ID]) < crowd { // one alone is answered like anyone
+			delete(same, c.ID)
 		}
 		for _, r := range same[c.ID] {
 			along[r.ID] = true
@@ -153,7 +156,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		}
 		d := Decision{Card: c, Same: same[c.ID]}
 		if len(d.Same) > 0 {
-			d.Hello = s.greets(d.Same[0])
+			d.Hello = s.greets(ctx, d.Same[0])
 		}
 		var id int64
 		switch k, n := split(c.Ref); k {

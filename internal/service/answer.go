@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -50,8 +51,9 @@ type Answer struct {
 	Before     string `json:"before,omitempty" jsonschema:"what a colleague should know or look at before this answer leaves; the customer never sees it"`
 	Besides    string `json:"besides,omitempty" jsonschema:"what a colleague has to do beside this answer; the customer never sees it, and it stays on the list until it is done"`
 	// Doubts are what the second look did not find anywhere.
-	Doubts []string `json:"doubts,omitempty" jsonschema:"what the second look found nowhere; leave it as it is"`
-	Inner  bool     `json:"inner,omitempty" jsonschema:"the agent wrote it knowing how we go about things; leave it as it is"`
+	Doubts  []string `json:"doubts,omitempty" jsonschema:"what the second look found nowhere; leave it as it is"`
+	Unasked []string `json:"unasked,omitempty" jsonschema:"what the second look says it passes over; leave it as it is"`
+	Inner   bool     `json:"inner,omitempty" jsonschema:"the agent wrote it knowing how we go about things; leave it as it is"`
 }
 
 // Sent is what became of an answer.
@@ -176,7 +178,7 @@ func (s *Service) sources(ctx context.Context, r Request, ms []Message, topics [
 		return nil, err
 	}
 	for _, n := range ns {
-		out = append(out, proof.Source{Ref: "notice/" + itoa(n.ID), Name: words.T{De: "Gerade gilt", En: "True right now"}.In(who.From(ctx).Lang), Text: n.Text + "\n" + n.Starts + "\n" + n.Ends})
+		out = append(out, proof.Source{Ref: "notice/" + itoa(n.ID), Name: words.T{De: "Gerade gilt", En: "True right now"}.In(who.From(ctx).Lang), Text: n.Text + "\n" + n.begun(s) + "\n" + n.Ends})
 	}
 	for _, m := range ms {
 		x := proof.Source{Ref: "message/" + itoa(m.ID), Name: m.ByName, Text: m.Subject + "\n" + m.Text}
@@ -227,7 +229,10 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		return nil, err
 	}
 	facts := s.calendar(a, proof.Check(a.Text, src))
-	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: facts, Owned: r.Owner != "", Unfounded: a.Doubts, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner}
+	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: facts, Owned: r.Owner != "", Unfounded: a.Doubts, Unasked: a.Unasked, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner}
+	if in.Shut, err = s.passedOver(ctx, a.Text, facts); err != nil {
+		return nil, err
+	}
 	var ts []Topic
 	if t, err := s.topic(ctx, r.Topic); err == nil {
 		in.Topic, in.Released, in.Alone, ts = true, t.Released, t.Alone, append(ts, t)
@@ -251,9 +256,11 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		case m.Dir == "out" && m.Author == "agent":
 			in.InARow++
 		case m.Dir == "out":
-			in.InARow, in.Noted, in.Outside = 0, false, ""
+			in.InARow, in.Noted, in.Outside, in.Undone = 0, false, "", ""
 		case m.Dir == "note" && m.Author == "person":
-			in.InARow, in.Noted = 0, true
+			in.InARow, in.Noted, in.Undone = 0, true, ""
+		case m.Via == undone:
+			in.Undone = first(m.Text, 200)
 		case m.Dir == told:
 			in.Outside = m.whom()
 		case m.Dir == "in":
@@ -499,10 +506,11 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 		out.Holds = append(out.Holds, gate.Reason{Code: "asked", Says: words.T{De: "Du wolltest es vorher sehen.", En: "You wanted to see it first."}.In(me.Lang)})
 	}
 	if len(out.Holds) == 0 {
-		if a.Doubts, err = s.secondLook(ctx, r, ms, a); err != nil {
+		d, err := s.secondLook(ctx, r, ms, a)
+		if err != nil {
 			return out, err
 		}
-		if len(a.Doubts) > 0 {
+		if a.Doubts, a.Unasked = d.Statements, d.Unasked; len(a.Doubts)+len(a.Unasked) > 0 {
 			if c, err = s.checkIn(ctx, r, ms, a); err != nil {
 				return out, err
 			}
@@ -545,7 +553,7 @@ func rank(r Request) int {
 		switch k {
 		case gate.Danger:
 			n += 60
-		case gate.Law, gate.Unhappy, gate.Person:
+		case gate.Law, gate.Unhappy, gate.Person, gate.Angry:
 			n += 15
 		default:
 			n += 5
@@ -1051,6 +1059,7 @@ type ManyIn struct {
 	Requests []int64 `json:"requests,omitempty" jsonschema:"the requests' numbers"`
 	Topic    int64   `json:"topic,omitempty" jsonschema:"in place of numbers: everyone who waits for an answer on this topic"`
 	Since    string  `json:"since,omitempty" jsonschema:"with topic: only those who wrote since then"`
+	Wave     bool    `json:"wave,omitempty" jsonschema:"with topic: only those who write because of what makes many write right now"`
 	Text     string  `json:"text" jsonschema:"what everyone reads, after a greeting with their name, which is added"`
 	Done     bool    `json:"done,omitempty" jsonschema:"their requests are settled with it"`
 }
@@ -1063,8 +1072,14 @@ type ManyOut struct {
 
 var hello = map[string]string{"de": "Hallo", "en": "Hello", "fr": "Bonjour", "es": "Hola", "it": "Buongiorno", "nl": "Hallo", "pl": "Dzień dobry", "pt": "Olá", "tr": "Merhaba"}
 
+// byFirst: a company that says du, or says so, calls people by their first name.
+var byFirst = regexp.MustCompile(`(?i)\b(du|duzen|vornamen?|first names?)\b`)
+
+// titleOf: "Familie Krüger" and "Dr. Krüger" have no first name.
+var titleOf = regexp.MustCompile(`(?i)^(familie|family|firma|frau|herr|mrs?|ms|dr|prof)\b`)
+
 // greets is how a message to one of many begins.
-func (s *Service) greets(r Request) string {
+func (s *Service) greets(ctx context.Context, r Request) string {
 	h := hello[r.Lang]
 	if h == "" {
 		h = hello[s.Lang()]
@@ -1072,6 +1087,9 @@ func (s *Service) greets(r Request) string {
 	name := r.Name
 	if strings.Contains(name, "@") {
 		name = ""
+	}
+	if v, err := s.house(ctx); err == nil && byFirst.MatchString(v.Voice) && !titleOf.MatchString(name) {
+		name, _, _ = strings.Cut(name, " ")
 	}
 	return strings.TrimSpace(h+" "+name) + ","
 }
@@ -1081,7 +1099,7 @@ func (s *Service) many(ctx context.Context, in ManyIn) ([]int64, error) {
 	if in.Topic == 0 {
 		return in.Requests, nil
 	}
-	return store.All[int64](ctx, s.DB, `SELECT id FROM request WHERE topic=? AND waits_since<>'' AND at>=? AND kinds='[]' ORDER BY id`, in.Topic, in.Since)
+	return store.All[int64](ctx, s.DB, `SELECT id FROM request WHERE topic=? AND waits_since<>'' AND at>=? AND kinds='[]' AND wave>=? ORDER BY id`, in.Topic, in.Since, in.Wave)
 }
 
 func (s *Service) answerMany(ctx context.Context, in ManyIn) (ManyOut, error) {
@@ -1098,7 +1116,7 @@ func (s *Service) answerMany(ctx context.Context, in ManyIn) (ManyOut, error) {
 		if err != nil {
 			return out, err
 		}
-		x, err := s.send(ctx, Answer{Request: id, Text: s.greets(r) + "\n\n" + strings.TrimSpace(in.Text)}, false)
+		x, err := s.send(ctx, Answer{Request: id, Text: s.greets(ctx, r) + "\n\n" + strings.TrimSpace(in.Text)}, false)
 		if err != nil {
 			out.Left = append(out.Left, r.Name+": "+fault.Of(err).Say(who.From(ctx).Lang).Error)
 			continue

@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/files"
@@ -26,14 +28,18 @@ func (s *Service) privacyOps() {
 		About: "Collects everything held here about a customer in one readable file: contact, the note about them, every message and file name. For someone who asks which data we have about them (GDPR, article 15). Send the file along with the answer (files)."},
 		s.collectCustomer)
 	op.Add(s.R, op.Op{Name: "forgetCustomer", Kind: op.Final, Title: words.T{De: "Alles über jemanden gelöscht", En: "Deleted all about someone"},
-		About: "Deletes a customer with everything they wrote and every answer, for good, also from the log. For someone who asks for it by law. The mail in the mailbox itself stays."},
+		About: "Deletes a customer with everything they wrote and every answer, for good, also from the log. For someone who asks for it by law. An answer to them that is on its way goes out first. The mail in the mailbox itself stays."},
 		s.forgetCustomer,
 		op.Card(func(ctx context.Context, in customerIn) (string, string) {
 			c, err := s.customer(ctx, in.Customer)
 			if err != nil {
 				return "", ""
 			}
-			return words.T{De: "Alles über " + c.Called() + " löschen", En: "Delete everything about " + c.Called()}.In(who.From(ctx).Lang), "customer/" + itoa(c.ID)
+			n, err := s.held1(ctx, c.ID)
+			if err != nil {
+				return "", ""
+			}
+			return words.T{De: "Alles über " + c.Called() + " für immer löschen: " + n.In("de"), En: "Delete everything about " + c.Called() + " for good: " + n.In("en")}.In(who.From(ctx).Lang), "customer/" + itoa(c.ID)
 		}))
 	op.Add(s.R, op.Op{Name: "countOld", Kind: op.Read, Title: words.T{De: "Alte Anfragen gezählt", En: "Counted old requests"},
 		About: "How many settled requests forgetAfter would delete right away. Look here before setting it."},
@@ -107,21 +113,69 @@ func (s *Service) forgetOld(ctx context.Context) error {
 	}
 }
 
-func (s *Service) forgetCustomer(ctx context.Context, in customerIn) (Requests, error) {
+// Forgotten is what went.
+type Forgotten struct {
+	Requests int `json:"requests"`
+	Messages int `json:"messages"`
+}
+
+func (f Forgotten) In(lang string) string {
+	n := func(n int, one, many string) string {
+		if n == 1 {
+			return one
+		}
+		return strconv.Itoa(n) + " " + many
+	}
+	return words.T{De: n(f.Requests, "eine Anfrage", "Anfragen") + " mit " + n(f.Messages, "einer Nachricht", "Nachrichten"), En: n(f.Requests, "one request", "requests") + " with " + n(f.Messages, "one message", "messages")}.In(lang)
+}
+
+// held1 is how much there is of one customer.
+func (s *Service) held1(ctx context.Context, customer int64) (Forgotten, error) {
+	return store.One[Forgotten](ctx, s.DB, `SELECT (SELECT count(*) FROM request WHERE customer=?1 AND joined=0) AS requests, (SELECT count(*) FROM message m JOIN request r ON r.id=m.request WHERE r.customer=?1) AS messages`, customer)
+}
+
+func (s *Service) forgetCustomer(ctx context.Context, in customerIn) (Forgotten, error) {
 	c, err := s.customer(ctx, in.Customer)
 	if err != nil {
-		return Requests{}, err
+		return Forgotten{}, err
 	}
 	rs, err := s.list(ctx, `WHERE r.customer=?`, c.ID)
 	if err != nil {
-		return Requests{}, err
+		return Forgotten{}, err
+	}
+	// "We have deleted it all" is mostly still on its way when somebody presses this.
+	leaving, err := store.All[int64](ctx, s.DB, `SELECT m.id FROM message m JOIN request r ON r.id=m.request WHERE r.customer=? AND m.state='leaving'`, c.ID)
+	if err != nil {
+		return Forgotten{}, err
+	}
+	for _, id := range leaving {
+		if _, err := s.Jobs.Drop(ctx, "send", itoa(id)); err != nil {
+			return Forgotten{}, err
+		}
+		if err := s.deliver(ctx, sendJob{id}); err != nil {
+			s.Log.Warn("an answer before all is deleted", "error", err)
+		}
+		if still, err := store.One[bool](ctx, s.DB, `SELECT state='leaving' FROM message WHERE id=?`, id); err != nil || still {
+			if again := s.Jobs.Add(ctx, "send", itoa(id), sendJob{id}, now().Add(time.Minute)); err == nil {
+				err = again
+			}
+			if err == nil {
+				err = fault.New(409, "one-leaves", "Eine Antwort an "+c.Called()+" ist noch unterwegs. | Der Mailserver nimmt sie gerade nicht an. Lösche ich jetzt alles, kommt sie nie an. | Warte ein paar Minuten, oder hol sie zurück.",
+					"An answer to "+c.Called()+" is still on its way. | The mail server does not take it right now. If I delete everything now, it never arrives. | Wait a few minutes, or recall it.").Then("recallAnswer")
+			}
+			return Forgotten{}, err
+		}
+	}
+	out, err := s.held1(ctx, c.ID)
+	if err != nil {
+		return Forgotten{}, err
 	}
 	// What stayed of them when they got another address: no request leads there any more.
 	left, err := store.All[int64](ctx, s.DB, `SELECT id FROM customer c WHERE id<>? AND NOT EXISTS (SELECT 1 FROM request r WHERE r.customer=c.id) AND (name<>'' AND name=? OR phone<>'' AND phone=?)`, c.ID, c.Name, c.Phone)
 	if err != nil {
-		return Requests{}, err
+		return Forgotten{}, err
 	}
-	return Requests{}, s.forget(ctx, rs, append(left, c.ID)...)
+	return out, s.forget(ctx, rs, append(left, c.ID)...)
 }
 
 // forget deletes requests for good with all that hangs on them, and customers nothing is left of.

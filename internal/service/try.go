@@ -93,9 +93,11 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 				return "", false, err
 			}
 			if len(k.Holds) == 0 { // the last look before one leaves alone
-				if a.Doubts, err = s.secondLook(ctx, r, ms, a); err != nil {
+				d, err := s.secondLook(ctx, r, ms, a)
+				if err != nil {
 					return "", false, err
 				}
+				a.Doubts, a.Unasked = d.Statements, d.Unasked
 				if k, err = s.checkIn(ctx, r, ms, a); err != nil {
 					return "", false, err
 				}

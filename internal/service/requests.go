@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"maps"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +23,14 @@ import (
 // Requests is a list of them.
 type Requests struct {
 	Requests []Request `json:"requests"`
+	Total    int       `json:"total" jsonschema:"how many there are; more than are listed here: narrow it down, or ask for more with limit"`
+	Topic    *Hint     `json:"topic,omitempty" jsonschema:"nobody asked in these words, but this topic says something on them: getTopic"`
+}
+
+// Hint is a topic by its name.
+type Hint struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
 }
 
 // Whole is a request with all around it.
@@ -38,9 +48,22 @@ type requestIn struct {
 	Request int64 `json:"request" jsonschema:"the request's number"`
 }
 
+// hint names the topic that says something on words nobody asked in.
+func (s *Service) hint(ctx context.Context, text string) (*Hint, error) {
+	ids, err := s.find(ctx, "topic", text, 1)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	t, err := s.topic(ctx, ids[0])
+	if err != nil {
+		return nil, nil //nolint:nilerr // it went just now
+	}
+	return &Hint{t.ID, t.Title}, nil
+}
+
 func (s *Service) requestOps() {
 	op.Add(s.R, op.Op{Name: "findRequests", Kind: op.Read, Title: words.T{De: "Anfragen suchen", En: "Find requests"},
-		About: "Finds customers' requests by words, customer, topic or state, the newest first. Use it to see what a customer has open with us, who else asked about something, or who waits longest (waits: true)."},
+		About: "Finds customers' requests by words, customer, topic or state: what fits best first, without words the newest. Use it to see what a customer has open with us, who else asked about something, or who waits longest (waits: true). It says how many there are in all (total)."},
 		func(ctx context.Context, in struct {
 			Text  string `json:"text,omitempty" jsonschema:"words from the conversation, a name or an address"`
 			Email string `json:"email,omitempty" jsonschema:"only this customer's"`
@@ -49,15 +72,16 @@ func (s *Service) requestOps() {
 			Open  bool   `json:"open,omitempty" jsonschema:"only what is not finished"`
 			Waits bool   `json:"waits,omitempty" jsonschema:"only customers who wait for us now, the longest first"`
 			Since string `json:"since,omitempty" jsonschema:"only those that came from this day on (2026-01-31)"`
-			Limit int    `json:"limit,omitempty" jsonschema:"50 when left out, at most 200"`
+			Limit int    `json:"limit,omitempty" jsonschema:"20 when left out, at most 200"`
 		}) (Requests, error) {
-			q, args := `WHERE r.joined=0`, []any{}
+			q, args, fits := `WHERE r.joined=0`, []any{}, map[int64]hit(nil)
 			add := func(cond string, a ...any) { q += ` AND ` + cond; args = append(args, a...) }
 			if in.Text != "" {
-				ids, err := s.find(ctx, "request", in.Text, 200)
-				if err != nil {
+				var err error
+				if fits, err = s.search(ctx, in.Text); err != nil {
 					return Requests{}, err
 				}
+				ids := slices.Collect(maps.Keys(fits))
 				n, _ := strconv.ParseInt(strings.Trim(in.Text, "# "), 10, 64)
 				if x, err := s.request(ctx, n); err == nil {
 					n = x.ID // where the number leads
@@ -85,11 +109,34 @@ func (s *Service) requestOps() {
 				add(`r.waits_since<>''`)
 				order = `r.waits_since`
 			}
-			if in.Limit <= 0 {
-				in.Limit = 50
+			if in.Limit = min(in.Limit, 200); in.Limit <= 0 {
+				in.Limit = 20
 			}
-			l, err := s.list(ctx, q+` ORDER BY `+order+` LIMIT ?`, append(args, min(in.Limit, 200))...)
-			return Requests{l}, err
+			out := Requests{Requests: []Request{}}
+			var err error
+			if in.Text == "" { // among words the best is only known once all are read
+				if out.Total, err = store.One[int](ctx, s.DB, `SELECT count(*) FROM request r JOIN customer c ON c.id=r.customer `+q, args...); err != nil {
+					return out, err
+				}
+				order, args = order+` LIMIT ?`, append(args, in.Limit)
+			}
+			l, err := s.list(ctx, q+` ORDER BY `+order, args...)
+			if err != nil {
+				return out, err
+			}
+			if in.Text != "" {
+				if out.Total = len(l); !in.Waits {
+					sort.SliceStable(l, func(i, j int) bool { return fits[l[i].ID].fits > fits[l[j].ID].fits })
+				}
+				if len(l) == 0 {
+					out.Topic, err = s.hint(ctx, in.Text)
+				}
+			}
+			for _, r := range l[:min(len(l), in.Limit)] {
+				r.Found = fits[r.ID].found
+				out.Requests = append(out.Requests, r)
+			}
+			return out, err
 		})
 	op.Add(s.R, op.Op{Name: "getRequest", Kind: op.Read, Title: words.T{De: "Anfrage ansehen", En: "See a request"},
 		About: "One request in full: the conversation, the customer, what waits for a decision, where each fact of the prepared answer comes from, and the customer's other requests."},
@@ -446,7 +493,7 @@ func (s *Service) reindex(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	return s.index(ctx, "request", id, append([]string{r.Name, r.Email, r.Subject, r.Gist}, ts...)...)
+	return s.index(ctx, "request", id, append([]string{r.Name, r.Email + " " + r.Phone, r.Subject, r.Gist}, ts...)...)
 }
 
 // RequestChange changes what is given.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,8 +22,10 @@ import (
 type Cause struct {
 	Cause string `json:"cause" jsonschema:"what makes these people write, in one sentence, in the company's language. Say when it is only a guess"`
 	Say   string `json:"say" jsonschema:"a short answer that is true for all of them right now, in the company's language and voice, without greeting and closing words: that we know, what they can do meanwhile. Promise nothing nobody said"`
-	End   string `json:"end" jsonschema:"what would end it for good, in one sentence starting with a verb: a line on the website, a mail before it happens, something to repair"`
-	Words string `json:"words,omitempty" jsonschema:"only where words on the website would end it: those words, ready to paste, for everyone who reads them there: one to three plain sentences in the company's language and voice that answer the question before anyone has to ask it. Say only what stands under What we tell customers. Left out when something else would end it, or when too little stands there"`
+	// One topic holds more than one question, and whoever asks another one is not answered with this.
+	Others []int64 `json:"others" jsonschema:"the numbers of those who write because of something else, so this answer would not settle it for them; empty when it does for all"`
+	End    string  `json:"end" jsonschema:"what would end it for good, in one sentence starting with a verb: a line on the website, a mail before it happens, something to repair"`
+	Words  string  `json:"words,omitempty" jsonschema:"only where words on the website would end it: those words, ready to paste, for everyone who reads them there: one to three plain sentences in the company's language and voice that answer the question before anyone has to ask it. Say only what stands under What we tell customers. Left out when something else would end it, or when too little stands there"`
 }
 
 // waves tells people when something makes many customers write: today, or more every week.
@@ -80,6 +83,7 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 	if still && w.Now > t.EndedN {
 		title = words.T{De: fmt.Sprintf("Nach „%s“ fragen jetzt noch mehr: %d in dieser Woche, vorher %d", t.Title, w.Now, t.EndedN), En: fmt.Sprintf("Even more ask about “%s” now: %d this week, %d before", t.Title, w.Now, t.EndedN)}
 	}
+	var in []int64 // who writes because of it
 	p := desk.Proposal{Kind: kind, Ref: topicRef(t.ID), Rank: rnk, Title: title.Both()}
 	if !sudden {
 		p.Op = "endCause"
@@ -96,7 +100,7 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 			if err != nil || len(ms) == 0 {
 				return err
 			}
-			fmt.Fprintf(&b, "- %s: %s\n  %s\n", store.Parse(r.At).In(s.Config.Zone).Format("Mon 2 Jan 15:04"), r.Gist, first(ms[0].Text, 400))
+			fmt.Fprintf(&b, "- %d, %s: %s\n  %s\n", r.ID, store.Parse(r.At).In(s.Config.Zone).Format("Mon 2 Jan 15:04"), r.Gist, first(ms[0].Text, 400))
 		}
 		known, _, err := s.known(ctx)
 		if err != nil {
@@ -119,9 +123,18 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 			slog.Warn("no cause", "topic", t.ID, "error", err)
 		}
 		p.Why = strings.TrimSpace(c.Cause + "\n\n" + c.End) // why they write, and what would end it
-		if sudden && c.Say != "" {
+		var waits int
+		for _, r := range rs {
+			if !slices.Contains(c.Others, r.ID) {
+				in = append(in, r.ID)
+				if r.WaitsSince != "" && len(r.Kinds) == 0 {
+					waits++
+				}
+			}
+		}
+		if sudden && c.Say != "" && waits >= crowd {
 			p.Op = "answerMany"
-			p.Input, _ = json.Marshal(ManyIn{Topic: t.ID, Since: store.Time(w.Since), Text: c.Say})
+			p.Input, _ = json.Marshal(ManyIn{Topic: t.ID, Since: store.Time(w.Since), Wave: true, Text: c.Say})
 		}
 		if !sudden {
 			p.Input, _ = json.Marshal(EndIn{Topic: t.ID, What: c.End, Words: ready(c.Words, t)})
@@ -141,7 +154,27 @@ func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {
 				return err
 			}
 		}
+		if p.Op == "answerMany" {
+			if _, _, err := s.DB.Exec(ctx, `UPDATE request SET wave=id IN (`+numbers(in)+`) WHERE topic=?`, t.ID); err != nil {
+				return err
+			}
+		}
 		_, err := s.Desk.Propose(ctx, p)
 		return err
 	})
+}
+
+// crowd is from how many who wait one answer to all of them is offered.
+const crowd = 2
+
+// breaking says what makes many write right now, so whoever writes next because of it is counted in.
+func (s *Service) breaking(ctx context.Context) (map[int64]string, error) {
+	l, err := store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal WHERE kind='sudden' AND op='answerMany' AND state IN ('open','later') ORDER BY id`)
+	out := map[int64]string{}
+	for _, p := range l {
+		if _, id := split(p.Ref); id != 0 {
+			out[id], _, _ = strings.Cut(p.Why, "\n\n")
+		}
+	}
+	return out, err
 }

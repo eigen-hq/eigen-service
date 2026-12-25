@@ -257,7 +257,7 @@ func TestThePageInTheOtherLanguage(t *testing.T) {
 	ship := w.topic("Versand", shipping, false)
 	do[any](w, "showTopic", map[string]any{"topic": ship.ID})
 	do[House](w, "changeHouse", map[string]any{"page": true, "hello": "Was gibt es?"})
-	do[Notice](w, "changeNotice", map[string]any{"text": "Heute ist geschlossen."})
+	do[NoticeKept](w, "changeNotice", map[string]any{"text": "Heute ist geschlossen."})
 	asked, price := 0, "€3.90"
 	w.think = func(q thought) (string, any, string) {
 		if q.what != "tongue" {

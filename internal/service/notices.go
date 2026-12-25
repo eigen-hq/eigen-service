@@ -2,6 +2,9 @@ package service
 
 import (
 	"context"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,6 +14,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/proof"
 )
 
 // Notice is what holds for a while: closed until Monday, parcels take longer, a recall. It goes into
@@ -35,6 +39,74 @@ func (n Notice) span() string {
 	return " (from " + n.Starts + " to " + n.Ends + ")"
 }
 
+// begun is its first day where somebody named one. The day it was written down, or its first by default, is
+// not what we tell customers: it would prove "come on Friday" on a Friday.
+func (n Notice) begun(s *Service) string {
+	if n.Starts > s.dayOf(store.Parse(n.At)) {
+		return n.Starts
+	}
+	return ""
+}
+
+var (
+	shut = regexp.MustCompile(`(?i)\b(zu|geschlossen|geschlossene[nrs]?|schlie(ß|ss)en|betriebs(ferien|urlaub)|ferien|urlaub|closed|shut|closing|holidays?|fermons|fermeture|cerrad[oa]s?|chius[oia]|gesloten|zamknię\w*|fechad[oa]s?)\b|\bfermé|\bkapalı|nicht (für euch |für sie )?(geöffnet|offen|da\b)|(andere|geänderte|verkürzte) öffnungszeiten|\b(not open|other (opening )?hours)\b`)
+	open = regexp.MustCompile(`(?i)\b(offen|open(s|ed|ing)?|ouvert[es]*|abiert[oa]s?|apert[oia]|geopend|otwart\w*|abert[oa]s?|vorbei(kommen|bringen|schauen)|kommt? (gern |gerne |einfach )?vorbei|abhol(en|bereit)|(come|drop|stop) (by|in)|pick (it |them )?up)\b|geöffnet|öffnungszeit|açık`)
+)
+
+// passedOver is a notice that says we are closed, now or within two weeks, while an answer has someone come
+// and says nothing of it.
+func (s *Service) passedOver(ctx context.Context, text string, facts []proof.Fact) (string, error) {
+	hour := slices.ContainsFunc(facts, func(f proof.Fact) bool { return f.Kind == "time" })
+	if shut.MatchString(text) || !hour && !open.MatchString(text) {
+		return "", nil
+	}
+	l, err := s.notices(ctx)
+	soon := s.dayOf(now().AddDate(0, 0, 14))
+	for _, n := range l {
+		if n.Starts <= soon && shut.MatchString(n.Text) {
+			return n.Text, err
+		}
+	}
+	return "", err
+}
+
+// daysIn are the first and the last day a notice names in its own words: from 27 December to 5 January, until
+// Friday, on the 31st. Empty is what it does not say.
+func (s *Service) daysIn(text string) (from, to string) {
+	var l []string
+	for _, d := range proof.Named(text, now().In(s.Config.Zone)) {
+		if x := day(d); !slices.Contains(l, x) {
+			l = append(l, x)
+		}
+	}
+	switch {
+	case len(l) == 0 || len(l) > 2 || often.MatchString(text):
+		return "", ""
+	case len(l) == 2:
+		return l[0], l[1]
+	case until.MatchString(text):
+		return "", l[0]
+	case since.MatchString(text):
+		return l[0], ""
+	}
+	return l[0], l[0]
+}
+
+var (
+	until = regexp.MustCompile(`(?i)\b(bis|until|till|through|by)\b`)
+	since = regexp.MustCompile(`(?i)\b(ab|seit|von|vom|from|since|starting)\b`)
+	often = regexp.MustCompile(`(?i)\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)s\b|\b(mon|tues|wednes|thurs|fri|satur|sun)days\b|\b(jede[nrs]?|every)\b`)
+)
+
+// dated is a day as one says it.
+func dated(at string) words.T {
+	d := store.Parse(at)
+	if d.IsZero() {
+		return words.T{De: at, En: at}
+	}
+	return words.T{De: strconv.Itoa(d.Day()) + ". " + months[d.Month()-1], En: d.Format("2 January")}
+}
+
 func (s *Service) today0() string { return s.dayOf(now()) }
 
 func (s *Service) dayOf(t time.Time) string { return day(t.In(s.Config.Zone)) }
@@ -56,7 +128,20 @@ func (s *Service) noticeOps() {
 		About: "Tells customers what holds for a while: closed for holidays, a delay, something broken. Customers hear of it from now on wherever it matters to them, with the days it holds, and the page where they ask shows it from a week before. It goes before what topics say, and ends by itself after its last day. Use it whenever someone names something with an end. Is there one on it already (listNotices)? Then change that one by its number."},
 		s.changeNotice,
 		op.Card(func(ctx context.Context, in noticeIn) (string, string) {
-			return words.T{De: "Kunden sagen: " + first(in.Text, 160), En: "Tell customers: " + first(in.Text, 160)}.In(who.From(ctx).Lang), ""
+			lang, from, to := who.From(ctx).Lang, in.Starts, in.Ends
+			if from == "" && to == "" {
+				from, to = s.daysIn(in.Text)
+			}
+			from = orElse(from, s.today0())
+			a, b := dated(from), dated(to)
+			span := words.T{De: "ab " + a.De, En: "from " + a.En}
+			switch {
+			case to != "" && to == from:
+				span = words.T{De: "am " + a.De, En: "on " + a.En}
+			case to != "":
+				span = words.T{De: a.De + " bis " + b.De, En: a.En + " to " + b.En}
+			}
+			return words.T{De: "Kunden sagen, " + span.De + ": " + first(in.Text, 160), En: "Tell customers, " + span.En + ": " + first(in.Text, 160)}.In(lang), ""
 		}))
 	op.Add(s.R, op.Op{Name: "endNotice", Kind: op.Write, Title: words.T{De: "Hinweis beendet", En: "Ended a notice"},
 		About: "Ends a notice for customers before its last day."},
@@ -79,7 +164,7 @@ func (s *Service) noticeOps() {
 type noticeIn struct {
 	Notice int64  `json:"notice,omitempty" jsonschema:"the notice's number, to change it"`
 	Text   string `json:"text" jsonschema:"as customers read it, in one or two sentences, with the days written out"`
-	Starts string `json:"starts,omitempty" jsonschema:"the first day it holds (2026-01-31); today when left out"`
+	Starts string `json:"starts,omitempty" jsonschema:"the first day it holds (2026-01-31). With neither day given, the days its text names count; else today"`
 	Ends   string `json:"ends,omitempty" jsonschema:"the last day it holds; left out: until someone ends it"`
 }
 
@@ -91,12 +176,33 @@ func (s *Service) notice(ctx context.Context, id int64) (Notice, error) {
 	return n, nil
 }
 
-func (s *Service) changeNotice(ctx context.Context, in noticeIn) (Notice, error) {
+// NoticeKept is a notice as it stands now.
+type NoticeKept struct {
+	Notice
+	Beside []Notice `json:"beside,omitempty" jsonschema:"others that hold on some of the same days. Is one of them about the same thing, customers read both: end it (endNotice), or say so"`
+}
+
+func (s *Service) changeNotice(ctx context.Context, in noticeIn) (NoticeKept, error) {
+	n, err := s.keepNotice(ctx, in)
+	if err != nil {
+		return NoticeKept{}, err
+	}
+	l, err := s.notices(ctx)
+	return NoticeKept{n, slices.DeleteFunc(l, func(o Notice) bool {
+		return o.ID == n.ID || o.Ends != "" && o.Ends < n.Starts || n.Ends != "" && n.Ends < o.Starts
+	})}, err
+}
+
+func (s *Service) keepNotice(ctx context.Context, in noticeIn) (Notice, error) {
 	text := strings.TrimSpace(in.Text)
 	if text == "" {
 		return Notice{}, fault.Bad("Was sollen Kunden wissen? | | Ein Satz genügt, zum Beispiel: Vom 24. Dezember bis 2. Januar ist zu.", "What should customers know? | | One sentence is enough, such as: We are closed from 24 December to 2 January.")
 	}
-	from, to := orElse(in.Starts, s.today0()), in.Ends
+	from, to := in.Starts, in.Ends
+	if from == "" && to == "" {
+		from, to = s.daysIn(text)
+	}
+	from = orElse(from, s.today0())
 	a, b := store.Parse(from), store.Parse(to)
 	if a.IsZero() || to != "" && b.IsZero() {
 		return Notice{}, fault.Bad("Welchen Tag meinst du? | | Nenn ihn mit Tag und Monat.", "Which day do you mean? | | Name it with day and month.")

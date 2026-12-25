@@ -578,35 +578,33 @@ func demoThink(q thought) (string, any, string) {
 		}
 		return "answer", out, ""
 	case "write":
-		name := "du"
-		if m := demoFrom.FindStringSubmatch(q.text); m != nil {
-			if name = call(m[1]); strings.Contains(m[1], "@") {
-				name = "du"
-			}
+		name := "" // with the space before it
+		if m := demoFrom.FindStringSubmatch(q.text); m != nil && !strings.Contains(m[1], "@") {
+			name = " " + call(m[1])
 		}
 		if strings.Contains(heard, "Kettenschutz") {
-			return "write", writeIn{Text: "Hallo " + name + ",\n\nden Kettenschutz gibt es noch, er passt für Räder mit 38 Zähnen und kostet 24,90 €.\n\nMöchtest du ihn haben? Dann bestellen wir ihn, und du kannst ihn bei uns abholen."}, ""
+			return "write", writeIn{Text: "Hallo" + name + ",\n\nden Kettenschutz gibt es noch, er passt für Räder mit 38 Zähnen und kostet 24,90 €.\n\nMöchtest du ihn haben? Dann bestellen wir ihn, und du kannst ihn bei uns abholen."}, ""
 		}
 		if heard != "" {
-			return "write", writeIn{Text: "Hallo " + name + ",\n\nwir haben nachgefragt, und es ist spätestens in zwei Tagen erledigt."}, ""
+			return "write", writeIn{Text: "Hallo" + name + ",\n\nwir haben nachgefragt, und es ist spätestens in zwei Tagen erledigt."}, ""
 		}
 		if to := letter.Addresses(told); len(to) > 0 && slices.Contains(q.tools, "askOutside") {
 			_, what, _ := strings.Cut(told, ": ")
 			return "askOutside", outsideIn{To: to[0], Name: demoHouse(to[0]), Subject: demoGist(newest), Why: "Du hast gesagt, dort weiß es jemand.",
 				Text:      "Guten Tag,\n\nwir brauchen Ihre Hilfe bei einer Anfrage: " + cmp.Or(what, demoGist(newest)) + "\n\nKönnen Sie bitte nachsehen und uns kurz schreiben, wie es steht?",
-				Meanwhile: "Hallo " + name + ",\n\nwir fragen gerade nach und schreiben dir, sobald wir es wissen."}, ""
+				Meanwhile: "Hallo" + name + ",\n\nwir fragen gerade nach und schreiben dir, sobald wir es wissen."}, ""
 		}
 		if right, ok := strings.CutPrefix(told, "Deine Antwort stimmte nicht. "); ok {
-			return "write", writeIn{Text: "Hallo " + name + ",\n\nin meiner letzten Antwort stimmte etwas nicht, entschuldige. Richtig ist: " + right}, ""
+			return "write", writeIn{Text: "Hallo" + name + ",\n\nin meiner letzten Antwort stimmte etwas nicht, entschuldige. Richtig ist: " + right}, ""
 		}
 		if told != "" && strings.Contains(q.text, "nobody has asked us anything") {
-			return "write", beginIn{Subject: strings.TrimRight(first(demoClause.FindString(told), 60), ",.!?: "), writeIn: writeIn{Text: "Hallo " + name + ",\n\n" + told}}, ""
+			return "write", beginIn{Subject: strings.TrimRight(first(demoClause.FindString(told), 60), ",.!?: "), writeIn: writeIn{Text: "Hallo" + name + ",\n\n" + told}}, ""
 		}
 		if told != "" {
-			return "write", writeIn{Text: "Hallo " + name + ",\n\n" + strings.ToLower(told[:1]) + told[1:]}, ""
+			return "write", writeIn{Text: "Hallo" + name + ",\n\n" + strings.ToLower(told[:1]) + told[1:]}, ""
 		}
 		if strings.Contains(low, "mit einem menschen") {
-			return "write", writeIn{Text: "Hallo " + name + ",\n\nab jetzt schreibst du mit mir persönlich. Was möchtest du noch wissen?"}, ""
+			return "write", writeIn{Text: "Hallo" + name + ",\n\nab jetzt schreibst du mit mir persönlich. Was möchtest du noch wissen?"}, ""
 		}
 		var say []string
 		var id int64
@@ -629,7 +627,7 @@ func demoThink(q thought) (string, any, string) {
 		if len(say) == 0 {
 			return "ask", askIn{Question: orElse(demoGist(newest), "Was antworten wir hier") + "?", Why: name + " wartet auf die Antwort, und in keinem Thema steht etwas dazu."}, ""
 		}
-		out := writeIn{Text: "Hallo " + name + ",\n\n" + strings.Join(say, " "), Topics: []int64{id}}
+		out := writeIn{Text: "Hallo" + name + ",\n\n" + strings.Join(say, " "), Topics: []int64{id}}
 		for _, f := range strings.Split(along, "; ") { // one whose name says what they ask about
 			n, title, _ := strings.Cut(f, ": ")
 			for _, w := range strings.FieldsFunc(strings.ToLower(title), func(r rune) bool { return !unicode.IsLetter(r) }) {
@@ -640,7 +638,7 @@ func demoThink(q thought) (string, any, string) {
 		}
 		return "write", out, ""
 	case "second-look":
-		return "answer", Doubts{Statements: []string{}}, ""
+		return "answer", Doubts{Statements: []string{}, Unasked: []string{}}, ""
 	case "learn":
 		m := demoSheet.FindStringSubmatch(q.text)
 		i := strings.Index(q.text, "about this request:\n")

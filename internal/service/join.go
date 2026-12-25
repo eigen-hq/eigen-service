@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"maps"
 
 	"github.com/eigen-hq/eigen-kit/fault"
@@ -66,6 +67,15 @@ func (s *Service) joinOps() {
 			}
 			note(ctx, r)
 			err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+				if err := s.keepOpen(ctx, from); err != nil {
+					return err
+				}
+				// What left while they were one went to both. Nobody gets it twice without someone looking.
+				if t, err := store.One[string](ctx, s.DB, `SELECT text FROM message WHERE request=? AND dir='out' AND state='sent' AND at>? ORDER BY id DESC LIMIT 1`, from.ID, r.DoneAt); err == nil {
+					if err := s.stillOpen(ctx, r.ID, words.T{De: "Schon hinaus, als beide zusammen waren: „", En: "Already left while both were one: “"}.In(s.Lang())+first(t, 600)+words.T{De: "“", En: "”"}.In(s.Lang())); err != nil {
+						return err
+					}
+				}
 				if _, _, err := s.DB.Exec(ctx, `UPDATE message SET request=?1, came=0 WHERE request=?2 AND came=?1`, r.ID, from.ID); err != nil {
 					return err
 				}
@@ -84,6 +94,25 @@ func (s *Service) joinOps() {
 		})
 }
 
+// undone marks a note of what a person was to do or to answer about a request when its cards went.
+const undone = "undone"
+
+// keepOpen writes down what lies with a person about r before its cards go: joining and parting settle nothing.
+func (s *Service) keepOpen(ctx context.Context, r Request) error {
+	open, err := store.All[string](ctx, s.DB, `SELECT title FROM proposal WHERE ref=? AND op='tellAgent' AND state IN ('open','later','failed') ORDER BY id`, ref(r.ID))
+	for _, t := range open {
+		if err == nil {
+			err = s.stillOpen(ctx, r.ID, words.T{De: "Noch offen: ", En: "Still open: "}.In(s.Lang())+words.Read(t, s.Lang()))
+		}
+	}
+	return err
+}
+
+func (s *Service) stillOpen(ctx context.Context, request int64, what string) error {
+	_, err := s.DB.Insert(ctx, "message", store.Set{"request": request, "dir": "note", "author": "agent", "via": undone, "text": what, "at": store.Now()})
+	return err
+}
+
 // settled: no answer is on its way out of these.
 func (s *Service) settled(ctx context.Context, ids ...int64) error {
 	n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request IN (`+numbers(ids)+`) AND state='leaving' AND dir<>'between'`)
@@ -100,11 +129,16 @@ func (s *Service) resume(ctx context.Context, r Request) error {
 		return err
 	}
 	set := store.Set{"state": Waiting, "why": "", "done_at": "", "waits_since": "", "read_to": 0}
-	asks := ""
+	asks, wrote, open := "", "", false
 	for _, m := range ms {
+		if m.Dir == "in" {
+			wrote = m.At
+		}
 		switch {
 		case m.Dir == "out" && m.State != "failed":
-			set["waits_since"] = ""
+			set["waits_since"], open = "", false
+		case m.Via == undone:
+			open = true
 		case m.Dir == "in" && set["waits_since"] == "":
 			set["waits_since"] = m.At
 		case m.Dir == asked && m.State != "failed":
@@ -112,6 +146,9 @@ func (s *Service) resume(ctx context.Context, r Request) error {
 		case m.Dir == told:
 			asks = ""
 		}
+	}
+	if open && set["waits_since"] == "" {
+		set["waits_since"] = wrote
 	}
 	set["asks"] = asks
 	if asks != "" && !lawful(r) {
@@ -134,6 +171,9 @@ func (s *Service) resume(ctx context.Context, r Request) error {
 
 // join puts one request into another: what was said moves there, and it takes over what is stricter.
 func (s *Service) join(ctx context.Context, r, into Request) error {
+	if err := errors.Join(s.keepOpen(ctx, into), s.keepOpen(ctx, r)); err != nil {
+		return err
+	}
 	for _, q := range []string{
 		`UPDATE message SET request=?1, came=CASE WHEN came=0 THEN ?2 ELSE came END WHERE request=?2`,
 		`UPDATE request SET joined=?1 WHERE joined=?2`,

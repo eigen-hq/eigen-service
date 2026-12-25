@@ -37,14 +37,14 @@
   const search = () => (clearTimeout(typed), (typed = setTimeout(settle, 250)));
   $effect(() => () => clearTimeout(typed));
   // What was read says what it was read for: the headline speaks of that, not of the letters just typed.
-  type Read = { requests: Request[]; q: string; show: Show };
+  type Read = { requests: Request[]; total: number; topic?: { id: number; title: string }; q: string; show: Show };
   const read = async (): Promise<Read> => {
     const of = { q, show };
     const l = q ? api.findRequests({ text: q, limit }) : show === "us" ? api.findRequests({ waits: true, limit: 200 }) : api.findRequests({ state: show === "them" ? "waiting" : show, limit });
-    return { requests: (await l).requests, ...of };
+    return { ...(await l), ...of };
   };
   const list = stays(() => `requests${location.search}`, data(read, live));
-  const all = $derived(list.value?.requests ?? []), of = $derived(list.value ?? { q, show });
+  const all = $derived(list.value?.requests ?? []), of = $derived(list.value ?? { q, show, total: 0, topic: undefined });
   const waits = $derived(!of.q && of.show === "us" ? all.filter((r) => r.waitsSince) : []);
 
   // What needs a word from a person says which one. And who writes because of
@@ -99,7 +99,7 @@
   const headline = $derived.by(() => {
     if (!list.value) return t("Anfragen", "Requests");
     const { q, show } = of;
-    if (q) return all.length === 1 ? t("Eine Anfrage passt.", "One request fits.") : t(`${num(all.length)} Anfragen passen.`, `${num(all.length)} requests fit.`);
+    if (q) return of.total === 1 ? t("Eine Anfrage passt.", "One request fits.") : t(`${num(of.total)} Anfragen passen.`, `${num(of.total)} requests fit.`);
     if (show === "us") return !all.length ? t("Niemand wartet auf uns.", "Nobody waits for us.") : all.length === 1 ? t("Ein Mensch wartet auf uns.", "One person waits for us.") : t(`${num(all.length)} Menschen warten auf uns.`, `${num(all.length)} people wait for us.`);
     return show === "them" ? t("Hier sind die Kunden am Zug.", "Here it is the customers' turn.") : show === "done" ? t("Das ist erledigt.", "This is done.") : t("Das waren keine Anfragen.", "These were no requests.");
   });
@@ -107,8 +107,7 @@
   const ours = (r: Request) => r.state === "you" || r.state === "working";
   const alarm = (r: Request) => ours(r) && !r.later && r.urgent > 0;
   const open1 = (r: Request) => (asks.has(r.id) ? unproved(asks.get(r.id)!) : []);
-  // The line that matched stands here once findRequests names it.
-  const found = (r: Request) => (of.q ? (r as Request & { found?: string }).found : undefined);
+  const found = (r: Request) => (of.q ? r.found : undefined);
   const who = (r: Request) => (r.later && ours(r) ? backAt(r.later) : r.state === "working" ? t("Ich schreibe gerade", "I am writing") : r.state === "you" ? (r.ownerName ? t(`Liegt bei ${r.ownerName}`, `${r.ownerName} has it`) : asks.has(r.id) ? needs(asks.get(r.id)!) : t("Braucht dich", "Needs you")) : r.state === "waiting" ? (r.asks ? t(`Wartet auf ${r.asks}`, `Waiting for ${r.asks}`) : r.dueAt ? t(`Kommt ${shortDay(r.dueAt)} wieder`, `Comes back ${shortDay(r.dueAt)}`) : r.channel === "us" ? t("Verschickt", "Sent") : t("Beantwortet", "Answered")) : r.state === "done" ? (r.happy > 0 ? t("Hat geholfen", "Helped") : t("Erledigt", "Done")) : r.why || t("Beiseite", "Set aside"));
 
   let calling = $state(false), beginning = $state(false);
@@ -141,7 +140,8 @@
   {:else if !list.value}<div class="wait" style:height="320px"></div>
   {:else if !all.length}
     <section class="card">
-      {#if of.q}<Empty mood="think" title={t("Dazu finde ich nichts.", "I find nothing for this.")} text={t("Versuch es mit einem Namen, einer Adresse oder einem anderen Wort.", "Try a name, an address or another word.")} />
+      {#if of.q && of.topic}{@const topic = of.topic}<Empty mood="think" title={t("Das hat noch niemand gefragt.", "Nobody has asked this yet.")} text={t(`Im Thema „${topic.title}“ steht etwas dazu.`, `The topic “${topic.title}” says something about it.`)}><a class="b l" href="/topics/{topic.id}">{t("Zum Thema", "To the topic")}</a></Empty>
+      {:else if of.q}<Empty mood="think" title={t("Dazu finde ich nichts.", "I find nothing for this.")} text={t("Versuch es mit einem Namen, einer Adresse oder einem anderen Wort.", "Try a name, an address or another word.")} />
       {:else if of.show === "us"}<Empty mood="happy" title={t("Alle haben eine Antwort.", "Everyone has an answer.")} text={t("Neue Anfragen erscheinen hier von selbst.", "New requests appear here by themselves.")} />
       {:else}<Empty title={t("Hier ist noch nichts.", "Nothing here yet.")} />{/if}
     </section>
@@ -173,7 +173,7 @@
           </li>
         {/each}
       </ul>
-      {#if all.length >= limit && of.show !== "us"}<button class="b l more" onclick={() => ((limit += 50), void list.again())}>{t("Ältere zeigen", "Show older")}</button>{/if}
+      {#if all.length < of.total && of.show !== "us"}<button class="b l more" onclick={() => ((limit += 50), void list.again())}>{t("Ältere zeigen", "Show older")}</button>{/if}
     </section>
   {/if}
 </div>

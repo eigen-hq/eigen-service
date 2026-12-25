@@ -56,7 +56,7 @@
   const nowhere = $derived(!!back && (!/^\S+@\S+\.\S+$/.test(to.trim()) || (back.why === "gone" && to.trim().toLowerCase() === back.to)));
   // What to look at first, and what has to be done beside the answer, stands there itself.
   const why = $derived(holds.find((h) => !["besides", "before", "twice"].includes(h.code) && !(h.code === "owned" && r?.owner === here.me?.person.sub))); // whoever has it knows
-  const grave = $derived(["danger", "law", "privacy", "staff", "press", "cancel"].includes(why?.code ?? ""));
+  const grave = $derived(["danger", "law", "privacy", "staff", "press", "cancel", "complaint"].includes(why?.code ?? ""));
   // What goes along: files, and copies to whom the customer copied in.
   let along = $state<{ id: number; name: string; mime?: string }[]>(untrack(() => was?.along ?? [...(d.check?.files ?? [])]));
   let picker = $state<HTMLInputElement>(), over = $state(false), only = $state(untrack(() => was?.only ?? !!(d.card.input as Record<string, any>).private));
@@ -242,6 +242,7 @@
       case "askOutside":
         return { label: t("Senden", "Send"), icon: "up", press: sendAsk, off: !question!.text?.trim() || !/^\S+@\S+\.\S+$/.test(question!.to ?? "") };
       case "sudden":
+        if (n < 2) return { label: t("Gut zu wissen", "Good to know"), icon: "check", press: () => no(t("Gut. Wer noch wartet, steht einzeln hier.", "Good. Whoever still waits stands here one by one.")) };
         return { label: t(`${vouch ? `${vouch}, an` : "An"} alle ${n} senden`, `${vouch ? `${vouch}, send` : "Send"} to all ${n}`), icon: "up", press: sendAll, off: !text.trim() };
       case "todo":
         return { label: t("Ist erledigt", "It is done"), icon: "check", press: () => yes(t("Gut, das ist erledigt.", "Good, that is done.")) };
@@ -391,7 +392,7 @@
       <p class="lead">{card.why}</p>
       {#if d.topic}
         <div class="tells"><p class="small t2">{t("Das würde ich sagen:", "I would say this:")}</p><p>{d.topic.tell}</p>{#if d.topic.files?.length}<Attached files={d.topic.files} small />{/if}</div>
-        <p class="small t2">{t("Beschwerden, Kündigungen, Rechtliches und alles, was ich nicht belegen kann, kommen weiter zu dir. Ändern kannst du es jederzeit.", "Complaints, cancellations, legal matters and anything I cannot trace still come to you. You can change this at any time.")}</p>
+        <p class="small t2">{t("Unfälle, Beschwerden, Geld zurück, Kündigungen, Rechtliches und alles, was ich nicht belegen kann, kommen weiter zu dir. Ändern kannst du es jederzeit.", "Accidents, complaints, money back, cancellations, legal matters and anything I cannot trace still come to you. You can change this at any time.")}</p>
       {/if}
     </div>
   {:else if kind === "along"}
@@ -457,6 +458,8 @@
       {:else if kind === "question" || kind === "handover"}
         {#if r && here.me?.tools}<button class="b l" disabled={talk.busy} onclick={look}><Icon name="search" size={14} />{t("Sieh in den anderen Apps nach", "Look in the other apps")}</button>{/if}
         <button class="b l" onclick={mine}><Icon name="write" size={14} />{t("Selbst antworten", "Answer it myself")}</button>
+      {:else if kind === "sudden" && (d.same?.length ?? 0) < 2}
+        {#if d.topic}<a class="b l" href="/topics/{d.topic.id}">{t("Wer fragt danach?", "Who is asking?")}</a>{/if}
       {:else if kind === "sudden"}
         <button class="b l" disabled={doing.now} onclick={() => no(t("Gut, dann beantworte ich sie einzeln.", "All right, I answer them one by one."))}>{t("Lieber einzeln", "Rather one by one")}</button>
       {:else if kind === "growing"}

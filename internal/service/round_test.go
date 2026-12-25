@@ -8,6 +8,9 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -74,8 +77,8 @@ func TestNotices(t *testing.T) {
 	w.s.AI.URL = ""
 	w.ok(w.s.DB.Update(w.ctx, "house", 1, store.Set{"page": true}))
 	day := func(n int) string { return w.s.dayOf(time.Now().AddDate(0, 0, n)) }
-	n := do[Notice](w, "changeNotice", map[string]any{"text": "Bis 2. Januar 2031 ist zu.", "ends": day(3)})
-	do[Notice](w, "changeNotice", map[string]any{"text": "Im Sommer ist länger offen.", "starts": day(30)})
+	n := do[NoticeKept](w, "changeNotice", map[string]any{"text": "Bis 2. Januar 2031 ist zu.", "ends": day(3)})
+	do[NoticeKept](w, "changeNotice", map[string]any{"text": "Im Sommer ist länger offen.", "starts": day(30)})
 	w.mail("lena@kunde.example", "Offen?", "Habt ihr offen?")
 	id := w.only().Request.ID
 	k := do[Checked](w, "checkAnswer", Answer{Request: id, Text: "Hallo Lena, bis 2. Januar 2031 ist zu."})
@@ -93,7 +96,7 @@ func TestNotices(t *testing.T) {
 	if l := do[Notices](w, "listNotices", app.None{}).Notices; len(l) != 1 || l[0].ID == n.ID {
 		t.Fatalf("it is over: %+v", l)
 	}
-	if _, err := op.Call[Notice](w.ctx, w.s.R, "changeNotice", map[string]any{"text": "x", "ends": day(-1)}); err == nil {
+	if _, err := op.Call[NoticeKept](w.ctx, w.s.R, "changeNotice", map[string]any{"text": "x", "ends": day(-1)}); err == nil {
 		t.Fatal("over before it began")
 	}
 	// An AI may write one down; customers read it once a person said yes.
@@ -103,6 +106,38 @@ func TestNotices(t *testing.T) {
 	}
 	if l := do[Notices](w, "listNotices", app.None{}).Notices; len(l) != 1 {
 		t.Fatalf("it told everyone by itself: %+v", l)
+	}
+
+	// Its days stand in its words, others on the same days are named, and an answer that has someone come
+	// while we are closed waits for a person.
+	now = func() time.Time { return time.Date(2026, 12, 25, 10, 0, 0, 0, w.s.Config.Zone) } // a Friday
+	defer func() { now = time.Now }()
+	for _, x := range []struct{ text, from, to string }{
+		{"Vom 27. Dezember bis 5. Januar ist zu.", "2026-12-27", "2027-01-05"},
+		{"Bis 31. Dezember dauern Pakete länger.", "2026-12-25", "2026-12-31"},
+		{"Am 31. Dezember schließen wir schon um 14 Uhr.", "2026-12-31", "2026-12-31"},
+		{"Ab 7. Januar kostet der Versand 5,90 €.", "2027-01-07", ""},
+		{"Montags ist die Werkstatt zu.", "2026-12-25", ""},
+		{"Die Bremsbeläge sind gerade aus.", "2026-12-25", ""},
+	} {
+		if n := do[NoticeKept](w, "changeNotice", map[string]any{"text": x.text}); n.Starts != x.from || n.Ends != x.to || x.to == "2026-12-31" && (len(n.Beside) == 0 || n.Beside[len(n.Beside)-1].Text == x.text) {
+			t.Errorf("%s: %+v", x.text, n)
+		}
+	}
+	for text, waits := range map[string]bool{
+		"Hallo Lena, komm gern am Samstag zwischen 10 und 15 Uhr vorbei.":                        true,
+		"Hallo Lena, wir haben geöffnet.":                                                        true,
+		"Hallo Lena, am Samstag ist noch offen, vom 27. Dezember bis 5. Januar ist geschlossen.": false,
+		"Hallo Lena, der Versand kostet 4,90 €.":                                                 false,
+	} {
+		k := do[Checked](w, "checkAnswer", Answer{Request: id, Text: text})
+		if slices.ContainsFunc(k.Holds, func(h gate.Reason) bool { return h.Code == "shut" }) != waits {
+			t.Errorf("%s: %+v", text, k.Holds)
+		}
+	}
+	// That it is Friday today does not say that the bike is ready on Friday.
+	if k := do[Checked](w, "checkAnswer", Answer{Request: id, Text: "Hallo Lena, dein Rad ist am Freitag fertig."}); len(k.Facts) != 1 || k.Facts[0].State != proof.Open {
+		t.Errorf("%+v", k.Facts)
 	}
 }
 
@@ -644,6 +679,64 @@ func TestAllOfThemBack(t *testing.T) {
 	r := do[Request](w, "createRequest", map[string]any{"customer": lena.ID, "text": "Fragt, wann das Paket kommt"})
 	if r.Customer != lena.ID || r.Email != lena.Email || r.ID == ids[0] {
 		t.Errorf("%+v", r)
+	}
+}
+
+// One answer to all goes to those it settles: whoever asks something else on the topic gets one of their own,
+// and whoever writes next because of the same is counted in.
+func TestOnlyThoseItIsAbout(t *testing.T) {
+	w := start(t)
+	pay := w.topic("Bezahlen", "Man bezahlt mit Karte oder auf Rechnung.", false)
+	do[House](w, "changeHouse", map[string]any{"voice": "Wir sagen du."})
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			x := sorts(pay.ID)
+			x.Wave = strings.Contains(q.text, "because of this: Die Karte") && strings.Contains(q.text, "Karte wird abgelehnt")
+			return "answer", x, ""
+		case "cause":
+			c := Cause{Cause: "Die Karte wird seit heute abgelehnt.", Say: "gerade klemmt die Karte, wir sind dran.", End: "Beim Anbieter anrufen."}
+			for _, m := range regexp.MustCompile(`(?s)- (\d+), [^\n]*\n  ([^\n]*)`).FindAllStringSubmatch(q.text, -1) {
+				if id, _ := strconv.ParseInt(m[1], 10, 64); strings.Contains(m[2], "Rechnung") {
+					c.Others = append(c.Others, id)
+				}
+			}
+			return "answer", c, ""
+		case "write":
+			return "write", writeIn{Text: "Hallo, man bezahlt mit Karte.", Topics: []int64{pay.ID}}, ""
+		}
+		return "answer", Doubts{}, ""
+	}
+	for i := range 8 {
+		w.mail(fmt.Sprintf("a%d@kunde.example", i), "Bezahlen", "Meine Karte wird abgelehnt.")
+	}
+	w.mail("rita@kunde.example", "Bezahlen", "Kann ich eine Rechnung bekommen?")
+	w.ok(w.s.waves(w.s.rule(w.ctx)))
+	crowd := func() (n int, alone []string) {
+		for _, d := range do[Today](w, "getToday", nil).Decisions {
+			if d.Card.Kind == "sudden" {
+				n = len(d.Same)
+			} else if d.Request != nil {
+				alone = append(alone, d.Request.Email)
+			}
+		}
+		return n, alone
+	}
+	if n, l := crowd(); n != 8 || len(l) != 1 || l[0] != "rita@kunde.example" {
+		t.Fatalf("%d together, alone: %v", n, l)
+	}
+	w.mail("b@kunde.example", "Bezahlen", "Auch bei mir: Karte wird abgelehnt.")
+	w.mail("c@kunde.example", "Bezahlen", "Kann ich bar zahlen?")
+	if n, l := crowd(); n != 9 || len(l) != 2 {
+		t.Fatalf("%d together, alone: %v", n, l)
+	}
+	card := do[Today](w, "getToday", nil).Decisions[0].Card
+	do[any](w, "acceptProposal", map[string]any{"id": card.ID})
+	if d := do[Today](w, "getToday", nil); len(d.Leaving) != 9 || len(d.Decisions) != 2 {
+		t.Fatalf("%d leave, %d stay", len(d.Leaving), len(d.Decisions))
+	}
+	if h := w.s.greets(w.ctx, Request{Name: "Clara Meier", Lang: "de"}); h != "Hallo Clara," {
+		t.Error(h)
 	}
 }
 

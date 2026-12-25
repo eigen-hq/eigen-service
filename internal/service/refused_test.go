@@ -15,6 +15,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/auth"
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/mail"
+	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 )
 
@@ -205,5 +206,26 @@ func TestACopyThatIsNotTaken(t *testing.T) {
 	x := w.only()
 	if m := w.out(); m.State != "sent" || len(m.Cc) != 0 || !slices.Equal(p.got, []string{"lena@kunde.example"}) || !strings.Contains(x.Messages[len(x.Messages)-1].Text, "chef@kunde.example") {
 		t.Fatalf("%+v %v %+v", m, p.got, x.Messages)
+	}
+}
+
+// "We have deleted it all" reaches them before all is deleted, and while it cannot, nothing goes.
+func TestForgettingWaitsForTheAnswer(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	fine := func(string) error { return nil }
+	p := &post{from: func() error { return nil }, to: fine}
+	p.listen(w)
+	w.mail("lena@kunde.example", "Daten", "Bitte löscht meine Daten.")
+	x := w.only()
+	do[Sent](w, "sendAnswer", map[string]any{"request": x.Request.ID, "text": "Hallo Lena, wir haben alles gelöscht."})
+	p.to = func(string) error { return says(451, smtp.EnhancedCode{4, 7, 1}, "Try again later") }
+	if _, err := op.Call[Forgotten](w.ctx, w.s.R, "forgetCustomer", customerIn{x.Customer.ID}); fault.Of(err).Code != "one-leaves" || len(w.only().Messages) != 2 {
+		t.Fatalf("%v", err)
+	}
+	p.to = fine
+	was := len(p.got)
+	if f := do[Forgotten](w, "forgetCustomer", customerIn{x.Customer.ID}); f != (Forgotten{1, 2}) || len(p.got) != was+1 || len(do[Requests](w, "findRequests", map[string]any{}).Requests) != 0 {
+		t.Fatalf("%+v, %d mails", f, len(p.got))
 	}
 }

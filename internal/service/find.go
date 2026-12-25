@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/eigen-hq/eigen-kit/store"
 )
@@ -33,6 +35,109 @@ func init() {
 the and for are was were has have had how what when who why where you your our from with this that they them their there then than not can could would please thanks hello dear about into over been does did will just any all`) {
 		stop[w] = true
 	}
+}
+
+// hit is a request that has what someone looks for.
+type hit struct {
+	fits  float64 // how many of the words it has
+	found string  // the line one of them stands in
+}
+
+// Words that only say who somebody is to us.
+var polite = map[string]bool{"frau": true, "herr": true, "herrn": true, "familie": true, "firma": true, "mrs": true, "miss": true, "anfrage": true, "request": true}
+
+// search finds requests by words. One that has more of them comes first, and whoever types a number means
+// just that one.
+func (s *Service) search(ctx context.Context, text string) (map[int64]hit, error) {
+	ids, err := s.find(ctx, "request", text, 300)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	asked := slices.DeleteFunc(terms(text), func(w string) bool { return polite[w] })
+	if len(asked) == 0 {
+		asked = strings.Fields(strings.ToLower(text))
+	}
+	number := func(w string) bool { return strings.ContainsFunc(w, unicode.IsDigit) }
+	type doc struct {
+		ID   int64  `json:"id"`
+		Text string `json:"text"`
+	}
+	l, err := store.All[doc](ctx, s.DB, `SELECT id, text FROM x_find WHERE kind='request' AND id IN (`+numbers(ids)+`)`)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]hit{}
+	var best, exact float64
+	exactly := map[int64]float64{}
+	for _, d := range l {
+		h, low := hit{}, strings.ToLower(d.Text)
+		for _, w := range asked {
+			if number(w) {
+				if strings.Contains(low, w) {
+					h.fits++
+					exactly[d.ID]++
+				}
+				continue
+			}
+			h.fits += holds(low, w)
+		}
+		if h.fits > 0 {
+			h.found = lineOf(d.Text, asked)
+			out[d.ID] = h
+			best, exact = max(best, h.fits), max(exact, exactly[d.ID])
+		}
+	}
+	for id, h := range out {
+		if h.fits < best/2 || exactly[id] < exact {
+			delete(out, id)
+		}
+	}
+	return out, nil
+}
+
+// lineOf is the line of a text the words stand in, cut to what fits beside a request. What the text begins
+// with, name, address, subject and gist, stands there already.
+func lineOf(text string, asked []string) string {
+	lines := strings.Split(text, "\n")
+	best, at := 0.0, ""
+	for i, l := range lines {
+		low, n := strings.ToLower(l), 0.0
+		for _, w := range asked {
+			n += holds(low, w)
+		}
+		if n > best {
+			if best, at = n, strings.TrimSpace(l); i < 4 {
+				at = ""
+			}
+		}
+	}
+	r := []rune(at)
+	if len(r) <= 110 {
+		return at
+	}
+	from := 0
+	for _, w := range asked {
+		stem := []rune(w)
+		if i := strings.Index(strings.ToLower(at), string(stem[:min(len(stem), 4)])); i >= 0 {
+			from = max(0, len([]rune(strings.ToLower(at)[:i]))-40)
+			break
+		}
+	}
+	to := min(len(r), from+110)
+	for from > 0 && !unicode.IsSpace(r[from-1]) {
+		from--
+	}
+	for to < len(r) && !unicode.IsSpace(r[to]) {
+		to++
+	}
+	cut := strings.TrimSpace(string(r[from:to]))
+	if from > 0 {
+		cut = "… " + cut
+	}
+	if to < len(r) {
+		cut += " …"
+	}
+	return cut
 }
 
 // find answers the ids of what fits a text best, the best first.

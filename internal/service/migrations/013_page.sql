@@ -12,3 +12,5 @@ CREATE TABLE x_tongue (
 );
 -- When people here answered: by when the next answer mostly comes is worked out from that.
 CREATE INDEX message_byhand ON message(at) WHERE dir='out' AND author='person';
+-- It writes because of what makes many write right now: one answer to all of them settles it.
+ALTER TABLE request ADD COLUMN wave INTEGER NOT NULL DEFAULT 0;

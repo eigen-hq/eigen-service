@@ -46,7 +46,7 @@ func TestWhatGoesAlong(t *testing.T) {
 			if !strings.Contains(q.text, "Attached to it: Rückgabe.txt.") {
 				t.Error("whoever reads it over does not know of the file")
 			}
-			return "answer", Doubts{[]string{}}, ""
+			return "answer", Doubts{Statements: []string{}}, ""
 		}
 		return "answer", kept{}, ""
 	}
@@ -219,7 +219,7 @@ func TestAFileReachesOnlyWhomItMay(t *testing.T) {
 		case "write":
 			return "write", writeIn{Text: text, Topics: names, Files: send}, ""
 		case "second-look":
-			return "answer", Doubts{[]string{}}, ""
+			return "answer", Doubts{Statements: []string{}}, ""
 		}
 		return "answer", kept{}, ""
 	}
