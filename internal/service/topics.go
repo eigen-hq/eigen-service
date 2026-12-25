@@ -15,6 +15,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
+	"github.com/eigen-hq/eigen-service/internal/proof"
 )
 
 // Topic is something customers ask about.
@@ -340,7 +341,7 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 	if err != nil {
 		return t, err
 	}
-	was := t.Tell
+	was, draft := t.Tell, !t.Released
 	for k, v := range map[string]struct {
 		to  *string
 		now *string
@@ -403,7 +404,20 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 		t.Next = words.T{De: "Bestätigen, dass es stimmt: ", En: "Confirm that it is right: "}.In(me.Lang) + strings.TrimRight(s.Config.URL, "/") + "/to/" + topicRef(t.ID)
 	}
 	t.Lost = lost(was, t.Tell)
+	if err == nil && in.Topic != 0 && t.Released && (draft || told && !slices.Equal(prices(was), prices(t.Tell))) { // what lies ready may name the price from before
+		err = s.Jobs.Add(ctx, "reckon", itoa(now().UnixNano()), reckonJob{Topic: t.ID}, time.Time{})
+	}
 	return t, err
+}
+
+// prices are the amounts a text names, in its order.
+func prices(text string) (out []string) {
+	for _, f := range proof.Check(text, nil) {
+		if f.Kind == "money" {
+			out = append(out, f.Text)
+		}
+	}
+	return out
 }
 
 func noTitle() *fault.Fault {

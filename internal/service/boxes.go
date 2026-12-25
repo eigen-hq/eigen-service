@@ -594,9 +594,9 @@ func (s *Service) unread(ctx context.Context, b Box, h mail.Raw, blind bool) err
 		return nil
 	}
 	m.At = when(m.At, h.At)
-	c := came{who: letter.Customer(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, id: m.ID, at: m.At, doubtful: letter.Doubtful(m, ours), form: letter.Form(m, ours), shut: true,
+	c := came{who: letter.Customer(m, ours), phone: letter.Left(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, id: m.ID, at: m.At, doubtful: letter.Doubtful(m, ours), form: letter.Form(m, ours), shut: true,
 		lost: []string{words.T{De: "der ganze Inhalt", En: "all of it"}.In(s.Lang())}}
-	if c.who.Address == "" {
+	if c.who.Address == "" && c.phone == "" {
 		return nil
 	}
 	return s.act(ctx, "receive", words.T{De: "Mail bekommen", En: "Got a mail"}, func(ctx context.Context) error {
@@ -668,8 +668,8 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 			belongs = 0
 		}
 	}
-	c := came{who: letter.Customer(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, text: m.Text, signature: m.Signature, quote: m.Quote, id: m.ID, refs: append(append([]string{}, m.References...), m.InReplyTo...), at: m.At, request: belongs, doubtful: letter.Doubtful(m, ours), form: letter.Form(m, ours)}
-	if c.who.Address == "" {
+	c := came{who: letter.Customer(m, ours), phone: letter.Left(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, text: m.Text, signature: m.Signature, quote: m.Quote, id: m.ID, refs: append(append([]string{}, m.References...), m.InReplyTo...), at: m.At, request: belongs, doubtful: letter.Doubtful(m, ours), form: letter.Form(m, ours)}
+	if c.who.Address == "" && c.phone == "" {
 		return nil
 	}
 	for _, w := range append(append([]mail.Who{}, m.To...), m.Cc...) {
@@ -680,7 +680,7 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 	switch {
 	case kind == letter.Newsletter:
 		c.aside = words.T{De: "Ein Rundschreiben", En: "Sent to many"}.Both()
-	case belongs == 0 && len(gate.Signs(m.Subject+"\n"+m.Text)) == 0 && s.never(ctx, c.who.Address):
+	case belongs == 0 && len(gate.Signs(m.Subject+"\n"+m.Text)) == 0 && s.never(ctx, c.who.Address, letter.OfSite(m, ours)):
 		c.aside, c.never = words.T{De: "Von hier kam noch nie eine Anfrage", En: "Never a request from here"}.Both(), true
 	}
 	c.files, c.lost = s.keepFiles(ctx, m)
@@ -713,12 +713,15 @@ func (s *Service) keepFiles(ctx context.Context, m mail.Mail) (kept []int64, los
 
 // never: a person here said more than once that what this address sends is no request, and nothing
 // else ever came from it. One look by a person brings any of it back. What others sent in its name does not count.
-func (s *Service) never(ctx context.Context, address string) bool {
+func (s *Service) never(ctx context.Context, address string, site bool) bool {
+	if address == "" {
+		return false
+	}
 	type seen struct {
 		Aside int `json:"aside"`
 		Other int `json:"other"`
 	}
-	n, err := store.One[seen](ctx, s.DB, `SELECT count(*) FILTER (WHERE r.state='aside' AND r.no_by<>'' AND NOT EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.via IN ('doubt','form'))) AS aside, count(*) FILTER (WHERE r.state<>'aside') AS other FROM request r JOIN customer c ON c.id=r.customer WHERE c.email=?`, strings.ToLower(address))
+	n, err := store.One[seen](ctx, s.DB, `SELECT count(*) FILTER (WHERE r.state='aside' AND r.no_by<>'' AND (?2 OR NOT EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.via IN ('doubt','form')))) AS aside, count(*) FILTER (WHERE r.state<>'aside') AS other FROM request r JOIN customer c ON c.id=r.customer WHERE c.email=?1`, strings.ToLower(address), site)
 	return err == nil && n.Aside >= 2 && n.Other == 0
 }
 

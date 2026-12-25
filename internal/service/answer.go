@@ -289,11 +289,20 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 	if err != nil {
 		return nil, err
 	}
-	facts := s.calendar(a, proof.Check(a.Text, src))
+	facts := proof.Check(a.Text, src)
+	for _, x := range src {
+		if _, id := split(x.Ref); x.Said {
+			if i := slices.IndexFunc(ms, func(m Message) bool { return m.ID == id }); i >= 0 {
+				facts = proof.Asked(facts, s.leaves(a), x, store.Parse(ms[i].At).In(s.Config.Zone))
+			}
+		}
+	}
+	facts = s.calendar(a, facts)
 	days, err := s.knownDays(ctx, ms, src)
 	if err != nil {
 		return nil, err
 	}
+	days.written = store.Parse(a.Written)
 	facts, away := s.away(ctx, orElse(a.Ours, a.Text), s.leaves(a), days, facts, a.Ours == "")
 	var from []Topic
 	for _, f := range facts {

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,28 +22,111 @@ import (
 // Which days an answer has somebody come on, and whether we are there then: closed days by the day (S-67), public
 // holidays nobody has said anything about (S-80). By code: a model reads "Saturday" and thinks of the opening hours.
 
-// shutSpans are the days a notice names as those we are closed on.
-func shutSpans(text string, near time.Time) []proof.Span {
-	return slices.DeleteFunc(proof.Spans(text, near), func(x proof.Span) bool { return x.Back })
+// What a notice says of a day.
+type standing string
+
+const (
+	isShut  standing = "shut"
+	isShort standing = "short" // we are there, at other hours
+	isOpen  standing = "open"  // as on any other day
+)
+
+var (
+	// usual, less and upFront are how a notice speaks of a day beside "open" and "closed".
+	usual   = regexp.MustCompile(`(?i)\b(normal\w*|wie (immer|sonst|gewohnt|üblich)|regulär\w*|gewohnt\w*|as (usual|always)|regular|usual)\b`)
+	less    = regexp.MustCompile(`(?i)\b(nur|kürzer|früher|eher|(andere|geänderte|verkürzte)\w* (öffnungs)?zeiten|only|shorter|early|earlier|(other|different|reduced) (opening )?hours|(vor|nach)?mittags?)\b`)
+	upFront = regexp.MustCompile(`(?i)^[^:]*\b(zu|geschlossen|offen|closed|shut|open)\b[^:]*$|^[^:]*geöffnet[^:]*$`)
+	parts   = regexp.MustCompile(`[;()]|[,:](?:\s|$)|\s[–—-]\s|\s(?:aber|doch|sonst|danach|dann|but|then|after that)\s`)
+)
+
+// fromTo are hours with a dash between them, which parts nothing.
+var fromTo = regexp.MustCompile(`(\d)\s?[–—-]\s?(\d)`)
+
+// standsIn is what one part of a sentence says of the day beside it.
+func standsIn(part string) standing {
+	off, on := shut.MatchString(part) || closes.MatchString(part), open.MatchString(part)
+	switch {
+	case usual.MatchString(part):
+		return isOpen
+	case (off || on) && (less.MatchString(part) || timed(part)), !off && !on && timed(part):
+		return isShort
+	case off:
+		return isShut
+	case on:
+		return isOpen
+	}
+	return ""
 }
 
-// shutOn: we are closed on that day, or open at other hours. A notice that names single days means just those.
-func (s *Service) shutOn(n Notice, d time.Time) bool {
-	return shuts(n.Text) && s.holdsOn(n, d)
+// readsOf is the first part of a text that says something, and what.
+func readsOf(text string) (standing, string) {
+	for _, p := range parts.Split(fromTo.ReplaceAllString(text, "$1–$2"), -1) {
+		if x := standsIn(p); x != "" {
+			return x, strings.Trim(p, " .,;:!?")
+		}
+	}
+	return "", ""
 }
 
-// shuts: it says that we are closed, or when we are back.
-func shuts(text string) bool { return shut.MatchString(text) || again.MatchString(text) }
+// dayRead is a day or some that a notice names, what it says of them and in which words.
+type dayRead struct {
+	proof.Span
+	is    standing
+	words string
+}
 
-var again = regexp.MustCompile(`(?i)\b(wieder (für (euch|sie) )?(da|offen|geöffnet)|(back|open again|reopen) (on|from|in))\b`)
+// reading takes a notice apart: "Am 25. haben wir zu, am 29. normal offen und an Silvester von 10 bis 13 Uhr" says
+// something else of each day. What it says stands behind the day, or behind the one it goes with; before it only where
+// a sentence begins like that: "Zu ist am 1. Januar".
+func reading(text string, near time.Time) []dayRead {
+	spans := slices.DeleteFunc(proof.Spans(text, near), func(x proof.Span) bool { return x.Back })
+	out := make([]dayRead, len(spans))
+	for i := len(spans) - 1; i >= 0; i-- {
+		x := dayRead{Span: spans[i]}
+		x.is, x.words = readsOf(x.After)
+		first := i == 0 || spans[i-1].Around != x.Around
+		if x.is == "" && first && upFront.MatchString(x.Before) {
+			x.is, x.words = readsOf(x.Before)
+		}
+		if x.is == "" && x.Joined && i+1 < len(out) {
+			x.is, x.words = out[i+1].is, out[i+1].words
+		}
+		if x.is == "" && first {
+			x.is, x.words = readsOf(x.Before)
+		}
+		out[i] = x
+	}
+	for i := range out { // "Zu ist am 24., 25. und 26. Dezember"
+		if i > 0 && out[i].is == "" && out[i-1].Joined {
+			out[i].is, out[i].words = out[i-1].is, out[i-1].words
+		}
+	}
+	return out
+}
 
-func (s *Service) holdsOn(n Notice, d time.Time) bool {
+// on is what a notice says of a day, and in which words; "" where it says nothing. Of two that name it the one that
+// names fewer days counts: closed from 24 December to 3 January, on the 29th we are there.
+func (s *Service) on(n Notice, d time.Time) (standing, string) {
 	x := day(d)
 	if x < n.Starts || n.Ends != "" && x > n.Ends {
-		return false
+		return "", ""
 	}
-	names := false
-	for _, l := range shutSpans(n.Text, store.Parse(n.At).In(s.Config.Zone)) {
+	whole := func() (standing, string) {
+		switch {
+		case closes.MatchString(n.Text):
+			return isShut, n.Text
+		case shuts(n.Text):
+			return isShort, n.Text
+		case open.MatchString(n.Text):
+			return isOpen, n.Text
+		}
+		return "", ""
+	}
+	order := map[standing]int{isShut: 3, isOpen: 2, isShort: 1}
+	var is standing
+	var words string
+	names, hit, least := false, false, 0
+	for _, l := range reading(n.Text, store.Parse(n.At).In(s.Config.Zone)) {
 		from, to := day(l.From), day(l.To)
 		if l.Till {
 			from = n.Starts
@@ -50,20 +134,45 @@ func (s *Service) holdsOn(n Notice, d time.Time) bool {
 		if l.Since && from == to {
 			to = "9999"
 		}
-		if from <= x && x <= to {
-			return true
-		}
 		names = names || to >= n.Starts
+		if x < from || to < x {
+			continue
+		}
+		long := 1 << 20
+		if to != "9999" {
+			long = int(store.Parse(to).Sub(store.Parse(from)).Hours() / 24)
+		}
+		if !hit || long < least || long == least && order[l.is] > order[is] {
+			hit, least, is, words = true, long, l.is, l.words
+		}
 	}
-	return !names
+	switch {
+	case hit && is != "":
+		return is, words
+	case hit || !names:
+		return whole()
+	}
+	return "", ""
 }
+
+// shutOn: we are closed on that day, or there at other hours.
+func (s *Service) shutOn(n Notice, d time.Time) bool {
+	is, _ := s.on(n, d)
+	return shuts(n.Text) && (is == isShut || is == isShort)
+}
+
+// shuts: it says that we are closed, or when we are back.
+func shuts(text string) bool { return shut.MatchString(text) || again.MatchString(text) }
+
+var again = regexp.MustCompile(`(?i)\b(wieder (für (euch|sie) )?(da|offen|geöffnet)|(back|open again|reopen) (on|from|in))\b`)
 
 // speaks: it says something of whether we are there on that day.
 func (s *Service) speaks(n Notice, d time.Time) bool {
-	return (shuts(n.Text) || open.MatchString(n.Text)) && s.holdsOn(n, d)
+	is, _ := s.on(n, d)
+	return is != "" && (shuts(n.Text) || open.MatchString(n.Text))
 }
 
-// shutDays are the days ahead a notice says we are closed on; sixty where nobody knows its end.
+// shutDays are the days ahead a notice says we are closed on, or there at other hours; sixty where nobody knows its end.
 func (s *Service) shutDays(n Notice) (out []string) {
 	for i, t := 0, now().In(s.Config.Zone); i < 60; i++ {
 		if d := t.AddDate(0, 0, i); s.shutOn(n, d) {
@@ -92,6 +201,40 @@ type known struct {
 	notices []Notice
 	src     []proof.Source
 	ms      []Message
+	written time.Time // the day the answer was written on; zero: today
+}
+
+// next is the day a weekday means: said on a Friday, "Friday" is the one in a week, for today is called today. Where the
+// customer named a day by its date, or today, it is that one.
+func (k *known) next(x proof.Span, wrote time.Time, asked bool) time.Time {
+	if !x.Weekday || !x.From.Equal(x.To) {
+		return x.From
+	}
+	if asked {
+		for _, y := range k.named() {
+			if y.Weekday() == x.From.Weekday() && !y.Before(x.From) {
+				return y
+			}
+		}
+	}
+	if day(x.From) == day(wrote) {
+		return x.From.AddDate(0, 0, 7)
+	}
+	return x.From
+}
+
+// named are the days the customer named since our last answer, by their date or as today and tomorrow.
+func (k *known) named() (out []time.Time) {
+	for i := len(k.ms) - 1; i >= 0 && k.ms[i].Dir != "out"; i-- {
+		if m := k.ms[i]; m.Dir == "in" {
+			for _, x := range proof.Spans(m.Subject+"\n"+m.Text, store.Parse(m.At).In(k.s.Config.Zone)) {
+				if !x.Weekday && !x.Of && x.From.Equal(x.To) {
+					out = append(out, x.From)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // told: a colleague named this day since the customer last wrote.
@@ -161,7 +304,7 @@ func (s *Service) knownDays(ctx context.Context, ms []Message, src []proof.Sourc
 }
 
 // closedOn is what an answer passes over that has somebody come on such a day.
-func closedOn(n Notice, d, today time.Time) words.T {
+func (s *Service) closedOn(n Notice, d, today time.Time) words.T {
 	on := dated(day(d))
 	de, en := "Am "+weekdays[d.Weekday()].De+", "+on.De+",", "On "+weekdays[d.Weekday()].En+", "+on.En+","
 	switch day(d) {
@@ -170,10 +313,73 @@ func closedOn(n Notice, d, today time.Time) words.T {
 	case day(today.AddDate(0, 0, 1)):
 		de, en = "Morgen", "Tomorrow"
 	}
-	if closes.MatchString(n.Text) {
+	is, said := s.on(n, d)
+	if is == isShut {
 		return words.T{De: de + " habt ihr geschlossen. Davon sagt die Antwort nichts.", En: en + " you are closed. The answer says nothing of it."}
 	}
-	return words.T{De: de + " gilt: „" + n.Text + "“ Davon sagt die Antwort nichts.", En: en + " this holds: “" + n.Text + "” The answer says nothing of it."}
+	return words.T{De: de + " gilt: „" + first(said, 160) + "“ Davon sagt die Antwort nichts.", En: en + " this holds: “" + first(said, 160) + "” The answer says nothing of it."}
+}
+
+// closedDays are the days a notice still says something else of than the topics do, in one sentence. "" where nobody
+// knows its end.
+func (s *Service) closedDays(n Notice) words.T {
+	var off, short []time.Time
+	for _, x := range s.shutDays(n) {
+		d := store.Parse(x)
+		if is, _ := s.on(n, d); is == isShut {
+			off = append(off, d)
+		} else {
+			short = append(short, d)
+		}
+	}
+	if len(off)+len(short) == 0 || n.Ends == "" && len(off)+len(short) > 40 {
+		return words.T{}
+	}
+	a, b := listed(off), listed(short)
+	switch {
+	case len(short) == 0:
+		return words.T{De: upper(a.De) + " habt ihr zu.", En: "You are closed " + a.En + "."}
+	case len(off) == 0:
+		return words.T{De: upper(b.De) + " habt ihr andere Zeiten.", En: "You keep other hours " + b.En + "."}
+	}
+	return words.T{De: upper(a.De) + " habt ihr zu, " + b.De + " andere Zeiten.", En: "You are closed " + a.En + ", and keep other hours " + b.En + "."}
+}
+
+func upper(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+
+// listed says days as one says them: "am 25. und 26. Dezember und vom 2. bis 6. Januar".
+func listed(l []time.Time) words.T {
+	var de, en []string
+	for i := 0; i < len(l); {
+		run := i + 1
+		for run < len(l) && day(l[run-1].AddDate(0, 0, 1)) == day(l[run]) {
+			run++
+		}
+		if a, b := l[i], l[run-1]; run-i > 2 {
+			from := words.T{De: strconv.Itoa(a.Day()) + ".", En: strconv.Itoa(a.Day())}
+			if a.Month() != b.Month() {
+				from = dated(day(a))
+			}
+			de, en = append(de, "vom "+from.De+" bis "+dated(day(b)).De), append(en, "from "+from.En+" to "+dated(day(b)).En)
+			i = run
+			continue
+		}
+		// Those of one month together, up to the next long run.
+		var d, e []string
+		m := l[i].Month()
+		for ; i < len(l) && l[i].Month() == m && (len(d) == 0 || i+2 >= len(l) || day(l[i].AddDate(0, 0, 2)) != day(l[i+2])); i++ {
+			d, e = append(d, strconv.Itoa(l[i].Day())+"."), append(e, strconv.Itoa(l[i].Day()))
+		}
+		de, en = append(de, "am "+enumerate(d, "und")+" "+months[m-1]), append(en, "on "+enumerate(e, "and")+" "+m.String())
+	}
+	return words.T{De: strings.Join(de, " und "), En: strings.Join(en, " and ")}
+}
+
+func enumerate(l []string, and string) string {
+	if len(l) < 2 {
+		return strings.Join(l, "")
+	}
+	return strings.Join(l[:len(l)-1], ", ") + " " + and + " " + l[len(l)-1]
 }
 
 // away is why an answer waits that has somebody come on a day we are not there, or may not be. The day is marked
@@ -207,15 +413,21 @@ func (s *Service) away(ctx context.Context, text string, leaves time.Time, k *kn
 	}
 	about := func(d time.Time, closed bool, at *proof.Span) {
 		if n := k.shutBy(d); n != nil && !closed && !heard(n) {
-			add(proof.Shut, closedOn(*n, d, now().In(s.Config.Zone)).In(lang), at)
+			add(proof.Shut, s.closedOn(*n, d, now().In(s.Config.Zone)).In(lang), at)
 		} else if n == nil {
 			if why := k.holiday(d, closed, lang); why != "" {
 				add(proof.Free, why, at)
 			}
 		}
 	}
-	named := false
+	named, wrote := false, leaves
+	if !k.written.IsZero() {
+		wrote = k.written
+	}
 	for _, x := range proof.Spans(text, leaves) {
+		if on := k.next(x, wrote, true); !on.Equal(x.From) {
+			x.From, x.To = on, on
+		}
 		if x.Of || x.Listed || x.Back || day(x.To) < today {
 			continue
 		}
@@ -246,12 +458,14 @@ func (s *Service) away(ctx context.Context, text string, leaves time.Time, k *kn
 	asked := false
 	for i := len(k.ms) - 1; i >= 0 && k.ms[i].Dir != "out"; i-- {
 		if m := k.ms[i]; m.Dir == "in" {
-			for _, x := range proof.Spans(m.Subject+"\n"+m.Text, store.Parse(m.At).In(s.Config.Zone)) {
-				if x.Of || x.Listed || day(x.From) < today || !x.From.Equal(x.To) {
+			at := store.Parse(m.At).In(s.Config.Zone)
+			for _, x := range proof.Spans(m.Subject+"\n"+m.Text, at) {
+				on := k.next(x, at, false)
+				if x.Of || x.Listed || day(on) < today || !x.From.Equal(x.To) {
 					continue
 				}
 				asked = true
-				about(time.Date(x.From.Year(), x.From.Month(), x.From.Day(), 12, 0, 0, 0, s.Config.Zone), says, nil)
+				about(time.Date(on.Year(), on.Month(), on.Day(), 12, 0, 0, 0, s.Config.Zone), says, nil)
 			}
 		}
 	}
@@ -269,6 +483,10 @@ func (s *Service) away(ctx context.Context, text string, leaves time.Time, k *kn
 		}
 		if len(days) == 0 || days[0] > s.dayOf(leaves.AddDate(0, 0, ahead)) {
 			continue
+		}
+		if x := s.closedDays(n); x.De != "" {
+			add(proof.Shut, words.T{De: x.De + " Davon sagt die Antwort nichts.", En: x.En + " The answer says nothing of it."}.In(lang), nil)
+			break
 		}
 		since := words.T{De: "Gerade gilt", En: "True right now"}
 		if n.Starts > today {
@@ -302,6 +520,7 @@ func (s *Service) offDays(ctx context.Context, p desk.Proposal, request int64) (
 type reckonJob struct {
 	Days     []string `json:"days,omitempty"`
 	Requests []int64  `json:"requests,omitempty"`
+	Topic    int64    `json:"topic,omitempty"` // whose prices changed
 }
 
 // reckon has what lies ready looked at once more after somebody said something about single days, or something that
@@ -311,7 +530,7 @@ func (s *Service) reckon(ctx context.Context, days []string, requests []int64) e
 		return nil
 	}
 	slices.Sort(days)
-	return s.Jobs.Add(ctx, "reckon", itoa(now().UnixNano()), reckonJob{slices.Compact(days), requests}, time.Time{})
+	return s.Jobs.Add(ctx, "reckon", itoa(now().UnixNano()), reckonJob{Days: slices.Compact(days), Requests: requests}, time.Time{})
 }
 
 func (s *Service) reckonJobs() { jobs.Handle(s.Jobs, "reckon", 1, 3, s.anew) }
@@ -342,6 +561,17 @@ func (s *Service) anew(ctx context.Context, in reckonJob) error {
 					continue
 				}
 				again = len(c.Holds) == 0 || slices.ContainsFunc(c.Holds, func(h gate.Reason) bool { return h.Code == string(proof.Shut) })
+			}
+			if !again && in.Topic != 0 {
+				r, err := s.request(ctx, id)
+				if err != nil || r.Topic != in.Topic && !slices.Contains(a.Topics, in.Topic) {
+					continue
+				}
+				c, err := s.check(ctx, a)
+				if err != nil {
+					continue
+				}
+				again = slices.ContainsFunc(c.Facts, func(f proof.Fact) bool { return f.Kind == "money" && f.State == proof.Open })
 			}
 		} else if !again {
 			again = s.asksOf(ctx, p, id, in.Days)

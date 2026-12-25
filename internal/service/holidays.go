@@ -6,7 +6,6 @@ import (
 	"os"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -118,27 +117,34 @@ func (f feast) is(d, now time.Time) words.T {
 
 // free names the holidays of the next days to a model: a Friday looks like any other in a date.
 func (s *Service) free(ctx context.Context) string {
-	var l, open []string
+	var l, open, eves []string
 	said, _ := s.saidHolidays(ctx)
 	ns, _ := s.notices(ctx)
 	for i, t := 0, now().In(s.Config.Zone); i < 9; i++ {
 		d := t.AddDate(0, 0, i)
 		f, ok := feasted(d)
-		if !ok || f.eve || f.some {
+		if !ok || f.some {
 			continue
 		}
-		if x := d.Format("Monday, 2 January"); said[f.key(d)] && !slices.ContainsFunc(ns, func(n Notice) bool { return s.shutOn(n, d) }) {
+		x, known := d.Format("Monday, 2 January"), said[f.key(d)]
+		switch {
+		case f.eve && !known && !slices.ContainsFunc(ns, func(n Notice) bool { return s.speaks(n, d) }):
+			eves = append(eves, x)
+		case f.eve:
+		case known && !slices.ContainsFunc(ns, func(n Notice) bool { return s.shutOn(n, d) }):
 			open = append(open, x)
-		} else {
+		default:
 			l = append(l, x)
 		}
 	}
 	out := ""
-	if len(l) > 0 {
-		out += ". Public holidays in many places: " + strings.Join(l, "; ")
-	}
-	if len(open) > 0 {
-		out += ". Public holidays on which we work as on any other day: " + strings.Join(open, "; ")
+	for _, x := range []struct {
+		says string
+		days []string
+	}{{"Public holidays in many places", l}, {"Many close early or all day, and nobody has said how it is here", eves}, {"Public holidays on which we work as on any other day", open}} {
+		if len(x.days) > 0 {
+			out += ". " + x.says + ": " + strings.Join(x.days, "; ")
+		}
 	}
 	return out
 }
@@ -205,21 +211,8 @@ func (l feasts) names() words.T {
 
 // shut is what customers read where we keep all of them: "Am 25. und 26. Dezember und am 1. Januar …".
 func (l feasts) shut() words.T {
-	var de, en []string
-	for i := 0; i < len(l); {
-		var d, e []string
-		m := l[i].Month()
-		for ; i < len(l) && l[i].Month() == m; i++ {
-			if f, _ := feasted(l[i]); !f.eve {
-				d, e = append(d, strconv.Itoa(l[i].Day())+"."), append(e, strconv.Itoa(l[i].Day()))
-			}
-		}
-		if len(d) > 0 {
-			de, en = append(de, "am "+strings.Join(d, " und ")+" "+months[m-1]), append(en, "on "+strings.Join(e, " and ")+" "+m.String())
-		}
-	}
-	x := strings.Join(de, " und ")
-	return words.T{De: strings.ToUpper(x[:1]) + x[1:] + " haben wir geschlossen.", En: "We are closed " + strings.Join(en, " and ") + "."}
+	x := listed(slices.DeleteFunc(slices.Clone(l), func(d time.Time) bool { f, _ := feasted(d); return f.eve }))
+	return words.T{De: upper(x.De) + " haben wir geschlossen.", En: "We are closed " + x.En + "."}
 }
 
 func (l feasts) days() (out []string) {

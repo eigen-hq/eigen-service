@@ -71,7 +71,7 @@ var demoTopics = []demoTopic{
 		[]string{"Der Helm passt mir nicht, kann ich ihn umtauschen?", "Wie lange kann ich etwas zurückgeben?", "Wie schicke ich die Schuhe zurück?"},
 		"klar, was nicht gefahren wurde, nehmen wir 30 Tage lang zurück. Das Etikett für die Rücksendung bekommst du gleich per Mail, und dein Geld ist spätestens 14 Tage nach dem Eingang wieder da."},
 	{"Ersatzteile", "Welches Teil passt, ob es da ist, was es kostet",
-		"Welches Teil passt, finden wir über die Rahmennummer heraus. Sie steht unter dem Tretlager. Bremsbeläge kosten 14,90 € pro Paar, ein Schlauch 7,90 €, eine Kette ab 24,90 €. Was nicht da ist, bestellen wir in 3 bis 5 Werktagen.",
+		"Welches Teil passt, finden wir über die Rahmennummer heraus. Sie steht unter dem Tretlager. An unsere Stadträder (die Nummer beginnt mit WR-2) passen die Beläge für Felgenbremsen. Bremsbeläge kosten 14,90 € pro Paar, ein Schlauch 7,90 €, eine Kette ab 24,90 €. Was nicht da ist, bestellen wir in 3 bis 5 Werktagen.",
 		"Bestand im Lagerbuch nachsehen, die Website hängt einen Tag hinterher. Was wir nicht führen, fragen wir beim Großhandel an: teile@berg-grosshandel.example.", false, true, 5, "ersatzteil|bremsbel|schlauch|kette|rahmennummer|ladegerät|passt das|sattel",
 		[]string{"Welche Bremsbeläge brauche ich für mein Stadtrad?", "Habt ihr Schläuche für 28 Zoll da?", "Was kostet eine neue Kette?", "Wo finde ich die Rahmennummer?"},
 		"schick mir gern deine Rahmennummer, sie steht unter dem Tretlager, dann suche ich das passende Teil heraus. Bremsbeläge kosten 14,90 € pro Paar, eine Kette ab 24,90 €."},
@@ -140,6 +140,7 @@ type demoWorld struct {
 	topics      map[string]int64
 	r           *rand.Rand
 	n           int
+	but         string // the Saturday the shop is closed on, for whoever asks about Saturdays
 }
 
 func (d *demoWorld) found() error {
@@ -175,15 +176,8 @@ func (d *demoWorld) found() error {
 	if _, err := d.s.DB.Insert(d.jana, "notice", store.Set{"text": "Am " + demoDay(at) + " schließt die Werkstatt schon um 14 Uhr, wir machen Inventur. Der Laden bleibt offen.", "starts": d.s.today0(), "ends": day(at), "by_name": "Jana Lindner", "at": ago(20 * time.Hour)}); err != nil {
 		return err
 	}
-	// The example is the same on every day of the year: its shop has said that it is there on holidays, too. HOLIDAYS=ask
-	// shows how it asks.
-	for i := 0; i < 60 && os.Getenv("HOLIDAYS") != "ask"; i++ {
-		x := now().In(d.s.Config.Zone).AddDate(0, 0, i)
-		if f, ok := feasted(x); ok && !f.eve {
-			if _, err := d.s.DB.Insert(d.jana, "holiday", store.Set{"day": f.key(x), "by_name": "Jana Lindner", "at": ago(0)}); err != nil {
-				return err
-			}
-		}
+	if err := d.holidays(); err != nil {
+		return err
 	}
 	for i := range 14 {
 		for _, t := range []string{"Versand", "Öffnungszeiten", "Rückgabe"} {
@@ -204,6 +198,47 @@ func (d *demoWorld) found() error {
 func demoDay(t time.Time) string {
 	return []string{"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"}[t.Weekday()] + fmt.Sprintf(", den %d. ", t.Day()) +
 		[]string{"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}[t.Month()-1]
+}
+
+// holidays: the shop is closed on public holidays, as most are, and has told its customers so when some are near.
+// HOLIDAYS=ask shows how the team is asked instead, HOLIDAYS=usual is the same on every day of the year.
+func (d *demoWorld) holidays() error {
+	how, today := os.Getenv("HOLIDAYS"), now().In(d.s.Config.Zone)
+	if how == "ask" {
+		return nil
+	}
+	var near feasts
+	if how != "usual" {
+		near = demoFeasts(today)
+	}
+	for _, t := range near {
+		if t.Weekday() == time.Saturday {
+			d.but = ", nur nicht am " + demoDay(t)
+		}
+	}
+	if len(near) > 0 {
+		if _, err := d.s.DB.Insert(d.jana, "notice", store.Set{"text": near.shut().De, "starts": day(near[0]), "ends": day(near[len(near)-1]), "by_name": "Jana Lindner", "at": ago(30 * time.Hour)}); err != nil {
+			return err
+		}
+	}
+	for i := range 60 {
+		x := today.AddDate(0, 0, i)
+		if f, ok := feasted(x); ok && !f.eve {
+			if _, err := d.s.DB.Insert(d.jana, "holiday", store.Set{"day": f.key(x), "by_name": "Jana Lindner", "at": ago(0)}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// demoFeasts are the holidays the example's shop has told its customers about: those of the next two weeks.
+func demoFeasts(today time.Time) feasts {
+	l := slices.DeleteFunc(nextFeasts(today), func(t time.Time) bool { return !festive(t) })
+	if len(l) == 0 || day(l[0]) > day(today.AddDate(0, 0, askAhead)) {
+		return nil
+	}
+	return l
 }
 
 // demoShut: the example's shop is closed that day, so nothing prepared here invites anyone to it.
@@ -486,7 +521,7 @@ func (d *demoWorld) now() error {
 	if err = s.DB.Update(d.jana, "request", again.ID, store.Set{"maybe": lost}); err != nil {
 		return err
 	}
-	if _, err = s.prepareAnswer(d.agent, Written{Request: again.ID, Text: "Hallo Rolf,\n\nden Stand deines Pakets zeigt dir der Link in der Versandmail.", Topics: []int64{d.topics["Versand"]}}); err != nil {
+	if _, err = s.prepareAnswer(d.agent, Written{Request: again.ID, Text: "Hallo Rolf,\n\ndass du so kurz vor dem Geburtstag noch wartest, tut mir leid. Wo das Paket gerade ist, zeigt dir der Link in der Versandmail. Steht dort seit Tagen nichts Neues, sag es uns bitte, dann fragen wir bei der Post nach.", Topics: []int64{d.topics["Versand"]}}); err != nil {
 		return err
 	}
 
@@ -532,7 +567,7 @@ func (d *demoWorld) now() error {
 		if r, err = d.request(demoRequest{name: n, topic: "Öffnungszeiten", subject: "Samstag", ago: time.Duration(3+4*i) * time.Hour, gist: "Fragt, ob samstags offen ist", text: "Hallo, habt ihr samstags offen? " + n}, Waiting); err != nil {
 			return err
 		}
-		text := "Hallo " + call(n) + ",\n\nja, samstags sind wir von 10 bis 15 Uhr da. Du findest uns in der Kanalstraße 12, parken kannst du im Hof."
+		text := "Hallo " + call(n) + ",\n\nja, samstags sind wir von 10 bis 15 Uhr da" + d.but + ". Du findest uns in der Kanalstraße 12, parken kannst du im Hof."
 		if _, err = d.answered(r, text, text, "", 3*time.Minute); err != nil {
 			return err
 		}
