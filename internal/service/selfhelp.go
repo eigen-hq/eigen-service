@@ -81,39 +81,55 @@ func (s *Service) fittingIn(ctx context.Context, lang, text string, limit int) (
 	if err != nil {
 		return out, err
 	}
-	has := make([][]float64, len(l)) // how well each topic has each word
-	many := make([]float64, len(asked))
+	own := make([]string, len(l))
 	for i, d := range l {
-		own := strings.ToLower(d.Title + " " + d.Covers + " " + d.Text)
+		own[i] = d.Title + " " + d.Covers + " " + d.Text
 		if l[i].Title, l[i].Text, l[i].Lang = say(d.Title, d.Text); l[i].Text != d.Text {
-			own += " " + strings.ToLower(l[i].Title+" "+l[i].Text)
+			own[i] += " " + l[i].Title + " " + l[i].Text
 		}
+	}
+	score := map[int64]float64{}
+	for i, n := range weigh(own, asked) {
+		score[l[i].Topic] = n
+	}
+	sort.SliceStable(l, func(i, j int) bool { return score[l[i].Topic] > score[l[j].Topic] })
+	for _, d := range l {
+		if n := score[d.Topic]; n >= enough && n >= 0.7*score[l[0].Topic] && len(out) < limit {
+			d.Best, d.Files = best(d.Text, asked), s.links(ctx, d.Shown)
+			out = append(out, d.Shown)
+		}
+	}
+	return out, nil
+}
+
+// enough is how much of what was asked a topic has to have.
+const enough = 0.45
+
+// weigh says for each text how much of the words it has, from 0 to 1. A word every text has says little.
+func weigh(texts, asked []string) []float64 {
+	has := make([][]float64, len(texts))
+	many := make([]float64, len(asked))
+	for i, t := range texts {
+		t = strings.ToLower(t)
 		has[i] = make([]float64, len(asked))
 		for k, w := range asked {
-			has[i][k] = holds(own, w)
+			has[i][k] = holds(t, w)
 			many[k] += min(1, 2*has[i][k])
 		}
 	}
 	var all float64
 	says := make([]float64, len(asked))
 	for k := range asked {
-		says[k] = math.Log(1 + float64(max(8, len(l)))/max(0.7, many[k]))
+		says[k] = math.Log(1 + float64(max(8, len(texts)))/max(0.7, many[k]))
 		all += says[k]
 	}
-	score := map[int64]float64{}
-	for i, d := range l {
+	out := make([]float64, len(texts))
+	for i := range texts {
 		for k := range asked {
-			score[d.Topic] += has[i][k] * says[k] / all
+			out[i] += has[i][k] * says[k] / all
 		}
 	}
-	sort.SliceStable(l, func(i, j int) bool { return score[l[i].Topic] > score[l[j].Topic] })
-	for _, d := range l {
-		if n := score[d.Topic]; n >= 0.45 && n >= 0.7*score[l[0].Topic] && len(out) < limit {
-			d.Best, d.Files = best(d.Text, asked), s.links(ctx, d.Shown)
-			out = append(out, d.Shown)
-		}
-	}
-	return out, nil
+	return out
 }
 
 // terms are the words of a text that say what it is about.

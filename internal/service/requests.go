@@ -83,6 +83,7 @@ func (s *Service) requestOps() {
 			Waits bool     `json:"waits,omitempty" jsonschema:"only customers who wait for us now, the longest first"`
 			Due   bool     `json:"due,omitempty" jsonschema:"only what we said we would do and still have to: what comes back on a day (dueAt, dueWhy) or has an open task (todo), the earliest day first. Use it for: what is still open today, what is promised for tomorrow"`
 			Alone bool     `json:"alone,omitempty" jsonschema:"only what the agent answered by itself, the newest first, with how that answer begins"`
+			Upset bool     `json:"upset,omitempty" jsonschema:"only who complained, or said that our answer did not help"`
 			Since op.Day   `json:"since,omitempty" jsonschema:"only those that came from this day on"`
 			Limit int      `json:"limit,omitempty" jsonschema:"20 when left out, at most 200"`
 		}) (Requests, error) {
@@ -119,6 +120,9 @@ func (s *Service) requestOps() {
 			}
 			if in.Open {
 				add(`r.state IN ('working','you','waiting')`)
+			}
+			if in.Upset {
+				add(upset + ` AND r.state<>'aside'`)
 			}
 			if in.Since != "" {
 				add(`r.at>=?`, store.Time(s.begins(in.Since)))

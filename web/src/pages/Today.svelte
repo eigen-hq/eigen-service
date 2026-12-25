@@ -190,8 +190,11 @@
   // The numbers go with the card, not a moment later.
   const waiting = $derived(Math.max(0, (v?.waiting ?? 0) - (v?.decisions ?? []).reduce((n, d) => n + (gone[key(d)] ? (d.same?.length ?? (d.request?.waitsSince ? 1 : 0)) : 0), 0)));
   const ready = $derived(all.filter((d) => d.card.kind === "sendAnswer").length);
+  /** Nothing is connected: nobody can reach it, and it must not sound as if all ran. */
+  const deaf = $derived(!!v && !v.boxes.length && !v.page);
   const headline = $derived.by(() => {
     if (!v) return "";
+    if (deaf && !left && !waiting) return t("Noch höre ich niemanden.", "I hear nobody yet.");
     if (!left) return waiting ? t("Ich kümmere mich gerade um alle, die warten.", "I am taking care of everyone who waits.") : t("Niemand wartet auf uns.", "Nobody is waiting for us.");
     const w = waiting, still = v.writing;
     if (need && still) return t(`${need === 1 ? "Ein Mensch braucht" : `${num(need)} Menschen brauchen`} dich. An ${still === 1 ? "einer Antwort" : `${num(still)}\u00a0Antworten`} schreibe ich noch.`, `${need === 1 ? "One person needs" : `${num(need)} people need`} you. I am still writing ${still === 1 ? "one answer" : `${num(still)}\u00a0answers`}.`);
@@ -203,6 +206,8 @@
   const lead = $derived.by(() => {
     if (!v) return "";
     const s: string[] = [];
+    if (deaf) s.push(t("Kein Postfach ist verbunden, und eure Seite für Kunden ist zu. Ich sehe nur, was ihr selbst notiert.", "No mailbox is connected, and your page for customers is closed. I see only what you note down yourselves."));
+    else if (!v.boxes.length) s.push(t("Kein Postfach ist verbunden: Ich höre nur, wer auf eurer Seite fragt.", "No mailbox is connected: I hear only who asks on your page."));
     if (waiting && v.longest && clock - +new Date(v.longest) > 6e5) s.push(t(`Am längsten wartet jemand seit ${spanOf(v.longest, clock)}.`, `The longest wait is ${spanOf(v.longest, clock)}.`));
     if (v.day.alone) s.push(t(`Heute habe ich ${v.day.alone === 1 ? "eine Anfrage" : `${num(v.day.alone)} Anfragen`} schon allein beantwortet.`, `Today I already answered ${v.day.alone === 1 ? "one request" : `${num(v.day.alone)} requests`} by myself.`));
     else if (v.week.alone) s.push(t(`In den letzten sieben Tagen habe ich ${num(v.week.alone)} Anfragen allein beantwortet.`, `In the last seven days I answered ${num(v.week.alone)} requests by myself.`));
@@ -269,7 +274,7 @@
           </aside>
         {/if}
       </div>
-    {:else if v && v.thinks && !v.drafts && !reading && asks === false}
+    {:else if v && v.thinks && !v.drafts && !reading && !deaf && asks === false}
       <section class="card"><Empty mood="happy" title={t("Für dich ist nichts zu tun.", "There is nothing for you to do.")} text={t("Was hereinkommt, beantworte ich. Wenn ich dich brauche, steht es hier.", "I answer what comes in. When I need you, it stands here.")} /></section>
     {/if}
 
@@ -302,6 +307,7 @@
             <div><dd>{num(v.week.came)}</dd><dt>{many(v.week.came, t("Anfrage kam", "request came"), t("Anfragen kamen", "requests came"))}</dt></div>
             <div><dd>{num(v.week.changed)}</dd><dt>{t("habt ihr vorher geändert", "you changed first")}</dt></div>
             {#if v.week.helped + v.week.not}<div><dd>{num(v.week.helped)}<span class="mute">{t(` von ${num(v.week.helped + v.week.not)}`, ` of ${num(v.week.helped + v.week.not)}`)}</span></dd><dt>{t("sagten: hat geholfen", "said: it helped")}</dt></div>{/if}
+            {#if v.week.upset}<div><dd><a class="lk2" href="/requests?show=upset">{num(v.week.upset)}</a></dd><dt>{many(v.week.upset, t("war unzufrieden", "was unhappy"), t("waren unzufrieden", "were unhappy"))}</dt></div>{/if}
           </dl>
         </section>{/if}
         <div class="stack">

@@ -39,7 +39,8 @@ go run . demo -empty   # the first day
 ```
 
 It needs no model: the example answers itself. With `MODEL_URL`, `MODEL_KEY` and `MODEL_DEFAULT` (any
-OpenAI-compatible model) a real one does. The page for customers is at `/ask`.
+OpenAI-compatible model) a real one does. The page for customers is at `/ask`, and the picture in the
+corner makes you somebody else on the team.
 
 ## Run it
 

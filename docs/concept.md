@@ -84,7 +84,7 @@ mail, web page, phone note, assistant
 | `done` | Nothing left | nobody |
 | `aside` | Not a request | nobody |
 
-**S-09 When an answer may leave alone** *(more reasons: S-67, S-75)* (`internal/gate`, one function, no model): the topic says so;
+**S-09 When an answer may leave alone** *(more reasons: S-67, S-75, S-94, S-95)* (`internal/gate`, one function, no model): the topic says so;
 every fact has an origin in the topic's released text, the conversation or what the platform knows; the
 request is of none of the kinds that always go to a person (law, data protection, cancellation of a
 contract, money back, a complaint about a person, danger); the customer did not ask for a person; it
@@ -175,7 +175,7 @@ Deleted by law means everywhere: also what colleagues said to the agent about th
 still waited to be done, and what the disk keeps of a deleted row. What two people of one name may both be meant by
 stays. A file somebody only gave the agent is theirs; everyone sees it once it goes along with an answer or a topic.
 
-**S-25 The page says what happens to a question.** In plain words, before anyone sends it: who reads it, that an
+**S-25 The page says what happens to a question.** *Refined by S-97.* In plain words, before anyone sends it: who reads it, that an
 AI does, how long it is kept, where the company's own privacy text and imprint are. The links are found on the
 company's website and can be set by hand.
 
@@ -359,6 +359,8 @@ is asked about before anything is tried, so a stranger's server does not get the
 nothing else helps.
 
 **S-67 What does not leave alone, even from a topic that may.** *Refined by S-80.* Complaints, faulty goods and guarantee claims are of the
+
+**S-67 What does not leave alone, even from a topic that may.** *Refined by S-94, S-95.* Complaints, faulty goods and guarantee claims are of the
 kinds of S-10: the first word after a disappointment is a person's. An answer also waits when it passes over
 something that was asked, when it says "come by" while a notice says closed, when it promises what somebody
 here has to do (lend, fetch, set aside, pay, call), and as long as something is still open for this customer. The second
@@ -375,7 +377,7 @@ the others are answered one by one. With fewer than two waiting there is no such
 the card says which days were understood. One about days that have passed is refused with the reason. When another
 holds on the same days, it is named, so that customers do not read two that contradict each other.
 
-**S-71 Whoever wants their data gone gets it gone.** The answer says so, and the deletion lies ready beside it once it
+**S-71 Whoever wants their data gone gets it gone.** *Refined by S-96.* The answer says so, and the deletion lies ready beside it once it
 has left: nothing is said that nobody does. An answer still on its way goes out before all is deleted, so "all is
 deleted" arrives. The card says how much it is. Where the address was only typed on the page, anyone may
 have asked in that name: the answer asks them to reply by mail first, and neither tells nor attaches anything.
@@ -388,7 +390,7 @@ whom it goes to, who gets a copy, what stands nowhere and why it waits, the same
 a topic is a draft until a person has read it here, whatever the assistant says about that. This holds
 in the code, for the agent in the app and for assistants over MCP alike.
 
-**S-74 The rights on data are the same in every product.** The app says once what there is about a customer
+**S-74 The rights on data are the same in every product.** *Refined by S-96.* The app says once what there is about a customer
 (`person.go`), and the kit makes the rest of it: a copy to read and to take elsewhere with all files (`exportPerson`), a
 look at what goes and what is better done before (`lookAtForgetting`), and the deleting (`forgetPerson`). People who
 work here get their own data in the settings. A copy goes along with an answer only to the one it is about, and not
@@ -479,6 +481,31 @@ one sentence says we are sorry, which promises and admits nothing.
 settled, until someone has them forgotten; the page lists them, the one with news first. It keeps no address and no
 number: the next question goes where the last one went because its link says so to the server, and the page shows where
 in part, with a way to change it.
+
+**S-94 A yes to an answer is a yes to what it promises.** Whoever writes an answer names the phrases in it by which
+somebody here has to do or give something ("we fetch it", "you get a loan bike"). The code keeps only those that stand in
+the text word for word and that nothing we tell customers says just so (`vows.go`). They are marked in the letter like
+a number that stands nowhere, and the card asks: "Promised: ... Will you keep that?" Such an answer never leaves alone. No
+second model is asked for it. The line under a letter says in words what was looked up and where, and never that all of
+it is vouched for.
+
+**S-95 What it never does alone stands in one place.** The settings list the fixed kinds with their reasons, read from the
+gate itself, so the list cannot say something else than the code does. The company adds words of its own ("discount",
+"loan bike"): an answer waits when one stands in what the customer asks or in what we write, inside longer words, too.
+Nothing in a prompt decides it.
+
+**S-96 They hear it before they go, and only what is true.** An answer in the company's own tone, from the address they wrote
+to, leaves right before somebody is deleted (`partingWords`, `sendAnswer`, `forgetPerson`). It says what goes here, and only where they
+bought something that invoices are kept elsewhere for as long as the law wants. It never says that there was nothing
+more. Before the yes stands what is still open for them, what was promised, and whether their address was only ever
+typed. The letter of the kit, to be carried by hand, is left for where nothing can leave from here.
+
+**S-97 The first day asks what people know.** Where the servers of a mailbox are not found by themselves, it asks who the
+mail is with (`providers.go`, one table of names and what each provider publishes), and for servers only at the very
+end. The page for customers opens only with the company's name on it, and before it opens it says that the imprint or the privacy
+notice is missing. As long as neither a mailbox nor that page is connected, Today says so first. One switch changes one thing:
+letting a topic be answered alone does not put it on the page. What we know is found by any word in it, with the sentence
+that says it (`findTopics`), in the search line and while somebody is on the phone.
 
 ## What people see
 

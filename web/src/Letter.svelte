@@ -8,7 +8,7 @@
   import { tick, untrack, type Snippet } from "svelte";
   import { api, type Checked, type Fact } from "./api.ts";
 
-  let { request, text, topics = [], more, check, change, still = false, place = "", ending = true, greeting = "", begun = false, unsure = $bindable(false), vouched = $bindable([]), read = $bindable(), under = 0, seen, head, children, beside, tools }: { request: number; text: string; topics?: number[]; /** What else goes with it: another address, files. */ more?: { to?: string; files?: number[]; private?: boolean; written?: string; draft?: string }; check?: Checked; change?: (text: string) => void; still?: boolean; place?: string; ending?: boolean; /** What is put before it for each of many. */ greeting?: string; /** One is in the middle of writing it. */ begun?: boolean; /** Something in it stands nowhere. */ unsure?: boolean; /** What that is: whoever sends it says that it is right. */ vouched?: string[]; /** Its end was on the screen; unknown until one has looked. */ read?: boolean; /** How much of the window's lower edge is covered. */ under?: number; /** Looked up anew. */ seen?: (c: Checked) => void; /** Whom it goes to, above the text. */ head?: Snippet; /** What goes along, below it. */ children?: Snippet; /** The same in the language of the people here. */ beside?: Snippet; /** Beside "Change it". */ tools?: Snippet } = $props();
+  let { request, text, topics = [], more, check, change, still = false, place = "", ending = true, greeting = "", begun = false, unsure = $bindable(false), vouched = $bindable([]), vows = $bindable([]), read = $bindable(), under = 0, seen, head, children, beside, tools }: { request: number; text: string; topics?: number[]; /** What else goes with it: another address, files. */ more?: { to?: string; files?: number[]; private?: boolean; written?: string; draft?: string; vows?: string[] }; check?: Checked; change?: (text: string) => void; still?: boolean; place?: string; ending?: boolean; /** What is put before it for each of many. */ greeting?: string; /** One is in the middle of writing it. */ begun?: boolean; /** Something in it stands nowhere. */ unsure?: boolean; /** What that is: whoever sends it says that it is right. */ vouched?: string[]; /** What it promises: whoever sends it says that they keep it. */ vows?: string[]; /** Its end was on the screen; unknown until one has looked. */ read?: boolean; /** How much of the window's lower edge is covered. */ under?: number; /** Looked up anew. */ seen?: (c: Checked) => void; /** Whom it goes to, above the text. */ head?: Snippet; /** What goes along, below it. */ children?: Snippet; /** The same in the language of the people here. */ beside?: Snippet; /** Beside "Change it". */ tools?: Snippet } = $props();
   const given = untrack(() => text); // what the check that came along is about
   let now = $state.raw<Checked>();
   let checked = $state(""); // the text the marks belong to
@@ -21,9 +21,11 @@
   const open = $derived(facts.filter((f) => f.state === "open"));
   const off = $derived(open.find((f) => f.off));
   const doubts = $derived((known?.doubts ?? []).filter((d) => text.includes(d)));
+  const promised = $derived((known?.vows ?? []).filter((v) => text.includes(v)));
   $effect(() => {
-    unsure = open.length + doubts.length > 0;
+    unsure = open.length + doubts.length + promised.length > 0;
     vouched = [...open.map((f) => f.text), ...doubts];
+    vows = promised;
   });
   /** The keyboard goes into the text, to its end. */
   export function focus() {
@@ -54,17 +56,31 @@
     return () => ((on = false), clearTimeout(w));
   });
 
-  type Part = { s: string; f?: Fact };
+  type Part = { s: string; f?: Fact; /** Someone here has to keep it, or it stands nowhere: marked, too. */ mark?: boolean };
+  /** A stretch without facts, with what it promises and what the second look doubts marked in it. */
+  const plain = (from: number, to: number): Part[] => {
+    const at = [...promised, ...doubts].map((v) => [text.indexOf(v), text.indexOf(v) + v.length] as const).filter(([a, b]) => a < to && b > from).sort((a, b) => a[0] - b[0]);
+    const out: Part[] = [];
+    let on = from;
+    for (const [a, b] of at) {
+      if (b <= on) continue;
+      if (a > on) out.push({ s: text.slice(on, a) });
+      out.push({ s: text.slice(Math.max(on, a), Math.min(b, to)), mark: true });
+      on = Math.min(b, to);
+    }
+    if (on < to || !out.length) out.push({ s: text.slice(on, to) });
+    return out;
+  };
   const parts = $derived.by(() => {
     const out: Part[] = [];
     let at = 0;
     for (const f of facts) {
       if (f.start < at) continue;
-      if (f.start > at) out.push({ s: text.slice(at, f.start) });
+      if (f.start > at) out.push(...plain(at, f.start));
       out.push({ s: f.text, f });
       at = f.end;
     }
-    out.push({ s: text.slice(at) });
+    out.push(...plain(at, text.length));
     return out;
   });
 
@@ -83,6 +99,17 @@
     area?.focus();
     area?.setSelectionRange(to, to);
   }
+  // What was looked up, in words: a letter can promise much beside its two prices, and of that this line says nothing.
+  const und = (l: string[]) => (l.length < 2 ? (l[0] ?? "") : `${l.slice(0, -1).join(", ")}${t(" und ", " and ")}${l.at(-1)}`);
+  const some = (l: string[]) => und(l.length > 4 ? [...l.slice(0, 3), t(`${l.length - 3} weitere Angaben`, `${l.length - 3} more facts`)] : l);
+  const once = (l: string[]) => [...new Set(l)];
+  const looked = $derived.by(() => {
+    const at = (f: Fact) => (f.ref?.startsWith("message/") ? t("im Gespräch", "in the conversation") : t(`in „${f.name}“`, `in “${f.name}”`));
+    const ours = facts.filter((f) => f.state === "proved" && f.ref !== "calendar"), theirs = once(facts.filter((f) => f.state === "said").map((f) => f.text)), says = once(ours.map((f) => f.text)), days = once(facts.map((f) => f.text));
+    const stands = (l: string[]) => (l.length > 1 ? t("stehen", "stand") : t("steht", "stands"));
+    if (!says.length) return theirs.length ? t(`${some(theirs)} ${stands(theirs)} in der Anfrage.`, `${some(theirs)} ${stands(theirs)} in the request.`) : t(`${some(days)} ${days.length > 1 ? "passen" : "passt"} zum Kalender.`, `${some(days)} ${days.length > 1 ? "fit" : "fits"} the calendar.`);
+    return `${some(says)} ${stands(says)} ${und(once(ours.map(at)))}${theirs.length ? t(`, ${some(theirs)} in der Anfrage`, `, ${some(theirs)} in the request`) : ""}.`;
+  });
   let from = 0;
   const starts = $derived(((from = 0), parts.map((p) => ((from += p.s.length), from - p.s.length))));
   const says = (f: Fact) =>
@@ -95,13 +122,13 @@
   {#if greeting}<div class="end hello">{greeting}</div>{/if}
   {#if writing}
     <div class="w">
-      <div class="paper mirror" aria-hidden="true">{#each parts as p, i (i)}{#if p.f}<mark class={p.f.state}>{p.s}</mark>{:else}{p.s}{/if}{/each}{"\u200b"}</div>
+      <div class="paper mirror" aria-hidden="true">{#each parts as p, i (i)}{#if p.f}<mark class={p.f.state}>{p.s}</mark>{:else if p.mark}<mark class="open">{p.s}</mark>{:else}{p.s}{/if}{/each}{"\u200b"}</div>
       <textarea class="paper" bind:this={area} value={text} rows="3" aria-label={t("Antwort an den Kunden", "Answer to the customer")} placeholder={place || t("Schreib die Antwort …", "Write the answer …")} oninput={(e) => change?.(e.currentTarget.value)}></textarea>
     </div>
   {:else}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="paper read" onclick={write}>
-      {#each parts as p, i (i)}{#if p.f}<span class="hold"><button type="button" class="f {p.f.state}" aria-pressed={picked === p.f} onmouseenter={() => (picked = p.f)} onfocus={() => (picked = p.f)} onclick={(e) => (e.stopPropagation(), press(p.f!))}>{p.s}</button>{#if tight[i]}<span data-from={starts[i + 1]}>{tight[i]}</span>{/if}</span>{:else}{@const cut = tight[i - 1]?.length ?? 0}<span data-from={starts[i]! + cut}>{p.s.slice(cut)}</span>{/if}{/each}
+      {#each parts as p, i (i)}{#if p.f}<span class="hold"><button type="button" class="f {p.f.state}" aria-pressed={picked === p.f} onmouseenter={() => (picked = p.f)} onfocus={() => (picked = p.f)} onclick={(e) => (e.stopPropagation(), press(p.f!))}>{p.s}</button>{#if tight[i]}<span data-from={starts[i + 1]}>{tight[i]}</span>{/if}</span>{:else}{@const cut = tight[i - 1]?.length ?? 0}<span class:vow={p.mark} data-from={starts[i]! + cut}>{p.s.slice(cut)}</span>{/if}{/each}
     </div>
   {/if}
   {#if !still}<End bind:this={end} bind:read {under} />{/if}
@@ -117,12 +144,12 @@
       {:else if off}
         <span class="dot open"></span>
         <span class="mid"><b>{off.text}{off.quote ? ":" : ""}</b> {says(off)}</span>
-      {:else if open.length || doubts.length}
+      {:else if open.length || doubts.length || promised.length}
         <span class="dot open"></span>
-        <span class="mid">{#if open.length}<b>{open.map((f) => f.text).join(", ")}</b> {open.length === 1 ? t("steht nirgends, wo ich nachsehen kann. Stimmt das?", "stands nowhere I can look it up. Is it right?") : t("stehen nirgends, wo ich nachsehen kann. Stimmt das?", "stand nowhere I can look them up. Are they right?")}{:else}{t("Beim zweiten Lesen unsicher:", "Unsure on second reading:")} <q>{doubts[0]}</q>{/if}</span>
+        <span class="mid">{#if open.length}<b>{open.map((f) => f.text).join(", ")}</b> {open.length === 1 ? t("steht nirgends, wo ich nachsehen kann. Stimmt das?", "stands nowhere I can look it up. Is it right?") : t("stehen nirgends, wo ich nachsehen kann. Stimmt das?", "stand nowhere I can look them up. Are they right?")}{:else if doubts.length}{t("Beim zweiten Lesen unsicher:", "Unsure on second reading:")} <q>{doubts[0]}</q>{/if}{#if promised.length}<span class="kept">{t("Zugesagt wird:", "It promises:")} <b>{some(promised)}</b>. {t("Haltet ihr das?", "Will you keep that?")}</span>{/if}</span>
       {:else if facts.length}
         <span class="dot proved"></span>
-        <span class="mid">{facts.length === 1 ? t("Eine Angabe, und ich weiß, woher sie stammt.", "One fact, and I know where it comes from.") : t(`${facts.length} Angaben, und ich weiß von jeder, woher sie stammt.`, `${facts.length} facts, and I know where each comes from.`)}</span>
+        <span class="mid">{looked}</span>
       {:else if known && text.trim()}
         <span class="dot"></span><span class="mid">{t("Keine Zahlen, Tage oder Preise darin.", "No numbers, days or prices in it.")}</span>
       {/if}
@@ -228,7 +255,8 @@
     text-decoration: underline 1.5px dotted var(--mute);
     text-underline-offset: 4px;
   }
-  :is(.f, mark).open {
+  :is(.f, mark).open,
+  .vow {
     background: color-mix(in oklch, var(--warn) 22%, transparent);
     box-shadow: 0 0 0 2px color-mix(in oklch, var(--warn) 22%, transparent);
     border-radius: 2px;
@@ -263,6 +291,9 @@
     margin-left: 6px;
     color: var(--mute);
     quotes: none;
+  }
+  .kept:not(:first-child) {
+    display: block;
   }
   .dot {
     flex: none;

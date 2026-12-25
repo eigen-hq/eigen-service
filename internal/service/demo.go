@@ -169,7 +169,7 @@ func (d *demoWorld) found() error {
 	}
 	// What holds only this week, and how many found their answer on the page before they asked.
 	at := now().In(d.s.Config.Zone).AddDate(0, 0, 4)
-	for at.Weekday() < time.Tuesday {
+	for demoShut(at) {
 		at = at.AddDate(0, 0, 1)
 	}
 	if _, err := d.s.DB.Insert(d.jana, "notice", store.Set{"text": "Am " + demoDay(at) + " schließt die Werkstatt schon um 14 Uhr, wir machen Inventur. Der Laden bleibt offen.", "starts": d.s.today0(), "ends": day(at), "by_name": "Jana Lindner", "at": ago(20 * time.Hour)}); err != nil {
@@ -206,6 +206,37 @@ func demoDay(t time.Time) string {
 		[]string{"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}[t.Month()-1]
 }
 
+// demoShut: the example's shop is closed that day, so nothing prepared here invites anyone to it.
+func demoShut(t time.Time) bool { return t.Weekday() < time.Tuesday || festive(t) }
+
+// demoNext is the next such day the shop is open; beyond a week it goes by its date, too.
+func demoNext(t time.Time, on time.Weekday) (de, en string) {
+	at := t.AddDate(0, 0, 1)
+	for at.Weekday() != on || demoShut(at) {
+		at = at.AddDate(0, 0, 1)
+	}
+	if at.Before(t.AddDate(0, 0, 7)) {
+		return weekdays[on].De, weekdays[on].En
+	}
+	return demoDay(at), weekdays[on].En + ", " + at.Format("2 January")
+}
+
+// demoCome is when somebody can come by: today while there is time, else the next day the shop is open.
+func demoCome(t time.Time) (day, till string) {
+	shuts := 18
+	if t.Weekday() == time.Saturday {
+		shuts = 15
+	}
+	if !demoShut(t) && t.Hour() < shuts-1 {
+		return "heute", map[int]string{15: "heute bis 15 Uhr", 18: "heute bis 18:30 Uhr"}[shuts]
+	}
+	at := t.AddDate(0, 0, 1)
+	for demoShut(at) {
+		at = at.AddDate(0, 0, 1)
+	}
+	return "am " + weekdays[at.Weekday()].De, "ab " + weekdays[at.Weekday()].De + " um 10 Uhr"
+}
+
 func ago(d time.Duration) string { return store.Time(now().Add(-d)) }
 
 func (d *demoWorld) customer(name, lang string) (int64, error) {
@@ -226,6 +257,7 @@ type demoRequest struct {
 	ours, answerOurs                 string // the same in German, of a request in another language
 	cc                               []mail.Who
 	besides                          string
+	vows                             []string
 	photo                            bool
 }
 
@@ -370,13 +402,16 @@ func (d *demoWorld) past() error {
 
 // now is what lies on the desk this morning: one of each thing a person decides.
 func (d *demoWorld) now() error {
-	s := d.s
+	s, at := d.s, now().In(d.s.Config.Zone)
+	come, till := demoCome(at)
+	sat, saturday := demoNext(at, time.Saturday)
+	fri, _ := demoNext(at, time.Friday)
 	ready := func(q demoRequest, text string, topics ...string) error {
 		r, err := d.request(q, Working)
 		if err != nil {
 			return err
 		}
-		w := Written{Request: r.ID, Text: text, Ours: q.answerOurs, Besides: q.besides}
+		w := Written{Request: r.ID, Text: text, Ours: q.answerOurs, Besides: q.besides, Vows: q.vows}
 		for _, t := range append([]string{q.topic}, topics...) {
 			w.Topics = append(w.Topics, d.topics[t])
 		}
@@ -387,8 +422,9 @@ func (d *demoWorld) now() error {
 		return err
 	}
 	if err := ready(demoRequest{name: "Sabine Krüger", topic: "Werkstatt", subject: "Bremse", ago: 26 * time.Minute, urgent: 2, photo: true, why: "Sie fährt heute noch damit", gist: "Die Vorderbremse griff nach unserer Durchsicht nicht mehr, sie ist gestürzt und leicht verletzt",
+		vows: []string{"wir holen es ab", "Wir sehen uns die Bremse sofort an", "du bekommst so lange ein Leihrad"},
 		text: "Guten Tag,\n\nmein Rad war letzte Woche bei euch zur Durchsicht. Heute früh hat die Vorderbremse plötzlich nicht mehr gegriffen, und ich bin an der Ampel gestürzt. Zum Glück habe ich mich nur leicht verletzt. Ein Foto hängt dran. Ich brauche das Rad heute Nachmittag wieder. Was soll ich jetzt tun?\n\nSabine Krüger"},
-		"Hallo Sabine,\n\ndas tut mir leid, und gut, dass dir nicht mehr passiert ist. Bitte fahr mit dem Rad nicht mehr.\n\nBring es heute vorbei oder ruf uns an unter 030 23125 014, dann holen wir es ab. Tom sieht sich die Bremse sofort an, und du bekommst so lange ein Leihrad."); err != nil {
+		"Hallo Sabine,\n\ndas tut mir leid, und gut, dass dir nicht mehr passiert ist. Bitte fahr mit dem Rad nicht mehr.\n\nBring es "+come+" vorbei. Wenn das nicht geht, ruf an unter 030 23125 014, und wir holen es ab. Wir sehen uns die Bremse sofort an, und du bekommst so lange ein Leihrad."); err != nil {
 		return err
 	}
 	if err := ready(demoRequest{name: "Paul Hartmann", topic: "Rückgabe", subject: "Kinderrad zurückgeben", ago: 74 * time.Minute, gist: "Möchte ein ungefahrenes Kinderrad zurückgeben und sein Geld zurück",
@@ -399,15 +435,15 @@ func (d *demoWorld) now() error {
 	}
 	if err := ready(demoRequest{name: "Mehmet Aydın", topic: "Ersatzteile", subject: "Bremsbeläge", ago: 2*time.Hour + 5*time.Minute, gist: "Fragt, welche Bremsbeläge an sein Stadtrad passen und ob sie da sind",
 		text: "Hallo Radwerk-Team,\n\nich brauche neue Bremsbeläge für mein Stadtrad von euch, Rahmennummer WR-20417. Habt ihr die da, und was kosten sie?\n\nDanke, Mehmet"},
-		"Hallo Mehmet,\n\nzu deiner Rahmennummer WR-20417 passen die Beläge für Felgenbremsen. Ein Paar kostet 14,90 €. Wir haben gerade noch 6 Paar da, du kannst sie heute bis 18:30 Uhr abholen.", "Öffnungszeiten"); err != nil {
+		"Hallo Mehmet,\n\nzu deiner Rahmennummer WR-20417 passen die Beläge für Felgenbremsen. Ein Paar kostet 14,90 €. Wir haben gerade noch 6 Paar da, du kannst sie "+till+" abholen.", "Öffnungszeiten"); err != nil {
 		return err
 	}
-	if err := ready(demoRequest{name: "Emily Carter", topic: "Probefahrt", lang: "en", subject: "Cargo bike test ride", ago: 3 * time.Hour, gist: "Möchte am Samstag mit ihrem Sohn ein Lastenrad Probe fahren",
+	if err := ready(demoRequest{name: "Emily Carter", topic: "Probefahrt", lang: "en", subject: "Cargo bike test ride", ago: 3 * time.Hour, gist: "Möchte am " + sat + " mit ihrem Sohn ein Lastenrad Probe fahren",
 		cc:         []mail.Who{{Name: "Ben Carter", Address: "ben.carter@mail.example"}},
-		ours:       "Hallo,\n\nwir würden diesen Samstag gern mit unserem Sohn das Lastenrad ausprobieren. Brauchen wir einen Termin, und kostet das etwas?\n\nDanke\nEmily",
-		answerOurs: "Hallo Emily,\n\neine Probefahrt ist kostenlos und dauert bis zu 45 Minuten. Samstag passt gut: Wir haben von 10 bis 15 Uhr offen. Sag mir, wann es euch passt, dann steht das Lastenrad geladen bereit.\n\nBringt bitte einen Ausweis mit.",
-		text:       "Hi there,\n\nwe'd love to try the cargo bike this Saturday with our son. Do we need an appointment, and does it cost anything?\n\nThanks,\nEmily"},
-		"Hi Emily,\n\na test ride is free and takes up to 45 minutes. Saturday works well: we are open from 10 to 15. Tell me what time suits you, and the cargo bike will be charged and ready.\n\nPlease bring an ID.", "Öffnungszeiten"); err != nil {
+		ours:       "Hallo,\n\nwir würden am " + sat + " gern mit unserem Sohn das Lastenrad ausprobieren. Brauchen wir einen Termin, und kostet das etwas?\n\nDanke\nEmily",
+		answerOurs: "Hallo Emily,\n\neine Probefahrt ist kostenlos und dauert bis zu 45 Minuten. " + sat + " passt gut: Wir haben von 10 bis 15 Uhr offen. Sag mir, wann es euch passt, dann steht das Lastenrad geladen bereit.\n\nBringt bitte einen Ausweis mit.",
+		text:       "Hi there,\n\nwe'd love to try the cargo bike on " + saturday + " with our son. Do we need an appointment, and does it cost anything?\n\nThanks,\nEmily"},
+		"Hi Emily,\n\na test ride is free and takes up to 45 minutes. "+saturday+" works well: we are open from 10 to 15. Tell me what time suits you, and the cargo bike will be charged and ready.\n\nPlease bring an ID.", "Öffnungszeiten"); err != nil {
 		return err
 	}
 	var lost int64
@@ -427,7 +463,7 @@ func (d *demoWorld) now() error {
 	if err := lay(demoRequest{name: "Rolf Pabst", topic: "Versand", subject: "Paket fehlt", ago: 5*time.Hour + 20*time.Minute, urgent: 1, why: "Es ist ein Geburtstagsgeschenk", gist: "Sein Paket mit einem Helm ist seit acht Tagen unterwegs",
 		text: "Guten Tag,\n\nmein Paket (Bestellung 48077) ist seit acht Tagen unterwegs, in der Sendungsverfolgung tut sich nichts mehr. Der Helm ist ein Geschenk für Samstag.\n\nMit freundlichen Grüßen\nRolf Pabst"},
 		"handover", "Bei der Post eine Nachforschung zu Bestellung 48077 stellen", "Das Paket hängt seit acht Tagen fest, und der Helm ist ein Geschenk für Samstag. Vielleicht legst du gleich einen zweiten zurück.",
-		"Hallo Rolf,\n\nacht Tage sind zu lang, gerade bei einem Geschenk. Wir fragen heute bei der Post nach, wo dein Paket steckt, und melden uns, sobald wir es wissen."); err != nil {
+		"Hallo Rolf,\n\nacht Tage sind zu lang, gerade bei einem Geschenk. Wir fragen bei der Post nach, wo dein Paket steckt, und melden uns, sobald wir es wissen."); err != nil {
 		return err
 	}
 	// Nobody here knows it, and someone outside does.
@@ -455,14 +491,14 @@ func (d *demoWorld) now() error {
 	}
 
 	// Answered, but the address on the page had a typo: the mail came back.
-	r, err = d.request(demoRequest{name: "Lina Paulsen", topic: "Probefahrt", channel: ByPage, ago: 95 * time.Minute, gist: "Möchte das Tourenrad E3 am Freitag Probe fahren", text: "Kann ich das Tourenrad E3 am Freitag Probe fahren, und muss ich etwas mitbringen?"}, Waiting)
+	r, err = d.request(demoRequest{name: "Lina Paulsen", topic: "Probefahrt", channel: ByPage, ago: 95 * time.Minute, gist: "Möchte das Tourenrad E3 am " + fri + " Probe fahren", text: "Kann ich das Tourenrad E3 am " + fri + " Probe fahren, und muss ich etwas mitbringen?"}, Waiting)
 	if err != nil {
 		return err
 	}
 	if err = s.DB.Update(d.jana, "customer", r.Customer, store.Set{"email": "lina.paulsen@gmial.com"}); err != nil {
 		return err
 	}
-	id, err := d.answered(r, "Hallo Lina,\n\nFreitag passt gut, eine Probefahrt ist kostenlos und dauert bis zu 45 Minuten. Bring bitte einen Ausweis mit, das E3 steht geladen bereit.", "", "Jana Lindner", 31*time.Minute)
+	id, err := d.answered(r, "Hallo Lina,\n\n"+fri+" passt gut, eine Probefahrt ist kostenlos und dauert bis zu 45 Minuten. Bring bitte einen Ausweis mit, das E3 steht geladen bereit.", "", "Jana Lindner", 31*time.Minute)
 	if err != nil {
 		return err
 	}
@@ -493,10 +529,10 @@ func (d *demoWorld) now() error {
 		return err
 	}
 	for i, n := range []string{"Nora Feld", "Viktor Hahn"} {
-		if r, err = d.request(demoRequest{name: n, topic: "Öffnungszeiten", subject: "Samstag", ago: time.Duration(3+4*i) * time.Hour, gist: "Fragt, ob samstags offen ist", text: "Hallo, habt ihr am Samstag offen? " + n}, Waiting); err != nil {
+		if r, err = d.request(demoRequest{name: n, topic: "Öffnungszeiten", subject: "Samstag", ago: time.Duration(3+4*i) * time.Hour, gist: "Fragt, ob samstags offen ist", text: "Hallo, habt ihr samstags offen? " + n}, Waiting); err != nil {
 			return err
 		}
-		text := "Hallo " + call(n) + ",\n\nja, Samstag sind wir von 10 bis 15 Uhr da. Du findest uns in der Kanalstraße 12, parken kannst du im Hof."
+		text := "Hallo " + call(n) + ",\n\nja, samstags sind wir von 10 bis 15 Uhr da. Du findest uns in der Kanalstraße 12, parken kannst du im Hof."
 		if _, err = d.answered(r, text, text, "", 3*time.Minute); err != nil {
 			return err
 		}
@@ -508,6 +544,18 @@ func (d *demoWorld) now() error {
 		if err = s.DB.Update(d.jana, "request", r.ID, store.Set{"why": a.what, "done_at": r.At}); err != nil {
 			return err
 		}
+	}
+
+	// Not everybody was happy this week, and Today says so.
+	if r, err = d.request(demoRequest{name: "Bernd Otto", topic: "Versand", subject: "Schloss kam zu spät", ago: 5*24*time.Hour + 3*time.Hour, gist: "Ärgert sich, dass sein Fahrradschloss erst nach neun Tagen kam", kinds: []gate.Kind{gate.Angry},
+		text: "Hallo,\n\nmein Schloss kam erst nach neun Tagen, auf eurer Seite stehen 2 bis 4. In der Zeit stand mein Rad im Keller. Das finde ich nicht in Ordnung.\n\nBernd Otto"}, Done); err != nil {
+		return err
+	}
+	if _, err = d.answered(r, "Hallo Bernd,\n\ndas tut mir leid, neun Tage sind zu lang. Das Paket lag bei der Post fest, und wir hätten dir das sagen müssen. Danke, dass du es uns geschrieben hast.", "", "Tom Brandt", demoOpen(store.Parse(r.At).Add(2*time.Hour), s.Config.Zone).Sub(store.Parse(r.At))); err != nil {
+		return err
+	}
+	if err = s.DB.Update(d.jana, "request", r.ID, store.Set{"done_at": ago(24 * time.Hour)}); err != nil {
+		return err
 	}
 
 	// Something broke this morning.

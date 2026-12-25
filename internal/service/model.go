@@ -231,19 +231,22 @@ func (s *Service) messages(ctx context.Context, request int64) ([]Message, error
 
 // House is how the company answers.
 type House struct {
-	About   string `json:"about" jsonschema:"what the company does, in a few sentences"`
-	Voice   string `json:"voice" jsonschema:"how we write to customers: tone, du or Sie, words we use or avoid"`
-	Website string `json:"website"`
-	Page    bool   `json:"page" jsonschema:"the public page where customers ask is on"`
-	Hello   string `json:"hello,omitempty" jsonschema:"what that page says at the top; empty: the usual words"`
-	Phone   string `json:"phone,omitempty" jsonschema:"the number that page gives to whoever would rather call; empty: none"`
-	Soon    int    `json:"soon" jsonschema:"after how many hours whoever still waits hears that a person is on it; 0: never"`
-	Keep    int    `json:"keep" jsonschema:"how many months after it was settled a request is deleted for good; 0: never"`
-	Imprint string `json:"imprint,omitempty" jsonschema:"the address of the website's imprint; the public page links it"`
-	Privacy string `json:"privacy,omitempty" jsonschema:"the address of the website's privacy notice; the public page links it"`
-	Color   string `json:"color,omitempty" jsonschema:"the public page's color: #rrggbb; none: black and white; empty: the one in the logo"`
-	Logo    int64  `json:"logo,omitempty" jsonschema:"a picture put in as the logo; 0: the website's"`
-	Brand   Brand  `json:"brand" db:"-" jsonschema:"how the public page looks right now"`
+	About   string   `json:"about" jsonschema:"what the company does, in a few sentences"`
+	Voice   string   `json:"voice" jsonschema:"how we write to customers: tone, du or Sie, words we use or avoid"`
+	Website string   `json:"website"`
+	Page    bool     `json:"page" jsonschema:"the public page where customers ask is on"`
+	Hello   string   `json:"hello,omitempty" jsonschema:"what that page says at the top; empty: the usual words"`
+	Phone   string   `json:"phone,omitempty" jsonschema:"the number that page gives to whoever would rather call; empty: none"`
+	Soon    int      `json:"soon" jsonschema:"after how many hours whoever still waits hears that a person is on it; 0: never"`
+	Keep    int      `json:"keep" jsonschema:"how many months after it was settled a request is deleted for good; 0: never"`
+	Imprint string   `json:"imprint,omitempty" jsonschema:"the address of the website's imprint; the public page links it"`
+	Privacy string   `json:"privacy,omitempty" jsonschema:"the address of the website's privacy notice; the public page links it"`
+	Color   string   `json:"color,omitempty" jsonschema:"the public page's color: #rrggbb; none: black and white; empty: the one in the logo"`
+	Logo    int64    `json:"logo,omitempty" jsonschema:"a picture put in as the logo; 0: the website's"`
+	Never   []string `json:"never" db:"never,json" jsonschema:"the company's own words with which no answer leaves without a person: it stands in the question or in the answer"`
+	Always  []string `json:"always" db:"-" jsonschema:"what always goes to a person first, whatever a topic allows; nobody can change that"`
+	Name    string   `json:"name" db:"-" jsonschema:"the company's name, as customers read it; empty: nobody said it yet"`
+	Brand   Brand    `json:"brand" db:"-" jsonschema:"how the public page looks right now"`
 }
 
 // between is a word while someone waits: we are on it. A rule sends it, or a person. It answers nothing.
@@ -254,7 +257,7 @@ const between = "between"
 const handed = "handed"
 
 func (s *Service) house(ctx context.Context) (House, error) {
-	return store.One[House](ctx, s.DB, `SELECT about, voice, website, page, hello, phone, soon, keep, imprint, privacy, color, logo FROM house`)
+	return store.One[House](ctx, s.DB, `SELECT about, voice, website, page, hello, phone, soon, keep, imprint, privacy, color, logo, never FROM house`)
 }
 
 func ref(id int64) string { return fmt.Sprintf("request/%d", id) }

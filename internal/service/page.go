@@ -105,7 +105,7 @@ func (s *Service) public(mux *http.ServeMux) {
 		if b, err := s.brand(ctx, h); err == nil {
 			out["logo"], out["pale"] = b.Logo, b.Pale
 		}
-		if b, err := s.boxFor(ctx, Request{}); err == nil {
+		if b, err := s.boxFor(ctx, Request{}); err == nil && b.ID != 0 { // not the one the example makes up
 			out["mail"] = b.Address
 		}
 		if h.Page {

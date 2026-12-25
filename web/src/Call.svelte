@@ -8,6 +8,7 @@
   import { untrack } from "svelte";
   import { api } from "./api.ts";
   import { unsent } from "./kept.ts";
+  import Knows from "./Knows.svelte";
   import Whom, { type Known } from "./Whom.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
@@ -49,6 +50,7 @@
     {#key at}<Whom bind:to={x.to} bind:whom={x.who} label={t("Name (geht auch ohne)", "Name (works without, too)")} picked={() => field?.focus()} away={(open) => (x.text.trim() && unsent.put(`note/${open}`, { text: x.text }), end())} belongs={{ ask: t("Ging es darum?", "Was it about that?"), go: t("Dann sag es mir dort", "Then tell me there") }} />{/key}
     <label class="field"><span>{t("Worum geht es?", "What is it about?")}</span><textarea bind:this={field} bind:value={x.text} aria-invalid={asked && !x.text.trim()} onkeydown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && (e.preventDefault(), void note())} placeholder={t("Sein Laufrad eiert. Tom soll nachmittags zurückrufen.", "His wheel wobbles. Tom should call back in the afternoon.")}></textarea>
       {#if asked && !x.text.trim()}<small class="t2" role="alert">{t("Ein Satz genügt.", "One sentence is enough.")}</small>{/if}</label>
+    <Knows text={x.text} />
     {#if !x.to || !x.to.phone || !x.to.email}<div class="two">
       {#if !x.to?.phone}<label class="field"><span>{t("Telefon", "Phone")}</span><input type="tel" bind:value={x.phone} autocomplete="off" /></label>{/if}
       {#if !x.to}<label class="field"><span>{t("E-Mail, dann schreibe ich", "Email, then I write")}</span><input type="email" bind:value={x.email} autocomplete="off" /></label>{/if}

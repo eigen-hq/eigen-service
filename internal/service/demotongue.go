@@ -2,7 +2,6 @@ package service
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 )
@@ -38,7 +37,7 @@ func demoTongue(text string) Tongue {
 // demoOpen moves an answer a person gave to when the example's shop is open.
 func demoOpen(t time.Time, zone *time.Location) time.Time {
 	l := t.In(zone)
-	for closed := []time.Weekday{time.Sunday, time.Monday}; slices.Contains(closed, l.Weekday()) || l.Hour() >= 18; {
+	for demoShut(l) || l.Hour() >= 18 {
 		l = time.Date(l.Year(), l.Month(), l.Day()+1, 10, l.Minute(), 0, 0, zone)
 	}
 	if l.Hour() < 10 {

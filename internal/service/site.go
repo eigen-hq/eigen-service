@@ -22,7 +22,7 @@ type siteIn struct {
 }
 
 func (s *Service) siteOps() {
-	op.Add(s.R, op.Op{Name: "readWebsite", Kind: op.Reach, Rare: true, Does: words.T{De: "Website lesen", En: "Read the website"}, Title: words.T{De: "Website gelesen", En: "Read the website"},
+	op.Add(s.R, op.Op{Name: "readWebsite", Kind: op.Reach, Rare: true, Does: words.T{De: "Website lesen", En: "Read the website"}, Title: words.T{De: "Angefangen, die Website zu lesen", En: "Started reading the website"},
 		About: "Reads the company's own website and writes topics from it: shipping, prices, opening hours, returns. Takes a minute; the topics appear one after another, and a person confirms them."},
 		func(ctx context.Context, in siteIn) (House, error) {
 			u := strings.TrimSpace(in.URL)
@@ -34,12 +34,13 @@ func (s *Service) siteOps() {
 			if err != nil || p.Scheme != "https" && p.Scheme != "http" || !strings.Contains(p.Host, ".") {
 				return House{}, notASite()
 			}
-			if s.Demo && !strings.HasSuffix(p.Host, ".example") {
+			if s.Demo && strings.TrimPrefix(p.Host, "www.") != "radwerk.example" { // the only one there is
 				return House{}, fault.New(409, "only-an-example",
-					"Im Beispiel lese ich keine echten Websites. | Hier ist alles ausgedacht, auch das, was ich lese. | Probier es mit radwerk.example.",
-					"In the example I read no real websites. | Everything here is made up, what I read too. | Try it with radwerk.example.")
+					p.Host+" öffnet sich hier nicht. | Das ist das Beispiel, und darin gibt es nur die Website radwerk.example. | Probier es mit ihr.",
+					p.Host+" does not open here. | This is the example, and the only website in it is radwerk.example. | Try it with that one.")
 			}
 			// Look at once whether it opens, so nobody waits for nothing.
+			links := []string{p.String() + "/impressum", p.String() + "/datenschutz"}
 			if !s.Demo {
 				front, err := s.website(in.URL).Read(ctx, in.URL)
 				if err != nil {
@@ -50,6 +51,10 @@ func (s *Service) siteOps() {
 				if !named && strings.HasPrefix(front.URL, "http://") {
 					p.Scheme = "http" // some still have no https
 				}
+				links = front.Links
+			}
+			if err := s.linkLegal(ctx, links); err != nil { // the page for customers waits for these
+				return House{}, err
 			}
 			if err := s.DB.Update(ctx, "house", 1, store.Set{"website": p.String()}); err != nil {
 				return House{}, err
@@ -83,9 +88,6 @@ func (s *Service) learnSite(ctx context.Context, of sourceIn) error {
 	web := s.website(in.URL)
 	front, err := web.Read(ctx, in.URL)
 	if err != nil {
-		return err
-	}
-	if err := s.linkLegal(ctx, front.Links); err != nil {
 		return err
 	}
 	var b strings.Builder

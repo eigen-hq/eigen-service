@@ -20,6 +20,7 @@ export default defineConfig({
     { name: "look", testMatch: "look.spec.ts", use: { baseURL: `http://localhost:${port + 3}` } },
     { name: "zeit", testMatch: "zeit.spec.ts", use: { baseURL: `http://localhost:${port + 4}` } },
     { name: "anruf", testMatch: "anruf.spec.ts", use: { baseURL: `http://localhost:${port + 5}` } },
+    { name: "leitung", testMatch: "leitung.spec.ts", use: { baseURL: `http://localhost:${port + 8}` } },
   ],
   webServer: Object.entries({ 0: "", 1: "", 2: "-empty", 3: "", 4: "", 5: "", 6: "", 7: "", 8: "", 9: "-empty" }).map(([i, flag]) => ({ command: `go run . demo ${flag} -port ${port + Number(i)}`, url: `http://localhost:${port + Number(i)}/ask`, env: i === "4" ? { HOLIDAYS: "ask" } : undefined, reuseExistingServer: false, timeout: 120_000 })),
 });

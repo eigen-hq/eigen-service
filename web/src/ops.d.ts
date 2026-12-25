@@ -195,7 +195,7 @@ export interface paths {
         put?: never;
         /**
          * Change how we answer
-         * @description Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page with its color, logo and phone number. Only the given fields change. Use it when someone says how answers should sound.
+         * @description Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page with its color, logo and phone number. Only the given fields change. Use it when someone says how answers should sound, or what they always want to see before it leaves (never).
          */
         post: operations["changeHouse"];
         delete?: never;
@@ -578,6 +578,26 @@ export interface paths {
          * @description Finds customers' requests by words, customer, topic or state: what fits best first, without words the newest. Use it to see what a customer has open with us, who else asked about something, who waits longest (waits: true), or what we promised (due: true). It says how many there are in all (total).
          */
         post: operations["findRequests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/findTopics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find a topic
+         * @description Which topics a few words stand in, the best first, each with the one sentence that says it. For a quick look, such as what something costs while a customer is on the phone.
+         */
+        post: operations["findTopics"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1064,6 +1084,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/listProviders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Looked at the mail providers
+         * @description Mail providers whose servers are known here, for when connecting a mailbox does not find them by itself: connectBox takes one as provider. Any other one works with its servers.
+         */
+        post: operations["listProviders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listRoutines": {
         parameters: {
             query?: never;
@@ -1238,6 +1278,26 @@ export interface paths {
          * @description Takes a request out of the one it was joined to, by a person or by the agent, because they are two matters after all. Each has its own conversation again, and the agent writes to each what is still open.
          */
         post: operations["partRequests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/partingWords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Looked at the answer about deleting
+         * @description The answer for a customer whose data is about to be deleted, in the company's tone. It sends nothing: sendAnswer does, right before forgetPerson.
+         */
+        post: operations["partingWords"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2346,6 +2406,10 @@ export interface operations {
                     /** @description how we write to customers: tone, du or Sie, words we use or avoid */
                     voice?: null | string;
                     website?: null | string;
+                    /** @description the company's name, as customers read it */
+                    name?: null | string;
+                    /** @description all of the company's own words with which no answer may leave without a person, not only the new one, such as discount or loan bike: it waits when one stands in the question or in the answer */
+                    never?: string[];
                     /** @description switch the public page where customers ask on or off */
                     page?: null | boolean;
                     /** @description what that page says at the top */
@@ -2394,6 +2458,12 @@ export interface operations {
                         color?: string;
                         /** @description a picture put in as the logo; 0: the website's */
                         logo?: number;
+                        /** @description the company's own words with which no answer leaves without a person: it stands in the question or in the answer */
+                        never: string[];
+                        /** @description what always goes to a person first, whatever a topic allows; nobody can change that */
+                        always: string[];
+                        /** @description the company's name, as customers read it; empty: nobody said it yet */
+                        name: string;
                         /** @description how the public page looks right now */
                         brand: {
                             /** @description the color of its buttons, as #rrggbb; empty: black and white */
@@ -2404,6 +2474,8 @@ export interface operations {
                             pale?: boolean;
                             /** @description where the logo is from. site: the company's website; own: put in here */
                             from?: string;
+                            /** @description the company's website was looked through for a logo */
+                            seen?: boolean;
                         };
                     };
                 };
@@ -2751,6 +2823,8 @@ export interface operations {
                     inner?: boolean;
                     /** @description in a text of one's own: what was promised or was still to be done before is done with it. Left out, that stays */
                     settled?: boolean;
+                    /** @description what it promises that one of us has to keep, in its own words; leave it as it is */
+                    vows?: string[];
                 };
             };
         };
@@ -2788,6 +2862,8 @@ export interface operations {
                         }[];
                         /** @description what the second look found nowhere */
                         doubts: string[];
+                        /** @description what it promises that one of us has to keep (fetch, lend, look at it today), word for word: nobody has said yes to it yet */
+                        vows?: string[];
                         /** @description the last answer did not arrive: nobody has read it */
                         back?: {
                             /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
@@ -2968,6 +3044,10 @@ export interface operations {
                     name?: string;
                     /** @description where the login is not the address */
                     login?: string;
+                    /** @description where the servers are not found by themselves: one of listProviders */
+                    provider?: string;
+                    /** @description what that provider asks for besides */
+                    account?: string;
                     /** @description where the provider does not name its servers */
                     imap?: {
                         host: string;
@@ -3835,6 +3915,8 @@ export interface operations {
                     due?: boolean;
                     /** @description only what the agent answered by itself, the newest first, with how that answer begins */
                     alone?: boolean;
+                    /** @description only who complained, or said that our answer did not help */
+                    upset?: boolean;
                     /** @description only those that came from this day on */
                     since?: string;
                     /** @description 20 when left out, at most 200 */
@@ -3933,6 +4015,55 @@ export interface operations {
             };
         };
     };
+    findTopics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description what it is about, in a few words */
+                    text: string;
+                    /** @description at most so many, 2 when left out */
+                    limit?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        topics: {
+                            topic: number;
+                            title: string;
+                            /** @description the sentence that fits best */
+                            says: string;
+                            /** @description that sentence is how we go about it, not for customers */
+                            internal?: boolean;
+                            /** @description a person here confirmed what the topic tells customers */
+                            sure: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     forgetAfter: {
         parameters: {
             query?: never;
@@ -3979,6 +4110,12 @@ export interface operations {
                         color?: string;
                         /** @description a picture put in as the logo; 0: the website's */
                         logo?: number;
+                        /** @description the company's own words with which no answer leaves without a person: it stands in the question or in the answer */
+                        never: string[];
+                        /** @description what always goes to a person first, whatever a topic allows; nobody can change that */
+                        always: string[];
+                        /** @description the company's name, as customers read it; empty: nobody said it yet */
+                        name: string;
                         /** @description how the public page looks right now */
                         brand: {
                             /** @description the color of its buttons, as #rrggbb; empty: black and white */
@@ -3989,6 +4126,8 @@ export interface operations {
                             pale?: boolean;
                             /** @description where the logo is from. site: the company's website; own: put in here */
                             from?: string;
+                            /** @description the company's website was looked through for a logo */
+                            seen?: boolean;
                         };
                     };
                 };
@@ -4283,6 +4422,12 @@ export interface operations {
                         color?: string;
                         /** @description a picture put in as the logo; 0: the website's */
                         logo?: number;
+                        /** @description the company's own words with which no answer leaves without a person: it stands in the question or in the answer */
+                        never: string[];
+                        /** @description what always goes to a person first, whatever a topic allows; nobody can change that */
+                        always: string[];
+                        /** @description the company's name, as customers read it; empty: nobody said it yet */
+                        name: string;
                         /** @description how the public page looks right now */
                         brand: {
                             /** @description the color of its buttons, as #rrggbb; empty: black and white */
@@ -4293,6 +4438,8 @@ export interface operations {
                             pale?: boolean;
                             /** @description where the logo is from. site: the company's website; own: put in here */
                             from?: string;
+                            /** @description the company's website was looked through for a logo */
+                            seen?: boolean;
                         };
                     };
                 };
@@ -4426,6 +4573,8 @@ export interface operations {
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
+                            /** @description requests of who complained, or said our answer did not help: findRequests with upset lists them */
+                            upset: number;
                             /** @description answers it gave by itself that a person read over */
                             read: number;
                             /** @description of those, how many were not right */
@@ -4449,6 +4598,8 @@ export interface operations {
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
+                            /** @description requests of who complained, or said our answer did not help: findRequests with upset lists them */
+                            upset: number;
                             /** @description answers it gave by itself that a person read over */
                             read: number;
                             /** @description of those, how many were not right */
@@ -4793,6 +4944,8 @@ export interface operations {
                             }[];
                             /** @description what the second look found nowhere */
                             doubts: string[];
+                            /** @description what it promises that one of us has to keep (fetch, lend, look at it today), word for word: nobody has said yes to it yet */
+                            vows?: string[];
                             /** @description the last answer did not arrive: nobody has read it */
                             back?: {
                                 /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
@@ -5205,6 +5358,8 @@ export interface operations {
                                 }[];
                                 /** @description what the second look found nowhere */
                                 doubts: string[];
+                                /** @description what it promises that one of us has to keep (fetch, lend, look at it today), word for word: nobody has said yes to it yet */
+                                vows?: string[];
                                 /** @description the last answer did not arrive: nobody has read it */
                                 back?: {
                                     /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
@@ -5510,6 +5665,8 @@ export interface operations {
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
+                            /** @description requests of who complained, or said our answer did not help: findRequests with upset lists them */
+                            upset: number;
                             /** @description answers it gave by itself that a person read over */
                             read: number;
                             /** @description of those, how many were not right */
@@ -5533,6 +5690,8 @@ export interface operations {
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
+                            /** @description requests of who complained, or said our answer did not help: findRequests with upset lists them */
+                            upset: number;
                             /** @description answers it gave by itself that a person read over */
                             read: number;
                             /** @description of those, how many were not right */
@@ -5556,6 +5715,8 @@ export interface operations {
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
+                            /** @description requests of who complained, or said our answer did not help: findRequests with upset lists them */
+                            upset: number;
                             /** @description answers it gave by itself that a person read over */
                             read: number;
                             /** @description of those, how many were not right */
@@ -5648,6 +5809,8 @@ export interface operations {
                                 at: string;
                             };
                         }[];
+                        /** @description the page where customers ask is open; with no mailbox and no page nobody is heard */
+                        page?: boolean;
                         /** @description topics with facts nobody confirmed yet */
                         drafts: number;
                         topics: number;
@@ -6539,6 +6702,48 @@ export interface operations {
             };
         };
     };
+    listProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        providers: {
+                            id: string;
+                            name: string;
+                            /** @description what else it takes there: connectBox takes it as account */
+                            asks?: string;
+                            /** @description what has to be done there first */
+                            hint?: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     listRoutines: {
         parameters: {
             query?: never;
@@ -7241,6 +7446,52 @@ export interface operations {
             };
         };
     };
+    partingWords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description its number, name or mail address */
+                    customer: number | string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description where the answer belongs: sendAnswer with it, right before forgetPerson */
+                        request?: number;
+                        name: string;
+                        /** @description missing: there is no address, so somebody has to tell them another way */
+                        to?: string;
+                        /** @description missing: they have their answer already */
+                        text?: string;
+                        /** @description they asked for it: the law gives them an answer within a month */
+                        asked?: boolean;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
     postponeProposal: {
         parameters: {
             query?: never;
@@ -7345,6 +7596,8 @@ export interface operations {
                     before?: string;
                     /** @description what a colleague has to do beside this answer, in one short sentence with a verb; with it someone reads the answer first, and it stays on the list until it is done */
                     besides?: string;
+                    /** @description word for word from text: each phrase by which one of us has to do or give them something (we fetch it, you get a loan bike, someone looks at it today) and that neither what we tell customers nor a colleague promises just so; whoever sends it says yes to these */
+                    vows?: string[];
                 };
             };
         };
@@ -7490,6 +7743,12 @@ export interface operations {
                         color?: string;
                         /** @description a picture put in as the logo; 0: the website's */
                         logo?: number;
+                        /** @description the company's own words with which no answer leaves without a person: it stands in the question or in the answer */
+                        never: string[];
+                        /** @description what always goes to a person first, whatever a topic allows; nobody can change that */
+                        always: string[];
+                        /** @description the company's name, as customers read it; empty: nobody said it yet */
+                        name: string;
                         /** @description how the public page looks right now */
                         brand: {
                             /** @description the color of its buttons, as #rrggbb; empty: black and white */
@@ -7500,6 +7759,8 @@ export interface operations {
                             pale?: boolean;
                             /** @description where the logo is from. site: the company's website; own: put in here */
                             from?: string;
+                            /** @description the company's website was looked through for a logo */
+                            seen?: boolean;
                         };
                     };
                 };
@@ -8232,6 +8493,8 @@ export interface operations {
                     inner?: boolean;
                     /** @description in a text of one's own: what was promised or was still to be done before is done with it. Left out, that stays */
                     settled?: boolean;
+                    /** @description what it promises that one of us has to keep, in its own words; leave it as it is */
+                    vows?: string[];
                 };
             };
         };
@@ -8646,6 +8909,12 @@ export interface operations {
                         color?: string;
                         /** @description a picture put in as the logo; 0: the website's */
                         logo?: number;
+                        /** @description the company's own words with which no answer leaves without a person: it stands in the question or in the answer */
+                        never: string[];
+                        /** @description what always goes to a person first, whatever a topic allows; nobody can change that */
+                        always: string[];
+                        /** @description the company's name, as customers read it; empty: nobody said it yet */
+                        name: string;
                         /** @description how the public page looks right now */
                         brand: {
                             /** @description the color of its buttons, as #rrggbb; empty: black and white */
@@ -8656,6 +8925,8 @@ export interface operations {
                             pale?: boolean;
                             /** @description where the logo is from. site: the company's website; own: put in here */
                             from?: string;
+                            /** @description the company's website was looked through for a logo */
+                            seen?: boolean;
                         };
                     };
                 };
@@ -8879,6 +9150,8 @@ export interface operations {
                             }[];
                             /** @description what the second look found nowhere */
                             doubts: string[];
+                            /** @description what it promises that one of us has to keep (fetch, lend, look at it today), word for word: nobody has said yes to it yet */
+                            vows?: string[];
                             /** @description the last answer did not arrive: nobody has read it */
                             back?: {
                                 /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */

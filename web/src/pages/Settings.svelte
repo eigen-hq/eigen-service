@@ -11,21 +11,32 @@
   import { api } from "../api.ts";
   import Boxes from "../Boxes.svelte";
   import Face from "../Face.svelte";
+  import Never from "../Never.svelte";
+  import Open from "../Open.svelte";
   let { me }: { me: Me } = $props();
   const house = data(() => api.getHouse(), ["house"]);
   const h = $derived(house.value);
-  let about = $state(""), voice = $state(""), site = $state(""), hello = $state(""), privacy = $state(""), imprint = $state(""), phone = $state(""), was: typeof h;
+  let about = $state(""), voice = $state(""), site = $state(""), hello = $state(""), privacy = $state(""), imprint = $state(""), phone = $state(""), name = $state(""), was: typeof h;
   // What one is typing stays when something else on this page changes.
   $effect(() => {
     if (!h) return;
     const now = h, old = was;
     was = now;
     untrack(() => {
-      const next = (mine: string, of: "about" | "voice" | "website" | "hello" | "privacy" | "imprint" | "phone") => (!old || mine === (old[of] ?? "") ? (now[of] ?? "") : mine);
-      [about, voice, site, hello, privacy, imprint, phone] = [next(about, "about"), next(voice, "voice"), next(site, "website"), next(hello, "hello"), next(privacy, "privacy"), next(imprint, "imprint"), next(phone, "phone")];
+      const next = (mine: string, of: "about" | "voice" | "website" | "hello" | "privacy" | "imprint" | "phone" | "name") => (!old || mine === (old[of] ?? "") ? (now[of] ?? "") : mine);
+      [name, about, voice, site, hello, privacy, imprint, phone] = [next(name, "name"), next(about, "about"), next(voice, "voice"), next(site, "website"), next(hello, "hello"), next(privacy, "privacy"), next(imprint, "imprint"), next(phone, "phone")];
     });
   });
   const doing = new Doing(), reading = new Doing();
+  // Whoever finds the word for it in an address (/settings#never) is led there once it stands on the page.
+  $effect(() => {
+    if (h && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
+  });
+  let opening = $state(false);
+  /** Nothing is missing: then a press opens it at once. */
+  const whole = $derived(!!h?.name && !!h.imprint && !!h.privacy);
+  const turn = () => (h!.page ? save({ page: false }, t("Die Seite ist zu.", "The page is closed.")) : whole ? save({ page: true }, t("Die Seite ist offen.", "The page is open.")) : (opening = !opening));
+  const call = () => doing.do(async () => (await api.changeHouse({ name: name.trim() }), tell(t(`Gut, ihr heißt ${name.trim()}.`, `Good, you are called ${name.trim()}.`)), await house.again()), true);
   const save = (x: Parameters<typeof api.changeHouse>[0], did = t("Gemerkt.", "Kept in mind.")) => doing.do(async () => (await api.changeHouse(x), tell(did, { undo: true }), await house.again()), true);
   const read = () => reading.do(async () => (await api.readWebsite({ url: site.trim() }), tell(t("Ich lese sie. Was ich finde, steht gleich unter Themen.", "I am reading it. What I find will stand under Topics.")), await house.again()), true);
   const link = location.origin + "/ask";
@@ -65,21 +76,25 @@
       </section>
       <section class="card form">
         <h2 class="ct"><Icon name="home" />{t("Das seid ihr", "This is you")}</h2>
+        <label class="field"><span>{t("So heißt ihr", "What you are called")}</span><input bind:value={name} autocomplete="organization" maxlength="120" onchange={() => name.trim() !== (h.name ?? "") && call()} /></label>
         <label class="field"><span>{t("Was macht ihr?", "What do you do?")}</span><textarea bind:value={about} placeholder={t("Fahrradladen mit Werkstatt in Leipzig, seit 1998", "Bike shop with a workshop in Leeds, since 1998")}></textarea></label>
         {#if about !== h.about && !doing.now}<div class="acts"><button class="b p l" disabled={doing.now} onclick={() => save({ about })}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => (about = h.about)}>{t("Verwerfen", "Discard")}</button></div>{/if}
         <form class="site" onsubmit={(e) => (e.preventDefault(), site.trim() && void read())}><label class="field"><span>{t("Website, dort lese ich Preise und Zeiten nach", "Website, where I look up prices and hours")}</span><input bind:value={site} inputmode="url" placeholder="example.com" /></label><button class="b l" disabled={!site.trim() || reading.now}>{h.website && h.website === site ? t("Neu lesen", "Read again") : t("Lies sie", "Read it")}</button></form>
         {#if reading.fault}<Fault fault={reading.fault} small />{/if}
       </section>
     </div>
+    <Never house={h} again={house.again} />
     <section class="card form">
-      <h2 class="ct"><Icon name="globe" />{t("Eine Seite, auf der Kunden fragen", "A page where customers ask")}<button class="sw end" role="switch" aria-checked={h.page} aria-label={t("Seite für Kunden", "Page for customers")} disabled={doing.now} onclick={() => save({ page: !h.page }, h.page ? t("Die Seite ist zu.", "The page is closed.") : t("Die Seite ist offen.", "The page is open."))}></button></h2>
+      <h2 class="ct"><Icon name="globe" />{t("Eine Seite, auf der Kunden fragen", "A page where customers ask")}<button class="sw end" role="switch" aria-checked={h.page} aria-label={t("Seite für Kunden", "Page for customers")} disabled={doing.now} onclick={turn}></button></h2>
       <p class="t2">{h.page ? t("Verlinke sie auf eurer Website. Wer dort fragt, sieht die Antwort gleich auf der Seite und bekommt sie auch per Mail.", "Link it on your website. Whoever asks there sees the answer right on the page and gets it by mail too.") : t("Kunden stellen dort ihre Frage und bekommen die Antwort sofort, wenn ich sie allein geben darf. Sonst kommt sie per Mail.", "Customers ask their question there and get the answer at once when I may give it alone. Otherwise it comes by mail.")}</p>
+      {#if opening && !h.page}<Open house={h} again={house.again} onclose={() => (opening = false)} />{/if}
       {#if h.page}
         {#snippet line(x: string, open = false)}<div class="link"><code class="cut">{x}</code><button class="b" onclick={() => copy(x)}><Icon name={copied === x ? "check" : "copy"} size={14} />{copied === x ? t("Kopiert", "Copied") : t("Kopieren", "Copy")}</button>{#if open}<a class="b" href="/ask" target="_blank" rel="noreferrer"><Icon name="out" size={14} />{t("Ansehen", "Look at it")}</a>{/if}</div>{/snippet}
         {@render line(link, true)}
-        <div class="way"><p class="b1">{t("So sieht sie aus", "This is how it looks")}</p><Face house={h} name={me.company} again={house.again} /></div>
+        <div class="way"><p class="b1">{t("So sieht sie aus", "This is how it looks")}</p><Face house={h} name={h.name ?? me.company} again={house.again} /></div>
         <div class="two"><label class="field"><span>{t("Begrüßung", "Greeting")}</span><input bind:value={hello} placeholder={t("Wie können wir helfen?", "How can we help?")} onchange={() => save({ hello })} /></label><label class="field"><span>{t("Telefon, für alle, die lieber anrufen", "Phone, for those who would rather call")}</span><input bind:value={phone} type="tel" autocomplete="off" placeholder={t("Leer: steht nicht auf der Seite", "Empty: not on the page")} onchange={() => save({ phone })} /></label></div>
         <div class="two"><label class="field"><span>{t("Eure Datenschutzerklärung", "Your privacy notice")}</span><input bind:value={privacy} inputmode="url" placeholder="example.com/privacy" onchange={() => save({ privacy })} /></label><label class="field"><span>{t("Euer Impressum", "Your imprint")}</span><input bind:value={imprint} inputmode="url" placeholder="example.com/imprint" onchange={() => save({ imprint })} /></label></div>
+        {#if !h.imprint || !h.privacy}<p class="small lacks"><Icon name="warn" size={16} /><span>{!h.imprint && !h.privacy ? t("Impressum und Datenschutzerklärung fehlen noch auf der Seite.", "The imprint and the privacy notice are still missing on the page.") : !h.imprint ? t("Das Impressum fehlt noch auf der Seite.", "The imprint is still missing on the page.") : t("Die Datenschutzerklärung fehlt noch auf der Seite.", "The privacy notice is still missing on the page.")}</span></p>{/if}
         <p class="small t2">{t("Beides verlinke ich unten auf der Seite. Wenn ich eure Website lese, finde ich es meist selbst. Was mit den Angaben der Kunden geschieht, steht dort schon in einfachen Worten.", "I link both at the bottom of the page. When I read your website I usually find them myself. What happens with customers' data stands there already, in plain words.")}</p>
         <details class="for">
           <summary><Icon name="caret" size={14} /><span class="b1">{t("Für den Menschen, der eure Website betreut", "For whoever looks after your website")}</span><span class="small t2">{t("Zwei Zeilen zum Weitergeben: ein Knopf auf jeder Seite und die Adresse für KI-Assistenten.", "Two lines to pass on: a button on every page, and the address for AI assistants.")}</span></summary>
@@ -184,6 +199,15 @@
   }
   .sel {
     flex: 0 0 200px;
+  }
+  .lacks {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .lacks :global(svg) {
+    flex: none;
+    color: var(--warn);
   }
   .link {
     display: flex;

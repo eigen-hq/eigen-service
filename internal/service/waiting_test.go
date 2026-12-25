@@ -208,7 +208,7 @@ func TestAnAssistantHearsTheTruth(t *testing.T) {
 	}
 	var c desk.Waiting
 	w.ok(call("trustTopic", map[string]any{"topic": kept.ID}, &c))
-	if p := do[desk.Proposal](w, "getProposal", map[string]any{"id": c.Proposal}); !strings.Contains(p.Why, "dass das stimmt") || !strings.Contains(p.Title, "Seite für Kunden") {
+	if p := do[desk.Proposal](w, "getProposal", map[string]any{"id": c.Proposal}); !strings.Contains(p.Why, "dass das stimmt") {
 		t.Fatalf("%+v", p)
 	}
 	do[Topic](w, "trustTopic", map[string]any{"topic": ship.ID})

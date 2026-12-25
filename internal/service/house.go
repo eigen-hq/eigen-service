@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/fault"
@@ -12,22 +14,25 @@ import (
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
 	"github.com/eigen-hq/eigen-service/internal/letter"
 	"github.com/eigen-hq/eigen-service/internal/tint"
 )
 
 // HouseIn changes what is given.
 type HouseIn struct {
-	About   *string `json:"about,omitempty" jsonschema:"what the company does, in a few sentences"`
-	Voice   *string `json:"voice,omitempty" jsonschema:"how we write to customers: tone, du or Sie, words we use or avoid"`
-	Website *string `json:"website,omitempty"`
-	Page    *bool   `json:"page,omitempty" jsonschema:"switch the public page where customers ask on or off"`
-	Hello   *string `json:"hello,omitempty" jsonschema:"what that page says at the top"`
-	Phone   *string `json:"phone,omitempty" jsonschema:"the phone number that page gives to whoever would rather call; empty: none"`
-	Imprint *string `json:"imprint,omitempty" jsonschema:"the address of the website's imprint; that page links it"`
-	Privacy *string `json:"privacy,omitempty" jsonschema:"the address of the website's privacy notice; that page links it"`
-	Color   *string `json:"color,omitempty" jsonschema:"the color of that page and of the button on the website, as #rrggbb; empty: the one in the logo; none: black and white"`
-	Logo    *int64  `json:"logo,omitempty" jsonschema:"the number of an uploaded picture that stands there as the logo; 0: the website's"`
+	About   *string   `json:"about,omitempty" jsonschema:"what the company does, in a few sentences"`
+	Voice   *string   `json:"voice,omitempty" jsonschema:"how we write to customers: tone, du or Sie, words we use or avoid"`
+	Website *string   `json:"website,omitempty"`
+	Name    *string   `json:"name,omitempty" jsonschema:"the company's name, as customers read it"`
+	Never   *[]string `json:"never,omitempty" jsonschema:"all of the company's own words with which no answer may leave without a person, not only the new one, such as discount or loan bike: it waits when one stands in the question or in the answer"`
+	Page    *bool     `json:"page,omitempty" jsonschema:"switch the public page where customers ask on or off"`
+	Hello   *string   `json:"hello,omitempty" jsonschema:"what that page says at the top"`
+	Phone   *string   `json:"phone,omitempty" jsonschema:"the phone number that page gives to whoever would rather call; empty: none"`
+	Imprint *string   `json:"imprint,omitempty" jsonschema:"the address of the website's imprint; that page links it"`
+	Privacy *string   `json:"privacy,omitempty" jsonschema:"the address of the website's privacy notice; that page links it"`
+	Color   *string   `json:"color,omitempty" jsonschema:"the color of that page and of the button on the website, as #rrggbb; empty: the one in the logo; none: black and white"`
+	Logo    *int64    `json:"logo,omitempty" jsonschema:"the number of an uploaded picture that stands there as the logo; 0: the website's"`
 }
 
 func (s *Service) houseOps() {
@@ -35,7 +40,7 @@ func (s *Service) houseOps() {
 		About: "How the company writes to customers, what it does, and whether the public page where customers ask is on."},
 		func(ctx context.Context, _ app.None) (House, error) { return s.houseAsShown(ctx) })
 	op.Add(s.R, op.Op{Name: "changeHouse", Kind: op.Reach, Rare: true, Does: words.T{De: "Ändern, wie wir antworten", En: "Change how we answer"}, Title: words.T{De: "Geändert, wie wir antworten", En: "Changed how we answer"},
-		About: "Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page with its color, logo and phone number. Only the given fields change. Use it when someone says how answers should sound."},
+		About: "Changes how the company writes to customers (tone, du or Sie, words to use or avoid), what it does, its website, or the public page with its color, logo and phone number. Only the given fields change. Use it when someone says how answers should sound, or what they always want to see before it leaves (never)."},
 		func(ctx context.Context, in HouseIn) (House, error) {
 			set := store.Set{}
 			for k, v := range map[string]*string{"about": in.About, "voice": in.Voice, "website": in.Website, "hello": in.Hello, "imprint": in.Imprint, "privacy": in.Privacy} {
@@ -55,8 +60,33 @@ func (s *Service) houseOps() {
 					return House{}, fault.Bad("Das ist keine Telefonnummer. | | Schreib sie mit Vorwahl, zum Beispiel 0341 123456.", "This is not a phone number. | | Write it with its area code, such as 0341 123456.")
 				}
 			}
+			if in.Never != nil {
+				l := []string{}
+				for _, w := range *in.Never {
+					if w = strings.Join(strings.Fields(first(w, 60)), " "); utf8.RuneCountInString(w) > 2 && !slices.ContainsFunc(l, func(x string) bool { return strings.EqualFold(x, w) }) {
+						l = append(l, w)
+					} else if utf8.RuneCountInString(w) < 3 && w != "" {
+						return House{}, fault.Bad("„"+w+"“ ist zu kurz. | So kurz steht es in fast jeder Nachricht. | Nimm das ganze Wort, zum Beispiel Rabatt.", "“"+w+"” is too short. | That short, it stands in nearly every message. | Take the whole word, such as discount.")
+					}
+				}
+				if set["never"] = l; len(l) > 40 {
+					return House{}, fault.Bad("Mehr als 40 Wörter merke ich mir hier nicht. | | Nimm die wichtigsten. Bei einem ganzen Thema schaltest du besser „Allein antworten“ aus.", "I keep no more than 40 words here. | | Take the most important ones. For a whole topic, better switch off \"Answer alone\".")
+				}
+			}
+			// Whoever asks there has to see whom they ask.
+			name := s.Company(ctx)
+			if in.Name != nil {
+				name = strings.TrimSpace(first(*in.Name, 120))
+			}
+			was, err := s.house(ctx)
+			if err != nil {
+				return House{}, err
+			}
 			if in.Page != nil {
 				set["page"] = *in.Page
+			}
+			if name == "" && (in.Page != nil && *in.Page || in.Page == nil && was.Page && in.Name != nil) {
+				return House{}, fault.New(409, "no-name", "Die Seite hat noch keinen Namen. | Wer dort fragt, muss sehen, wen er fragt. | Schreib dazu, wie eure Firma heißt.", "The page has no name yet. | Whoever asks there has to see whom they ask. | Add what your company is called.")
 			}
 			if in.Color != nil {
 				c := strings.TrimSpace(*in.Color)
@@ -75,11 +105,12 @@ func (s *Service) houseOps() {
 				}
 				set["logo"] = *in.Logo
 			}
-			was, err := s.house(ctx)
-			if err != nil {
-				return House{}, err
-			}
 			retitle(ctx, was, in)
+			if in.Name != nil && name != s.Company(ctx) {
+				if err := s.DB.SetSetting(ctx, "company", name); err != nil {
+					return House{}, err
+				}
+			}
 			if err := s.DB.Update(ctx, "house", 1, set); err != nil {
 				return House{}, err
 			}
@@ -88,7 +119,7 @@ func (s *Service) houseOps() {
 		// What the company does proves facts in answers nobody reads, and the rest stands on the public page.
 		op.Card(func(ctx context.Context, _ HouseIn) (string, string) {
 			return words.T{De: "Ändern, wie wir antworten", En: "Change how we answer"}.In(who.From(ctx).Lang), ""
-		}), op.Reads(whatChanges), carries(s, func(in HouseIn) []int64 {
+		}), op.Reads(s.whatChanges), carries(s, func(in HouseIn) []int64 {
 			if in.Logo == nil {
 				return nil
 			}
@@ -97,7 +128,7 @@ func (s *Service) houseOps() {
 }
 
 // whatChanges is what someone reads who says yes to it elsewhere than in the app, each by its name on the page.
-func whatChanges(ctx context.Context, in HouseIn) string {
+func (s *Service) whatChanges(ctx context.Context, in HouseIn) string {
 	var out []string
 	say := func(name words.T, to *string) {
 		if to != nil {
@@ -107,6 +138,11 @@ func whatChanges(ctx context.Context, in HouseIn) string {
 	say(words.T{De: "So schreibe ich", En: "How I write"}, in.Voice)
 	say(words.T{De: "Das macht ihr", En: "What you do"}, in.About)
 	say(words.T{De: "Website", En: "Website"}, in.Website)
+	say(words.T{De: "So heißt ihr", En: "What you are called"}, in.Name)
+	if in.Never != nil {
+		l := strings.Join(*in.Never, ", ")
+		say(words.T{De: "Nie allein, wenn es darum geht", En: "Never alone when it is about"}, &l)
+	}
 	say(words.T{De: "Begrüßung auf der Seite", En: "Greeting on the page"}, in.Hello)
 	say(words.T{De: "Telefon auf der Seite", En: "Phone on the page"}, in.Phone)
 	say(words.T{De: "Impressum", En: "Imprint"}, in.Imprint)
@@ -116,6 +152,9 @@ func whatChanges(ctx context.Context, in HouseIn) string {
 	case in.Page == nil:
 	case *in.Page:
 		out = append(out, words.T{De: "Die Seite für Kunden geht auf.", En: "The page for customers opens."}.In(who.From(ctx).Lang))
+		if h, err := s.house(ctx); err == nil && (h.Imprint == "" && in.Imprint == nil || h.Privacy == "" && in.Privacy == nil) {
+			out = append(out, words.T{De: "Impressum oder Datenschutzerklärung fehlen dort noch.", En: "The imprint or the privacy notice is still missing there."}.In(who.From(ctx).Lang))
+		}
 	default:
 		out = append(out, words.T{De: "Die Seite für Kunden geht zu.", En: "The page for customers closes."}.In(who.From(ctx).Lang))
 	}
@@ -137,6 +176,8 @@ func retitle(ctx context.Context, was House, in HouseIn) {
 		a.Title = words.T{De: "Seite für Kunden geöffnet", En: "Opened the page for customers"}
 	case in.Page != nil && *in.Page != was.Page:
 		a.Title = words.T{De: "Seite für Kunden geschlossen", En: "Closed the page for customers"}
+	case in.Never != nil:
+		a.Title = words.T{De: "Geändert, was ich nie allein tue", En: "Changed what I never do alone"}
 	case differs(in.Voice, was.Voice):
 	case differs(in.Color, was.Color), in.Logo != nil:
 		a.Title = words.T{De: "Farbe und Logo der Seite geändert", En: "Changed the page's color and logo"}
@@ -152,6 +193,10 @@ func (s *Service) houseAsShown(ctx context.Context) (House, error) {
 	h, err := s.house(ctx)
 	if err == nil {
 		h.Brand, err = s.brand(ctx, h)
+	}
+	h.Name = s.Company(ctx)
+	for _, x := range gate.Always() {
+		h.Always = append(h.Always, x.In(who.From(ctx).Lang))
 	}
 	return h, err
 }

@@ -48,6 +48,11 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T33 | write down a price that changes on a day, and see what is told until then and after | |
 | T34 | put right with everyone what was wrong in one answer, leave out whom I like, and get it back | |
 | T35 | note what a supplier says on the phone, and have those who ask for it told | |
+| T42 | see what an answer promises in our name before I send it | `leitung.spec.ts` |
+| T43 | read in one place what it never does alone, and add words of our own | |
+| T44 | have whoever wants to be deleted hear it from us first, with only what is true | |
+| T45 | be asked on the first day who our mail is with, not for its servers; hear while nobody can reach us, and open the page for customers with our name on it | |
+| T46 | find what we tell people about something by any word of it, also with somebody on the phone; look at the example as each of its people | |
 
 ## Their customers
 

@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { at, call, data, go, lazy, pages, t, things, type Proposal } from "@cell/app";
+  import { at, call, data, go, here, lazy, pages, t, things, type Proposal } from "@cell/app";
   import Frame from "@cell/app/Frame.svelte";
   import type { Hit } from "@cell/app/Line.svelte";
   import Pages from "@cell/app/Pages.svelte";
   import Sheet from "@cell/app/Sheet.svelte";
   import Start from "@cell/app/Start.svelte";
-  import { api, live } from "./api.ts";
+  import { api, live, said } from "./api.ts";
+  import Be from "./Be.svelte";
   import { noted } from "./back.ts";
   import { keys, left, press } from "./keys.svelte.ts";
   import Keys from "./Keys.svelte";
@@ -40,17 +41,20 @@
 
   $effect(noted);
 
+  let being = $state(false);
+  /** In the example, one's own picture at the edge asks who one wants to be. */
+  const edge = (e: MouseEvent, demo: boolean) => demo && (e.target as Element).closest?.(".top .av") && (e.preventDefault(), e.stopPropagation(), (being = true));
+
   const find = async (q: string): Promise<Hit[]> => {
-    const [r, l] = await Promise.all([api.findRequests({ text: q, limit: 5 }), api.listTopics()]);
-    const low = q.toLowerCase();
+    const [r, l] = await Promise.all([api.findRequests({ text: q, limit: 5 }), api.findTopics({ text: q })]);
     return [
-      ...l.topics.filter((x) => x.title.toLowerCase().includes(low)).slice(0, 2).map((x): Hit => ({ href: `/topics/${x.id}`, title: x.title, sub: t("Thema", "Topic"), icon: "book" })),
+      ...l.topics.map((x): Hit => ({ href: `/topics/${x.topic}`, title: x.title, sub: said(x), icon: "book" })),
       ...r.requests.map((x): Hit => ({ href: `/requests/${x.id}`, title: x.name, sub: x.gist })),
     ];
   };
 </script>
 
-<svelte:window onkeydown={press} onclickcapture={left} />
+<svelte:window onkeydown={press} onclickcapture={(e) => (left(e), edge(e, !!here.me?.demo))} />
 <Start>
   {#snippet children(me)}
     <Frame
@@ -75,10 +79,12 @@
         t("Ab Montag kostet die Inspektion 95 Euro", "From Monday the service costs 95 euros"),
         t("Frau Berger hat angerufen, sie braucht ihr Rad bis Freitag", "Mrs Berger called, she needs her bike by Friday"),
         t("Wer wartet am längsten?", "Who has been waiting longest?"),
+        t("Wer war diese Woche unzufrieden, und warum?", "Who was unhappy this week, and why?"),
       ]}
     >
       <Pages {me} {today} decisions={today.value?.decisions ?? []} />
     </Frame>
+    {#if being}<Be {me} onclose={() => (being = false)} />{/if}
     {#if keys.shown}<Sheet title={t("Was die Tasten tun", "What the keys do")} onclose={() => (keys.shown = false)}><Keys /></Sheet>{/if}
   {/snippet}
 </Start>

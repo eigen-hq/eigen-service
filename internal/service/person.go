@@ -10,6 +10,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 )
 
@@ -50,11 +51,18 @@ func (s *Service) somebody(ctx context.Context, at string) (app.Somebody, error)
 	if err != nil {
 		return app.Somebody{}, err
 	}
-	out := app.Somebody{Name: c.Called(), Mail: c.Email, Lang: reads(c.Lang), Words: g.words, Refs: g.refs,
+	du := byFirst.MatchString(h.Voice)
+	you := func(du1, sie, en string) words.T {
+		if du {
+			sie = du1
+		}
+		return words.T{De: sie, En: en}
+	}
+	out := app.Somebody{Name: c.Called(), Mail: c.Email, Lang: reads(c.Lang), Du: du, Words: g.words, Refs: g.refs,
 		For:  words.T{De: "Um Anfragen zu beantworten.", En: "To answer requests."},
-		From: words.T{De: "Aus dem, was Sie uns geschrieben oder gesagt haben, und aus dem, was wir dazu notiert haben.", En: "From what you wrote or told us, and from what we noted about it."},
+		From: you("Aus dem, was du uns geschrieben oder gesagt hast, und aus dem, was wir dazu notiert haben.", "Aus dem, was Sie uns geschrieben oder gesagt haben, und aus dem, was wir dazu notiert haben.", "From what you wrote or told us, and from what we noted about it."),
 		Seen: words.T{De: "Alle bei uns, die Anfragen beantworten. Eine KI liest mit und bereitet die Antworten vor.", En: "Everybody here who answers requests. An AI reads along and prepares the answers."},
-		Long: words.T{De: "Bis Sie uns bitten, es zu löschen.", En: "Until you ask us to delete it."},
+		Long: you("Bis du uns bittest, es zu löschen.", "Bis Sie uns bitten, es zu löschen.", "Until you ask us to delete it."),
 		Parts: []app.Part{{What: words.T{De: "Name und Kontaktdaten", En: "Name and contact details"}, Rows: map[string][]int64{"customer": g.rows["customer"]},
 			Head:  []words.T{{De: "Name", En: "Name"}, {De: "E-Mail", En: "Mail"}, {De: "Telefon", En: "Phone"}, {De: "Firma", En: "Company"}, {De: "Sprache", En: "Language"}, {De: "Notiz bei uns", En: "Our note"}, {De: "Bekannt seit", En: "Known since"}},
 			Lines: func(ctx context.Context) ([][]any, error) { return s.contacts(ctx, g.rows["customer"]) }}}}
@@ -70,8 +78,25 @@ func (s *Service) somebody(ctx context.Context, at string) (app.Somebody, error)
 				Head:  []words.T{{De: "Wann", En: "When"}, {De: "Anfrage", En: "Request"}, {De: "Von", En: "From"}, {De: "Text", En: "Text"}, {De: "In Kopie", En: "Copied in"}, {De: "Darunter zitiert", En: "Quoted below it"}},
 				Lines: func(ctx context.Context) ([][]any, error) { return s.everyWord(ctx, c, g.rows["request"]) }})
 	}
+	paid, err := s.buys(ctx, rs)
+	if err != nil {
+		return out, err
+	}
+	if paid {
+		out.Parts = append(out.Parts, invoices())
+	}
+	// Our own answer goes out beside it, in our words and from the address they know. The kit writes one only
+	// where nothing can leave from here.
+	p, err := s.parting(ctx, c, slices.DeleteFunc(slices.Clone(rs), func(r Request) bool { return r.Joined != 0 }))
+	if err != nil {
+		return out, err
+	}
+	out.Told = p.told || p.Text != ""
 	if out.First, err = s.beforehand(ctx, c, rs); err != nil {
 		return out, err
+	}
+	if p.Asked && p.Text != "" && !who.From(ctx).Via.Hand() { // on the page it stands below, ready to go
+		out.First = append([]words.T{{De: c.Called() + " weiß noch nichts davon. Eine Antwort muss binnen eines Monats da sein, und nach dem Löschen geht keine mehr hinaus. partingWords hat sie.", En: c.Called() + " does not know of it yet. An answer has to arrive within a month, and after the deleting none leaves any more. partingWords has it."}}, out.First...)
 	}
 	out.Strip = func(ctx context.Context) error {
 		if err := s.lastWords(ctx, c); err != nil {
@@ -159,27 +184,43 @@ func (s *Service) everyWord(ctx context.Context, c Customer, ids []int64) (out [
 
 // beforehand is what is better done before somebody is deleted.
 func (s *Service) beforehand(ctx context.Context, c Customer, rs []Request) (out []words.T, err error) {
-	name, open, mails := c.Called(), 0, false
+	name, mails, typed, proved := c.Called(), false, "", false
+	var open, due []string
 	for _, r := range rs {
 		mails = mails || r.Channel == ByMail
-		if r.Joined == 0 && (r.State == You || r.State == Working) && !lawful(r) {
-			open++
+		switch {
+		case r.Joined != 0:
+			continue
+		case (r.State == You || r.State == Working) && !lawful(r):
+			open = append(open, "„"+orElse(r.Gist, r.Subject)+"“")
+		case r.State == Waiting && r.DueAt != "" && r.Asks == "" && !lawful(r):
+			due = append(due, "„"+orElse(words.Read(r.DueWhy, s.Lang()), r.Gist)+"“")
 		}
-		if lawful(r) && r.Channel == ByPage && r.State != Done && r.State != Aside {
-			ms, err := s.messages(ctx, r.ID)
-			if err != nil {
-				return nil, err
-			}
-			if guessed(r, ms) {
-				out = append(out, words.T{De: "Ob wirklich " + name + " darum bittet, weiß noch niemand: Die Adresse wurde auf eurer Seite nur eingetippt. Bitte um eine kurze Mail von dort.", En: "Nobody knows yet whether it is really " + name + " who asks: the address was only typed on your page. Ask for a short mail from there."})
+		ms, err := s.messages(ctx, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		if guessed(r, ms) {
+			typed = r.Email
+			if r.Channel != ByPage {
+				typed = byForm + typed
 			}
 		}
+		proved = proved || slices.ContainsFunc(ms, func(m Message) bool { return m.Dir == "in" && m.Via == string(ByMail) })
 	}
+	if typed != "" && !proved { // whoever they ask through: anyone types anyone's address
+		at, form := strings.CutPrefix(typed, byForm)
+		out = append(out, unproved(name, at, form))
+	}
+	list := func(l []string) string { return strings.Join(l[:min(3, len(l))], ", ") }
 	switch {
-	case open == 1:
-		out = append(out, words.T{De: "Eine Anfrage wartet noch auf eine Antwort. Danach kommt keine mehr an.", En: "One request still waits for an answer. After this none arrives any more."})
-	case open > 1:
-		out = append(out, words.T{De: fmt.Sprintf("%d Anfragen warten noch auf eine Antwort. Danach kommt keine mehr an.", open), En: fmt.Sprintf("%d requests still wait for an answer. After this none arrives any more.", open)})
+	case len(open) == 1:
+		out = append(out, words.T{De: "Eine Anfrage wartet noch auf eine Antwort: " + open[0] + ". Danach kommt keine mehr an.", En: "One request still waits for an answer: " + open[0] + ". After this none arrives any more."})
+	case len(open) > 1:
+		out = append(out, words.T{De: fmt.Sprintf("%d Anfragen warten noch auf eine Antwort: %s. Danach kommt keine mehr an.", len(open), list(open)), En: fmt.Sprintf("%d requests still wait for an answer: %s. After this none arrives any more.", len(open), list(open))})
+	}
+	if len(due) > 0 {
+		out = append(out, words.T{De: "Versprochen ist noch: " + list(due) + ". Auch das geht mit.", En: "Still promised: " + list(due) + ". That goes, too."})
 	}
 	if mails {
 		out = append(out, words.T{De: "Die Mails selbst liegen auch im Postfach, und dort lösche ich nichts. Sucht dort nach " + c.Email + " und löscht sie von Hand.", En: "The mails themselves are in the mailbox, too, and I delete nothing there. Look for " + c.Email + " there and delete them by hand."})

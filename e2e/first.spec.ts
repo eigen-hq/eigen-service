@@ -22,7 +22,7 @@ test("F2 a fact told on the first day is a topic it answers from", async ({ page
 });
 
 test("F3 once customers write, it says what it needs, and is quiet when put off", async ({ page }) => {
-  await page.request.post("/api/changeHouse", { data: { page: true } });
+  await page.request.post("/api/changeHouse", { data: { page: true, name: "Blumen Ida" } });
   await page.request.post("/ask/api/new", { data: { text: "Baut ihr auch Lastenräder?", email: "ida@kunde.example", sure: true } });
   await page.goto("/");
   // Mails first: that is where customers write already.

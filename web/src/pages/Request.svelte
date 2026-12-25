@@ -4,7 +4,6 @@
   import { ago, asFault, call, data, day, Doing, go, lang, onDay, t, talk, tell, time, wrong, type Me } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Fault from "@cell/app/Fault.svelte";
-  import Forget from "@cell/app/Forget.svelte";
   import Menu, { type Item } from "@cell/app/Menu.svelte";
   import Sheet from "@cell/app/Sheet.svelte";
   import { copyOf } from "@cell/app/person";
@@ -14,6 +13,7 @@
   import { api, backAt, called, first, live, needs, spanOf, tongue, type Decision, type Message } from "../api.ts";
   import Attached from "../Attached.svelte";
   import Card from "../Decision.svelte";
+  import Erase from "../Erase.svelte";
   import { join, part } from "../join.ts";
   import Judge from "../Judge.svelte";
   import { unsent } from "../kept.ts";
@@ -232,7 +232,7 @@
   </Sheet>
 {/if}
 
-{#if sure && r && c}<Forget ref="customer/{c.id}" name={r.name} onclose={() => (sure = false)} ongone={() => go("/requests")} />{/if}
+{#if sure && r && c}<Erase customer={c.id} name={r.name} onclose={() => (sure = false)} ongone={() => go("/requests")} />{/if}
 
 <style>
   .near {

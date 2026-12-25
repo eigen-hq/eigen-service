@@ -1,0 +1,119 @@
+import { expect, test, type Page } from "./hands.ts";
+
+const said = (page: Page) => page.locator(".toasts");
+
+// What whoever is responsible looks at. Each has a customer of its own.
+
+test("T42 what an answer promises is asked before it leaves", async ({ page }) => {
+  await page.goto("/");
+  const card = page.locator("article").first();
+  await expect(card).toContainText("Sabine Krüger");
+  await expect(card).toContainText("Zugesagt wird: wir holen es ab, Wir sehen uns die Bremse sofort an und du bekommst so lange ein Leihrad. Haltet ihr das?");
+  await expect(card.locator(".vow", { hasText: "Leihrad" })).toBeVisible();
+  await expect(card).not.toContainText("ich weiß von jeder");
+  await card.getByRole("button", { name: "Weiterlesen" }).click();
+  await expect(card.getByRole("button", { name: "Halten wir, senden" })).toBeVisible();
+});
+
+test("T43 what it never does alone stands in one place, and takes our own words", async ({ page }) => {
+  await page.goto("/settings#never");
+  const never = page.locator("#never");
+  await expect(never).toBeInViewport();
+  await expect(never.getByRole("listitem").filter({ hasText: "Jemand beschwert sich." })).toBeVisible();
+  const word = never.getByRole("textbox");
+  await word.fill("Tandem");
+  await word.press("Enter");
+  await expect(said(page)).toContainText("Geht es um „Tandem“, siehst du es immer zuerst.");
+  await expect(word).toHaveValue("");
+  // Opening hours it answers alone; with that word in the question it does not.
+  const ask = async (name: string, text: string) => {
+    const { id } = await (await page.request.post("/api/createRequest", { data: { name, email: `${name.toLowerCase().replace(" ", ".")}@mail.example`, text } })).json();
+    await expect.poll(async () => (await (await page.request.post("/api/getRequest", { data: { request: id } })).json()).request.state, { timeout: 15_000 }).not.toBe("working");
+    return id as number;
+  };
+  const id = await ask("Udo Tamm", "Habt ihr samstags offen? Ich komme mit dem Tandem.");
+  await page.goto(`/requests/${id}`);
+  await expect(page.locator("article").first()).toContainText("Darin geht es um „Tandem“. Das wollt ihr immer selbst sehen.");
+  await page.goto("/settings#never");
+  await never.getByRole("button", { name: "„Tandem“ wegnehmen" }).click();
+  await expect(never.getByText("Tandem")).toHaveCount(0);
+});
+
+test("T44 whoever wants to be deleted hears it first, and only what is true", async ({ page }) => {
+  const { id } = await (await page.request.post("/api/createRequest", { data: { name: "Rosa Keil", email: "rosa.keil@mail.example", text: "Meine Bestellung 48290 ist da, danke. Bitte löscht jetzt alle meine Daten." } })).json();
+  await page.goto(`/requests/${id}`);
+  await page.getByRole("button", { name: "Mehr", exact: true }).first().click();
+  await page.getByText("Alles über Rosa löschen").click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toContainText("Rechnungen zu Käufen");
+  await expect(sheet.getByRole("switch", { name: "Rosa vorher antworten" })).toBeChecked();
+  const letter = sheet.getByRole("textbox", { name: "Die Antwort" });
+  await expect(letter).toHaveValue(/Hallo Rosa,[^]*du hast uns gebeten[^]*Rechnungen zu deinen Käufen heben wir weiter auf/);
+  await expect(letter).not.toHaveValue(/Mehr hatten wir/);
+  await expect(sheet).toContainText("Geht an rosa.keil@mail.example, bevor ich lösche.");
+  await sheet.getByRole("button", { name: "Für immer löschen" }).click();
+  await expect(said(page)).toContainText("Gelöscht, für immer.", { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/requests$/);
+  expect((await (await page.request.post("/api/findRequests", { data: { text: "rosa.keil@mail.example" } })).json()).requests).toHaveLength(0);
+});
+
+test("T46 what we tell people is found by any word of it, and the example has more than one pair of eyes", async ({ page }) => {
+  await page.goto("/requests");
+  await page.getByRole("button", { name: "Anruf notieren" }).click();
+  const call = page.getByRole("dialog");
+  await call.getByRole("textbox", { name: "Worum geht es?" }).fill("Fragt, was eine Durchsicht kostet");
+  await expect(call.getByRole("status")).toContainText("Werkstatt Eine Durchsicht kostet 69 €");
+  await call.getByRole("button", { name: "Verwerfen" }).click();
+  // Tom sees his own: what lies with Jana is not among it.
+  await page.goto("/");
+  await page.getByRole("link", { name: "Einstellungen, Jana Lindner" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Tom Brandt/ }).click();
+  await expect(page.getByText(/^(Gute Nacht|Guten Morgen|Hallo|Guten Abend), Tom$/)).toBeVisible();
+  // Whom somebody was unhappy with is one press away from the number.
+  await page.goto("/requests?show=upset");
+  await expect(page.getByRole("link", { name: /Fahrradschloss erst nach neun Tagen/ })).toBeVisible();
+});
+
+test("T45 the first day asks who the mail is with, says that it hears nobody, and opens the page with our name", async ({ browser, baseURL }) => {
+  const at = new URL(baseURL!);
+  at.port = String(Number(at.port) + 1); // the empty one beside it
+  const page = await (await browser.newContext({ baseURL: at.origin, locale: "de-DE" })).newPage();
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Euer Postfach verbinden" }).click();
+  await page.getByRole("textbox", { name: "Adresse", exact: true }).fill("info@blumen-ida-nirgends.example");
+  await page.getByLabel("Passwort").fill("geheim");
+  await page.getByRole("button", { name: "Verbinden", exact: true }).click();
+  const who = page.getByRole("group", { name: "Bei wem habt ihr eure Mail?" });
+  await expect(who).toContainText("Von selbst finde ich es nicht.", { timeout: 30_000 });
+  await expect(page.getByText("IMAP", { exact: false })).toHaveCount(0);
+  await who.getByRole("button", { name: "ALL-INKL" }).click();
+  await expect(page.getByRole("textbox", { name: "Euer Login dort, zum Beispiel w0123456" })).toBeVisible();
+  await who.getByRole("button", { name: "Microsoft 365" }).click();
+  await expect(page.getByText("Mit Adresse und Passwort komme ich dort nicht hinein")).toBeVisible();
+
+  // Nobody can reach it yet, and it says so, also when somebody noted a call.
+  const { id } = await (await page.request.post("/api/createRequest", { data: { name: "Elke Moser", phone: "0341 5551234", channel: "phone", text: "Fragt nach Rosen" } })).json();
+  await page.request.post("/api/closeRequest", { data: { request: id } });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Noch höre ich niemanden.");
+
+  // A website that does not open is no website read.
+  await page.goto("/settings");
+  const site = page.getByRole("textbox", { name: /^Website/ });
+  await site.fill("blumen-ida.example");
+  await site.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("blumen-ida.example öffnet sich hier nicht.");
+  expect(JSON.stringify(await (await page.request.post("/api/listLog", { data: {} })).json())).not.toContain("Website");
+
+  await page.getByRole("switch", { name: "Seite für Kunden" }).click();
+  await expect(page.getByText("Impressum und Datenschutzerklärung fehlen noch.")).toBeVisible();
+  const open = page.getByRole("button", { name: "Vorerst ohne öffnen" });
+  await expect(open).toBeDisabled();
+  await page.getByRole("textbox", { name: /Wie heißt ihr/ }).fill("Blumen Ida");
+  await open.click();
+  await expect(page.getByRole("switch", { name: "Seite für Kunden" })).toBeChecked();
+  await expect(page.getByText("Impressum und Datenschutzerklärung fehlen noch auf der Seite.")).toBeVisible();
+  await page.goto("/ask");
+  await expect(page.locator("body")).toContainText("Blumen Ida");
+  await expect(page.locator("body")).not.toContainText("radwerk");
+});

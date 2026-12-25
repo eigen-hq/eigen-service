@@ -81,6 +81,7 @@ type Numbers struct {
 	Minutes int `json:"minutes" jsonschema:"until the first answer, half of them faster; -1: none yet"`
 	Helped  int `json:"helped" jsonschema:"customers who said it helped, of those who said anything at all"`
 	Not     int `json:"not" jsonschema:"customers who said it did not"`
+	Upset   int `json:"upset" jsonschema:"requests of who complained, or said our answer did not help: findRequests with upset lists them"`
 	Read    int `json:"read" jsonschema:"answers it gave by itself that a person read over"`
 	Wrong   int `json:"wrong" jsonschema:"of those, how many were not right"`
 	Served  int `json:"served" jsonschema:"how often someone found their answer on the page where customers ask and wrote nothing; not in came"`
@@ -105,6 +106,7 @@ type Today struct {
 	Sample    *Sample    `json:"sample,omitempty" jsonschema:"one answer it gave by itself that is worth a person's look now; judgeAnswer says how it was"`
 	Lessons   []Lesson   `json:"lessons" jsonschema:"what it learned in the last seven days, the newest first"`
 	Boxes     []Box      `json:"boxes"`
+	Page      bool       `json:"page,omitempty" jsonschema:"the page where customers ask is open; with no mailbox and no page nobody is heard"`
 	Drafts    int        `json:"drafts" jsonschema:"topics with facts nobody confirmed yet"`
 	Topics    int        `json:"topics"`
 	Aside     int        `json:"aside" jsonschema:"what it set aside since yesterday as no request"`
@@ -332,6 +334,11 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 	if out.Lessons, err = store.All[Lesson](ctx, s.DB, `SELECT l.* FROM lesson l JOIN topic t ON t.id=l.topic WHERE t.gone=0 AND l.at>=? ORDER BY l.id DESC LIMIT 10`, store.Time(now().AddDate(0, 0, -7))); err != nil {
 		return out, err
 	}
+	h, err := s.house(ctx)
+	if err != nil {
+		return out, err
+	}
+	out.Page = h.Page
 	if out.Boxes, err = store.All[Box](ctx, s.DB, boxes+`ORDER BY b.id`); err != nil {
 		return out, err
 	}
@@ -420,6 +427,10 @@ func split(ref string) (kind string, id int64) {
 	return "", 0
 }
 
+// upset: they complained, about somebody here too, or said that our answer did not help. It counts whole days, as the
+// list behind it does.
+const upset = `(r.happy<0 OR EXISTS (SELECT 1 FROM json_each(r.kinds) k WHERE k.value IN ('complaint','staff','unhappy')))`
+
 func (s *Service) numbers(ctx context.Context, from, to time.Time) (Numbers, error) {
 	a, b := store.Time(from), store.Time(to)
 	n, err := store.One[Numbers](ctx, s.DB, `SELECT
@@ -430,9 +441,10 @@ func (s *Service) numbers(ctx context.Context, from, to time.Time) (Numbers, err
 		-1 AS minutes,
 		(SELECT count(*) FROM request WHERE happy=1 AND last_at>=? AND last_at<?) AS helped,
 		(SELECT count(*) FROM request WHERE happy=-1 AND last_at>=? AND last_at<?) AS "not",
+		(SELECT count(*) FROM request r WHERE r.joined=0 AND r.state<>'aside' AND r.at>=? AND r.at<? AND `+upset+`) AS upset,
 		(SELECT count(*) FROM message WHERE seen<>0 AND seen_at>=? AND seen_at<?) AS read,
 		(SELECT count(*) FROM message WHERE seen<>0 AND seen=-1 AND seen_at>=? AND seen_at<?) AS wrong,
-		(SELECT coalesce(sum(n),0) FROM x_served WHERE day>=? AND day<=?) AS served`, a, b, a, b, a, b, a, b, a, b, a, b, a, b, a, b, s.dayOf(from), s.dayOf(to.Add(-time.Second)))
+		(SELECT coalesce(sum(n),0) FROM x_served WHERE day>=? AND day<=?) AS served`, a, b, a, b, a, b, a, b, a, b, a, b, store.Time(s.begins(op.Day(s.dayOf(from)))), b, a, b, a, b, s.dayOf(from), s.dayOf(to.Add(-time.Second)))
 	if err != nil {
 		return n, err
 	}

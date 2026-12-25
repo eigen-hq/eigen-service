@@ -23,6 +23,7 @@
   import { covered, mac, typing } from "./keys.svelte.ts";
   import Letter from "./Letter.svelte";
   import Outside from "./Outside.svelte";
+  import Parting from "./Parting.svelte";
   import Ready from "./Ready.svelte";
   import Quote from "./Quote.svelte";
   import Ring from "./Ring.svelte";
@@ -39,7 +40,7 @@
   const note = untrack(() => (d.request && d.card.state !== "timed" && !d.card.ref?.startsWith("todo/") ? (unsent.get<{ text: string }>(`note/${d.request.id}`)?.text ?? "") : ""));
   let say = $state(was?.say || note), telling = $state(was?.telling || (!!note && !["question", "handover"].includes(untrack(() => d.card.kind)))), field = $state<HTMLInputElement | HTMLTextAreaElement>();
   const doing = new Doing();
-  let unsure = $state(false), vouched = $state<string[]>([]), read = $state<boolean>(), sheet = $state<ReturnType<typeof Letter>>(), foot = $state<ReturnType<typeof End>>(), box = $state<HTMLElement>();
+  let unsure = $state(false), vouched = $state<string[]>([]), vows = $state<string[]>([]), read = $state<boolean>(), sheet = $state<ReturnType<typeof Letter>>(), foot = $state<ReturnType<typeof End>>(), box = $state<HTMLElement>();
   // A mail to someone outside, as it stands after what was changed in it.
   let ask = $state<Record<string, any>>(untrack(() => was?.ask ?? {}));
   const question = $derived(kind === "askOutside" ? { ...input, ...ask } : undefined);
@@ -65,7 +66,7 @@
   let subject = $state(untrack(() => was?.subject ?? String((d.card.input as Record<string, any>).subject ?? d.request?.subject ?? "")));
   const nowhere = $derived(!!back && (!/^\S+@\S+\.\S+$/.test(to.trim()) || (back.why === "gone" && to.trim().toLowerCase() === back.to)));
   // What to look at first, and what has to be done beside the answer, stands there itself.
-  const why = $derived(holds.find((h) => !["besides", "before", "twice", "call"].includes(h.code) && !(h.code === "owned" && r?.owner === here.me?.person.sub))); // whoever has it knows
+  const why = $derived(holds.find((h) => !["besides", "before", "twice", "call", "vows"].includes(h.code) && !(h.code === "owned" && r?.owner === here.me?.person.sub))); // whoever has it knows
   const grave = $derived(["danger", "law", "privacy", "staff", "press", "cancel", "complaint"].includes(why?.code ?? ""));
   // What goes along: files, and copies to whom the customer copied in.
   let along = $state<{ id: number; name: string; mime?: string }[]>(untrack(() => was?.along ?? [...(d.check?.files ?? [])]));
@@ -101,7 +102,7 @@
   const collected = $derived(along.some((f) => f.id === theirData));
   const collect = () => putting.do(async () => (along.push((await api.exportPerson({ ref: `customer/${r!.customer}` })).file), (theirData = along.at(-1)!.id)), true);
   // What still has to be decided before all about somebody goes.
-  let forgets = $state<{ keep?: string[]; tell?: boolean }>({});
+  let forgets = $state<{ keep?: string[]; tell?: boolean }>({}), parting = $state<ReturnType<typeof Parting>>();
 
   // The next card takes this one's place as soon as it is settled: what is still said about it is read before.
   const changed = () => {
@@ -286,7 +287,7 @@
   /** The one yes of this card. */
   type Step = { label: string; icon: IconName; press: () => unknown; off?: boolean };
   // What stands nowhere leaves on the word of whoever sends it: so the button says that.
-  const vouch = $derived(!vouched.length ? "" : vouched.length > 1 ? t("Stimmt alles", "All of it is right") : /^.{3,18}$/.test(vouched[0]!) ? t(`${vouched[0]} stimmt`, `${vouched[0]} is right`) : t("Stimmt so", "It is right"));
+  const vouch = $derived(!vouched.length ? (vows.length ? t("Halten wir", "We keep it") : "") : vows.length ? t("Stimmt alles", "All of it is right") : vouched.length > 1 ? t("Stimmt alles", "All of it is right") : /^.{3,18}$/.test(vouched[0]!) ? t(`${vouched[0]} stimmt`, `${vouched[0]} is right`) : t("Stimmt so", "It is right"));
   const main = $derived.by((): Step | undefined => {
     if (rings) return { label: t("Gesprochen", "We spoke"), icon: "check", press: () => (ringing = true) };
     if ((letter ? text.trim() : kind === "sudden" || kind === "others" || question) && read === false) return { label: t("Weiterlesen", "Read on"), icon: "caret", press: () => (wait(), (sheet ?? foot)?.on()) };
@@ -321,7 +322,7 @@
       case "keep":
         return { label: t("Ja, merk dir das", "Yes, keep it"), icon: "check", press: () => yes(t("Gemerkt.", "Kept in mind.")) };
     }
-    if (kind === "forgetPerson") return { label: t("Für immer löschen", "Delete for good"), icon: "x", press: async () => (await settle(() => call("acceptProposal", { id: card.id, changes: $state.snapshot(forgets) }), t("Alles gelöscht.", "All deleted."), {}, true), bare && !doing.fault && go("/requests")) };
+    if (kind === "forgetPerson") return { label: t("Für immer löschen", "Delete for good"), icon: "x", press: async () => (await settle(() => parting!.before(() => call("acceptProposal", { id: card.id, changes: $state.snapshot(forgets) })), t("Alles gelöscht.", "All deleted."), {}, true), bare && !doing.fault && go("/requests")) };
     return { label: look?.yes ? t(look.yes.de, look.yes.en) : t("Ja, machen", "Yes, do it"), icon: "check", press: () => yes(look?.did ? t(look.did.de, look.did.en) : t("Erledigt.", "Done.")) };
   });
   const both = mac ? "⌘ ↵" : t("Strg + Enter", "Ctrl + Enter");
@@ -428,7 +429,7 @@
       <label class="field to"><span>{back.why === "gone" ? t("Richtige Adresse", "The right address") : t("Noch einmal an", "Once more to")}</span><input type="email" autocomplete="off" bind:value={to} placeholder={t("name@beispiel.de", "name@example.com")} /></label>
     {/if}
     {#if begins}<label class="field"><span>{t("Betreff", "Subject")}</span><input autocomplete="off" bind:value={subject} placeholder={t("Worum geht es?", "What is it about?")} /></label>{/if}
-    <Letter bind:this={sheet} bind:vouched bind:read {under} begun={text !== String(input.text ?? "")} request={r.id} {text} topics={input.topics ?? []} more={{ to: input.to, files: input.files, private: input.private, written: input.written, draft: input.draft }} check={d.check} change={(x) => (text = x)} bind:unsure seen={(c) => (live = c)} ending={!!r.email} beside={input.ours ? ours : undefined}>
+    <Letter bind:this={sheet} bind:vouched bind:vows bind:read {under} begun={text !== String(input.text ?? "")} request={r.id} {text} topics={input.topics ?? []} more={{ to: input.to, files: input.files, private: input.private, written: input.written, draft: input.draft, vows: input.vows }} check={d.check} change={(x) => (text = x)} bind:unsure seen={(c) => (live = c)} ending={!!r.email} beside={input.ours ? ours : undefined}>
       {#snippet head()}<To check={goes} name={r.name} {only} flip={() => (only = !only)} />{/snippet}
       <Goes check={goes} files={along} drop={(i) => along.splice(i, 1)} />
       {#snippet tools()}{#if text !== input.text}<Spell {text} request={r.id} change={(x) => (text = x)} />{/if}{#if !rings}<button type="button" class="b sm" disabled={putting.now} onclick={() => picker?.click()}><Icon name="clip" size={14} />{t("Anhängen", "Attach")}</button><input type="file" multiple hidden bind:this={picker} onchange={(e) => (attach(e.currentTarget.files), (e.currentTarget.value = ""))} />{/if}{/snippet}
@@ -536,7 +537,7 @@
       <h2>{card.title}</h2>
       {#if card.why}<p class="lead">{card.why}</p>{/if}
     </div>
-    <div class="told"><Forgetting ref={input.ref} input={forgets} change={(x) => (forgets = { ...forgets, ...x })} /></div>
+    <div class="told"><Forgetting ref={input.ref} input={forgets} change={(x) => (forgets = { ...forgets, ...x })} /><Parting customer={Number(String(input.ref).split("/")[1])} bind:this={parting} /></div>
     {#if card.without}<p class="small t2">{t("Wenn nicht: ", "If not: ")}{card.without}</p>{/if}
   {:else}
     <div class="ask">

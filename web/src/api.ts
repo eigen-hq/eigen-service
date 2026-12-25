@@ -63,6 +63,8 @@ export const turning = (x?: { turns?: { from: string; old?: string; new: string 
   const last = (from: string) => day(new Date(+new Date(from) - 864e5).toISOString().slice(0, 10));
   return l.map((c) => (c.old ? t(`Bis ${last(c.from)} sage ich ${c.old}, ab ${day(c.from)} ${c.new}.`, `Until ${last(c.from)} I say ${c.old}, from ${day(c.from)} on ${c.new}.`) : t(`${c.new} sage ich erst ab ${day(c.from)}.`, `I say ${c.new} only from ${day(c.from)} on.`))).join(" ");
 };
+/** The sentence of a topic someone looked for, and whether customers may hear it. */
+export const said = (x: Out<"findTopics">["topics"][number]) => (x.internal ? t("Nur für euch: ", "Only for you: ") : "") + (x.says || t("Dazu ist noch nichts aufgeschrieben.", "Nothing is written down on it yet."));
 
 /** What names a decision, also in an address: /?card=c12. */
 export const keyOf = (d: Decision) => (d.card.id ? `c${d.card.id}` : `r${d.request?.id}`);
