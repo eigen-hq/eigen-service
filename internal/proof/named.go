@@ -20,6 +20,8 @@ type Span struct {
 	Listed     bool   // and that among others: "Montag bis Freitag 9 bis 18, Samstag 10 bis 15 Uhr"
 	Of         bool   // what is from that day: "deine Bestellung vom 24. Dezember"
 	Back       bool   // the day we are there again: "ab 4. Januar sind wir wieder da"
+	Since      bool   // it begins on that day: "ab 1. Januar"
+	Till       bool   // it ends on that day: "bis Freitag"
 }
 
 // Has says whether a day lies in it.
@@ -47,6 +49,8 @@ var (
 	reRange  = regexp.MustCompile(`^\s*,?\s*(?:bis|to|until|till|through|-|–|—)\s*` + joins + `(?:(?:` + days1 + `),?\s` + joins + `)?$`)
 	reThing  = regexp.MustCompile(`^\s?(?:floor|place|time|street|avenue|\d)`)
 	reOf     = regexp.MustCompile(`(?:^|[^\pL])(?:vom|von|of|dated)\s$`)
+	reSince  = regexp.MustCompile(`(?:^|[^\pL])(?:ab|seit|von|vom|from|since|starting|as of)\s` + joins + `(?:(?:` + days1 + `),?\s` + joins + `)?$`)
+	reTill   = regexp.MustCompile(`(?:^|[^\pL])(?:bis|until|till|through|by)\s` + joins + `(?:(?:` + days1 + `),?\s` + joins + `)?$`)
 	reWieder = regexp.MustCompile(`(?:^|[^\pL])(?:wieder|again|back)(?:[^\pL]|$)`)
 	reNoMore = regexp.MustCompile(`(?:^|[^\pL])(?:zu|geschlossen|closed|shut)(?:[^\pL]|$)`)
 	reWeekly = regexp.MustCompile(`(?:tags|wochs|abends)$`)
@@ -106,6 +110,7 @@ func Spans(text string, near time.Time) []Span {
 		}
 		head := low[max(0, a.from-14):a.from]
 		s.Back = s.From.Equal(s.To) && (reWieder.MatchString(tail) && !reNoMore.MatchString(tail) || reWieder.MatchString(head) && !strings.ContainsAny(head, ".,;"))
+		s.Since, s.Till = reSince.MatchString(low[:a.from]), s.From.Equal(s.To) && reTill.MatchString(low[:a.from])
 		s.Weekday = a.name
 		s.Listed = a.name && reListed.MatchString(lower(s.Around))
 		out = append(out, s)

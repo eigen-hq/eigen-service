@@ -1,0 +1,252 @@
+package service
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eigen-hq/eigen-kit/app"
+	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/mail"
+	"github.com/eigen-hq/eigen-kit/op"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-service/internal/proof"
+)
+
+// on lives through a day of our choice.
+func (w *world) on(y int, m time.Month, d int) {
+	now = func() time.Time { return time.Date(y, m, d, 10, 0, 0, 0, w.s.Config.Zone) }
+	w.Cleanup(func() { now = time.Now })
+}
+
+// came is a mail that comes on that day.
+func (w *world) came(from, subject, text string) int64 {
+	w.Helper()
+	w.ok(w.s.mailCame(who.With(w.ctx, who.App(who.Rule, "de")), w.box, mail.Mail{ID: mail.NewID("x@kunde.example"), From: mail.Who{Name: "Lena Vogt", Address: from}, To: []mail.Who{{Address: w.box.Address}}, At: now(), Subject: subject, Text: text, Header: map[string][]string{}}, false))
+	w.idle()
+	id, err := store.One[int64](w.ctx, w.s.DB, `SELECT max(id) FROM request`)
+	w.ok(err)
+	return id
+}
+
+func (w *world) cards(kind string) []desk.Proposal {
+	w.Helper()
+	l, err := store.All[desk.Proposal](w.ctx, w.s.DB, `SELECT * FROM proposal WHERE kind=? AND state='open' ORDER BY id`, kind)
+	w.ok(err)
+	return l
+}
+
+func reasons(k Checked, code string) (out []string) {
+	for _, h := range k.Holds {
+		if h.Code == code {
+			out = append(out, h.Says)
+		}
+	}
+	return out
+}
+
+const hours = "Wir haben Dienstag bis Freitag von 9 bis 18 Uhr und Samstag von 10 bis 15 Uhr geöffnet."
+
+// Nobody told it whether we are open on 26 December, so it does not say so by itself (S-80).
+func TestAPublicHolidayNobodySpokeOf(t *testing.T) {
+	w := start(t)
+	w.on(2026, 12, 22) // a Tuesday
+	w.s.AI.URL = ""
+	w.topic("Öffnungszeiten", hours, true)
+	named := w.came("lena@kunde.example", "Offen?", "Habt ihr am 26. Dezember offen?")
+	other := w.came("tom@kunde.example", "Schlauch", "Ich wollte am Samstag mein Rad flicken, was kostet ein Schlauch?")
+	asks := func(request int64, text string) []string {
+		return reasons(do[Checked](w, "checkAnswer", Answer{Request: request, Text: text}), "free")
+	}
+	const saturday = "Samstag ist der 26. Dezember, ein Feiertag. Habt ihr da offen?"
+	for text, want := range map[string]string{
+		"Hallo Lena, ja, am Samstag haben wir von 10 bis 15 Uhr offen.":     saturday,
+		"Hallo Lena, komm gern am 26. Dezember vorbei.":                     saturday,
+		"Hallo Lena, ja, von 10 bis 15 Uhr.":                                saturday, // she named the day
+		"Hallo Lena, dein Rad ist bis Freitag fertig.":                      "Freitag ist der 25. Dezember, ein Feiertag. Habt ihr da offen?",
+		"Hallo Lena, morgen haben wir von 9 bis 18 Uhr offen.":              "",
+		"Hallo Lena, am 26. Dezember haben wir geschlossen.":                "Samstag ist der 26. Dezember, ein Feiertag. Habt ihr da zu?",
+		"Hallo Lena, wir haben Dienstag bis Freitag von 9 bis 18 Uhr offen": saturday, // the plan says nothing of it either
+	} {
+		if got := strings.Join(asks(named, text), " "); got != want {
+			t.Errorf("%s\n got %q\nwant %q", text, got, want)
+		}
+	}
+	if l := asks(other, "Hallo Tom, ein Schlauch kostet 8 €."); len(l) != 0 {
+		t.Errorf("he only mentioned the day: %v", l)
+	}
+	k := do[Checked](w, "checkAnswer", Answer{Request: named, Text: "Hallo Lena, ja, am Samstag haben wir von 10 bis 15 Uhr offen."})
+	if !slices.ContainsFunc(k.Facts, func(f proof.Fact) bool { return f.Text == "Samstag" && f.Off == proof.Free && f.Quote == saturday }) {
+		t.Errorf("the day is marked: %+v", k.Facts)
+	}
+
+	// The team is asked once, before it hurts, with what most would say ready.
+	w.ok(w.s.askHolidays(w.ctx))
+	w.ok(w.s.askHolidays(w.ctx))
+	l := w.cards("holidays")
+	d := do[Today](w, "getToday", app.None{})
+	at := slices.IndexFunc(d.Decisions, func(d Decision) bool { return d.Card.Kind == "holidays" })
+	if len(l) != 1 || at < 0 || d.Decisions[at].Card.Title != "Weihnachten und Neujahr: Wann seid ihr da?" || d.Decisions[at].Holiday.Shut != "Am 25. und 26. Dezember und am 1. Januar haben wir geschlossen." {
+		t.Fatalf("%+v %+v", l, d.Decisions)
+	}
+	do[any](w, "acceptProposal", map[string]any{"id": l[0].ID})
+	ns := do[Notices](w, "listNotices", app.None{}).Notices
+	if len(ns) != 1 || ns[0].Starts != "2026-12-25" || ns[0].Ends != "2027-01-01" {
+		t.Fatalf("%+v", ns)
+	}
+	if l := reasons(do[Checked](w, "checkAnswer", Answer{Request: named, Text: "Hallo Lena, ja, am Samstag haben wir von 10 bis 15 Uhr offen."}), "shut"); len(l) != 1 || l[0] != "Am Samstag, 26. Dezember, habt ihr geschlossen. Davon sagt die Antwort nichts." {
+		t.Errorf("%v", l)
+	}
+	for _, text := range []string{"Hallo Lena, am 26. Dezember haben wir geschlossen.", "Hallo Lena, am 30. Dezember haben wir von 9 bis 18 Uhr offen."} {
+		if k := do[Checked](w, "checkAnswer", Answer{Request: named, Text: text}); len(reasons(k, "free"))+len(reasons(k, "shut")) != 0 {
+			t.Errorf("%s: %+v", text, k.Holds)
+		}
+	}
+	// Taken back, it is open again whether anybody is there. Declined, nobody is asked a second time.
+	act, err := store.One[int64](w.ctx, w.s.DB, `SELECT max(id) FROM kit_act`)
+	w.ok(err)
+	do[any](w, "undo", map[string]any{"act": act})
+	if l := asks(named, "Hallo Lena, komm gern am 26. Dezember vorbei."); len(l) != 1 {
+		t.Errorf("%v", l)
+	}
+	if l = w.cards("holidays"); len(l) != 1 {
+		t.Fatalf("%+v", l)
+	}
+	do[any](w, "declineProposal", map[string]any{"id": l[0].ID})
+	w.ok(w.s.askHolidays(w.ctx))
+	if l := w.cards("holidays"); len(l) != 0 {
+		t.Errorf("asked twice: %+v", l)
+	}
+	// "As always" is an answer, too.
+	do[Holidays](w, "sayHolidays", map[string]any{"usual": true})
+	if l := asks(named, "Hallo Lena, ja, am Samstag haben wir von 10 bis 15 Uhr offen."); len(l) != 0 {
+		t.Errorf("%v", l)
+	}
+	if _, err := op.Call[Holidays](w.ctx, w.s.R, "sayHolidays", map[string]any{"day": "2026-12-22"}); err == nil {
+		t.Error("a Tuesday like any other")
+	}
+}
+
+func TestHolidaysThatLieTogether(t *testing.T) {
+	w := start(t)
+	w.on(2026, 12, 5)
+	w.idle()
+	at := func(s string) time.Time { return store.Parse(s).In(w.s.Config.Zone) }
+	for from, want := range map[string]string{
+		"2026-11-20": "2026-12-24 2026-12-25 2026-12-26 2026-12-31 2027-01-01 Weihnachten und Neujahr",
+		"2026-12-27": "2026-12-31 2027-01-01 Neujahr",
+		"2027-01-02": "2027-01-06 Heilige Drei Könige",
+		"2027-03-01": "2027-03-26 2027-03-29 Ostern",
+	} {
+		l := nextFeasts(at(from))
+		if got := strings.Join(append(l.days(), l.names().De), " "); got != want {
+			t.Errorf("%s: %s", from, got)
+		}
+	}
+	// Only where customers come by, and not weeks before.
+	w.on(2026, 12, 22)
+	w.s.AI.URL = ""
+	w.topic("Versand", shipping, true)
+	w.ok(w.s.askHolidays(w.ctx))
+	if l := w.cards("holidays"); len(l) != 0 {
+		t.Errorf("nobody comes: %+v", l)
+	}
+	w.topic("Öffnungszeiten", hours, true)
+	w.on(2026, 12, 5)
+	w.ok(w.s.askHolidays(w.ctx))
+	if l := w.cards("holidays"); len(l) != 0 {
+		t.Errorf("too early: %+v", l)
+	}
+	w.on(2026, 12, 11)
+	w.ok(w.s.askHolidays(w.ctx))
+	if l := w.cards("holidays"); len(l) != 1 {
+		t.Errorf("two weeks ahead: %+v", l)
+	}
+	n := do[Holidays](w, "sayHolidays", map[string]any{"say": "Vom 24. Dezember bis 3. Januar haben wir geschlossen."})
+	if n.Notice == nil || n.Notice.Starts != "2026-12-24" || n.Notice.Ends != "2027-01-03" || len(w.cards("holidays")) != 0 {
+		t.Errorf("%+v", n)
+	}
+}
+
+// Closed days reach what lies ready: by the day, also in what a question says meanwhile. What the agent wrote it writes
+// anew, what a colleague typed stays with the reason.
+func TestClosedDaysReachWhatLiesReady(t *testing.T) {
+	w := start(t)
+	w.on(2026, 12, 22)
+	top := w.topic("Öffnungszeiten", hours, false)
+	written := map[string]int{}
+	w.think = func(q thought) (string, any, string) {
+		name := "lena"
+		if strings.Contains(q.text, "Lastenrad") {
+			name = "paul"
+		}
+		switch q.what {
+		case "sort":
+			return "answer", Sorted{Request: true, Gist: "Fragt nach Samstag", Lang: "de", Topic: top.ID}, ""
+		case "write":
+			written[name]++
+			closed := strings.Contains(q.system+q.text, "vom 31. Dezember bis 3. Januar geschlossen")
+			switch {
+			case name == "paul" && !closed:
+				return "ask", map[string]any{"question": "Ist das Lastenrad am 2. Januar frei?", "meanwhile": "Hallo, samstags haben wir von 10 bis 15 Uhr offen. Ob das Lastenrad am 2. Januar frei ist, kläre ich gerade."}, ""
+			case name == "paul":
+				return "write", writeIn{Text: "Hallo, wir haben vom 31. Dezember bis 3. Januar geschlossen.", Topics: []int64{top.ID}}, ""
+			}
+			return "write", writeIn{Text: "Hallo Lena, am 23. Dezember haben wir von 9 bis 18 Uhr offen.", Topics: []int64{top.ID}}, ""
+		}
+		return "", nil, "?"
+	}
+	lena := w.came("lena@kunde.example", "Offen?", "Habt ihr am 23. Dezember offen?")
+	paul := w.came("paul@kunde.example", "Lastenrad", "Kann ich am 2. Januar ein Lastenrad leihen?")
+	typed := w.came("mia@kunde.example", "Offen?", "Habt ihr am 23. Dezember offen?")
+	card := func(id int64) desk.Proposal {
+		l, err := store.All[desk.Proposal](w.ctx, w.s.DB, `SELECT * FROM proposal WHERE ref=? AND state='open'`, "request/"+itoa(id))
+		w.ok(err)
+		if len(l) != 1 {
+			t.Fatalf("%d cards at %d", len(l), id)
+		}
+		return l[0]
+	}
+	if card(paul).Op != "tellAgent" {
+		t.Fatalf("%+v", card(paul))
+	}
+	if _, err := w.s.R.Run(w.s.auto(w.ctx), "sendAnswer", json.RawMessage(`{"request":`+itoa(typed)+`,"text":"Hallo Mia, komm am 2. Januar um 11 Uhr."}`)); err != nil {
+		t.Fatal(err)
+	}
+	do[NoticeKept](w, "changeNotice", map[string]any{"text": "Wir haben vom 31. Dezember bis 3. Januar geschlossen."})
+	w.idle()
+	if c := card(paul); c.Op != "sendAnswer" || !strings.Contains(string(c.Input), "vom 31. Dezember bis 3. Januar geschlossen") || written["paul"] != 2 {
+		t.Errorf("Paul's was not written anew: %+v %v", c, written)
+	}
+	var a Answer
+	w.ok(json.Unmarshal(card(lena).Input, &a))
+	if k := do[Checked](w, "checkAnswer", a); len(reasons(k, "shut")) != 0 {
+		t.Errorf("Lena's day is not closed: %+v", k.Holds)
+	}
+	w.ok(json.Unmarshal(card(typed).Input, &a))
+	if l := reasons(do[Checked](w, "checkAnswer", a), "shut"); a.Text != "Hallo Mia, komm am 2. Januar um 11 Uhr." || len(l) != 1 || !strings.HasPrefix(l[0], "Am Samstag, 2. Januar,") {
+		t.Errorf("%q %v", a.Text, l)
+	}
+}
+
+func TestTheDaysOfANotice(t *testing.T) {
+	w := start(t)
+	w.on(2026, 12, 22)
+	w.s.AI.URL = ""
+	for _, x := range []struct{ text, from, to string }{
+		{"Wir haben vom 31. bis 3. zu.", "2026-12-31", "2027-01-03"},
+		{"Zwischen den Jahren ist zu. Ab 4. Januar sind wir wieder da.", "2026-12-22", "2027-01-03"},
+		{"Am 24. und 31. Dezember schließen wir um 14 Uhr.", "2026-12-24", "2026-12-31"},
+		{"Am 31. Dezember haben wir von 9 bis 12 Uhr offen, danach ist zu.", "2026-12-31", "2026-12-31"},
+	} {
+		if n := do[NoticeKept](w, "changeNotice", map[string]any{"text": x.text}); n.Starts != x.from || n.Ends != x.to {
+			t.Errorf("%s: %s to %s", x.text, n.Starts, n.Ends)
+		}
+	}
+	if _, err := op.Call[NoticeKept](w.ctx, w.s.R, "changeNotice", map[string]any{"text": "Wir haben von Weihnachten bis zum Schluss der Messe zu."}); err == nil {
+		t.Error("it begins today and never ends")
+	}
+}

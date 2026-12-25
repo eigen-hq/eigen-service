@@ -57,7 +57,7 @@ var (
 // the 3rd, until Friday. A day we are back on ends it the day before. Empty is what it does not say.
 func (s *Service) daysIn(text string) (from, to string) {
 	var first, last, back time.Time
-	n := 0
+	n, since, till := 0, false, false
 	for _, x := range proof.Spans(text, now().In(s.Config.Zone)) {
 		if x.Back {
 			back = x.From
@@ -69,9 +69,7 @@ func (s *Service) daysIn(text string) (from, to string) {
 		if x.To.After(last) {
 			last = x.To
 		}
-		if !x.From.Equal(x.To) {
-			n++
-		}
+		since, till = since || x.Since, till || x.Till
 	}
 	switch {
 	case often.MatchString(text):
@@ -81,22 +79,20 @@ func (s *Service) daysIn(text string) (from, to string) {
 			to = day(back.AddDate(0, 0, -1))
 		}
 		return "", to
-	case n > 1 && !last.Equal(first):
+	case !last.Equal(first):
 		return day(first), day(last)
-	case until.MatchString(text):
+	case till:
 		return "", day(last)
-	case since.MatchString(text) && !back.IsZero():
+	case since && !back.IsZero():
 		return day(first), day(back.AddDate(0, 0, -1))
-	case since.MatchString(text):
+	case since:
 		return day(first), ""
 	}
 	return day(first), day(first)
 }
 
 var (
-	until = regexp.MustCompile(`(?i)\b(bis|until|till|through|by)\b`)
-	since = regexp.MustCompile(`(?i)\b(ab|seit|von|vom|from|since|starting)\b`)
-	spans = regexp.MustCompile(`(?i)\b(vom|from)\b.{1,40}\b(bis|until|till|to)\b`)
+	spans = regexp.MustCompile(`(?i)\b(vom|von|from)\b.{1,40}\b(bis|until|till|to)\b`)
 	often = regexp.MustCompile(`(?i)\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)s\b|\b(mon|tues|wednes|thurs|fri|satur|sun)days\b|\b(jede[nrs]?|every)\b`)
 )
 
@@ -220,8 +216,8 @@ func (s *Service) holdsFor(in noticeIn) (from, to string, err error) {
 	}
 	from, to = string(in.Starts), string(in.Ends)
 	if from == "" && to == "" {
-		if from, to = s.daysIn(text); from == "" && to == "" && shut.MatchString(text) && spans.MatchString(text) && !often.MatchString(text) {
-			// It would begin today and never end.
+		if from, to = s.daysIn(text); to == "" && shut.MatchString(text) && spans.MatchString(text) && !often.MatchString(text) && !timed(text) {
+			// It would never end.
 			return "", "", fault.Bad("Von wann bis wann? | Die Tage im Satz kann ich nicht sicher lesen. | Schreib sie mit Monat, zum Beispiel: vom 31. Dezember bis 3. Januar.", "From when to when? | I cannot read the days in the sentence for sure. | Write them with their month, such as: from 31 December to 3 January.")
 		}
 	}
