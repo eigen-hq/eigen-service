@@ -146,7 +146,7 @@
         <span class="mid"><b>{off.text}{off.quote ? ":" : ""}</b> {says(off)}</span>
       {:else if open.length || doubts.length || promised.length}
         <span class="dot open"></span>
-        <span class="mid">{#if open.length}<b>{open.map((f) => f.text).join(", ")}</b> {open.length === 1 ? t("steht nirgends, wo ich nachsehen kann. Stimmt das?", "stands nowhere I can look it up. Is it right?") : t("stehen nirgends, wo ich nachsehen kann. Stimmt das?", "stand nowhere I can look them up. Are they right?")}{:else if doubts.length}{t("Beim zweiten Lesen unsicher:", "Unsure on second reading:")} <q>{doubts[0]}</q>{/if}{#if promised.length}<span class="kept">{t("Zugesagt wird:", "It promises:")} <b>{some(promised)}</b>. {t("Haltet ihr das?", "Will you keep that?")}</span>{/if}</span>
+        <span class="mid">{#if open.length}<b>{open.map((f) => f.text).join(", ")}</b> {open.length === 1 ? t("steht nirgends, wo ich nachsehen kann. Stimmt das?", "stands nowhere I can look it up. Is it right?") : t("stehen nirgends, wo ich nachsehen kann. Stimmt das?", "stand nowhere I can look them up. Are they right?")}{:else if doubts.length}{t("Beim zweiten Lesen unsicher:", "Unsure on second reading:")} <q>{doubts[0]}</q>{/if}{#if promised.length}<span class="kept">{t("Zugesagt wird:", "It promises:")} <b>{some(promised.map((v) => v.replace(/^(Wir|Ich|Du|Ihr|Das|Die|Der|Den|We|You|The)\b/, (w) => w.toLowerCase())))}</b>. {t("Haltet ihr das?", "Will you keep that?")}</span>{/if}</span>
       {:else if facts.length}
         <span class="dot proved"></span>
         <span class="mid">{looked}</span>

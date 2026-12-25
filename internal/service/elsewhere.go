@@ -150,7 +150,9 @@ func (s *Service) inOtherApps(ctx context.Context, said string) (out []Customer,
 
 	add := func(c Customer) {
 		c.Email = strings.ToLower(strings.TrimSpace(c.Email))
-		if i := slices.IndexFunc(out, func(o Customer) bool { return o.Email == c.Email && (c.Email != "" || table.Fold(o.Name) == table.Fold(c.Name)) }); i < 0 {
+		if i := slices.IndexFunc(out, func(o Customer) bool {
+			return o.Email == c.Email && (c.Email != "" || table.Fold(o.Name) == table.Fold(c.Name))
+		}); i < 0 {
 			out = append(out, c)
 		}
 	}
@@ -173,7 +175,9 @@ func (s *Service) inOtherApps(ctx context.Context, said string) (out []Customer,
 		}
 	}
 	for _, f := range firms.Companies {
-		if fits(said, f.Name) && !slices.ContainsFunc(out, func(c Customer) bool { return c.Email != "" && table.Fold(orElse(c.Company, c.Name)) == table.Fold(f.Name) }) {
+		if fits(said, f.Name) && !slices.ContainsFunc(out, func(c Customer) bool {
+			return c.Email != "" && table.Fold(orElse(c.Company, c.Name)) == table.Fold(f.Name)
+		}) {
 			add(Customer{Name: f.Name, Company: f.Name, Phone: f.Phone})
 		}
 	}
