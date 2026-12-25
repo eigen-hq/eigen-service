@@ -46,7 +46,7 @@
     {#if x.state !== "reading"}
       <div class="acts">
         {#if x.state === "failed"}{#if x.url || x.file}<button class="b p l" disabled={doing.now} onclick={() => again(x)}>{t("Noch einmal", "Once more")}</button>{/if}
-        {:else}{#if x.unread}<a class="b p l" href={x.fresh.length === 1 ? `/topics/${x.fresh[0]}` : "/topics?show=drafts"}>{t("Neues ansehen", "See what is new")}</a>{/if}{#if x.card}<a class="b l" class:p={!x.unread} href="/?card=c{x.card}">{t("Änderung ansehen", "See the change")}</a>{/if}{/if}
+        {:else}{#if x.unread}<a class="b p l" href={x.fresh.length === 1 ? `/topics/${x.fresh[0]}` : "/topics"}>{t("Neues ansehen", "See what is new")}</a>{/if}{#if x.card}<a class="b l" class:p={!x.unread} href="/?card=c{x.card}">{t("Änderung ansehen", "See the change")}</a>{/if}{/if}
         <button class="b l x" aria-label={t("Ausblenden", "Hide")} onclick={hide}><Icon name="x" size={14} /></button>
       </div>
     {/if}

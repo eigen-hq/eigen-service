@@ -49,6 +49,9 @@
 {#snippet ours()}<div class="ours"><p class="small mute">{t("Das steht darin", "This is what it says")}</p><p>{out?.ours}</p></div>{/snippet}
 
 <style>
+  section {
+    container: try / inline-size;
+  }
   form {
     display: flex;
     gap: 8px;
@@ -88,7 +91,7 @@
     line-height: 1.6;
     white-space: pre-line;
   }
-  @media (max-width: 560px) {
+  @container try (max-width: 420px) {
     form .b {
       width: 44px;
       padding: 0;

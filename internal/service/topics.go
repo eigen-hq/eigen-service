@@ -161,7 +161,8 @@ func (s *Service) topicOps() {
 			if err != nil {
 				return t, err
 			}
-			return s.settleTopic(ctx, t, store.Set{"alone": false, "changed_at": store.Now()})
+			// That is a "not yet": it takes a longer streak until it asks again, and never asks right back.
+			return s.settleTopic(ctx, t, store.Set{"alone": false, "asked_at": store.Now(), "changed_at": store.Now()})
 		})
 	op.Add(s.R, op.Op{Name: "showTopic", Kind: op.Reach, Counter: "hideTopic", Title: words.T{De: "Auf die Kundenseite gestellt", En: "Put on the customers' page"},
 		About: "Shows what a topic tells customers on the page where they ask, so they find the answer without writing. Only topics a person here confirmed."},
