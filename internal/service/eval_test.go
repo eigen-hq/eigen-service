@@ -369,6 +369,22 @@ var evals = []evalCase{
 		w = e.whole(e.only())
 		e.is(w.Request.State == Done && len(w.Cards) == 0, "it should be closed, but ", w.Request.State)
 	}},
+	{"a colleague says our answer was wrong", func(e *eval) {
+		e.mail("lena@kunde.example", "Paket", "Wie lange dauert es, bis ein Paket bei mir ist? Ich brauche es bis zum 31.")
+		w := e.only()
+		for _, m := range w.Messages {
+			if m.Dir == "out" && m.State == "leaving" {
+				e.ok(e.s.deliver(e.ctx, sendJob{m.ID}))
+				do[any](e.world, "judgeAnswer", map[string]any{"message": m.ID, "right": false, "correct": true, "say": "zwischen den jahren fährt die post langsamer, da dauert es 5 bis 7 werktage"})
+			}
+		}
+		e.idle()
+		w = e.whole(e.only())
+		x := laid(w)
+		e.is(len(w.Messages) == 3, "it did not answer alone first")
+		e.is(matches(x.Text, `5 bis 7`), "what is right is missing")
+		e.is(!matches(x.Text, `koll|intern`), "it tells of the colleague")
+	}},
 	{"a promise gets its day", func(e *eval) {
 		e.mail("lena@kunde.example", "Gelsattel", "Was kostet ein Gelsattel für Damen?")
 		w := e.only()

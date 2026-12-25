@@ -54,6 +54,8 @@ type Numbers struct {
 	Minutes int `json:"minutes" jsonschema:"until the first answer, half of them faster; -1: none yet"`
 	Helped  int `json:"helped" jsonschema:"customers who said it helped"`
 	Not     int `json:"not" jsonschema:"customers who said it did not"`
+	Read    int `json:"read" jsonschema:"answers it gave by itself that a person read over"`
+	Wrong   int `json:"wrong" jsonschema:"of those, how many were not right"`
 	Served  int `json:"served" jsonschema:"people who found their answer on the page and did not have to ask"`
 }
 
@@ -70,6 +72,7 @@ type Today struct {
 	Before    Numbers    `json:"before" jsonschema:"the seven days before those"`
 	Days      []Day      `json:"days" jsonschema:"the last 14 days, the oldest first"`
 	Lately    []Sent1    `json:"lately" jsonschema:"what it answered by itself in the last day, the newest first"`
+	Sample    *Sample    `json:"sample,omitempty" jsonschema:"one answer it gave by itself that is worth a person's look now; judgeAnswer says how it was"`
 	Lessons   []Lesson   `json:"lessons" jsonschema:"what it learned in the last seven days, the newest first"`
 	Boxes     []Box      `json:"boxes"`
 	Drafts    int        `json:"drafts" jsonschema:"topics with facts nobody confirmed yet"`
@@ -208,6 +211,9 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		WHERE m.dir='out' AND m.author='agent' AND m.state='sent' AND m.at>=? ORDER BY m.at DESC, m.id DESC LIMIT 60`, store.Time(now().AddDate(0, 0, -1))); err != nil {
 		return out, err
 	}
+	if out.Sample, err = s.sample(ctx, midnight); err != nil {
+		return out, err
+	}
 	if out.Lessons, err = store.All[Lesson](ctx, s.DB, `SELECT l.* FROM lesson l JOIN topic t ON t.id=l.topic WHERE t.gone=0 AND l.at>=? ORDER BY l.id DESC LIMIT 10`, store.Time(now().AddDate(0, 0, -7))); err != nil {
 		return out, err
 	}
@@ -287,7 +293,9 @@ func (s *Service) numbers(ctx context.Context, from, to time.Time) (Numbers, err
 		-1 AS minutes,
 		(SELECT count(*) FROM request WHERE happy=1 AND last_at>=? AND last_at<?) AS helped,
 		(SELECT count(*) FROM request WHERE happy=-1 AND last_at>=? AND last_at<?) AS "not",
-		(SELECT coalesce(sum(n),0) FROM x_served WHERE day>=? AND day<=?) AS served`, a, b, a, b, a, b, a, b, a, b, a, b, s.dayOf(from), s.dayOf(to.Add(-time.Second)))
+		(SELECT count(*) FROM message WHERE seen<>0 AND seen_at>=? AND seen_at<?) AS read,
+		(SELECT count(*) FROM message WHERE seen=-1 AND seen_at>=? AND seen_at<?) AS wrong,
+		(SELECT coalesce(sum(n),0) FROM x_served WHERE day>=? AND day<=?) AS served`, a, b, a, b, a, b, a, b, a, b, a, b, a, b, a, b, s.dayOf(from), s.dayOf(to.Add(-time.Second)))
 	if err != nil {
 		return n, err
 	}

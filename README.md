@@ -77,6 +77,7 @@ go vet ./... && go test ./...   # LIVE_MAIL runs one more against a real mail se
 MODEL_URL=… MODEL_KEY=… go test ./internal/service -run TestModel -v   # forty requests against a real model
 npm run gen                     # the page's types, after an operation changed
 npm run check
+npm run e2e                     # what people do with it (docs/stories.md), in a browser
 ```
 
 A new version in `package.json`, merged to `main`, is a release: the workflow publishes the image and

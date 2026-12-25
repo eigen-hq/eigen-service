@@ -57,6 +57,7 @@ func (s *Service) setup() error {
 	s.requestOps()
 	s.answerOps()
 	s.todayOps()
+	s.judgeOps()
 	s.work()
 	s.Jobs.Every("mail", time.Minute, s.readBoxes)
 	s.Jobs.Every("due", 5*time.Minute, s.due)

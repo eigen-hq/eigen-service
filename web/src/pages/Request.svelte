@@ -11,6 +11,7 @@
   import { api, live, since, tongue, type Decision, type Message } from "../api.ts";
   import Attached from "../Attached.svelte";
   import Card from "../Decision.svelte";
+  import Judge from "../Judge.svelte";
   import Quote from "../Quote.svelte";
 
   let { id, me }: { id: number; me: Me } = $props();
@@ -21,6 +22,11 @@
   // Anyone can type anyone's address there. A mail from it settles that.
   const typed = $derived(r?.channel === "page" && !w?.messages.some((m) => m.dir === "in" && m.via === "mail"));
   const newest = $derived(w?.messages.findLast((m) => m.dir === "in"));
+  // The last answer it gave by itself can be read over, unless another waits or they said it helped.
+  const alone = $derived.by(() => {
+    const m = w?.messages.findLast((m) => m.dir === "out");
+    return m?.author === "agent" && m.state === "sent" && !m.seen && !w?.cards.length && !(r && r.happy > 0) ? m.id : 0;
+  });
   let own = $state(false);
   const cards = $derived.by<Decision[]>(() => {
     if (!w || !r) return [];
@@ -110,6 +116,8 @@
                   {:else if m.state === "failed"}<span class="lost"><b class="bad">{t("Kam nicht an.", "Did not arrive.")}</b> {m.back?.says}{#if m.back?.again}{" "}{t(`Ich versuche es ${day(m.back.again)} noch einmal.`, `I try again ${day(m.back.again)}.`)}{/if}</span>{/if}
                   {#if m.signature || m.quote || m.draft || m.back?.raw}<button class="lk" onclick={() => (quoted = quoted.includes(m.id) ? quoted.filter((x) => x !== m.id) : [...quoted, m.id])}>{quoted.includes(m.id) ? t("Weniger", "Less") : m.draft ? t("Was geändert wurde", "What was changed") : t("Ganze Mail", "Whole mail")}</button>{/if}
                 </p>
+                {#if m.seen}<p class="under small mute">{m.seen > 0 ? t(`${first(m.seenBy || t("Jemand", "Someone"))} hat gegengelesen: passt.`, `${first(m.seenBy || "Someone")} read it over: it is right.`) : t(`${first(m.seenBy || t("Jemand", "Someone"))} hat gegengelesen: passt nicht.`, `${first(m.seenBy || "Someone")} read it over: it is not right.`)}</p>
+                {:else if m.id === alone}<div class="over"><Judge message={m.id} name={r.name} small done={whole.again} /></div>{/if}
               </div>
             </li>{/if}
           {/each}
@@ -268,6 +276,11 @@
   }
   .out .under {
     justify-content: flex-end;
+  }
+  .over {
+    display: grid;
+    justify-content: end;
+    margin-top: 10px;
   }
   .under:empty {
     display: none;

@@ -820,17 +820,8 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 	if in.Text == "" {
 		return r, fault.Bad("Was soll ich wissen? | | Ein Satz genügt, zum Beispiel: Ja, das geht bis Freitag.", "What should I know? | | One sentence is enough, such as: Yes, that works by Friday.")
 	}
-	me := who.From(ctx)
 	note(ctx, r)
-	via := ""
-	if me.Via != who.Page {
-		via = relayed
-	}
-	id, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "via": via, "text": in.Text, "files": orNone(in.Files), "topic": r.Topic, "at": store.Now()})
-	if err != nil {
-		return r, err
-	}
-	if err := s.Jobs.Add(ctx, "learn", itoa(id), sendJob{id}, now().Add(10*time.Second)); err != nil {
+	if err := s.heard(ctx, r, in.Text, in.Files); err != nil {
 		return r, err
 	}
 	if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {
@@ -852,6 +843,19 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 		return r, err
 	}
 	return s.request(ctx, r.ID)
+}
+
+// heard keeps what a colleague says about a request, and has the agent learn from it.
+func (s *Service) heard(ctx context.Context, r Request, text string, files []int64) error {
+	me, via := who.From(ctx), ""
+	if me.Via != who.Page {
+		via = relayed
+	}
+	id, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "via": via, "text": text, "files": orNone(files), "topic": r.Topic, "at": store.Now()})
+	if err != nil {
+		return err
+	}
+	return s.Jobs.Add(ctx, "learn", itoa(id), sendJob{id}, now().Add(10*time.Second))
 }
 
 // ManyIn is one answer for many.

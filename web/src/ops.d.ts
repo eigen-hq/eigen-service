@@ -644,6 +644,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/judgeAnswer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read an answer over
+         * @description Says for a person whether an answer the agent gave by itself was right. When it was not, the agent asks before each answer on that topic again, learns what the person says, and writes the customer a correction if they want that. Only with the person's own verdict, never your own.
+         */
+        post: operations["judgeAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listBoxes": {
         parameters: {
             query?: never;
@@ -3068,6 +3088,9 @@ export interface operations {
                                 /** @description what the mail server said */
                                 raw?: string;
                             };
+                            /** @description of an answer the agent gave alone: 1 a person read it and it was right, -1 it was not */
+                            seen?: number;
+                            seenBy?: string;
                             /** @description when it leaves */
                             sendAt?: string;
                             at: string;
@@ -3648,6 +3671,10 @@ export interface operations {
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
+                            /** @description answers it gave by itself that a person read over */
+                            read: number;
+                            /** @description of those, how many were not right */
+                            wrong: number;
                             /** @description people who found their answer on the page and did not have to ask */
                             served: number;
                         };
@@ -3667,6 +3694,10 @@ export interface operations {
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
+                            /** @description answers it gave by itself that a person read over */
+                            read: number;
+                            /** @description of those, how many were not right */
+                            wrong: number;
                             /** @description people who found their answer on the page and did not have to ask */
                             served: number;
                         };
@@ -3686,6 +3717,10 @@ export interface operations {
                             helped: number;
                             /** @description customers who said it did not */
                             not: number;
+                            /** @description answers it gave by itself that a person read over */
+                            read: number;
+                            /** @description of those, how many were not right */
+                            wrong: number;
                             /** @description people who found their answer on the page and did not have to ask */
                             served: number;
                         };
@@ -3705,6 +3740,27 @@ export interface operations {
                             happy: number;
                             at: string;
                         }[];
+                        /** @description one answer it gave by itself that is worth a person's look now; judgeAnswer says how it was */
+                        sample?: {
+                            message: number;
+                            request: number;
+                            name: string;
+                            lang?: string;
+                            /** @description what the customer wrote */
+                            asked: string;
+                            /** @description the same in the company's language, where it was in another one */
+                            ours?: string;
+                            /** @description what the agent answered */
+                            text: string;
+                            /** @description the answer in the company's language, where it was in another one */
+                            in?: string;
+                            at: string;
+                            topic: number;
+                            /** @description the topic's name */
+                            title: string;
+                            /** @description why this one */
+                            why: string;
+                        };
                         /** @description what it learned in the last seven days, the newest first */
                         lessons: {
                             id: number;
@@ -3823,6 +3879,10 @@ export interface operations {
                         byUs: number;
                         /** @description how many of the agent's answers a person changed first */
                         changed: number;
+                        /** @description answers it gave alone that a person read over in the last 90 days */
+                        read: number;
+                        /** @description of those, how many were not right */
+                        wrong: number;
                         /** @description answers in a row that went out unchanged */
                         inARow: number;
                         /** @description how many in a row it takes until the agent asks to answer alone */
@@ -3901,6 +3961,88 @@ export interface operations {
                         cause?: string;
                         at: string;
                         changedAt: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    judgeAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the answer's number, from getRequest or getToday */
+                    message: number;
+                    right: boolean;
+                    /** @description when it was not right: what is right, in the person's words. The agent keeps it for the answers to come */
+                    say?: string;
+                    /** @description with say: also write this customer a correction, which a person releases */
+                    correct?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description its number, which customers see too */
+                        id: number;
+                        customer: number;
+                        /** @description the customer's name */
+                        name: string;
+                        email?: string;
+                        /** @enum {string} */
+                        channel: "mail" | "page" | "phone" | "assistant";
+                        subject?: string;
+                        /** @description what they want, in one sentence */
+                        gist: string;
+                        topic?: number;
+                        topicTitle?: string;
+                        /**
+                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
+                         * @enum {string}
+                         */
+                        state: "working" | "you" | "waiting" | "done" | "aside";
+                        /** @description why it is done or set aside */
+                        why?: string;
+                        /** @description why a person always looks at this one */
+                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "press" | "person" | "unhappy")[];
+                        /** @description 0 not, 1 soon, 2 now */
+                        urgent: number;
+                        urgentWhy?: string;
+                        lang?: string;
+                        /** @description the colleague who took it */
+                        owner?: string;
+                        ownerName?: string;
+                        /** @description the day we promised something, or the law set */
+                        dueAt?: string;
+                        dueWhy?: string;
+                        /** @description since when the customer waits for us; empty: they do not */
+                        waitsSince?: string;
+                        /** @description 1: they said it helped, -1: it did not */
+                        happy: number;
+                        at: string;
+                        lastAt: string;
+                        answeredAt?: string;
+                        doneAt?: string;
                     };
                 };
             };
@@ -4311,6 +4453,10 @@ export interface operations {
                             byUs: number;
                             /** @description how many of the agent's answers a person changed first */
                             changed: number;
+                            /** @description answers it gave alone that a person read over in the last 90 days */
+                            read: number;
+                            /** @description of those, how many were not right */
+                            wrong: number;
                             /** @description answers in a row that went out unchanged */
                             inARow: number;
                             /** @description how many in a row it takes until the agent asks to answer alone */

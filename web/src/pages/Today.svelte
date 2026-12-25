@@ -7,10 +7,12 @@
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick } from "svelte";
-  import { api, keyOf as key, many, minutes, needs, signs, since, type Decision, type Today } from "../api.ts";
+  import { api, keyOf as key, many, minutes, needs, over, signs, since, type Decision, type Today } from "../api.ts";
   import Bars from "../Bars.svelte";
   import Card from "../Decision.svelte";
   import First from "../First.svelte";
+  import Judge from "../Judge.svelte";
+  import Quote from "../Quote.svelte";
 
   let { me, today }: { me: Me; today: Data<Today> } = $props();
   const people = data(() => call<{ people: { sub: string; name: string }[] }>("listPeople"), ["kit_person"]);
@@ -145,7 +147,7 @@
         {#if v.days.some((d) => d.alone || d.byUs)}<section class="card">
           <h2 class="ct"><Icon name="ai" />{t("Ohne dich erledigt", "Done without you")}<span class="end">{t("7 Tage", "7 days")}</span></h2>
           <p class="t-num">{share} %</p>
-          <p class="t2 under">{t(`${num(v.week.alone)} von ${num(v.week.alone + v.week.byUs)} Antworten gab ich allein.`, `I gave ${num(v.week.alone)} of ${num(v.week.alone + v.week.byUs)} answers by myself.`)}{#if v.week.minutes >= 0}{" "}{t(`Bis zur ersten Antwort vergehen meist ${minutes(v.week.minutes)}.`, `The first answer usually takes ${minutes(v.week.minutes)}.`)}{/if}{#if v.week.served}{" "}{t(`${v.week.served === 1 ? "Ein Mensch fand" : `${num(v.week.served)} Menschen fanden`} die Antwort schon auf eurer Seite.`, `${v.week.served === 1 ? "One person" : `${num(v.week.served)} people`} found the answer on your page already.`)}{/if}</p>
+          <p class="t2 under">{t(`${num(v.week.alone)} von ${num(v.week.alone + v.week.byUs)} Antworten gab ich allein.`, `I gave ${num(v.week.alone)} of ${num(v.week.alone + v.week.byUs)} answers by myself.`)}{#if v.week.minutes >= 0}{" "}{t(`Bis zur ersten Antwort vergehen meist ${minutes(v.week.minutes)}.`, `The first answer usually takes ${minutes(v.week.minutes)}.`)}{/if}{#if v.week.served}{" "}{t(`${v.week.served === 1 ? "Ein Mensch fand" : `${num(v.week.served)} Menschen fanden`} die Antwort schon auf eurer Seite.`, `${v.week.served === 1 ? "One person" : `${num(v.week.served)} people`} found the answer on your page already.`)}{/if}{#if v.week.read}{" "}{over(v.week.read, v.week.wrong)}{/if}</p>
           <Bars days={v.days} />
           <dl class="nums">
             <div><dd>{num(v.week.came)}</dd><dt>{many(v.week.came, t("Anfrage kam", "request came"), t("Anfragen kamen", "requests came"))}</dt></div>
@@ -154,6 +156,17 @@
           </dl>
         </section>{/if}
         <div class="stack">
+          {#if v.sample}{@const x = v.sample}
+            <section class="card sample">
+              <h2 class="ct"><Icon name="eye" />{t("Liest du eine für mich gegen?", "Would you read one over for me?")}</h2>
+              <p class="small t2">{x.why}</p>
+              {#key x.message}
+                <blockquote><p class="small mute"><a class="lk2" href="/requests/{x.request}">{x.name}</a>, {ago(x.at)}</p><Quote text={x.asked} ours={x.ours} lang={x.lang} cut={220} /></blockquote>
+                <div class="said"><Quote text={x.text} ours={x.in} lang={x.lang} cut={420} /></div>
+                <Judge message={x.message} name={x.name} done={today.again} />
+              {/key}
+            </section>
+          {/if}
           {#if v.lately.length}
             <section class="card">
               <h2 class="ct"><Icon name="check" />{t("Zuletzt allein beantwortet", "Answered alone lately")}</h2>
@@ -194,6 +207,28 @@
     gap: var(--s5);
     align-items: start;
     margin-bottom: var(--s6);
+  }
+  .sample {
+    display: grid;
+    gap: 12px;
+  }
+  .sample .ct {
+    margin: 0;
+  }
+  .sample blockquote {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding-left: 14px;
+    border-left: 2px solid var(--hl3);
+    color: var(--t2);
+    line-height: 1.5;
+  }
+  .said {
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--field);
+    line-height: 1.55;
   }
   .desk.one {
     grid-template-columns: minmax(0, 1fr);

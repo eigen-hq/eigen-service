@@ -8,7 +8,8 @@
     "gen": "go run . openapi > web/api.json && openapi-typescript web/api.json -o web/src/ops.d.ts",
     "check": "svelte-check --fail-on-warnings",
     "build": "vite build",
-    "dev": "vite"
+    "dev": "vite",
+    "e2e": "playwright test --trace off"
   },
   "dependencies": {
     "@cell/app": "file:kit/web",
@@ -16,6 +17,8 @@
     "svelte": "5.59.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.1",
     "@sveltejs/vite-plugin-svelte": "7.3.2",
     "@tsconfig/svelte": "5.0.9",
     "openapi-typescript": "7.13.0",

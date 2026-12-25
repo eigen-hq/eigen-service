@@ -9,7 +9,7 @@
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { untrack } from "svelte";
-  import { api, live } from "../api.ts";
+  import { api, live, over } from "../api.ts";
   import Try from "../Try.svelte";
 
   let { id }: { id: number } = $props();
@@ -98,6 +98,7 @@
           <h2 class="ct"><Icon name="chat" />{t("So oft wird gefragt", "How often they ask")}<span class="end">{t("12 Wochen", "12 weeks")}</span></h2>
           <p class="t-num">{num(x.asked)}</p>
           <p class="t2 small under">{t("Anfragen in 90 Tagen.", "requests in 90 days.")} {x.byAgent ? t(`${num(x.byAgent)} Antworten gab ich allein, ${num(x.byUs)} gingen über euch.`, `I gave ${num(x.byAgent)} answers alone, ${num(x.byUs)} went through you.`) : x.byUs ? t(`${num(x.byUs)} Antworten gingen über euch.`, `${num(x.byUs)} answers went through you.`) : ""}{x.changed ? " " + t(`${num(x.changed)} davon habt ihr vorher geändert.`, `You changed ${num(x.changed)} of them first.`) : ""}</p>
+          {#if x.read}<p class="t2 small under">{over(x.read, x.wrong)}</p>{/if}
           <div class="weeks" role="img" aria-label={t(`Anfragen je Woche: ${x.weeks.join(", ")}`, `Requests per week: ${x.weeks.join(", ")}`)}>{#each x.weeks as n, i (i)}<span title={String(n)}><i class:no={!n} style:height="{Math.max(3, (n / top) * 100)}%"></i></span>{/each}</div>
           {#if x.cause}<div class="cause"><Icon name="spark" size={16} /><p>{x.cause}</p></div>{/if}
         </section>

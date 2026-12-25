@@ -42,6 +42,8 @@ type TopicLife struct {
 	ByAgent int   `json:"byAgent" jsonschema:"answers it gave alone in the last 90 days"`
 	ByUs    int   `json:"byUs" jsonschema:"answers a person released or wrote in the last 90 days"`
 	Changed int   `json:"changed" jsonschema:"how many of the agent's answers a person changed first"`
+	Read    int   `json:"read" jsonschema:"answers it gave alone that a person read over in the last 90 days"`
+	Wrong   int   `json:"wrong" jsonschema:"of those, how many were not right"`
 	InARow  int   `json:"inARow" jsonschema:"answers in a row that went out unchanged"`
 	Needed  int   `json:"needed" jsonschema:"how many in a row it takes until the agent asks to answer alone"`
 	Weeks   []int `json:"weeks" jsonschema:"requests per week, the last 12, the oldest first"`
@@ -342,15 +344,17 @@ func (s *Service) topics(ctx context.Context, id int64) ([]TopicLife, error) {
 		Author  string `json:"author"`
 		N       int    `json:"n"`
 		Changed int    `json:"changed"`
+		Read    int    `json:"read"`
+		Wrong   int    `json:"wrong"`
 	}
-	ns, err := store.All[answered](ctx, s.DB, `SELECT topic, author, count(*) AS n, coalesce(sum(draft<>'' AND draft<>text),0) AS changed FROM message WHERE dir='out' AND topic<>0 AND (?=0 OR topic=?) AND at>=? GROUP BY topic, author`, id, id, store.Time(now().AddDate(0, 0, -90)))
+	ns, err := store.All[answered](ctx, s.DB, `SELECT topic, author, count(*) AS n, coalesce(sum(draft<>'' AND draft<>text),0) AS changed, sum(seen<>0) AS read, sum(seen=-1) AS wrong FROM message WHERE dir='out' AND topic<>0 AND (?=0 OR topic=?) AND at>=? GROUP BY topic, author`, id, id, store.Time(now().AddDate(0, 0, -90)))
 	if err != nil {
 		return nil, err
 	}
 	for _, n := range ns {
 		if t := at[n.Topic]; t != nil {
 			if n.Author == "agent" {
-				t.ByAgent += n.N
+				t.ByAgent, t.Read, t.Wrong = t.ByAgent+n.N, n.Read, n.Wrong
 			} else {
 				t.ByUs, t.Changed = t.ByUs+n.N, t.Changed+n.Changed
 			}

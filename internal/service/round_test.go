@@ -593,3 +593,63 @@ func TestSomethingBesides(t *testing.T) {
 		t.Fatalf("%+v %+v", x.Request, x.Cards)
 	}
 }
+
+// What left alone is read over now and then; "not right" puts it right for the customer and for all to come.
+func TestReadOver(t *testing.T) {
+	w := start(t)
+	ship := w.topic("Versand", shipping, true)
+	says := "Hallo Lena, der Versand kostet 4,90 €."
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", sorts(ship.ID), ""
+		case "write":
+			return "write", writeIn{Text: says, Topics: []int64{ship.ID}}, ""
+		case "learn":
+			return "answer", kept{Keep: true, What: "Pakete kommen in 5 Tagen.", Tell: shipping + " Im Dezember dauert es 5 Tage."}, ""
+		}
+		return "answer", Doubts{}, ""
+	}
+	ask := func(from string) Whole {
+		w.mail(from, "Versand", "Was kostet der Versand?")
+		l := do[Requests](w, "findRequests", map[string]any{}).Requests
+		x := do[Whole](w, "getRequest", map[string]any{"request": l[0].ID})
+		m := x.Messages[len(x.Messages)-1]
+		if m.Dir != "out" || m.Author != "agent" {
+			t.Fatalf("%+v", m)
+		}
+		w.ok(w.s.deliver(w.ctx, sendJob{m.ID}))
+		return x
+	}
+	for i := range 2 {
+		ask(fmt.Sprintf("a%d@kunde.example", i))
+	}
+	x := do[Today](w, "getToday", map[string]any{}).Sample
+	if x == nil || x.Asked != "Was kostet der Versand?" || x.Text != says || !strings.Contains(x.Why, "noch hat niemand") {
+		t.Fatalf("%+v", x)
+	}
+	do[Request](w, "judgeAnswer", map[string]any{"message": x.Message, "right": true})
+	y := do[Today](w, "getToday", map[string]any{})
+	if y.Sample == nil || y.Sample.Message == x.Message || y.Week.Read != 1 || y.Week.Wrong != 0 {
+		t.Fatalf("%+v %+v", y.Sample, y.Week)
+	}
+	says = "Hallo Lena, es sind im Dezember 5 Tage."
+	r := do[Request](w, "judgeAnswer", map[string]any{"message": y.Sample.Message, "right": false, "say": "Im Dezember dauert es 5 Tage.", "correct": true})
+	w.idle()
+	z := do[Whole](w, "getRequest", map[string]any{"request": r.ID})
+	if len(z.Cards) != 1 || z.Cards[0].Op != "sendAnswer" || laid(z).Text != says {
+		t.Fatalf("no correction to release: %+v", z.Cards)
+	}
+	if l := do[TopicWhole](w, "getTopic", map[string]any{"topic": ship.ID}); l.Alone || l.Read != 2 || l.Wrong != 1 {
+		t.Fatalf("%+v", l)
+	}
+	if do[Today](w, "getToday", map[string]any{}).Sample != nil {
+		t.Fatal("it does not answer alone any more")
+	}
+	// Only what nobody read before is read over.
+	do[Sent](w, "sendAnswer", map[string]any{"request": r.ID, "text": says})
+	z = do[Whole](w, "getRequest", map[string]any{"request": r.ID})
+	if _, err := op.Call[Request](w.ctx, w.s.R, "judgeAnswer", judgeIn{Message: z.Messages[len(z.Messages)-1].ID, Right: true}); err == nil {
+		t.Fatal("a person had read that one")
+	}
+}

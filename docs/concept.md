@@ -188,6 +188,11 @@ words for them included, and sums of proved amounts are worked out. What is not 
 **S-30 Prompts are tested like code.** `TestModel` plays forty requests, from a typo to a lawyer, against
 whatever model `MODEL_URL` names, and writes down what it would have said. Change a prompt: run it.
 
+**S-31 What nobody read is read over, a little.** Of the answers that left alone the agent lays one out now and
+then: three when it begins with a topic or the topic changed, then one every two weeks, never more than three a
+day. "Not right" takes the topic back into asking first, teaches the agent, and writes the customer what is right.
+A customer who says it helped has read it over for us.
+
 ## What people see
 
 | Page | Answers | Picture |

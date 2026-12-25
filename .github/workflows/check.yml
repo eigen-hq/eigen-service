@@ -22,6 +22,9 @@ jobs:
       # The types of the page come from the program: a changed operation without them stops here.
       - run: npm run gen && git diff --exit-code web/src/ops.d.ts
       - run: npm run check
+      # The stories of docs/stories.md, in a browser.
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run e2e
   # A new version in package.json, on main, is a release: the image for amd64 and arm64, and a note
   # with its digest, which the platform's catalog pins.
   release:

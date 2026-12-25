@@ -432,7 +432,8 @@ func (d *demoWorld) now() error {
 		if r, err = d.request(demoRequest{name: n, topic: "Öffnungszeiten", subject: "Samstag", ago: time.Duration(3+4*i) * time.Hour, gist: "Fragt, ob samstags offen ist", text: "Hallo, habt ihr am Samstag offen? " + n}, Waiting); err != nil {
 			return err
 		}
-		if _, err = d.answered(r, "Hallo "+call(n)+",\n\nja, Samstag sind wir von 10 bis 15 Uhr da. Du findest uns in der Kanalstraße 12, parken kannst du im Hof.", "x", "", 3*time.Minute); err != nil {
+		text := "Hallo " + call(n) + ",\n\nja, Samstag sind wir von 10 bis 15 Uhr da. Du findest uns in der Kanalstraße 12, parken kannst du im Hof."
+		if _, err = d.answered(r, text, text, "", 3*time.Minute); err != nil {
 			return err
 		}
 	}
@@ -478,7 +479,7 @@ func (d *demoWorld) now() error {
 
 var (
 	topicLine  = regexp.MustCompile(`(?m)^(\d+)\. ([^:\n]+): `)
-	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\nWhat we tell customers:\n(.*?)\nHow we go about it:`)
+	demoSheet  = regexp.MustCompile(`(?s)<topic (\d+): ([^>]+)>\nWhat we tell customers:\n(.*?)\n(?:How we go about it:|</topic>)`)
 	demoTurn   = regexp.MustCompile(`(?s)<(The customer|We answered|A colleague[^|>]*)[^>]*>\n(.*?)(?:\n<|\z)`)
 	demoFrom   = regexp.MustCompile(`number \d+, by \w+, from ([^,.\n]+)`)
 	demoEnds   = regexp.MustCompile(`[^.!?]+(?:\d\.\d+[^.!?]*)*[.!?]+`)
@@ -526,6 +527,9 @@ func demoThink(q thought) (string, any, string) {
 		name := "du"
 		if m := demoFrom.FindStringSubmatch(q.text); m != nil {
 			name = call(m[1])
+		}
+		if right, ok := strings.CutPrefix(told, "Deine Antwort stimmte nicht. "); ok {
+			return "write", writeIn{Text: "Hallo " + name + ",\n\nin meiner letzten Antwort stimmte etwas nicht, entschuldige. Richtig ist: " + right}, ""
 		}
 		if told != "" {
 			return "write", writeIn{Text: "Hallo " + name + ",\n\n" + strings.ToLower(told[:1]) + told[1:]}, ""

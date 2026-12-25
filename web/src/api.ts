@@ -54,3 +54,10 @@ export const needs = (d: Decision): string =>
   })[d.card.kind] ?? t("Ein Vorschlag", "A suggestion");
 
 export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", soon: "clock" };
+
+/** What people found who read over what left alone. */
+export const over = (read: number, wrong: number) =>
+  t(
+    read === 1 ? `Eine meiner eigenen Antworten habt ihr gegengelesen, ${wrong ? "sie passte nicht" : "sie passte"}.` : `${read} meiner eigenen Antworten habt ihr gegengelesen, ${!wrong ? "alle passten" : wrong === 1 ? "eine passte nicht" : `${wrong} passten nicht`}.`,
+    read === 1 ? `You read one of my own answers over, it was ${wrong ? "not right" : "right"}.` : `You read ${read} of my own answers over, ${!wrong ? "all were right" : wrong === 1 ? "one was not right" : `${wrong} were not right`}.`,
+  );
