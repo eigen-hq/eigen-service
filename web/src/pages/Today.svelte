@@ -1,6 +1,6 @@
 <script lang="ts">
   // What needs a person, one thing at a time, and what was done without them.
-  import { ago, at, call, data, day, daysTo, Doing, first, more, moves, num, t, tell, undo, when, type Data, type Me } from "@cell/app";
+  import { ago, at, call, data, day, daysTo, Doing, more, moves, num, t, tell, undo, when, type Data, type Me } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Empty from "@cell/app/Empty.svelte";
   import Fault from "@cell/app/Fault.svelte";
@@ -8,7 +8,7 @@
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick, untrack } from "svelte";
-  import { api, called, keyOf as key, many, needs, over, signs, since, span, spanOf, unproved, type Decision, type Passed, type Today } from "../api.ts";
+  import { api, called, first, keyOf as key, many, needs, over, signs, since, span, spanOf, unproved, type Decision, type Passed, type Today } from "../api.ts";
   import { want, wanted } from "../back.ts";
   import Bars from "../Bars.svelte";
   import Card from "../Decision.svelte";

@@ -384,6 +384,9 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		out.Holds = slices.DeleteFunc(out.Holds, func(h gate.Reason) bool { return h.Code == "no-topic" })
 		out.Holds = append(out.Holds, gate.Reason{Code: "ours", Says: words.T{De: "Hier schreiben wir zuerst. So etwas geht nur mit einem Ja von euch raus.", En: "Here we write first. That leaves only with a yes from one of you."}.In(lang)})
 	}
+	if r.Call && r.Channel != ByPage { // there somebody sits in front of the answer
+		out.Holds = append(out.Holds, gate.Reason{Code: "call", Says: words.T{De: "Das sagt jemand von euch am Telefon.", En: "One of you says this on the phone."}.In(lang)})
+	}
 	if b := backOf(ms); b != nil && b.Again == "" {
 		out.Back = b
 		out.Holds = append([]gate.Reason{{Code: "back", Says: words.T{De: "Die letzte Antwort kam nicht an. ", En: "The last answer did not arrive. "}.In(lang) + b.Says}}, out.Holds...)

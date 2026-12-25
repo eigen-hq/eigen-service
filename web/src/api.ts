@@ -1,4 +1,4 @@
-import { lang, onDay, ops, t, time } from "@cell/app";
+import { first as word, lang, onDay, ops, t, time } from "@cell/app";
 import type { IconName } from "@cell/ui/icons";
 import type { paths } from "./ops.d.ts";
 
@@ -19,6 +19,9 @@ export type Source = Out<"listSources">["sources"][number];
 
 /** Everything a request's page or a decision depends on. */
 export const live = ["request", "message", "proposal", "topic", "customer", "box", "lesson"];
+
+/** What we call them in a sentence: Lena, but Herr Wolters. */
+export const first = (name: string) => (/^(herrn?|frau|familie|firma|mrs?|ms|dr|prof)\b/i.test(name.trim()) ? name.trim() : word(name));
 
 /** A language as people call it, and where a text comes from: "Englisch", "Aus dem Englischen". */
 export const tongue = (code: string) => new Intl.DisplayNames([lang], { type: "language" }).of(code) ?? code;

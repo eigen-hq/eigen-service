@@ -1,7 +1,7 @@
 <script lang="ts">
   // Everyone who asked. Who waits stands on one line of time, so one sees at
   // a glance whether anyone waits too long.
-  import { at, data, day, daysTo, first, go, moves, num, onDay, shortDay, t } from "@cell/app";
+  import { at, data, day, daysTo, go, moves, num, onDay, shortDay, t } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Empty from "@cell/app/Empty.svelte";
   import Fault from "@cell/app/Fault.svelte";
@@ -9,7 +9,7 @@
   import { untrack } from "svelte";
   import Begin from "../Begin.svelte";
   import Call from "../Call.svelte";
-  import { api, backAt, keyOf, live, needs, since, unproved, type Decision, type Request } from "../api.ts";
+  import { api, backAt, first, keyOf, live, needs, since, unproved, type Decision, type Request } from "../api.ts";
   import { unsent } from "../kept.ts";
   import { stays } from "../stays.svelte.ts";
 
@@ -180,7 +180,7 @@
             <li class="kept">
               <a class="row" href="/requests/{r.id}" data-row>
                 <Avatar name={r.name} size={36} />
-                <span class="mid"><span class="cut b1">{(r.state !== "done" && r.dueAt && r.dueWhy) || r.todo || r.gist}</span><small class="cut">{[r.name, r.todo && r.dueWhy && r.todo, r.gist].filter(Boolean).join(", ")}</small></span>
+                <span class="mid"><span class="cut b1">{(!r.call && r.state !== "done" && r.dueAt && r.dueWhy) || (!r.call && r.todo) || r.gist}</span><small class="cut">{[r.name, r.call ? r.dueWhy : r.dueAt && r.dueWhy && r.todo, !r.call && r.gist].filter(Boolean).join(", ")}</small></span>
                 <span class="small t2 cut whose">{r.ownerName ? first(r.ownerName) : t("Alle", "Everyone")}</span>
               </a>
               {#if r.call && r.phone}<a class="b sm" href="tel:{r.phone.replace(/[^\d+]/g, "")}" aria-label={t(`${r.name} anrufen, ${r.phone}`, `Call ${r.name}, ${r.phone}`)}><Icon name="phone" size={14} /><span class="far">{r.phone}</span></a>{/if}

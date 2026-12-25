@@ -1,11 +1,11 @@
 <script lang="ts" module>
-  import { api as calls } from "./api.ts";
+  import { api as calls, first } from "./api.ts";
   export type Known = Awaited<ReturnType<typeof calls.findCustomers>>["customers"][number];
 </script>
 
 <script lang="ts">
   // Who it is about: someone we know already is found by a few letters, and stands there once, not twice.
-  import { data, first, t } from "@cell/app";
+  import { data, t } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import { api } from "./api.ts";
 

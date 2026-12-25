@@ -1,8 +1,8 @@
 <script lang="ts">
   // How a call went: they were spoken to, with what was agreed in a sentence, or nobody answered.
-  import { asFault, Doing, first, t } from "@cell/app";
+  import { asFault, Doing, t } from "@cell/app";
   import Fault from "@cell/app/Fault.svelte";
-  import type { Request } from "./api.ts";
+  import { first, type Request } from "./api.ts";
   import { rang } from "./ring.ts";
 
   let { r, missed = false, done, cancel }: { r: Request; /** Nobody has said yet whether they answered. */ missed?: boolean; done: (reached: boolean) => void; cancel: () => void } = $props();

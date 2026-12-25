@@ -1,7 +1,7 @@
 <script lang="ts">
   // One matter of one customer: what was said, what waits for a decision,
   // and who they are.
-  import { ago, asFault, call, data, day, Doing, first, go, lang, onDay, t, talk, tell, time, wrong, type Me } from "@cell/app";
+  import { ago, asFault, call, data, day, Doing, go, lang, onDay, t, talk, tell, time, wrong, type Me } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import Forget from "@cell/app/Forget.svelte";
@@ -11,7 +11,7 @@
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { untrack } from "svelte";
-  import { api, backAt, called, live, needs, spanOf, tongue, type Decision, type Message } from "../api.ts";
+  import { api, backAt, called, first, live, needs, spanOf, tongue, type Decision, type Message } from "../api.ts";
   import Attached from "../Attached.svelte";
   import Card from "../Decision.svelte";
   import { join, part } from "../join.ts";
@@ -36,7 +36,7 @@
   // Half an answer lies open again right away; pressed just now, the keyboard goes into it.
   let own = $state(false), pressed = $state(false);
   const write = () => ((own = true), (pressed = true));
-  let ringing = $state(false);
+  let ringing = $state(false), words = $state(""), typing = $state(false);
   // Done with this one: who waits next is one key away.
   let settled = $state(false);
   $effect.pre(() => {
@@ -94,7 +94,6 @@
   // Everything about them in one file: for them, when they ask what we know.
   const collect = () => doing.do(async () => (await copyOf(`customer/${c!.id}`), tell(t("Liegt bei deinen Downloads. Sieh es durch, bevor du es weitergibst.", "It is in your downloads. Look through it before you hand it on."))));
   // Kept as one types: the answer may come meanwhile, and its card goes on with these words.
-  let words = $state(""), typing = $state(false);
   $effect(() => {
     if (words.trim()) unsent.put(`note/${id}`, { text: words });
     else untrack(() => unsent.get(`note/${id}`) && !cards.length && unsent.drop(`note/${id}`));
@@ -172,7 +171,7 @@
         </ol>
         {#each todos as d (d.card.id)}<section class="card ready"><Card {d} bare {gone} /></section>{/each}
         {#each cards as d (d.card.id)}
-          <section class={["card", d.card.state !== "timed" && "ready"]}>{#if d.card.kind === "sendAnswer"}<p class="ct"><Mascot mood="neutral" size={24} />{d.card.state === "later" ? backAt(d.card.until ?? "") : d.card.state === "timed" ? t(`Geht ${onDay(d.card.until ?? "")} um ${time(d.card.until ?? "")} raus`, `Leaves ${onDay(d.card.until ?? "")} at ${time(d.card.until ?? "")}`) : w.check?.back ? t(`Das kam bei ${first(r.name)} noch nicht an`, `${first(r.name)} has not received this yet`) : tells ? t("Das würde ich schreiben", "This is what I would write") : t("Das würde ich antworten", "This is what I would answer")}</p>{/if}<Card {d} people={people.value?.people} bare write={pressed || (typing && !!words.trim())} passed={d.card.id ? undefined : passed} {gone} /></section>
+          <section class={["card", d.card.state !== "timed" && "ready"]}>{#if d.card.kind === "sendAnswer" && !(r.call && !r.later)}<p class="ct"><Mascot mood="neutral" size={24} />{d.card.state === "later" ? backAt(d.card.until ?? "") : d.card.state === "timed" ? t(`Geht ${onDay(d.card.until ?? "")} um ${time(d.card.until ?? "")} raus`, `Leaves ${onDay(d.card.until ?? "")} at ${time(d.card.until ?? "")}`) : w.check?.back ? t(`Das kam bei ${first(r.name)} noch nicht an`, `${first(r.name)} has not received this yet`) : tells ? t("Das würde ich schreiben", "This is what I would write") : t("Das würde ich antworten", "This is what I would answer")}</p>{/if}<Card {d} people={people.value?.people} bare write={pressed || (typing && !!words.trim())} passed={d.card.id ? undefined : passed} {gone} /></section>
         {:else}
           {#if settled && r.state !== "working"}
             {#if next}
