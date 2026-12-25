@@ -84,7 +84,7 @@ mail, web page, phone note, assistant
 | `done` | Nothing left | nobody |
 | `aside` | Not a request | nobody |
 
-**S-09 When an answer may leave alone** *(more reasons: S-67)* (`internal/gate`, one function, no model): the topic says so;
+**S-09 When an answer may leave alone** *(more reasons: S-67, S-75)* (`internal/gate`, one function, no model): the topic says so;
 every fact has an origin in the topic's released text, the conversation or what the platform knows; the
 request is of none of the kinds that always go to a person (law, data protection, cancellation of a
 contract, money back, a complaint about a person, danger); the customer did not ask for a person; it
@@ -286,7 +286,7 @@ asks a person about every question. So Today says the one thing that changes tha
 page where customers ask once there is something to show on it. Never both, and "Not now" is heard. While it answers
 nothing by itself, Today shows what was answered together instead of "0 %".
 
-**S-49 What a person has stays with a person.** Once someone here has a question, its page says so until their
+**S-49 What a person has stays with a person.** *Narrowed by S-77.* Once someone here has a question, its page says so until their
 message stands there, also while the agent reads what was added or an answer is about to leave. A person's message is
 nobody's to judge: the page says who wrote and lets one write back. Only the agent's answers are asked about, and "that
 did not help" asks what is missing before a person gets it. A person's mail carries the link to the conversation like
@@ -383,7 +383,7 @@ have asked in that name: the answer asks them to reply by mail first, and neithe
 **S-72 The search finds the best first.** Requests with more of the words come first, a number finds exactly that request
 or phone, and each hit shows the line it stands in. When nothing is found but a topic knows the words, it says so.
 
-**S-73 An assistant hears what its person will see, and confirms nothing.** What a person's assistant prepares answers with
+**S-73 An assistant hears what its person will see, and confirms nothing.** *Refined by S-79.* What a person's assistant prepares answers with
 whom it goes to, who gets a copy, what stands nowhere and why it waits, the same as on the page. What it writes into
 a topic is a draft until a person has read it here, whatever the assistant says about that. This holds
 in the code, for the agent in the app and for assistants over MCP alike.
@@ -393,6 +393,28 @@ in the code, for the agent in the app and for assistants over MCP alike.
 look at what goes and what is better done before (`lookAtForgetting`), and the deleting (`forgetPerson`). People who
 work here get their own data in the settings. A copy goes along with an answer only to the one it is about, and not
 before a mail has come from their address. The code sees to that, whoever attaches it.
+
+**S-75 What leaves alone rests on what a person confirmed.** An answer nobody reads takes its facts from confirmed topics,
+the conversation, and what the company says about itself. A note an assistant wrote down, a topic an AI has changed and a
+text shown only on the page wait for a person's yes first. Where an answer is written in another language than the
+company's, both versions are checked, and the check of what is in the files covers the text a model could read of them.
+
+**S-76 Everyone who writes has a share.** Reading and answering costs money, and the page is open to all. What one mailbox,
+one network and one request set in motion within an hour has a limit. Mail past it is kept and read later by itself; on
+the page someone hears it at once, with the way by mail. Everyone else is served as before.
+
+**S-77 An address is proved by a mail from it.** Typed on the page, filled into a website's form, or sent through a server
+that does not vouch for it: that is a claim, and the card says which. A claim gets an answer, but no data about a
+person, and it moves into no other request by itself. From the first mail on, the page shows only what was asked and
+answered there before, and says that the rest comes by mail (this narrows S-49).
+
+**S-78 Which mailbox is read is a yes.** Connecting, renaming and disconnecting a mailbox decides who reads what customers write
+and in whose name we answer. An assistant can prepare it; an admin says yes to a card that names the address.
+
+**S-79 A yes is given where the person is.** Where the program of someone's assistant can ask, it asks there: whom the
+answer goes to, its whole text, what stands nowhere and why it would wait here. The yes counts for these words and no
+others. What is too long to read in a small window waits as a card here. What cannot work is said before anyone is
+asked. Requests, topics and customers go by their names there, and where a name fits several, they are listed.
 
 ## What people see
 

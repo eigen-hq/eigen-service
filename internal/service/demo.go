@@ -664,12 +664,12 @@ func demoThink(q thought) (string, any, string) {
 	case "cause":
 		return "answer", Cause{Cause: "Viele fragen dasselbe, der Grund steht in keiner der Anfragen.", End: "Die Antwort sichtbar auf die Website schreiben."}, ""
 	}
-	if slices.Contains(q.tools, "addRoutine") {
+	if slices.Contains(q.tools, "useMore") {
 		if said, ok := demoOrdered(q.last); ok {
 			return "", nil, said
 		}
 		if in := demoOrder(strings.Split(q.text, "\n\n[They are looking at")[0]); in != nil && q.round == 0 {
-			return "addRoutine", in, ""
+			return "useMore", map[string]any{"tool": "addRoutine", "input": in}, ""
 		}
 	}
 	if q.round == 0 && slices.Contains(q.tools, "findRequests") {
