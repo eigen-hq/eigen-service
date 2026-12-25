@@ -230,8 +230,16 @@ func (s *Service) away(ctx context.Context, text string, leaves time.Time, k *kn
 			}
 		}
 	}
-	hour, says := timed(text), shut.MatchString(text)
-	if named || !hour && !says && !open.MatchString(text) && !visit.MatchString(text) {
+	if named {
+		return facts, out
+	}
+	hour, says := false, shut.MatchString(text)
+	if marks { // they are this text's
+		hour = slices.ContainsFunc(facts, func(f proof.Fact) bool { return f.Kind == "time" })
+	} else {
+		hour = timed(text)
+	}
+	if !hour && !says && !open.MatchString(text) && !visit.MatchString(text) {
 		return facts, out
 	}
 	// It names no day itself: then it is about the one they asked for.

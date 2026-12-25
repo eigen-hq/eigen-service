@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -83,9 +84,29 @@ func sentences(text string) (out []span) {
 	return out
 }
 
+// read keeps what texts were found to say: the same few topics are asked for with every answer that is shown.
+var read struct {
+	sync.Mutex
+	turns map[string][]Turn
+}
+
 // Turns are the prices in a text that change on a day. near is when it was written: a day without its year is one
 // after that, or shortly before.
 func Turns(text string, near time.Time) []Turn {
+	key := near.Format("2006-01-02 -0700 ") + near.Location().String() + "\n" + text
+	read.Lock()
+	defer read.Unlock()
+	if l, ok := read.turns[key]; ok {
+		return slices.Clone(l)
+	}
+	if len(read.turns) > 500 || read.turns == nil {
+		read.turns = map[string][]Turn{}
+	}
+	read.turns[key] = turns(text, near)
+	return slices.Clone(read.turns[key])
+}
+
+func turns(text string, near time.Time) []Turn {
 	text = cut(text)
 	low, near := lower(text), midnight(near)
 	money, all := amounts(text), sentences(text)

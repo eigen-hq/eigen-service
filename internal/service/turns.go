@@ -45,6 +45,9 @@ func (s *Service) turning(t Topic) (out []PriceTurn) {
 // priced is why an answer waits that names the price of another day: the new one without the day it begins, the old
 // one once it is over, or for somebody who comes after that.
 func (s *Service) priced(ctx context.Context, a Answer, ts []Topic, k *known, facts []proof.Fact) (out []gate.Reason) {
+	if !slices.ContainsFunc(ts, func(t Topic) bool { return len(s.turnsOf(t)) > 0 }) {
+		return nil
+	}
 	lang, leaves := who.From(ctx).Lang, s.leaves(a)
 	text := a.Text + "\n" + a.Ours
 	prices := proof.Check(text, nil)
