@@ -554,6 +554,9 @@ func (s *Service) readOne(ctx context.Context, b Box, c *mail.Conn, h mail.Raw, 
 			s.Log.Warn("a mail nobody can read", "address", b.Address, "uid", r.UID, "error", err)
 			return s.unread(ctx, b, h, sent)
 		}
+		if r.Cut { // its text is here, its files are not
+			m.Files = append(m.Files, mail.Attachment{Name: words.T{De: "die Dateien (die Mail hat über 40 MB)", En: "the files (the mail has more than 40 MB)"}.In(s.Lang())})
+		}
 		m.At = when(m.At, r.At)
 		if err := s.mailCame(ctx, b, m, sent); err != nil {
 			return err

@@ -84,7 +84,7 @@ func Doubtful(m mail.Mail, ours []string) bool {
 	if auto = strings.TrimSpace(auto); (auto != "" && auto != "no" || head(m, "return-path") == "<>") && !speaksForSomeone(m, ours) {
 		return true
 	}
-	return !believed(strings.ToLower(head(m, "authentication-results")), m.From.Address) // the first one: our server's, what stands below anyone can write
+	return m.Forged || !believed(strings.ToLower(head(m, "authentication-results")), m.From.Address) // the first one: our server's, what stands below anyone can write
 }
 
 // Form: a machine wrote it for the person in Reply-To, as a website's form does. Anyone types anyone's address

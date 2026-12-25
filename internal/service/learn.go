@@ -294,21 +294,23 @@ func (s *Service) oldAnswers(ctx context.Context, b Box) ([]string, error) {
 	heads = heads[max(0, len(heads)-2*batch*most):]
 	_, house, _ := strings.Cut(b.Address, "@")
 	var out []string
-	for _, h := range heads { // one after another, as new mail is: one can have many megabytes
-		raws, err := c.Read([]uint32{h.UID})
-		if err != nil {
-			return nil, err
+	var uids []uint32
+	for _, h := range heads {
+		uids = append(uids, h.UID)
+	}
+	err = c.Each(uids, func(r mail.Raw) error {
+		m, err := mail.Parse(r.Body)
+		if err != nil || len(m.Quote) < 20 || len(m.Text) < 20 || len(m.To) == 0 {
+			return nil
 		}
-		for _, r := range raws {
-			m, err := mail.Parse(r.Body)
-			if err != nil || len(m.Quote) < 20 || len(m.Text) < 20 || len(m.To) == 0 {
-				continue
-			}
-			if _, d, _ := strings.Cut(letter.Address(m.To[0].Address).Address, "@"); d == house {
-				continue // between colleagues
-			}
-			out = append(out, fmt.Sprintf("<asked>\n%s\n<answered on %s>\n%s", first(m.Quote, 1200), m.At.Format("2006-01-02"), first(m.Text, 1800)))
+		if _, d, _ := strings.Cut(letter.Address(m.To[0].Address).Address, "@"); d == house {
+			return nil // between colleagues
 		}
+		out = append(out, fmt.Sprintf("<asked>\n%s\n<answered on %s>\n%s", first(m.Quote, 1200), m.At.Format("2006-01-02"), first(m.Text, 1800)))
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out[max(0, len(out)-batch*most):], nil
 }

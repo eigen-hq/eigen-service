@@ -186,6 +186,10 @@ func (s *Service) says(ctx context.Context, f files.File) (string, []ai.File, er
 			break
 		}
 		p, err := scan.Read(ctx, data, false)
+		if errors.Is(err, scan.ErrHeavy) {
+			return "", nil, fault.New(413, "too-heavy", "Diese Datei ist zu groß, um sie hier zu lesen. | Sie braucht mehr Zeit oder Speicher, als da ist. | Gib mir nur die Seiten, auf die es ankommt, oder den Text daraus.",
+				"This file is too big to read here. | It takes more time or memory than there is. | Give me only the pages that matter, or their text.").With(err)
+		}
 		if err != nil || p.Scanned() {
 			return "", nil, tooMuch().With(err)
 		}
