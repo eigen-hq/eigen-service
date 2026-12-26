@@ -186,14 +186,6 @@
     <textarea bind:this={area} bind:value={text} rows="3" required aria-invalid={lack === "text"} aria-describedby={lack === "text" ? "lack" : undefined} onpaste={files.paste} aria-label={t("Die Frage", "The question")} placeholder={like ? t("Worum geht es? Eine Bestellnummer hilft, wenn es eine gibt.", "What is it about? An order number helps, if there is one.") : way === "call" ? t("Worum geht es, und welche Nummer sollen wir anrufen?", "What is it about, and which number should we call?") : way ? t("Worum geht es, und wohin geht die Antwort? Eine Mailadresse oder eine Telefonnummer genügt.", "What is it about, and where should the answer go? A mail address or a phone number is enough.") : t("Worum geht es, und an welche Mailadresse geht die Antwort? Eine Bestellnummer hilft, wenn es eine gibt.", "What is it about, and which mail address should the answer go to? An order number helps, if there is one.")}></textarea>
     {#if lack === "text"}<p class="lack pad" id="lack" role="alert">{files.list.length ? t("Ein Satz dazu fehlt noch: Worum geht es?", "One sentence is still missing: what is it about?") : t("Worum geht es? Ein Satz genügt.", "What is it about? One sentence is enough.")}</p>{/if}
     {#if files.list.length || files.over}<div class="pad"><Clip {files} list /></div>{/if}
-    <div aria-live="polite">
-      {#if found.length}
-        <div class="found">
-          <p class="small t2">{t("Vielleicht ist das schon die Antwort:", "Perhaps this is the answer already:")}</p>
-          <Answers list={found} speaks={house.speaks} first {enough} />
-        </div>
-      {/if}
-    </div>
     {#if wants}
       <div class="two">
         <div>
@@ -212,6 +204,15 @@
     {:else if text.trim()}{@const tel = like ? like.asked.phone : isTel ? to : ""}
       <p class="small pad" aria-live="polite">{tel ? t(`Wir rufen an: ${tel}.`, `We will call: ${tel}.`) : t(`Die Antwort kommt an ${like ? like.asked.mail : to}.`, `The answer comes to ${like ? like.asked.mail : to}.`)} <button type="button" class="lk" onclick={() => alter()}>{t("Ändern", "Change")}</button></p>
     {/if}
+    <!-- Below the fields: it comes a moment after the last letter, when one is on the way to the next one. -->
+    <div aria-live="polite">
+      {#if found.length}
+        <div class="found">
+          <p class="small t2">{t("Vielleicht ist das schon die Antwort:", "Perhaps this is the answer already:")}</p>
+          <Answers list={found} speaks={house.speaks} first {enough} />
+        </div>
+      {/if}
+    </div>
     {#if wants || heard}<input class="trap" tabindex="-1" autocomplete="off" aria-hidden="true" bind:value={trap} name="leave-empty" />{/if}
     {#if doubt && doubt.at === email}<DoubtOf {doubt} {email} {busy} swap={(a) => ((email = a), (doubt = undefined), void ask())} keep={() => ((sureOf = email), (doubt = undefined), void ask())} edit={() => ((doubt = undefined), alter(true))} />{/if}
     {#if without && files.bad.length}<Without {files} go={() => ((without = false), void ask())} />{/if}

@@ -282,6 +282,8 @@
   const mine = () => (r?.email || !r?.call ? ((own = true), (write = true)) : (ringing = true));
   // Whom to call: "Herrn Wolters", or only a number.
   const callee = $derived(!r ? "" : r.name === r.phone ? t("diese Nummer", "this number") : [t("Ohne Namen", "No name"), r.email].includes(r.name) ? "" : t(r.name.replace(/^Herr\b/, "Herrn"), r.name));
+  /** The number somebody found: it stands with the customer from now on, and here at once. */
+  const dial = (r: Request, phone: string) => doing.do(async () => (await api.changeCustomer({ customer: r.customer, phone }), tell(t("Gemerkt.", "Kept in mind."), { undo: true })));
   const missed = () => doing.do(async () => {
     const says = await rang(r!, false);
     leave();
@@ -419,7 +421,7 @@
   {/if}{/snippet}
   {#snippet number(r: Request)}
     {#if r.phone}<a class="tel" href="tel:{r.phone.replace(/[^\d+]/g, "")}"><Icon name="phone" size={16} />{r.phone}</a>
-    {:else}<p class="t2">{t("Eine Nummer steht hier noch nicht.", "There is no number here yet.")}{#if !bare}{" "}<a class="lk" href="/requests/{r.id}">{t("Eintragen", "Put it in")}</a>{/if}</p>{/if}
+    {:else}<label class="field num"><span>{t("Eine Nummer steht hier noch nicht", "There is no number here yet")}</span><input type="tel" autocomplete="off" placeholder={t("0341 123456", "0341 123456")} onchange={(e) => e.currentTarget.value.trim() && dial(r, e.currentTarget.value.trim())} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} /></label>{/if}
     {#if r.ownerName || r.dueAt}<p class="t2 when">{[r.ownerName, onDay(r.dueAt ?? ""), r.dueWhy?.replace(/^(Zurückrufen|Call back)(, )?/, "")].filter(Boolean).join(", ")}</p>{/if}
   {/snippet}
   {#snippet ours()}<div class="ours" class:old={text !== input.text}><p class="small">{text === input.text ? t("Das steht darin", "This is what it says") : t("Das stand darin, bevor du es geändert hast", "What it said before you changed it")}</p><p>{input.ours}</p></div>{/snippet}
@@ -472,10 +474,7 @@
     </Letter>
     {#if usual && kind === "sendAnswer" && !(back && bare)}<p class="small t2 lay">{why!.says}</p>{/if}
     {#if putting.fault}<Fault fault={asFault(putting.fault)} small />{/if}
-    {#if foreign && kind !== "sendAnswer" && text.trim()}<p class="offer"><span>{t(`Angefragt wurde auf ${tongue(foreign)}.`, `The request is in ${tongue(foreign)}.`)}</span><button class="b sm" disabled={doing.now} onclick={translate}><Icon name="ai" size={14} />{t("Von mir übersetzen lassen", "Have me translate it")}</button></p>{/if}
-    {#if input.promise}<p class="small t2 promise"><Icon name="calendar" size={14} />{t(`Darin versprichst du etwas bis ${day(input.promiseDay)}: ${input.promise}. Ich erinnere dich.`, `It promises something by ${day(input.promiseDay)}: ${input.promise}. I will remind you.`)}</p>
-    {:else if remind}<p class="offer"><span>{t(`Ich erinnere dich ${onDay(remind.day)}.`, `I will remind you ${onDay(remind.day)}.`)}</span><button class="b sm" onclick={() => (remind = undefined)}>{t("Doch nicht", "Never mind")}</button></p>
-    {:else if names}<p class="offer"><span>{t("Darin versprichst du etwas.", "It promises something.")}</span><button class="b sm" onclick={() => (remind = names)}><Icon name="calendar" size={14} />{t(`${onDay(names.day).replace(/^./, (c) => c.toUpperCase())} erinnern`, `Remind me ${onDay(names.day)}`)}</button></p>{/if}
+    {#if input.promise}<p class="small t2 promise"><Icon name="calendar" size={14} />{t(`Darin versprichst du etwas bis ${day(input.promiseDay)}: ${input.promise}. Ich erinnere dich.`, `It promises something by ${day(input.promiseDay)}: ${input.promise}. I will remind you.`)}</p>{/if}
   {:else if rings}
     {@render meanwhile()}
   {:else if kind === "question"}
@@ -659,6 +658,12 @@
       {/if}
       {#if ways.length}<Menu label={t("Mehr", "More")} class="b l round" items={ways}><Icon name="dots" size={16} /></Menu>{/if}
     </div>
+  {/if}
+  {#if letter && r}
+    <!-- What comes while one types stands below the yes: that keeps its place under the hand. -->
+    {#if foreign && kind !== "sendAnswer" && text.trim()}<p class="offer"><span>{t(`Angefragt wurde auf ${tongue(foreign)}.`, `The request is in ${tongue(foreign)}.`)}</span><button class="b sm" disabled={doing.now} onclick={translate}><Icon name="ai" size={14} />{t("Von mir übersetzen lassen", "Have me translate it")}</button></p>{/if}
+    {#if !input.promise && remind}<p class="offer"><span>{t(`Ich erinnere dich ${onDay(remind.day)}.`, `I will remind you ${onDay(remind.day)}.`)}</span><button class="b sm" onclick={() => (remind = undefined)}>{t("Doch nicht", "Never mind")}</button></p>
+    {:else if !input.promise && names}<p class="offer"><span>{t("Darin versprichst du etwas.", "It promises something.")}</span><button class="b sm" onclick={() => (remind = names)}><Icon name="calendar" size={14} />{t(`${onDay(names.day).replace(/^./, (c) => c.toUpperCase())} erinnern`, `Remind me ${onDay(names.day)}`)}</button></p>{/if}
   {/if}
   {/if}
 </article>

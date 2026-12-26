@@ -71,6 +71,7 @@
   {#if !me.person.admin}
     {#if !v.boxes.length}<p class="t2">{t("Ein Postfach verbindet ein Admin.", "An admin connects a mailbox.")}</p>{/if}
   {:else if way === ""}
+    {#if offers.length || v.make}<p class="small t2 along">{first ? t("Ich lese dort dann mit und verschiebe nichts. Eine Antwort geht erst raus, wenn ihr Ja sagt.", "I then read along there and move nothing. An answer leaves only once you say yes.") : t("Ich lese dort dann mit und verschiebe nichts. Allein antworte ich nur zu Themen, bei denen ihr Ja gesagt habt.", "I then read along there and move nothing. Alone I answer only on topics you said yes to.")}</p>{/if}
     <div class="ways" class:first>
       {#each offers as o (o.address)}
         <button class="way" disabled={doing.now} onclick={() => join(o.address)}><span class="ic"><Icon name="mail" size={18} /></span><span><b>{o.address}</b><small class="t2">{t("Euer Postfach hier, ein Klick genügt", "Your mailbox here, one click is enough")}</small></span></button>
@@ -141,6 +142,10 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
     gap: 10px;
   }
+  .along {
+    margin-bottom: 12px;
+  }
+  .rows + .along,
   .rows + .ways {
     margin-top: 16px;
   }

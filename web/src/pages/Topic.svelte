@@ -66,6 +66,7 @@
   const show = (on: boolean) => doing.do(async () => (await (on ? api.showTopic : api.hideTopic)({ topic: id }), tell(on ? t("Steht jetzt auf eurer Seite.", "It is on your page now.") : t("Steht nicht mehr auf eurer Seite.", "It is off your page."), { undo: true }), await topic.again()), true);
   const rename = () => title.trim() && title !== x?.title && doing.do(async () => (await api.changeTopic({ topic: id, title: title.trim() }), await topic.again()));
   let merging = $state(false), into = $state(0);
+  const goal = $derived(all.value?.topics.find((o) => o.id === into));
   const merge = () => doing.do(async () => (await api.mergeTopics({ from: id, into }), tell(t("Zusammengelegt.", "Merged."), { undo: true }), go(`/topics/${into}`, true)), true);
   const remove = () => doing.do(async () => (await api.removeTopic({ topic: id }), tell(t("Thema entfernt.", "Topic removed."), { undo: true }), go("/topics", true)));
   const ended = () => doing.do(async () => (await api.endCause({ topic: id }), tell(t("Gut. In zwei Wochen sage ich dir, ob weniger fragen.", "Good. In two weeks I'll tell you whether fewer people ask."), { undo: true }), await topic.again()), true);
@@ -110,11 +111,12 @@
       <div class="stack">
         <section class="card">
           <label class="field"><span>{t("Das sage ich Kunden", "This is what I tell customers")}</span><textarea class="big" bind:this={field} bind:value={says} placeholder={t("Was stimmt: Preise, Tage, Regeln, Links", "What is true: prices, days, rules, links")}></textarea></label>
-          {#if !dirty && turning(x)}<p class="small t2 turns"><Icon name="calendar" size={14} /><span>{turning(x)} {x.turns?.some((c) => c.old) && t("Den alten Preis nehme ich dann selbst aus dem Text.", "I then take the old price out of the text myself.") || ""}</span></p>{/if}
-          {#if says !== x.tell}<div class="fix"><Spell text={says} change={(t) => (says = t)} /></div><Still bind:this={still} topic={id} tell={says} bind:also />{/if}
+          {#snippet turns()}<p class="small t2 turns"><Icon name="calendar" size={14} /><span>{turning(x)} {x.turns?.some((c) => c.old) && t("Den alten Preis nehme ich dann selbst aus dem Text.", "I then take the old price out of the text myself.") || ""}</span></p>{/snippet}
           <label class="field gap"><span>{t("So machen wir es (sehen Kunden nie)", "How we do it (customers never see this)")}</span><textarea bind:value={how} placeholder={t("Bei Stammkunden sind wir großzügig, ab 200 Euro entscheidet Tom", "We are generous with regulars, above 200 euros Tom decides")}></textarea></label>
-          {#if dirty}<div class="acts save"><button class="b p l" disabled={doing.now} onclick={save}>{keep}</button><button class="b l" onclick={() => ((says = x.tell), (how = x.how ?? ""))}>{t("Verwerfen", "Discard")}</button></div>
+          {#if dirty}<div class="acts save"><button class="b p l" disabled={doing.now} onclick={save}>{keep}</button><button class="b l" onclick={() => ((says = x.tell), (how = x.how ?? ""))}>{t("Verwerfen", "Discard")}</button>{#if says !== x.tell}<Spell text={says} change={(t) => (says = t)} />{/if}</div>
           {:else}<p class="small mute save">{from}{#if x.releasedBy}{from ? ", " : ""}{t(`bestätigt von ${first(x.releasedBy)}`, `confirmed by ${first(x.releasedBy)}`)}{/if}. {t("Du kannst es mir auch einfach unten sagen.", "You can also just tell me below.")}</p>{/if}
+          <!-- Below the button: what comes while one types moves nothing one is about to press. -->
+          {#if says !== x.tell}<Still bind:this={still} topic={id} tell={says} bind:also />{:else if turning(x)}{@render turns()}{/if}
           <Along topic={id} files={x.files ?? []} shown={!!house.value?.page && x.released && x.shown} done={topic.again} />
           {#if house.value?.page && x.released && x.tell}<div class="page-too"><div><p class="b1">{t("Auf eurer Seite für Kunden", "On your page for customers")}</p><p class="small t2">{x.shown ? t("Wer dort danach sucht, findet es sofort und muss nicht erst schreiben.", "Whoever looks for it there finds it at once and need not write.") : t("Stell es dorthin, dann finden Kunden es, bevor sie schreiben.", "Put it there, and customers find it before they write.")}</p></div><button class="sw" role="switch" aria-checked={x.shown} aria-label={t("Auf der Seite für Kunden zeigen", "Show it on the page for customers")} disabled={doing.now || dirty} onclick={() => show(!x.shown)}></button></div>{/if}
         </section>
@@ -129,11 +131,12 @@
       </div>
       <div class="stack">
         <section class="card">
-          <h2 class="ct"><Icon name="chat" />{t("So oft wird gefragt", "How often they ask")}<span class="end">{t("12 Wochen", "12 weeks")}</span></h2>
+          <h2 class="ct"><Icon name="chat" />{t("So oft wird gefragt", "How often they ask")}<span class="end">{t("90 Tage", "90 days")}</span></h2>
           <p class="t-num">{num(x.asked)}</p>
           <p class="t2 small under">{t("Anfragen in 90 Tagen.", "requests in 90 days.")} {x.byAgent ? t(`${num(x.byAgent)} Antworten gab ich allein, ${num(x.byUs)} gingen über euch.`, `I gave ${num(x.byAgent)} answers alone, ${num(x.byUs)} went through you.`) : x.byUs ? t(`${num(x.byUs)} Antworten gingen über euch.`, `${num(x.byUs)} answers went through you.`) : ""}{x.changed ? " " + t(`${num(x.changed)} davon habt ihr vorher geändert.`, `You changed ${num(x.changed)} of them first.`) : ""}</p>
           {#if x.read}<p class="t2 small under">{over(x.read, x.wrong)}</p>{/if}
           <div class="weeks" role="img" aria-label={t(`Anfragen je Woche: ${x.weeks.join(", ")}`, `Requests per week: ${x.weeks.join(", ")}`)}>{#each x.weeks as n, i (i)}<span title={String(n)}><i class:no={!n} style:height="{Math.max(3, (n / top) * 100)}%"></i></span>{/each}</div>
+          <p class="small mute each">{t("Je Woche, die letzten zwölf", "Per week, the last twelve")}</p>
           {#if x.cause}
             <div class="cause">
               <Icon name="spark" size={16} />
@@ -159,15 +162,14 @@
 {#if merging && x}
   <Sheet title={t(`„${x.title}“ zusammenlegen`, `Merge “${x.title}”`)} onclose={() => (merging = false)}>
     <label class="field"><span>{t("Wohin gehört es?", "Where does it belong?")}</span><select bind:value={into}><option value={0} disabled>{t("Thema wählen", "Choose a topic")}</option>{#each (all.value?.topics ?? []).filter((o) => o.id !== id) as o (o.id)}<option value={o.id}>{o.title}</option>{/each}</select></label>
+    <p class="small t2 goes">{#if goal}{t(`Die Anfragen ziehen zu „${goal.title}“ um, und „${x.title}“ gibt es dann nicht mehr. Kunden sage ich weiter, was dort steht: `, `The requests move to “${goal.title}”, and “${x.title}” is gone then. I go on telling customers what it says there: `)}{goal.tell || t("noch nichts.", "nothing yet.")}{:else}{t("Dann sage ich dir hier, was bleibt und was wegfällt.", "Then I tell you here what stays and what goes.")}{/if}</p>
+    {#if goal && x.tell}<p class="small t2">{t("Das hier fällt weg, übernimm vorher, was fehlt: ", "This goes, take over first what is missing: ")}{x.tell}</p>{/if}
     {#if doing.fault}<Fault fault={doing.fault} small />{/if}
     {#snippet foot()}<button class="b p l" disabled={!into || doing.now} onclick={merge}>{t("Zusammenlegen", "Merge")}</button><button class="b l" onclick={() => (merging = false)}>{t("Abbrechen", "Cancel")}</button>{/snippet}
   </Sheet>
 {/if}
 
 <style>
-  .fix {
-    margin-top: 8px;
-  }
   .line {
     display: flex;
     min-width: 0;
@@ -221,7 +223,14 @@
     flex: none;
     margin-top: 2px;
   }
+  .goes {
+    margin: 14px 0 8px;
+  }
+  /* As high with words in it as with the buttons that take their place. */
   .save {
+    display: flex;
+    align-items: center;
+    min-height: var(--h-l);
     margin-top: 14px;
   }
   .page-too {
@@ -266,6 +275,9 @@
     grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 4px;
     height: 96px;
+  }
+  .each {
+    margin-top: 6px;
   }
   .weeks span {
     display: flex;

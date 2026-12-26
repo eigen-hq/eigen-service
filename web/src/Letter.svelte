@@ -301,6 +301,11 @@
     color: var(--t2);
     font-size: var(--t-sm);
   }
+  /* What it says changes while one types; two lines have their place, so the yes below keeps its own. */
+  .w ~ .src,
+  .l:has(.w) .src {
+    min-height: 60px;
+  }
   .src .mid {
     flex: 1;
     min-width: 0;

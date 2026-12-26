@@ -60,7 +60,7 @@ func TestAFrequentQuestionEnds(t *testing.T) {
 		t.Error(heard)
 	}
 	l := often()
-	if len(l) != 1 || l[0].Op != "showTopic" || !strings.HasPrefix(words.Read(l[0].Title, "de"), "4 Leute haben nach „Musterhaus“ gefragt.") {
+	if len(l) != 1 || l[0].Op != "showTopic" || !strings.HasPrefix(words.Read(l[0].Title, "de"), "4 Leute haben in 30 Tagen nach „Musterhaus“ gefragt.") {
 		t.Fatalf("%+v", l)
 	}
 	// Learned from their own answers: nothing for which somebody has to go through the topics.

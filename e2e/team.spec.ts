@@ -615,7 +615,7 @@ test("T30 a tone is taken with one tap and taken back with one, and what one is 
   await page.getByRole("button", { name: "Per Sie, freundlich und knapp" }).click();
   await expect(said(page)).toContainText("Gut, so schreibe ich ab jetzt.");
   await expect(page.getByRole("textbox", { name: "Was macht ihr?" })).toHaveValue(/jetzt auch mit Verleih/);
-  await said(page).getByRole("button", { name: "Rückgängig" }).click();
+  await said(page).getByRole("button", { name: "Rückgängig" }).last().click(); // the other one is for what was typed
   await expect(own).toHaveValue(was);
 });
 

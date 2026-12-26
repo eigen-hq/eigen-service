@@ -353,7 +353,7 @@
                   <li><a class="row" href="/requests/{l.request}"><Avatar name={l.name} size={32} /><span class="mid"><span class="cut b1">{l.gist}</span><small class="cut">{l.topic}, {ago(l.at)}</small></span>{#if l.happy > 0}<span class="tag"><Icon name="check" size={12} />{t("Hat geholfen", "Helped")}</span>{/if}</a></li>
                 {/each}
               </ul>
-              {#if v.aside}<p class="small mute foot">{t(`Dazu ${v.aside === 1 ? "eine Mail" : `${v.aside} Mails`} beiseitegelegt, Werbung und Automatisches.`, `Also set aside ${v.aside === 1 ? "one mail" : `${v.aside} mails`}, ads and automatic ones.`)} <a class="lk" href="/requests?show=aside">{t("Ansehen", "See them")}</a></p>{/if}
+              {#if v.aside}<p class="small mute foot">{t(`Seit gestern habe ich ${v.aside === 1 ? "eine Mail" : `${v.aside} Mails`} beiseitegelegt, Werbung und Automatisches.`, `Since yesterday I set aside ${v.aside === 1 ? "one mail" : `${v.aside} mails`}, ads and automatic ones.`)} <a class="lk" href="/requests?show=aside">{t("Ansehen", "See them")}</a></p>{/if}
             </section>
           {/if}
           {#if v.lessons.length}

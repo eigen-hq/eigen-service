@@ -63,6 +63,7 @@
   {:else}
     <div class="both">
       <div class="stack" data-walk="rows">
+        <p class="key small t2"><span><i class="me"></i>{t("Allein beantwortet", "Answered alone")}</span><span><i class="us"></i>{t("Mit euch", "With you")}</span><span class="mute">{t("Anfragen der letzten 90 Tage", "Requests of the last 90 days")}</span></p>
         {#each groups as g (g.key)}
           <section class="card" class:ready={["yes", "may", "empty"].includes(g.key)}>
             <h2 class="ct">{g.title}<span class="end">{num(g.list.length)}</span></h2>
@@ -86,7 +87,6 @@
             </ul>
           </section>
         {/each}
-        <p class="key small t2"><span><i class="me"></i>{t("Allein beantwortet", "Answered alone")}</span><span><i class="us"></i>{t("Mit euch", "With you")}</span><span class="mute">{t("Anfragen der letzten 90 Tage", "Requests of the last 90 days")}</span></p>
         <div class="acts slim">{@render teach()}</div>
       </div>
       <div class="tools"><Try /><Notices /></div>

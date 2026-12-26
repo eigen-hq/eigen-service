@@ -644,6 +644,16 @@ from one card to the next, never further than the card's own beginning. Only an 
 stays the wall it was: the end has to have been on the screen. Signature and link are the same each time and need no look. On a phone
 the yes stands below the answer, so one has read it on the way.
 
+**S-119 By hand it takes one sentence.** What nobody had built for took too long by hand: a call was seven fields, a message three,
+days we are closed a sentence and its two dates once more. Five rules now hold on every page. *One sentence fills the form:* the
+sentence comes first, code reads it while one types, and what it says stands in the fields below with the words it comes from. The
+model is asked only for what is left over, nothing is guessed without saying so, and what somebody set by hand stays. *One changes a
+thing where it stands,* with the word for it beside it: a name and a number could not be changed at all once they were in. *A yes
+says what happens next* before it is pressed: who calls back and when, that a letter leaves only later, what goes when two topics
+become one. *A number names its time.* *Nothing moves while one types:* what appears on the way has its place from the start or
+stands below, and what is written down in the settings is kept on leaving the field, without a button that comes and pushes the next field
+away.
+
 ## What people see
 
 | Page | Answers | Picture |

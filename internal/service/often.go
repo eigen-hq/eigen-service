@@ -48,7 +48,7 @@ func (s *Service) oftenAsked(ctx context.Context) error {
 	return s.act(ctx, "noticeOften", words.T{De: "Häufige Frage bemerkt", En: "Noticed a frequent question"}, func(ctx context.Context) error {
 		store.Note(ctx, topicRef(t.ID), t.Title)
 		_, err := s.Desk.Propose(ctx, desk.Proposal{Op: "showTopic", Input: raw, Kind: "often", Ref: topicRef(t.ID), Rank: 15,
-			Title:   words.T{De: fmt.Sprintf("%d Leute haben nach „%s“ gefragt. Soll die Antwort auf eurer Seite stehen?", l[0].N, t.Title), En: fmt.Sprintf("%d people asked about “%s”. Shall the answer stand on your page?", l[0].N, t.Title)}.Both(),
+			Title:   words.T{De: fmt.Sprintf("%d Leute haben in %d Tagen nach „%s“ gefragt. Soll die Antwort auf eurer Seite stehen?", l[0].N, oftenDays, t.Title), En: fmt.Sprintf("%d people asked about “%s” in %d days. Shall the answer stand on your page?", l[0].N, t.Title, oftenDays)}.Both(),
 			Why:     words.T{De: "Dann finden Kunden sie, bevor sie schreiben, und ihr müsst sie nicht mehr beantworten.", En: "Then customers find it before they write, and you no longer have to answer it."}.Both(),
 			Without: words.T{De: "Ihr beantwortet die Frage weiter einzeln.", En: "You go on answering the question one by one."}.Both()})
 		return err

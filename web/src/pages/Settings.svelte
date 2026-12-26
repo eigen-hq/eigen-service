@@ -1,7 +1,7 @@
 <script lang="ts">
   // How the agent works here: where it reads, how it writes, what it knows
   // about the company, and the page where customers ask.
-  import { data, Doing, num, t, tell, type Me } from "@cell/app";
+  import { data, Doing, num, t, tell, wrong, type Me } from "@cell/app";
   import Fault from "@cell/app/Fault.svelte";
   import Privacy from "@cell/app/Privacy.svelte";
   import Routines from "@cell/app/Routines.svelte";
@@ -28,6 +28,8 @@
     });
   });
   const doing = new Doing(), reading = new Doing();
+  // One after the other: whoever goes on to the next field at once loses neither.
+  let line: Promise<unknown> = Promise.resolve();
   // Whoever finds the word for it in an address (/settings#never) is led there once it stands on the page.
   $effect(() => {
     if (h && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
@@ -37,7 +39,7 @@
   const whole = $derived(!!h?.name && !!h.imprint && !!h.privacy);
   const turn = () => (h!.page ? save({ page: false }, t("Die Seite ist zu.", "The page is closed.")) : whole ? save({ page: true }, t("Die Seite ist offen.", "The page is open.")) : (opening = !opening));
   const call = () => doing.do(async () => (await api.changeHouse({ name: name.trim() }), tell(t(`Gut, ihr heißt ${name.trim()}.`, `Good, you are called ${name.trim()}.`)), await house.again()), true);
-  const save = (x: Parameters<typeof api.changeHouse>[0], did = t("Gemerkt.", "Kept in mind.")) => doing.do(async () => (await api.changeHouse(x), tell(did, { undo: true }), await house.again()), true);
+  const save = (x: Parameters<typeof api.changeHouse>[0], did = t("Gemerkt.", "Kept in mind.")) => (line = line.then(async () => (await api.changeHouse(x), tell(did, { undo: true }), await house.again())).catch(wrong));
   const read = () => reading.do(async () => (await api.readWebsite({ url: site.trim() }), tell(t("Ich lese sie. Was ich finde, steht gleich unter Themen.", "I am reading it. What I find will stand under Topics.")), await house.again()), true);
   const link = location.origin + "/ask";
   // One line for the company's website, and one address for the assistants people have ask for them.
@@ -59,7 +61,7 @@
 </script>
 
 <div class="page">
-  <header class="head"><h1 class="headline long">{t("Wo ich lese, wie ich schreibe", "Where I read, how I write")}</h1><p class="lead">{t("Das meiste lerne ich nebenbei. Hier kannst du nachsehen und es ändern, oder du sagst es mir unten in einem Satz.", "I learn most of it along the way. Here you can look it up and change it, or tell me below in a sentence.")}</p></header>
+  <header class="head"><h1 class="headline long">{t("Wo ich lese, wie ich schreibe", "Where I read, how I write")}</h1><p class="lead">{t("Das meiste lerne ich nebenbei. Hier kannst du nachsehen und es ändern. Ich merke es mir, sobald du das Feld verlässt.", "I learn most of it along the way. Here you can look it up and change it. I keep it as soon as you leave the field.")}</p></header>
   <section class="card">
     <h2 class="ct"><Icon name="mail" />{t("Hierhin schreiben Kunden", "Customers write here")}</h2>
     <Boxes {me} />
@@ -71,14 +73,12 @@
       <section class="card form">
         <h2 class="ct"><Icon name="write" />{t("So schreibe ich", "How I write")}</h2>
         <div class="tones">{#each tones as [l, v] (l)}<button class="b" aria-pressed={voice === v} disabled={doing.now} onclick={() => voice !== v && ((voice = v), save({ voice }, t("Gut, so schreibe ich ab jetzt.", "Good, I write like this from now on.")))}>{l}</button>{/each}</div>
-        <label class="field"><span>{t("In euren Worten", "In your words")}</span><textarea bind:value={voice} placeholder={t("Wir duzen, sind freundlich und kommen schnell zum Punkt. Wir sagen Rad, nicht Fahrrad.", "We are friendly and get to the point. We say bike, not bicycle.")}></textarea></label>
-        {#if voice !== h.voice && !doing.now}<div class="acts"><button class="b p l" disabled={doing.now} onclick={() => save({ voice })}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => (voice = h.voice)}>{t("Verwerfen", "Discard")}</button></div>{/if}
+        <label class="field"><span>{t("In euren Worten", "In your words")}</span><textarea bind:value={voice} placeholder={t("Wir duzen, sind freundlich und kommen schnell zum Punkt. Wir sagen Rad, nicht Fahrrad.", "We are friendly and get to the point. We say bike, not bicycle.")} onchange={() => voice.trim() !== h.voice && save({ voice }, t("Gut, so schreibe ich ab jetzt.", "Good, I write like this from now on."))}></textarea></label>
       </section>
       <section class="card form">
         <h2 class="ct"><Icon name="home" />{t("Das seid ihr", "This is you")}</h2>
         <label class="field"><span>{t("So heißt ihr", "What you are called")}</span><input bind:value={name} autocomplete="organization" maxlength="120" onchange={() => name.trim() !== (h.name ?? "") && call()} /></label>
-        <label class="field"><span>{t("Was macht ihr?", "What do you do?")}</span><textarea bind:value={about} placeholder={t("Fahrradladen mit Werkstatt in Leipzig, seit 1998", "Bike shop with a workshop in Leeds, since 1998")}></textarea></label>
-        {#if about !== h.about && !doing.now}<div class="acts"><button class="b p l" disabled={doing.now} onclick={() => save({ about })}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => (about = h.about)}>{t("Verwerfen", "Discard")}</button></div>{/if}
+        <label class="field"><span>{t("Was macht ihr?", "What do you do?")}</span><textarea bind:value={about} placeholder={t("Fahrradladen mit Werkstatt in Leipzig, seit 1998", "Bike shop with a workshop in Leeds, since 1998")} onchange={() => about.trim() !== h.about && save({ about })}></textarea></label>
         <form class="site" onsubmit={(e) => (e.preventDefault(), site.trim() && void read())}><label class="field"><span>{t("Website, dort lese ich Preise und Zeiten nach", "Website, where I look up prices and hours")}</span><input bind:value={site} inputmode="url" placeholder="example.com" /></label><button class="b l" disabled={!site.trim() || reading.now}>{h.website && h.website === site ? t("Neu lesen", "Read again") : t("Lies sie", "Read it")}</button></form>
         {#if reading.fault}<Fault fault={reading.fault} small />{/if}
       </section>

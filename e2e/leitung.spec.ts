@@ -218,3 +218,36 @@ test("T58 what I say yes to is on the screen when I get to it, on a small laptop
     await read();
   }
 });
+
+test("T59 nothing moves while I type, and what is known of a customer is changed where it stands", async ({ page }) => {
+  /** Where every field and button stands, by what it is called. */
+  const places = () => page.locator("body").evaluate((b) => [...b.querySelectorAll<HTMLElement>("main :is(input, textarea, select), [role=dialog] :is(input, textarea, select, footer button)")].filter((e) => e.offsetParent).map((e) => `${e.getAttribute("aria-label") || (e as HTMLInputElement).labels?.[0]?.textContent?.trim().slice(0, 30)} ${Math.round(e.getBoundingClientRect().top + scrollY)}`));
+  const typed = async (name: string | RegExp, text: string) => {
+    const field = page.getByRole("textbox", { name }).first();
+    await field.fill("Kurz.");
+    const was = await places();
+    await field.fill(text);
+    await page.waitForTimeout(1500);
+    expect(await places()).toEqual(was);
+  };
+  await page.goto("/settings");
+  await expect(page.getByRole("textbox", { name: "Was macht ihr?" })).toHaveValue(/Radwerk/);
+  await typed("In euren Worten", "Wir sagen du.");
+  await typed("Was macht ihr?", "Ein Fahrradladen in Leipzig.");
+  await page.keyboard.press("Tab");
+  await expect(said(page)).toContainText("Gemerkt.");
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "In euren Worten" })).toHaveValue("Wir sagen du.");
+  const post = async (op: string, data: object) => (await page.request.post(`/api/${op}`, { data })).json();
+  const a = await post("changeTopic", { title: "Klingel", tell: "Eine Klingel kostet 12 €.", released: true });
+  await page.goto(`/topics/${a.id}`);
+  await typed("Das sage ich Kunden", "Das ist vieleicht so.");
+  const { id } = await post("createRequest", { text: "Habt ihr Klingeln?", name: "Karla Brnd", email: "karla@mail.example" });
+  await page.goto(`/requests/${id}`);
+  await page.getByRole("button", { name: "Name ändern" }).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Karla Brand");
+  await page.keyboard.press("Enter");
+  await expect(said(page)).toContainText("Gemerkt.");
+  await expect(page.getByRole("heading", { name: "Karla Brand" })).toBeVisible();
+});

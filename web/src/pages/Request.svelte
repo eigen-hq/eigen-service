@@ -77,9 +77,10 @@
       if (did) tell(did, { undo: true });
       await whole.again();
     });
-  const cust = (x: Omit<Parameters<typeof api.changeCustomer>[0], "customer">) => api.changeCustomer({ customer: c!.id, ...x }).then(whole.again, wrong);
-  let moving = $state(false);
-  const address = (email: string) => email.trim() && doing.do(async () => (await api.changeAddress({ customer: c!.id, email: email.trim() }), (moving = false), tell(t("Antworten gehen jetzt dorthin.", "Answers go there now."), { undo: true }), await whole.again()));
+  const cust = (x: Omit<Parameters<typeof api.changeCustomer>[0], "customer">) => api.changeCustomer({ customer: c!.id, ...x }).then(() => ((edits = ""), tell(t("Gemerkt.", "Kept in mind."), { undo: true }), whole.again()), wrong);
+  /** What of them one is changing. Nobody has to know another place for it. */
+  let edits = $state<"" | "name" | "email" | "phone">("");
+  const address = (email: string) => email.trim() && doing.do(async () => (await api.changeAddress({ customer: c!.id, email: email.trim() }), (edits = ""), tell(t("Antworten gehen jetzt dorthin.", "Answers go there now."), { undo: true }), await whole.again()));
   const recall = (m: Message) => doing.do(async () => (await api.recallAnswer({ message: m.id }), tell(t("Zurückgeholt.", "Recalled.")), await whole.again()));
   const close = (aside: boolean) => doing.do(async () => (await api.closeRequest({ request: id, aside }), tell(aside ? t("Beiseitegelegt.", "Set aside.") : t("Abgeschlossen.", "Closed."), { undo: true }), await whole.again()));
   const open = () => doing.do(async () => (await api.reopenRequest({ request: id }), await whole.again()));
@@ -206,10 +207,12 @@
         <section class="card who">
           <div class="p"><Avatar name={c.name || c.email || "?"} company={!c.name && !!c.company} size={52} /><div><h2 class="t-title">{#each (c.name || c.email || c.phone || r.name).split("@") as x, i (i)}{#if i}@<wbr />{/if}{x}{/each}</h2>{#if c.company}<p class="t2 small">{c.company}</p>{/if}</div></div>
           <dl>
-            {#if !c.name}<div><dt>{t("Name", "Name")}</dt><dd><input class="bare" placeholder={t("Noch keiner", "None yet")} aria-label={t("Name", "Name")} onchange={(e) => cust({ name: e.currentTarget.value })} /></dd></div>{/if}
+            {#snippet put(what: "name" | "email" | "phone", type: string, none: string, label: string, save: (x: string) => unknown)}<input class="bare" {type} autocomplete="off" value={c[what] ?? ""} placeholder={none} aria-label={label} onchange={(e) => e.currentTarget.value.trim() && save(e.currentTarget.value.trim())} onkeydown={(e) => (e.key === "Enter" ? e.currentTarget.blur() : e.key === "Escape" && (edits = ""))} onblur={(e) => e.currentTarget.value.trim() === (c[what] ?? "") && (edits = "")} {@attach (n: HTMLInputElement) => void (edits === what && (n.focus(), n.select()))} />{/snippet}
+            {#snippet alter(what: "name" | "email" | "phone", label: string)}<button class="lk edit" aria-label={label} onclick={() => (edits = what)}>{t("Ändern", "Change")}</button>{/snippet}
+            <div><dt>{t("Name", "Name")}</dt><dd>{#if c.name && edits !== "name"}{c.name} {@render alter("name", t("Name ändern", "Change the name"))}{:else}{@render put("name", "text", t("Noch keiner", "None yet"), t("Name", "Name"), (name) => cust({ name }))}{/if}</dd></div>
             {#if c.lang && c.lang !== me.more.lang}<div><dt>{t("Schreibt", "Writes")}</dt><dd>{tongue(c.lang)}</dd></div>{/if}
-            <div><dt>{t("E-Mail", "Email")}</dt><dd>{#if c.email && !moving}<a class="lk" href="mailto:{c.email}">{c.email}</a> <button class="lk edit" onclick={() => (moving = true)}>{t("Ändern", "Change")}</button>{#if typed}<small class="t2 typed">{t("Auf eurer Seite eingetippt, nicht bestätigt. Schreib nichts Persönliches, bevor du sicher bist.", "Typed on your page, not confirmed. Write nothing personal before you are sure.")}</small>{/if}{:else}<input class="bare" type="email" value={c.email ?? ""} placeholder={t("Noch keine", "None yet")} aria-label={t("Mailadresse, an die Antworten gehen", "Mail address answers go to")} onchange={(e) => address(e.currentTarget.value)} onkeydown={(e) => e.key === "Escape" && (moving = false)} {@attach (n: HTMLInputElement) => void (moving && n.focus())} />{/if}</dd></div>
-            <div><dt>{t("Telefon", "Phone")}</dt><dd>{#if c.phone}<a class="lk" href="tel:{c.phone}">{c.phone}</a>{:else}<input class="bare" placeholder={t("Noch keins", "None yet")} aria-label={t("Telefon", "Phone")} onchange={(e) => cust({ phone: e.currentTarget.value })} />{/if}</dd></div>
+            <div><dt>{t("E-Mail", "Email")}</dt><dd>{#if c.email && edits !== "email"}<a class="lk" href="mailto:{c.email}">{c.email}</a> {@render alter("email", t("Mailadresse ändern", "Change the mail address"))}{#if typed}<small class="t2 typed">{t("Auf eurer Seite eingetippt, nicht bestätigt. Schreib nichts Persönliches, bevor du sicher bist.", "Typed on your page, not confirmed. Write nothing personal before you are sure.")}</small>{/if}{:else}{@render put("email", "email", t("Noch keine", "None yet"), t("Mailadresse, an die Antworten gehen", "Mail address answers go to"), address)}{/if}</dd></div>
+            <div><dt>{t("Telefon", "Phone")}</dt><dd>{#if c.phone && edits !== "phone"}<a class="lk" href="tel:{c.phone}">{c.phone}</a> {@render alter("phone", t("Nummer ändern", "Change the number"))}{:else}{@render put("phone", "tel", t("Noch keins", "None yet"), t("Telefon", "Phone"), (phone) => cust({ phone }))}{/if}</dd></div>
           </dl>
           <label class="field"><span>{t("Gut zu wissen (sieht nur ihr)", "Good to know (only you see it)")}</span><textarea value={c.note ?? ""} placeholder={t("Mag es kurz, kommt seit Jahren", "Likes it short, has come for years")} onchange={(e) => cust({ note: e.currentTarget.value })}></textarea></label>
         </section>
