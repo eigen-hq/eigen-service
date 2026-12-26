@@ -522,6 +522,7 @@ type reckonJob struct {
 	Requests []int64  `json:"requests,omitempty"`
 	Topic    int64    `json:"topic,omitempty"` // whose prices changed
 	Over     []string `json:"over,omitempty"`  // what it told before
+	Told     int64    `json:"told,omitempty"`  // the topic that says something new
 }
 
 // reckon has what lies ready looked at once more after somebody said something about single days, or something that
@@ -537,7 +538,7 @@ func (s *Service) reckon(ctx context.Context, days []string, requests []int64) e
 func (s *Service) reckonJobs() { jobs.Handle(s.Jobs, "reckon", 1, 3, s.anew) }
 
 // anew has the agent write anew what lies ready and passes over what was just said: an answer that has somebody come on
-// a closed day, a question about it, one that only waited for this. What a colleague typed stays, with the reason on it.
+// a closed day, a question about it, one that only waited for this or that a topic answers by now. What a colleague typed stays, with the reason on it.
 func (s *Service) anew(ctx context.Context, in reckonJob) error {
 	if !s.AI.Ready() {
 		return nil // the card says it, and nobody else could write it
@@ -578,7 +579,7 @@ func (s *Service) anew(ctx context.Context, in reckonJob) error {
 				})
 			}
 		} else if !again {
-			again = s.asksOf(ctx, p, id, in.Days)
+			again = in.Told == 0 && s.asksOf(ctx, p, id, in.Days) || in.Told != 0 && s.settles(ctx, in.Told, p, id)
 		}
 		if again {
 			if err := s.look(ctx, id); err != nil {
@@ -587,6 +588,24 @@ func (s *Service) anew(ctx context.Context, in reckonJob) error {
 		}
 	}
 	return nil
+}
+
+// settles: a topic says something new, and this question to a colleague is about that. What they said to it already is on
+// its way to the agent anyway, and a task is not done by a text.
+func (s *Service) settles(ctx context.Context, topic int64, p desk.Proposal, request int64) bool {
+	if p.Kind != "question" {
+		return false
+	}
+	t, err := s.topic(ctx, topic)
+	if err != nil || t.Tell == "" {
+		return false
+	}
+	r, err := s.request(ctx, request)
+	if err != nil {
+		return false
+	}
+	ms, err := s.messages(ctx, request)
+	return err == nil && (r.Topic == t.ID || speaksOf(t.Title+" "+t.Covers+" "+t.Tell, r, ms))
 }
 
 // asksOf: a question or a task speaks of one of these days, or the customer does.

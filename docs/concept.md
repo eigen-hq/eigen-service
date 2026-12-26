@@ -619,10 +619,22 @@ none, the field for it comes as before. Whoever has the link reads the address a
 said we would do, and the cards. I came for something: a call, a message, days we are closed, each one press away. What went on?
 What was answered alone and what it learned. Is all well? The numbers of the week, last. Nothing is said twice.
 
-**S-115 The next one is not asked about again.** Somebody answers by hand what stood in no topic. Whoever asks the same a moment
+**S-115 The next one is not asked about again.** *Extended by S-117.* Somebody answers by hand what stood in no topic. Whoever asks the same a moment
 later waits until the agent has learned it and gets a draft: three minutes at most, never where it burns, and no other question
 waits for it. What it learns from such an answer it keeps in doubt, too, since a person reads every answer it goes into. The tone
 a company has for its customers holds for them alone; what only colleagues read says du.
+
+**S-116 The words say the language, not the model.** A model takes a short German question for English now and then, and then the
+whole answer, its subject and its closing words go out in the wrong one. So the code counts the words that show a language, in the
+newest message first. Where they show nothing ("Lastenrad Long John"), it is what they wrote before, the language they read our page
+in, else the company's. The model is asked only for languages whose words we do not know, and for a call, which a colleague wrote
+down. The same goes for what leaves before anyone read the question: that it arrived.
+
+**S-117 A question that waits is looked at again.** Extends S-115. A colleague's answer to us counts like one to a customer: whoever asks the
+same meanwhile waits until it is learned. That holds where the topic has a text already, too, but only once the agent would
+ask; what it can answer never waits. And when a topic says something new, whoever wrote it, the agent goes over the questions to colleagues
+that are about that and still lie there: with an answer in the topic, a draft takes the question's place. A task stays, since a text
+does not do it.
 
 ## What people see
 

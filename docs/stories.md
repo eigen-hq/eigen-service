@@ -58,7 +58,7 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T49 | hear what to say while somebody is on the phone, first of all where it is dangerous, and be done with a call I answered on the spot | `anruf.spec.ts` |
 | T54 | change a price once, right in the answer that waits with the old one if I like, and have it changed wherever else it stands | `leitung.spec.ts` |
 | T55 | have what customers keep asking offered for the page, and be done with it after one yes | Go: `solved_test.go` |
-| T56 | answer once by hand, and have the next one of its kind lie ready | Go: `solved_test.go` |
+| T56 | answer once by hand or in a word to the agent, and have the next one of its kind lie ready, also one that came just before | Go: `solved_test.go` |
 | T53 | see what a customer wrote when the mail server took it for spam | Go: `solved_test.go` |
 | T50 | say what an answer lacks and never have it lost, also when no new one comes | `laid_test.go` |
 | T51 | give what is still to be done to a colleague or to a day, and never have it back on a day nobody is here | `team.spec.ts` |

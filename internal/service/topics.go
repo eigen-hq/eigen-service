@@ -428,6 +428,9 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 	if err == nil && in.Topic != 0 && t.Released && (draft || told && !slices.Equal(prices(was), prices(t.Tell))) { // what lies ready may name the price from before
 		err = s.Jobs.Add(ctx, "reckon", itoa(now().UnixNano()), reckonJob{Topic: t.ID, Over: prices(was)}, time.Time{})
 	}
+	if err == nil && told && t.Tell != "" { // a question to a colleague may be answered by it
+		err = s.Jobs.Add(ctx, "reckon", "told/"+itoa(t.ID), reckonJob{Told: t.ID}, time.Time{})
+	}
 	return t, err
 }
 

@@ -26,6 +26,7 @@ import (
 
 type workJob struct {
 	Request int64 `json:"request"`
+	Asked   bool  `json:"asked,omitempty"` // it would have asked what a colleague has just said: it waits until that is learned
 }
 
 func (s *Service) work() {
@@ -54,7 +55,7 @@ func (s *Service) look(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	return s.Jobs.Add(ctx, "work", itoa(id), workJob{id}, now().Add(-time.Duration(urgent)*time.Hour))
+	return s.Jobs.Add(ctx, "work", itoa(id), workJob{Request: id}, now().Add(-time.Duration(urgent)*time.Hour))
 }
 
 // The answer that lies ready stays at hand while a new one is written: with a model that hangs, nobody would have any.
@@ -156,7 +157,7 @@ func (s *Service) workOn(ctx context.Context, in workJob) error {
 		return nil // closed or answered since
 	}
 	if s.AI.Ready() {
-		err = s.tryWith(s.auto(ctx), r)
+		err = s.tryWith(s.auto(ctx), r, in.Asked)
 	} else {
 		err = ai.None()
 	}
@@ -166,6 +167,9 @@ func (s *Service) workOn(ctx context.Context, in workJob) error {
 	}
 	if errors.As(err, new(jobs.Again)) {
 		return err // it goes on in a moment
+	}
+	if errors.Is(err, errLearning) {
+		return s.Jobs.Add(ctx, "work", itoa(r.ID), workJob{Request: r.ID, Asked: true}, now().Add(3*time.Second))
 	}
 	if r.State == Working {
 		// Nobody waits for a model: a person can answer it by hand meanwhile.
@@ -190,16 +194,16 @@ func (s *Service) workOn(ctx context.Context, in workJob) error {
 }
 
 // tryWith keeps what goes wrong with one request there: a person takes over.
-func (s *Service) tryWith(ctx context.Context, r Request) (err error) {
+func (s *Service) tryWith(ctx context.Context, r Request, asked bool) (err error) {
 	defer func() {
 		if e := recover(); e != nil {
 			err = fmt.Errorf("a request nobody can work on: %v", e)
 		}
 	}()
-	return s.workWith(ctx, r)
+	return s.workWith(ctx, r, asked)
 }
 
-func (s *Service) workWith(ctx context.Context, r Request) error {
+func (s *Service) workWith(ctx context.Context, r Request, asked bool) error {
 	ms, err := s.messages(ctx, r.ID)
 	if err != nil || len(ms) == 0 {
 		return err
@@ -223,36 +227,55 @@ func (s *Service) workWith(ctx context.Context, r Request) error {
 			return err
 		}
 	}
-	if soon, err := s.learning(ctx, r, ms); err != nil {
-		return err
-	} else if soon {
-		return jobs.Again{At: now().Add(3 * time.Second)}
+	// With nothing written down yet it could only ask: then it need not even think about it before that is learned.
+	if t, _ := s.topic(ctx, r.Topic); asked || t.Tell == "" {
+		if soon, err := s.learning(ctx, r, ms); err != nil {
+			return err
+		} else if soon {
+			return jobs.Again{At: now().Add(3 * time.Second)}
+		}
 	}
 	return s.write(ctx, r, ms)
 }
 
-// learning: a colleague has just written an answer of their own to the same question, and what it says for the next one
-// is still on its way into the topics. Where nothing is written down yet, this one waits that moment: otherwise the first
-// who asks the same leads to a question to that colleague. Never longer than three minutes, never where it burns or a
-// person looks at it anyway, and no other question waits for it.
+// learning: a colleague has just answered the same question, to a customer or to us, and what it says for the next one is
+// still on its way into the topics. This one waits that moment: otherwise the first who asks the same leads to a question
+// to that colleague. Never longer than three minutes, never where it burns or a person looks at it anyway, and no other
+// question waits for it.
 func (s *Service) learning(ctx context.Context, r Request, ms []Message) (bool, error) {
-	t, _ := s.topic(ctx, r.Topic)
-	about := terms(r.Gist)
-	if t.Tell != "" || r.Urgent > 1 || len(r.Kinds) > 0 || len(about) == 0 || slices.ContainsFunc(ms, func(m Message) bool { return m.Dir != "in" }) {
+	if r.Urgent > 1 || len(r.Kinds) > 0 || slices.ContainsFunc(ms, func(m Message) bool { return m.Dir != "in" }) {
 		return false, nil
 	}
 	l, err := store.All[string](ctx, s.DB, `SELECT o.gist||' '||coalesce((SELECT group_concat(q.text,' ') FROM message q WHERE q.request=o.id AND q.dir='in'),'')
 		FROM kit_job j JOIN message m ON m.id=CAST(j.key AS INTEGER) JOIN request o ON o.id=m.request
-		WHERE j.kind='learn' AND j.state IN ('waiting','running') AND j.run_at<=?1 AND m.dir='out' AND m.author='person' AND m.draft='' AND m.at>=?2 AND o.id<>?3`,
+		WHERE j.kind='learn' AND j.state IN ('waiting','running') AND j.run_at<=?1 AND m.dir IN ('out','note') AND m.author='person' AND m.draft='' AND m.at>=?2 AND o.id<>?3`,
 		store.Time(now().Add(time.Minute)), store.Time(now().Add(-3*time.Minute)), r.ID)
-	return slices.ContainsFunc(l, func(x string) bool {
-		x, fits := strings.ToLower(x), 0.0
-		for _, w := range about {
-			fits += holds(x, w)
-		}
-		return 2*fits >= float64(len(about))
-	}), err
+	return slices.ContainsFunc(l, func(x string) bool { return speaksOf(x, r, ms) }), err
 }
+
+// taught: while the agent thought about it, a topic was written that speaks of this, so it need not ask any more.
+func (s *Service) taught(ctx context.Context, r Request, ms []Message, since string) (bool, error) {
+	l, err := store.All[Topic](ctx, s.DB, `SELECT * FROM topic WHERE gone=0 AND tell<>'' AND changed_at>=?`, since)
+	return slices.ContainsFunc(l, func(t Topic) bool { return t.ID == r.Topic || speaksOf(t.Title+" "+t.Covers+" "+t.Tell, r, ms) }), err
+}
+
+// speaksOf says whether a text has at least half of the words that say what a request is about, as we sum it up or as
+// they wrote it themselves.
+func speaksOf(text string, r Request, ms []Message) bool {
+	text = strings.ToLower(text)
+	for _, x := range []string{r.Gist, newest(ms).Text} {
+		words, fits := terms(x), 0.0
+		for _, w := range words {
+			fits += holds(text, w)
+		}
+		if len(words) > 0 && 2*fits >= float64(len(words)) {
+			return true
+		}
+	}
+	return false
+}
+
+var errLearning = errors.New("a colleague has just said it")
 
 // Sorted is what the first reading finds.
 type Sorted struct {
@@ -776,17 +799,33 @@ How an answer reads:
 
 // write has the agent answer, ask or hand over.
 func (s *Service) write(ctx context.Context, r Request, ms []Message) error {
-	asks := false
+	asks, began := false, store.Now()
+	// Before a colleague is asked: has one said it just now? Then it goes over it once more.
+	step := func(at context.Context, c ai.Call) (string, bool, error) {
+		if c.Name == "ask" {
+			if soon, err := s.learning(ctx, r, ms); err != nil {
+				return "", true, err
+			} else if soon {
+				return "", true, errLearning
+			}
+			if known, err := s.taught(ctx, r, ms, began); err != nil {
+				return "", true, err
+			} else if known {
+				return "", true, jobs.Again{At: now()}
+			}
+		}
+		return s.step(at, ctx, r, c)
+	}
 	done, err := s.compose(ctx, r, ms, func(at context.Context, c ai.Call) (string, bool, error) {
 		if asks = !inside(at) && (c.Name == "ask" || c.Name == "handOver") && s.shy(ctx, r, ms); asks {
 			return "ok", true, nil
 		}
-		return s.step(at, ctx, r, c)
+		return step(at, c)
 	})
 	if err == nil && asks {
 		// A person takes a look now. So it may know how we go about it, too, and whom to ask.
 		ctx = context.WithValue(ctx, insideKey{}, true)
-		done, err = s.compose(ctx, r, ms, func(at context.Context, c ai.Call) (string, bool, error) { return s.step(at, ctx, r, c) })
+		done, err = s.compose(ctx, r, ms, step)
 	}
 	if err != nil || done {
 		return err

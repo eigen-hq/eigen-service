@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -24,6 +25,8 @@ func (w *world) learned(id int64) {
 	_, _, err := w.s.DB.Exec(w.ctx, `UPDATE message SET state='sent' WHERE id=? AND dir='out'`, id)
 	w.ok(err)
 	w.ok(w.s.learn(who.With(w.ctx, who.App(who.Rule, "de")), sendJob{id}))
+	_, _, err = w.s.DB.Exec(w.ctx, `DELETE FROM kit_job WHERE kind='learn' AND key=? AND state='waiting'`, itoa(id)) // that was it
+	w.ok(err)
 }
 
 // Five ask the same, and Lea writes each an answer of her own. The agent learns it from that, and lays before her what
@@ -116,9 +119,7 @@ func TestTheNextOneAsksAtOnce(t *testing.T) {
 		t.Fatalf("it burns, and they waited: asked %d times", asked)
 	}
 	w.learned(m)
-	_, _, err := w.s.DB.Exec(w.ctx, `DELETE FROM kit_job WHERE kind='learn'`)
-	w.ok(err)
-	_, _, err = w.s.DB.Exec(w.ctx, `UPDATE kit_job SET run_at=? WHERE kind='work' AND state='waiting'`, store.Now())
+	_, _, err := w.s.DB.Exec(w.ctx, `UPDATE kit_job SET run_at=? WHERE kind='work' AND state='waiting'`, store.Now())
 	w.ok(err)
 	w.idle()
 	if l := w.cards("sendAnswer"); asked != 3 || !slices.ContainsFunc(l, func(p desk.Proposal) bool { return p.Ref == ref(id) && strings.Contains(string(p.Input), tell) }) {
@@ -131,6 +132,139 @@ func TestTheNextOneAsksAtOnce(t *testing.T) {
 	if !strings.Contains(voice, "What only colleagues read says du to them") {
 		t.Error(voice)
 	}
+}
+
+// A colleague answers the agent's question, and the next one who asks the same waits for that, too, though its topic has a
+// text already.
+func TestTheNextOneWaitsForAWordToUs(t *testing.T) {
+	w := start(t)
+	house := w.topic("Musterhaus", "Das Musterhaus steht in Kassel.", false)
+	asked := 0
+	w.think = func(q thought) (string, any, string) {
+		if q.what == "sort" {
+			return "answer", Sorted{Request: true, Gist: "Fragt nach dem Musterhaus am Samstag", Lang: "de", Topic: house.ID}, ""
+		}
+		if strings.Contains(q.text, "von 10 bis 14 Uhr") {
+			return "write", writeIn{Text: "Guten Tag,\n\nja, von 10 bis 14 Uhr."}, ""
+		}
+		asked++
+		return "ask", askIn{Question: "Ist das Musterhaus samstags offen?"}, ""
+	}
+	first := w.came("a@kunde.example", "Musterhaus", "Ist das Musterhaus samstags offen?")
+	do[Request](w, "tellAgent", map[string]any{"request": first, "text": "Ja, von 10 bis 14 Uhr."})
+	w.idle()
+	id := w.came("b@kunde.example", "Musterhaus", "Hallo, hat das Musterhaus samstags offen?")
+	time.Sleep(3100 * time.Millisecond) // it looks whether that is learned, and does not think about it again
+	w.idle()
+	if r, err := w.s.request(w.ctx, id); err != nil || r.State != Working || asked != 2 {
+		t.Fatalf("%v %s, asked %d times", err, r.State, asked)
+	}
+}
+
+// A question to a colleague lies there already when a topic comes to answer it: the agent goes over it once more, whoever
+// wrote the topic. What the topic says nothing about stays, and so does a task. And what is written while the agent still
+// thinks about it, it need not ask either.
+func TestAWaitingQuestionIsLookedAtAgain(t *testing.T) {
+	w := start(t)
+	const tell = "Das Musterhaus ist jeden Samstag von 10 bis 14 Uhr offen."
+	gist, tool, asked := "", "ask", 0
+	var meanwhile func()
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", Sorted{Request: true, Gist: gist, Lang: "de"}, ""
+		case "learn":
+			return "answer", kept{Keep: true, What: "Samstags von 10 bis 14 Uhr", Tell: tell, Title: "Musterhaus", Covers: "Wann man es ansehen kann"}, ""
+		}
+		if strings.Contains(q.text, tell) && tool == "ask" {
+			return "write", writeIn{Text: "Guten Tag,\n\n" + tell}, ""
+		}
+		if asked++; meanwhile != nil {
+			meanwhile()
+			meanwhile = nil
+		}
+		if tool == "handOver" {
+			return tool, handIn{What: "Bitte im Musterhaus nach dem Schlüssel sehen"}, ""
+		}
+		return tool, askIn{Question: "Was sagen wir dazu?"}, ""
+	}
+	is := func(id int64, kind string) {
+		t.Helper()
+		if l := w.cards(kind); !slices.ContainsFunc(l, func(p desk.Proposal) bool { return p.Ref == ref(id) }) {
+			t.Fatalf("no %s for %d after it asked %d times: %+v", kind, id, asked, l)
+		}
+	}
+	gist, tool = "Hat den Schlüssel im Musterhaus vergessen", "handOver"
+	task := w.came("t@kunde.example", "Schlüssel", "Mein Schlüssel liegt noch im Musterhaus.")
+	tool, gist = "ask", "Fragt nach einer Rikscha"
+	other := w.came("r@kunde.example", "Rikscha", "Baut ihr Rikschas?")
+	gist = "Will das Musterhaus ansehen"
+	by := w.came("a@kunde.example", "Musterhaus", "Wann ist das Musterhaus offen?")
+	same := w.came("b@kunde.example", "Musterhaus", "Ist das Musterhaus am Wochenende offen?")
+	is(same, "question")
+	w.learned(do[Sent](w, "sendAnswer", Answer{Request: by, Text: "Guten Tag,\n\nsamstags von 10 bis 14 Uhr."}).Message)
+	w.idle()
+	is(same, "sendAnswer")
+	is(other, "question")
+	is(task, "handover")
+	if asked != 4 {
+		t.Fatalf("asked %d times", asked)
+	}
+
+	gist = "Fragt, ob wir Rikschas bauen"
+	meanwhile = func() { w.topic("Rikschas", "Rikschas bauen wir nicht. "+tell, false) }
+	late := w.came("l@kunde.example", "Rikscha", "Baut ihr auch Rikschas?")
+	is(late, "sendAnswer")
+	is(other, "sendAnswer")
+	if asked != 5 {
+		t.Fatalf("asked %d times", asked)
+	}
+}
+
+// A model takes a German question for English. The words say what it is, and where they do not, the language the page was
+// read in: nobody gets an answer in the wrong one.
+func TestTheirWordsSayTheLanguage(t *testing.T) {
+	w := start(t)
+	said, wrote := "en", ""
+	w.think = func(q thought) (string, any, string) {
+		if q.what == "sort" {
+			return "answer", Sorted{Request: true, Gist: "Fragt nach den Kosten für den Versand", Lang: said, Ours: "Was kostet es?"}, ""
+		}
+		wrote = q.text
+		return "ask", askIn{Question: "Was kostet der Versand?"}, ""
+	}
+	do[House](w, "changeHouse", map[string]any{"page": true})
+	srv := httptest.NewServer(w.s.Handler())
+	w.Cleanup(srv.Close)
+	reads := func(id int64, lang, name string) {
+		t.Helper()
+		r := do[Whole](w, "getRequest", map[string]any{"request": id})
+		if r.Request.Lang != lang || !strings.Contains(wrote, ", in "+name) || (r.Messages[0].Ours == "") != (lang == "de") {
+			t.Errorf("%q: %q, %q\n%s", r.Messages[0].Text, r.Request.Lang, r.Messages[0].Ours, wrote)
+		}
+	}
+	for i, x := range []struct{ text, said, lang, name string }{
+		{"Was kostet der Versand nach Österreich?", "en", "de", "German"},
+		{"Lastenrad Long John, Porto Wien", "en", "de", "German"}, // the browser is German
+		{"How much is shipping to Austria?", "de", "en", "English"},
+		{"Combien coûte la livraison ?", "fr", "fr", "fr"},
+		{"Hvad koster fragt til Danmark?", "da", "da", "da"},
+	} {
+		said = x.said
+		token, _ := w.ask(srv, map[string]any{"text": x.text, "name": "Eva", "email": fmt.Sprintf("eva%d@kunde.example", i)})
+		if x.lang == "en" { // what it took for German has no translation
+			r, err := w.s.request(w.ctx, w.token(token))
+			w.ok(err)
+			if r.Lang != "en" {
+				t.Errorf("%q: %q", x.text, r.Lang)
+			}
+			continue
+		}
+		reads(w.token(token), x.lang, x.name)
+	}
+	said = "en"
+	reads(w.came("m@kunde.example", "Versand", "Hallo, was kostet bei euch der Versand?\n\nEva Lang"), "de", "German")
+	reads(w.came("n@kunde.example", "Shipping", "Hi, what does shipping cost?"), "en", "English")
 }
 
 // What somebody says on the page to a question of the agent is their word: no second yes for the topic it makes. What
