@@ -152,7 +152,7 @@
       {#each parts as p, i (i)}{#if p.f}<span class="hold"><button type="button" class="f {p.f.state}" aria-pressed={picked === p.f} onmouseenter={() => (picked = p.f)} onfocus={() => (picked = p.f)} onclick={(e) => (e.stopPropagation(), press(p.f!))}>{p.s}</button>{#if tight[i]}<span data-from={starts[i + 1]}>{tight[i]}</span>{/if}</span>{:else}{@const cut = tight[i - 1]?.length ?? 0}<span class:vow={p.mark} data-from={starts[i]! + cut}>{p.s.slice(cut)}</span>{/if}{/each}
     </div>
   {/if}
-  {#if !still}<End bind:this={end} bind:read {under} />{/if}
+  {#if !still}<End bind:this={end} bind:read {under} pad={16} />{/if}
   {#if ending && known?.ending}<div class="end">{known.ending.trim().replace(/\n+/g, still ? "\n" : ", ")}</div>{/if}
   </div>{@render beside?.()}</div>
   {@render children?.()}

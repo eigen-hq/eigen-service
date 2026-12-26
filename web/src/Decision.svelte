@@ -14,7 +14,7 @@
   import { recallable, want } from "./back.ts";
   import Change from "./Change.svelte";
   import { looks } from "./cards.ts";
-  import End from "./End.svelte";
+  import End, { hidden } from "./End.svelte";
   import Goes from "./Goes.svelte";
   import To from "./To.svelte";
   import { join } from "./join.ts";
@@ -55,7 +55,7 @@
   const wait = () => ((early = true), clearTimeout(soon), (soon = setTimeout(() => (early = false), 900)));
   $effect(() => (void read, untrack(wait), () => clearTimeout(soon))); // nor does "Read on", the moment it turns into the yes
   // What one says to a question stands in the card itself: there the bar would only cover it.
-  const under = innerWidth <= 720 ? 140 : 170; // what the line below, and the yes above it, cover of the window
+  const under = hidden();
   const bar = $derived(!unsure && (letter || (kind !== "question" && kind !== "handover" && !rings)));
   // What was said of this answer is not in it: nobody sends it by the same press as one that is right. Whoever changed the
   // text by hand has put it right.
@@ -70,6 +70,8 @@
   const nowhere = $derived(!!back && (!/^\S+@\S+\.\S+$/.test(to.trim()) || (back.why === "gone" && to.trim().toLowerCase() === back.to)));
   // What to look at first, and what has to be done beside the answer, stands there itself.
   const why = $derived(holds.find((h) => !["besides", "before", "twice", "call", "vows"].includes(h.code) && !(h.code === "owned" && r?.owner === here.me?.person.sub))); // whoever has it knows
+  /** It asks each time on this topic, and nothing else holds the answer: nothing one has to know before reading it. */
+  const usual = $derived(why?.code === "not-alone");
   const grave = $derived(["danger", "law", "privacy", "staff", "press", "cancel", "complaint"].includes(why?.code ?? ""));
   // What goes along: files, and copies to whom the customer copied in.
   let along = $state<{ id: number; name: string; mime?: string }[]>(untrack(() => was?.along ?? [...(d.check?.files ?? [])]));
@@ -443,7 +445,7 @@
     {#if lacks}<p class="why"><Icon name="ai" size={16} /><span>{#if lacks.writing}{t("Ich schreibe sie gerade um. Das ist noch nicht drin:", "I am changing it right now. This is not in it yet:")}{:else}{t("Das habe ich noch nicht geschafft. Es fehlt darin:", "I have not managed this yet. It is missing in it:")}{/if} <q>{lacks.said}</q></span></p>{/if}
     {#if back && bare}
       <!-- It stands below the message that came back. -->
-    {:else if why && kind === "sendAnswer"}
+    {:else if why && kind === "sendAnswer" && !usual}
       <p class="why" class:grave><Icon name={grave ? "warn" : "info"} size={16} /><span>{why.code === "owned" && r.ownerName ? t(`${first(r.ownerName)} kümmert sich darum.`, `${first(r.ownerName)} is on it.`) : why.says}{#if grave}{" "}{t("Lies sie bitte genau.", "Please read it closely.")}{/if}{#if why.code === "back" && d.check?.back?.why === "box"}{" "}<a class="lk" href="/settings">{t("Zu den Postfächern", "To the mailboxes")}</a>{/if}</span></p>
     {:else if kind === "bare" && r.kinds?.includes("danger")}
       <p class="why grave"><Icon name="warn" size={16} /><span>{t("Das klingt nach Gefahr.", "This sounds like danger.")} {#if r.phone}<a class="lk" href="tel:{r.phone.replace(/[^\d+]/g, "")}">{t(`Ruf am besten gleich an: ${r.phone}`, `Best call right away: ${r.phone}`)}</a>{:else}{t("Schreib am besten gleich selbst, ein Satz genügt.", "Best write yourself right away, one sentence is enough.")}{/if}</span></p>
@@ -468,6 +470,7 @@
       <Goes check={goes} files={along} drop={(i) => along.splice(i, 1)} />
       {#snippet tools()}{#if text !== input.text}<Spell {text} request={r.id} change={(x) => (text = x)} />{/if}{#if !rings}<button type="button" class="b sm" disabled={putting.now} onclick={() => picker?.click()}><Icon name="clip" size={14} />{t("Anhängen", "Attach")}</button><input type="file" multiple hidden bind:this={picker} onchange={(e) => (attach(e.currentTarget.files), (e.currentTarget.value = ""))} />{/if}{/snippet}
     </Letter>
+    {#if usual && kind === "sendAnswer" && !(back && bare)}<p class="small t2 lay">{why!.says}</p>{/if}
     {#if putting.fault}<Fault fault={asFault(putting.fault)} small />{/if}
     {#if foreign && kind !== "sendAnswer" && text.trim()}<p class="offer"><span>{t(`Angefragt wurde auf ${tongue(foreign)}.`, `The request is in ${tongue(foreign)}.`)}</span><button class="b sm" disabled={doing.now} onclick={translate}><Icon name="ai" size={14} />{t("Von mir übersetzen lassen", "Have me translate it")}</button></p>{/if}
     {#if input.promise}<p class="small t2 promise"><Icon name="calendar" size={14} />{t(`Darin versprichst du etwas bis ${day(input.promiseDay)}: ${input.promise}. Ich erinnere dich.`, `It promises something by ${day(input.promiseDay)}: ${input.promise}. I will remind you.`)}</p>
@@ -504,7 +507,7 @@
       <h3>{card.title}</h3>
       {#if card.why}<p class="t2">{card.why}</p>{/if}
     </div>
-    <div class="whole"><Outside input={question} customer={r?.name} change={(x) => Object.assign(ask, x)} /><End bind:this={foot} bind:read {under} /></div>
+    <div class="whole"><Outside input={question} customer={r?.name} change={(x) => Object.assign(ask, x)} /><End bind:this={foot} bind:read {under} pad={question.meanwhile ? 16 : 52} /></div>
   {:else if kind === "todo"}
     <div class="ask">
       <p class="small t2">{t("Das steht noch aus:", "This is still to be done:")}</p>
@@ -675,7 +678,6 @@
   }
   .whole > :global(i) {
     position: absolute;
-    bottom: 0;
   }
   .over {
     outline: 2px dashed var(--mute);

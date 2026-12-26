@@ -1,7 +1,12 @@
+<script lang="ts" module>
+  /** What the line below, and the yes above it, cover of the window's lower edge. */
+  export const hidden = () => (innerWidth <= 720 ? 140 : 160);
+</script>
+
 <script lang="ts">
   // The end of a letter: nobody says yes to one before this was on the screen.
   import { moves } from "@cell/app";
-  let { read = $bindable(), under = 0 }: { /** Unknown until one has looked. */ read?: boolean; /** How much of the window's lower edge is covered. */ under?: number } = $props();
+  let { read = $bindable(), under = 0, pad = 0 }: { /** Unknown until one has looked. */ read?: boolean; /** The room below the last line, which nobody has to see. */ pad?: number; /** How much of the window's lower edge is covered. */ under?: number } = $props();
   let tail = $state<HTMLElement>();
   $effect(() => {
     if (read || !tail) return;
@@ -21,12 +26,11 @@
   }
 </script>
 
-<i bind:this={tail}></i>
+<i bind:this={tail} data-end style:margin-top="{-1 - pad}px" style:bottom="{pad}px"></i>
 
 <style>
   i {
     display: block;
     height: 1px;
-    margin-top: -1px;
   }
 </style>

@@ -11,8 +11,7 @@ test("T42 what an answer promises is asked before it leaves", async ({ page }) =
   await expect(card).toContainText("Zugesagt wird: wir holen es ab, wir sehen uns die Bremse sofort an und du bekommst so lange ein Leihrad. Haltet ihr das?");
   await expect(card.locator(".vow", { hasText: "Leihrad" })).toBeVisible();
   await expect(card).not.toContainText("ich weiß von jeder");
-  await card.getByRole("button", { name: "Weiterlesen" }).click();
-  await expect(card.getByRole("button", { name: "Halten wir, senden" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Halten wir, senden" })).toBeEnabled();
 });
 
 test("T54 a new price is kept wherever the old one stands, and comes back in one step", async ({ page }) => {
@@ -192,4 +191,30 @@ test("T45 the first day asks who the mail is with, says that it hears nobody, an
   await page.goto("/ask");
   await expect(page.locator("body")).toContainText("Blumen Ida");
   await expect(page.locator("body")).not.toContainText("radwerk");
+});
+
+test("T58 what I say yes to is on the screen when I get to it, on a small laptop, too", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const today = await (await page.request.post("/api/getToday", { data: {} })).json();
+  const waits = today.decisions.filter((d: any) => d.card.kind === "sendAnswer" && !d.check?.missing && d.card.input.text.length < 350);
+  expect(waits.length).toBeGreaterThan(1);
+  const read = async () => {
+    const card = page.locator(".deck article");
+    await expect(card.getByRole("button", { name: /senden$/i }).first()).toBeEnabled();
+    await expect(card.getByRole("button", { name: "Weiterlesen" })).toHaveCount(0);
+    // Its last line stands above the yes, and nothing lies on it.
+    const [end, yes] = await card.evaluate((x) => [x.querySelector(".paper")!.getBoundingClientRect().bottom - 16, x.querySelector(".acts .b.p")!.getBoundingClientRect().top]);
+    expect(end).toBeLessThanOrEqual(yes!);
+  };
+  for (const d of waits.slice(0, 4)) {
+    await page.goto(`/?card=c${d.card.id}`);
+    await read();
+  }
+  // And on from one to the next; the first one is open already.
+  await page.goto("/");
+  const list = page.getByRole("complementary", { name: "Der Reihe nach" });
+  for (const d of [...waits.slice(1, 3), waits[0]]) {
+    await list.getByRole("button", { name: d.request.gist }).click();
+    await read();
+  }
 });

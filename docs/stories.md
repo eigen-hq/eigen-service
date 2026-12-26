@@ -64,6 +64,7 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T51 | give what is still to be done to a colleague or to a day, and never have it back on a day nobody is here | `team.spec.ts` |
 | T52 | read in one line what the day came to | `anruf.spec.ts` |
 | T57 | begin what I came for right on Today: a call, a message, days we are closed | `leitung.spec.ts` |
+| T58 | have on the screen what I say yes to, without a press to read on | `leitung.spec.ts` |
 
 ## With one's own assistant
 

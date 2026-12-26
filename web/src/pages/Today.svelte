@@ -15,6 +15,7 @@
   import Call from "../Call.svelte";
   import Card from "../Decision.svelte";
   import Drafts from "../Drafts.svelte";
+  import { hidden } from "../End.svelte";
   import First from "../First.svelte";
   import Holds from "../Holds.svelte";
   import Judge from "../Judge.svelte";
@@ -27,6 +28,7 @@
   const people = data(() => call<{ people: { sub: string; name: string }[] }>("listPeople"), ["kit_person"]);
   const v = $derived(today.value);
   let deck = $state<HTMLElement>();
+  const phone = new MediaQuery("max-width: 720px"), wide = new MediaQuery("min-width: 1120px");
   /** Settled here just now, and whether the customer has their answer with it. */
   let gone = $state<Record<string, boolean>>({});
   // Which one lies open stands in the browser's history: the way back leads to it.
@@ -138,11 +140,21 @@
     const on = list.querySelector<HTMLElement>('[aria-current="true"]');
     if (on) list.scrollTop += Math.max(0, on.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom + 24);
   }
-  /** The page scrolls so that this card begins right below the bar. */
-  const bring = () => {
+  /** The page scrolls so that this card begins below the bar at the latest, and what is read before a yes lies on the
+   *  screen as far as it fits: no press only to read on. On a phone the yes stands below it, and one scrolls there anyway. */
+  const bring = (still = false) => {
     const bar = document.querySelector(".who")?.getBoundingClientRect().bottom ?? 0, top = deck?.getBoundingClientRect().top ?? 0;
-    if (top < bar) scrollBy({ top: top - bar - 16, behavior: moves() ? "smooth" : "auto" });
+    const below = (what: string, room: number) => Math.ceil((deck?.querySelector(what)?.getBoundingClientRect().bottom ?? -room) + room - innerHeight);
+    const by = top < bar ? top - bar - 16 : phone.current ? 0 : Math.min(Math.max(below("[data-end]", hidden()), below(".acts:not(.bar)", 16)), top - bar - 16);
+    if (top < bar || by > 0) scrollBy({ top: by, behavior: moves() && !still ? "smooth" : "auto" });
   };
+  // The first one, too, before anybody has seen the page.
+  let opened = false;
+  $effect(() => {
+    if (opened || !deck) return;
+    opened = true;
+    if (!scrollY) void tick().then(() => bring(true));
+  });
   /** Who presses one with the keyboard is taken there and hears which it is. A mouse goes there by itself, and the arrows stay in the row. */
   const pick = (k: string, byKeys = false) => ((passed = undefined), (picked = k), void tick().then(() => (byKeys && deck?.querySelector("article")?.focus({ preventScroll: true }), bring())));
   /** On from this one to the next. */
@@ -208,7 +220,7 @@
     if (!w) return left === 1 ? t("Eine Sache möchte ich dich fragen.", "There is one thing I want to ask you.") : t(`${num(left)} Dinge möchte ich dich fragen.`, `There are ${num(left)} things I want to ask you.`);
     return t(`${w === 1 ? "Ein Mensch wartet" : `${num(w)} Menschen warten`}. ${ready ? (ready === 1 ? "Eine Antwort liegt" : `${num(ready)}\u00a0Antworten liegen`) + " bereit." : "Ich brauche dich."}`, `${w === 1 ? "One person is" : `${num(w)} people are`} waiting. ${ready ? (ready === 1 ? "One answer is" : `${num(ready)}\u00a0answers are`) + " ready." : "I need you."}`);
   });
-  /** What the day came to, in one line: above when nobody waits, else beside what was answered. */
+  /** What the day came to, in one line: above when nobody waits, else beside what was answered. Above it would push away what one is reading. */
   const sum = $derived.by(() => {
     if (!v?.day.byUs) return v?.day.alone ? t(`Heute habe ich ${v.day.alone === 1 ? "eine Anfrage" : `${num(v.day.alone)} Anfragen`} schon allein beantwortet.`, `Today I already answered ${v.day.alone === 1 ? "one request" : `${num(v.day.alone)} requests`} by myself.`) : "";
     const n = v.day.alone + v.day.byUs, de = [v.day.alone && `${num(v.day.alone)} davon von mir allein`, v.day.phone && `${num(v.day.phone)}${v.day.alone ? "" : " davon"} am Telefon`], en = [v.day.alone && `${num(v.day.alone)} of them by me alone`, v.day.phone && `${num(v.day.phone)}${v.day.alone ? "" : " of them"} on the phone`];
@@ -220,7 +232,7 @@
     if (deaf) s.push(t("Kein Postfach ist verbunden, und eure Seite für Kunden ist zu. Ich sehe nur, was ihr selbst notiert.", "No mailbox is connected, and your page for customers is closed. I see only what you note down yourselves."));
     else if (!v.boxes.length) s.push(t("Kein Postfach ist verbunden: Ich höre nur, wer auf eurer Seite fragt.", "No mailbox is connected: I hear only who asks on your page."));
     if (waiting && v.longest && clock - +new Date(v.longest) > 6e5) s.push(t(`Am längsten wartet jemand seit ${spanOf(v.longest, clock)}.`, `The longest wait is ${spanOf(v.longest, clock)}.`));
-    if (sum && (!waiting || !v.lately.length)) s.push(sum);
+    if (sum && !waiting) s.push(sum);
     else if (!left && !waiting && !deaf && !reading && !v.drafts && v.thinks && v.topics) s.push(t("Was hereinkommt, beantworte ich. Wenn ich dich brauche, steht es hier.", "I answer what comes in. When I need you, it stands here."));
     return s.join(" ");
   });
@@ -230,8 +242,8 @@
     return [n[0] && t(`${n[0]} überfällig`, `${n[0]} overdue`), n[1] && t(`${n[1]} für heute`, `${n[1]} for today`), n[2] && t(`${n[2]} für morgen`, `${n[2]} for tomorrow`)].filter(Boolean).join(", ");
   });
   const share = $derived(v && v.week.alone + v.week.byUs ? Math.round((100 * v.week.alone) / (v.week.alone + v.week.byUs)) : 0);
-  // What people come for beside what waits: each is one press away. On a phone it stands below what waits.
-  const phone = new MediaQuery("max-width: 720px");
+  // What people come for beside what waits: each is one press away, on the line of the greeting where
+  // there is room, so that the answer below has it. On a phone it stands below what waits.
   let begun = $state<"" | "call" | "message" | "notice">("");
   const fresh = $derived(!!v && !v.boxes.length && !v.waiting && !v.decisions.length && !v.lately.length && !v.week.came);
 </script>
@@ -251,11 +263,11 @@
 {:else}
   <div class="page">
     <header class="head">
-      <p class="eyebrow">{hello}</p>
+      <div class="hi"><p class="eyebrow">{hello}</p>{#if v && wide.current}{@render wishes()}{/if}</div>
       {#if v}<h1 class="headline long">{headline}</h1>
         {#if lead || due}<p class="lead">{lead}{#if due}{" "}<a class="lk2" href="/requests?show=due">{t(`Zugesagt: ${due}`, `Promised: ${due}`)}</a>.{/if}</p>{/if}{:else if !today.fault}<div class="wait" style:height="56px" style:max-width="520px"></div>{/if}
     </header>
-    {#if v && !(phone.current && now)}{@render wishes()}{/if}
+    {#if v && !wide.current && !(phone.current && now)}{@render wishes()}{/if}
     {#if today.fault && !v}<section class="card"><Fault fault={today.fault} again={today.again} /></section>{/if}
     {#each v?.boxes.filter((b) => b.fault) ?? [] as b (b.id)}
       <section class="card need"><Fault fault={{ message: b.fault!.error, code: b.fault!.code ?? "", detail: b.fault!.detail ?? "", next: b.fault!.next ?? "", raw: b.fault!.raw ?? "" }}><a class="b p" href="/settings">{t(`Zu ${b.address}`, `To ${b.address}`)}</a></Fault></section>
@@ -360,6 +372,7 @@
           <h2 class="ct"><Icon name="ai" />{v.week.alone ? t("Ohne dich erledigt", "Done without you") : t("Gemeinsam beantwortet", "Answered together")}<span class="end">{t("7 Tage", "7 days")}</span></h2>
           <p class="t-num">{v.week.alone ? `${share} %` : num(v.week.byUs)}</p>
           <p class="t2 under">{#if !v.week.alone}{t("Ich schreibe, einer von euch liest. Was ich sicher kann, übernehme ich allein, sobald du es mir bei einem Thema erlaubst.", "I write, one of you reads. What I can do safely I take on alone, as soon as you allow me to in a topic.")}{:else}{t(`${num(v.week.alone)} von ${num(v.week.alone + v.week.byUs)} Antworten gab ich allein.`, `I gave ${num(v.week.alone)} of ${num(v.week.alone + v.week.byUs)} answers by myself.`)}{/if}{#if v.week.minutes >= 0}{" "}{t(`Die erste Antwort kommt meist nach ${span(v.week.minutes)}.`, `The first answer usually comes after ${span(v.week.minutes)}.`)}{/if}{#if v.week.served}{" "}{t(`${v.week.served === 1 ? "Ein Mensch fand" : `${num(v.week.served)} Menschen fanden`} die Antwort schon auf eurer Seite.`, `${v.week.served === 1 ? "One person" : `${num(v.week.served)} people`} found the answer on your page already.`)}{/if}{#if v.week.read}{" "}{over(v.week.read, v.week.wrong)}{/if}</p>
+          {#if sum && waiting && !v.lately.length}<p class="t2 sum">{sum}</p>{/if}
           <Bars days={v.days} />
           <dl class="nums">
             <div><dd>{num(v.week.came)}</dd><dt>{many(v.week.came, t("Anfrage kam", "request came"), t("Anfragen kamen", "requests came"))}</dt></div>
@@ -380,11 +393,20 @@
   .head {
     padding-bottom: var(--s4);
   }
+  .hi {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
   .wish {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     margin-bottom: var(--s5);
+  }
+  .hi .wish {
+    margin: -14px 0 -2px;
   }
   .wish .b {
     height: 36px;

@@ -333,7 +333,7 @@ a call half written down and a message half begun live in the browser's tab unti
 reload, never longer and never on the server: nobody else sees what was not said (this replaces "in the open page
 only" in S-40).
 
-**S-61 A yes counts for what was on the screen.** A card that has just come takes no yes for a second: the hand that
+**S-61 A yes counts for what was on the screen.** *Extended by S-118.* A card that has just come takes no yes for a second: the hand that
 sent the last one is still on the key. As long as the end of a letter was not on the screen, its button says "Read on"
 and scrolls. A letter short enough costs nothing. Nothing here waits for a person who has read.
 
@@ -635,6 +635,14 @@ same meanwhile waits until it is learned. That holds where the topic has a text 
 ask; what it can answer never waits. And when a topic says something new, whoever wrote it, the agent goes over the questions to colleagues
 that are about that and still lie there: with an answer in the topic, a draft takes the question's place. A task stays, since a text
 does not do it.
+
+**S-118 What one reads before a yes is on the screen.** Extends S-61. "Read on" was a press for nothing: on a small laptop (1280 by 800)
+each answer of the example shop asked for it. Now what people come for beside what waits stands on the line of the greeting,
+"on this topic I still ask you every time" stands below the answer, since nobody has to know that before reading it, and the day's sum
+no longer comes between while one works. Where an answer is still too long, the page moves up by just what it lacks, when it opens and
+from one card to the next, never further than the card's own beginning. Only an answer longer than that has "Read on", which
+stays the wall it was: the end has to have been on the screen. Signature and link are the same each time and need no look. On a phone
+the yes stands below the answer, so one has read it on the way.
 
 ## What people see
 
