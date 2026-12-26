@@ -13,7 +13,7 @@ metadata:
 spec:
   title: Eigen Service
   usedFor: Customer service
-  version: '0.11.1'
+  version: '0.11.2'
   autoUpdate: true
   architectures: [amd64, arm64]
   source:
