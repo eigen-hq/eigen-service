@@ -86,10 +86,14 @@ func (s *Service) readWhom(ctx context.Context, r *form.Reading) error {
 		}
 		break
 	}
+	if !r.Knows("name") {
+		return nil // a model may still read one, and then the number alone says nothing: see Rest
+	}
 	return s.whoItIs(ctx, r)
 }
 
-// whoItIs finds whom we know already by address, number or name. Two who fit are nobody.
+// whoItIs finds whom we know already by address, number or name. Two who fit are nobody, and a number under another
+// name is somebody else's, too (S-124).
 func (s *Service) whoItIs(ctx context.Context, r *form.Reading) error {
 	if r.Knows("to") || r.Words == "" {
 		return nil
@@ -122,14 +126,16 @@ func (s *Service) whoItIs(ctx context.Context, r *form.Reading) error {
 		return nil // a new address is somebody new
 	}
 	if id == 0 && phone != "" {
-		id, quote = only(func(c Customer) string { return when(sameLine(c.Phone, phone), phone) })
+		id, quote = only(func(c Customer) string {
+			return when(sameLine(c.Phone, phone) && (name == "" || c.Name != "" && !another(name, c.Name)), phone)
+		})
 	}
 	if id == 0 {
 		id, quote = only(func(c Customer) string {
 			if !strings.Contains(strings.TrimSpace(c.Name), " ") {
 				return ""
 			}
-			return orElse(whole(r.Words, c.Name), when(strings.EqualFold(c.Name, name), name))
+			return when(!another(name, c.Name), orElse(whole(r.Words, c.Name), when(strings.EqualFold(c.Name, name), name)))
 		})
 	}
 	why := words.T{}
@@ -147,6 +153,9 @@ func (s *Service) whoItIs(ctx context.Context, r *form.Reading) error {
 	who, err := store.One[Known](ctx, s.DB, knownAs+` WHERE c.id=?`, id)
 	if err != nil {
 		return err
+	}
+	if mail != "" && another(name, who.Name) { // an address is one person's here; they see whose, and the name they gave stays
+		why = words.T{De: "die Mailadresse gehört zu " + who.Name, En: "the mail address belongs to " + who.Name}
 	}
 	if why.De != "" {
 		r.Assume("to", who, why)

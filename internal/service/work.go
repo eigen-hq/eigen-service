@@ -385,6 +385,9 @@ func (s *Service) talkOf(ms []Message, notes bool) string {
 			continue
 		case m.Dir == "in" && m.Via == string(ByPhone):
 			by = "The customer, by phone; a colleague noted it"
+			if self([]Message{m}) != "" {
+				by = "The customer, by phone, as " + m.ByName + "; a colleague noted it"
+			}
 		case m.Via == undone:
 			by = "Still open, for a colleague to do or to answer, or for you to take up"
 		case m.Dir == "note" && m.Author == "agent":

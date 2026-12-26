@@ -50,7 +50,7 @@
       const about = { text: said.words.trim(), channel: "phone" as const, read: true, owner: f.owner || undefined, due: f.due || undefined, urgent: f.urgent ? 2 : undefined, settled: settled || over || undefined };
       // Who else has that address is the same person.
       const to = f.to && (f.to.email || !f.email.trim() ? f.to.id : (await api.changeAddress({ customer: f.to.id, email: f.email.trim() })).id);
-      const r = await api.createRequest({ ...about, phone: f.phone.trim() || undefined, ...(to ? { customer: to } : { name: f.name.trim(), email: f.email.trim() }) });
+      const r = await api.createRequest({ ...about, phone: f.phone.trim() || undefined, ...(to ? { customer: to, name: f.name.trim() || undefined } : { name: f.name.trim(), email: f.email.trim() }) });
       const act = lastAct() || undefined;
       end();
       if (r.state === "done") return void tell(t("Notiert. Damit ist es erledigt.", "Noted. That settles it."), { act });

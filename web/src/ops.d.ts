@@ -3387,6 +3387,7 @@ export interface operations {
                 "application/json": {
                     /** @description what they want, as told; a day such as Friday with its date */
                     text: string;
+                    /** @description who it was, as they gave it: also where the number or the address belongs to someone we know by another name */
                     name?: string;
                     email?: string;
                     phone?: string;

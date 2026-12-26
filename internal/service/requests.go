@@ -11,12 +11,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/eigen-hq/eigen-kit/desk"
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/table"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
@@ -350,7 +352,7 @@ func (s *Service) whole(ctx context.Context, id int64) (Whole, error) {
 // NewRequest is a request someone puts in.
 type NewRequest struct {
 	Text    string  `json:"text" jsonschema:"what they want, as told; a day such as Friday with its date"`
-	Name    string  `json:"name,omitempty"`
+	Name    string  `json:"name,omitempty" jsonschema:"who it was, as they gave it: also where the number or the address belongs to someone we know by another name"`
 	Email   string  `json:"email,omitempty"`
 	Phone   string  `json:"phone,omitempty"`
 	Company string  `json:"company,omitempty"`
@@ -376,11 +378,14 @@ func (s *Service) createRequest(ctx context.Context, in NewRequest) (Request, er
 	if err != nil && in.Email == "" && in.Phone == "" {
 		return Request{}, err
 	}
+	if in.Name = strings.TrimSpace(in.Name); noName.MatchString(in.Name) {
+		in.Name = "" // nobody is called "weiß nicht"
+	}
+	if another(in.Name, known.Name) && sameLine(string(in.Customer), known.Phone) { // someone else on that number (S-124)
+		known = Customer{Phone: known.Phone, Company: known.Company}
+	}
 	if known.ID == 0 { // new here, with what is known of them elsewhere
-		in.Name, in.Email, in.Phone, in.Company = orElse(strings.TrimSpace(in.Name), known.Name), orElse(in.Email, known.Email), orElse(in.Phone, known.Phone), orElse(in.Company, known.Company)
-		if noName.MatchString(in.Name) {
-			in.Name = "" // nobody is called "weiß nicht"
-		}
+		in.Name, in.Email, in.Phone, in.Company = orElse(in.Name, known.Name), orElse(in.Email, known.Email), orElse(in.Phone, known.Phone), orElse(in.Company, known.Company)
 	}
 	if in.Email != "" {
 		if in.Email = letter.Address(in.Email).Address; in.Email == "" {
@@ -393,7 +398,7 @@ func (s *Service) createRequest(ctx context.Context, in NewRequest) (Request, er
 	c := came{known: known.ID, who: mail.Who{Name: in.Name, Address: in.Email}, phone: in.Phone, company: in.Company, channel: in.Channel, subject: in.Subject, text: in.Text, at: now(), relayed: who.From(ctx).Via != who.Page,
 		urgent: max(0, min(2, in.Urgent)), owner: string(in.Owner), due: string(in.Due)}
 	if in.Channel == ByPhone {
-		owner, on, why, err := s.callBack(ctx, in.Text, orElse(known.Name, in.Name))
+		owner, on, why, err := s.callBack(ctx, in.Text, strings.TrimSpace(in.Name+" "+known.Name))
 		if err != nil {
 			return Request{}, err
 		}
@@ -441,23 +446,29 @@ type came struct {
 	settled          bool // they were told on the spot
 }
 
+// typed: anyone may have written it in anyone's name.
+func (c came) typed() bool { return c.channel == ByPage || c.form || c.doubtful }
+
 // person finds or makes the customer.
 func (s *Service) person(ctx context.Context, c came) (Customer, error) {
 	a := strings.ToLower(strings.TrimSpace(c.who.Address))
-	q, arg := `email=?`, a
-	if a == "" {
-		if q, arg = `email='' AND phone=?`, c.phone; c.phone == "" {
-			q, arg = `email='' AND phone='' AND name=?`, c.who.Name
-		}
-	}
 	var x Customer
 	var err error
-	if c.known != 0 {
+	switch {
+	case c.known != 0:
 		x, err = s.customer(ctx, c.known)
-	} else if x, err = store.One[Customer](ctx, s.DB, `SELECT * FROM customer WHERE `+q+` LIMIT 1`, arg); a+c.phone+c.who.Name == "" {
+	case a != "":
+		x, err = store.One[Customer](ctx, s.DB, `SELECT * FROM customer WHERE email=?`, a)
+	case c.phone != "":
+		if x, err = s.onLine(ctx, c.phone, c.who.Name); err == nil && x.Name == "" && c.who.Name != "" && c.typed() {
+			err = sql.ErrNoRows // it gets no name from the page, so the next one with another would land there, too
+		}
+	case c.who.Name != "":
+		x, err = store.One[Customer](ctx, s.DB, `SELECT * FROM customer WHERE email='' AND phone='' AND name=? LIMIT 1`, c.who.Name)
+	default:
 		err = sql.ErrNoRows // two who did not say their name are not one
 	}
-	if err == nil && (c.channel == ByPage || c.form || c.doubtful) {
+	if err == nil && c.typed() {
 		return x, nil // anyone types anyone's address: that is no reason to change what we know of them
 	}
 	if err == nil {
@@ -482,6 +493,63 @@ func (s *Service) person(ctx context.Context, c came) (Customer, error) {
 	}
 	return s.customer(ctx, id)
 }
+
+// onLine is whom we know by a phone number and nothing else. A family or an office shares one: whoever gives another
+// name is somebody else, and where two fit, or several are there and no name was given, it is nobody we know (S-124).
+func (s *Service) onLine(ctx context.Context, phone, name string) (Customer, error) {
+	l, err := store.All[Customer](ctx, s.DB, `SELECT * FROM customer WHERE email='' AND phone=? ORDER BY id`, phone)
+	if err != nil {
+		return Customer{}, err
+	}
+	if len(l) == 1 && (name == "" || l[0].Name == "") {
+		return l[0], nil
+	}
+	for _, fits := range []func(Customer) bool{
+		func(c Customer) bool { return name == "" && c.Name == "" },
+		func(c Customer) bool {
+			return name != "" && len(nameWords(c.Name)) == len(nameWords(name)) && !another(name, c.Name)
+		},
+		func(c Customer) bool { return name != "" && c.Name != "" && !another(name, c.Name) },
+	} {
+		if of := slices.DeleteFunc(slices.Clone(l), func(c Customer) bool { return !fits(c) }); len(of) == 1 {
+			return of[0], nil
+		}
+	}
+	return Customer{}, sql.ErrNoRows
+}
+
+// another says whether two names are two people's. Frau Weber may be Sabine Weber; Herr Weber is not Frau Weber.
+// Where one is missing, nobody can tell.
+func another(a, b string) bool {
+	x, y := nameWords(a), nameWords(b)
+	if len(x) == 0 || len(y) == 0 {
+		return false
+	}
+	if len(x) > len(y) {
+		x, y = y, x
+	}
+	if !within(x, y) {
+		return true
+	}
+	h, f := isHerr.MatchString(a), isFrau.MatchString(a)
+	return h && isFrau.MatchString(b) || f && isHerr.MatchString(b)
+}
+
+// nameWords are the words of a name, however people write them, without Herr, Frau and Dr.
+func nameWords(s string) []string {
+	ws := strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && r != '\'' && r != '’' })
+	for i := range ws {
+		ws[i] = table.Fold(ws[i])
+	}
+	return slices.DeleteFunc(ws, func(w string) bool {
+		return w == "" || polite[w] || w == "hr" || w == "fr" || w == "mr" || w == "ms" || w == "dr" || w == "prof"
+	})
+}
+
+var (
+	isHerr = regexp.MustCompile(`^\s*(?i:herrn?|hr|mr)\.?\s`)
+	isFrau = regexp.MustCompile(`^\s*(?i:frau|fr|mrs|ms|miss)\.?\s`)
+)
 
 // open keeps what a customer wrote, in the request it belongs to or a new one, and has the agent look.
 func (s *Service) open(ctx context.Context, c came) (Request, error) {
@@ -573,6 +641,8 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 		}
 		if !c.relayed && (c.channel == ByPage || c.channel == ByMail) { // as they name themselves: see asker and self
 			by = orElse(c.who.Name, c.who.Address)
+		} else if c.who.Name != "" { // whoever it was on the phone, the name they gave is not lost
+			by = c.who.Name
 		}
 		if c.cc == nil {
 			c.cc = []mail.Who{}

@@ -675,6 +675,13 @@ second look, knowing what its writer knew: does each sentence follow from a topi
 matters belong together, or that we repaired something before, holds only where somebody wrote it. The agent hears once what nobody said and
 takes it out; what it leaves in is marked, like a number that stands nowhere. An answer from which it took something out does not leave by
 itself: somebody looks at it, and reads what it was. This costs one more look of the model at each draft.
+A greeting is no claim: to greet somebody by the name they gave, or by the one we have for them, is never marked. By another's name it is.
+
+**S-124 A number is not a person.** A family or an office shares one. Whoever calls from a number we know under another name is somebody else and
+gets a record of their own; Frau Weber may be Sabine Weber, but Herr Weber is not Frau Weber. Where two on it could be meant, or nobody gave a
+name, it is neither: better a record too many than one person's words in another's. A mail address stays one person's: a call noted with it goes
+to them, the form says whose it is, and the name that was given stands beside the call. Who is deleted takes nobody along who only shares their
+number, and everything a colleague had given to them, under whatever name it came.
 
 ## What people see
 

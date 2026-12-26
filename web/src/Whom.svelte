@@ -38,7 +38,8 @@
   $effect(() => {
     if (!here && them) to = them;
   });
-  const pick = (c: Known) => ((to = c), (here = false), setTimeout(() => change?.focus()));
+  // What they typed was to find them, no name of its own.
+  const pick = (c: Known) => ((to = c), (whom = ""), (here = false), setTimeout(() => change?.focus()));
   const other = () => ((not = to!.name), (whom ||= to!.name), (to = undefined), setTimeout(() => search?.select()));
   const about = (c: Known) => [c.name && (c.email || c.phone), c.company].filter(Boolean).join(", ");
   // Enter takes the first one that fits. Tab goes on to the next field and takes nobody; the arrows lead to those who fit.

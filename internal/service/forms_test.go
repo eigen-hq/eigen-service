@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"testing"
@@ -30,12 +31,16 @@ func TestASentenceFillsTheForm(t *testing.T) {
 		{"name": "Anna Meier", "email": "anna@kunde.example"}, {"name": "Jens Meier", "email": "jens@kunde.example"},
 	} {
 		c["at"] = store.Now()
-		id, err := l.s.DB.Insert(ctx, "customer", c)
-		l.ok(err)
-		// Somebody nobody has a request from is forgotten by itself (forgetOld).
-		_, err = l.s.DB.Insert(ctx, "request", store.Set{"customer": id, "channel": ByMail, "state": Done, "token": secret(), "at": store.Now(), "last_at": store.Now()})
-		l.ok(err)
-		ids[c["name"].(string)] = id
+		// Both at once: somebody nobody has a request from is forgotten by itself (forgetOld).
+		l.ok(l.s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+			id, err := l.s.DB.Insert(ctx, "customer", c)
+			if err != nil {
+				return err
+			}
+			ids[c["name"].(string)] = id
+			_, err = l.s.DB.Insert(ctx, "request", store.Set{"customer": id, "channel": ByMail, "state": Done, "token": secret(), "at": store.Now(), "last_at": store.Now()})
+			return err
+		}))
 	}
 	type want map[string]any
 	read := func(name, text string, w want, deep bool) {

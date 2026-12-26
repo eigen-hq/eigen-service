@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/attack"
+	"github.com/eigen-hq/eigen-kit/form"
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
@@ -237,5 +239,123 @@ func TestANumberNobodyNamedIsShown(t *testing.T) {
 	}
 	if n := l.one(`SELECT count(*) FROM request`); n != 2 {
 		t.Errorf("%d requests, want 2", n)
+	}
+}
+
+// S-124: a number may be a family's or an office's. Whoever calls from it under another name is somebody else, and the
+// name they gave is never lost.
+func TestAnotherNameOnAKnownNumber(t *testing.T) {
+	l := newLab(t)
+	const line = "0171 5551234"
+	call := func(in map[string]any) (r Request) {
+		t.Helper()
+		in["read"] = true
+		l.ada.Must("createRequest", in, &r)
+		return r
+	}
+	weber := call(map[string]any{"text": "Ihre Bremse quietscht.", "name": "Frau Weber", "phone": line})
+	bremer := call(map[string]any{"text": "Sein Licht flackert.", "name": "Herr Bremer", "phone": line})
+	if bremer.Name != "Herr Bremer" || bremer.Phone != line || bremer.Customer == weber.Customer {
+		t.Fatalf("%+v is not %+v", bremer, weber)
+	}
+	for name, is := range map[string]Request{"Sabine Weber": weber, "Bremer": bremer} {
+		if r := call(map[string]any{"text": "Fragt, wie weit wir sind.", "name": name, "phone": line}); r.Customer != is.Customer {
+			t.Errorf("%s is %+v", name, r)
+		}
+	}
+	// Herr Weber is not Frau Weber, and whoever says no name could be either of them.
+	for _, name := range []string{"Herr Weber", "weiß nicht"} {
+		if r := call(map[string]any{"text": "Fragt nach einem Helm.", "name": name, "phone": line}); r.Customer == weber.Customer || r.Customer == bremer.Customer {
+			t.Errorf("%s is %+v", name, r)
+		}
+	}
+	// Somebody fetches it for her: the number is hers, the call is his.
+	// The form sees it the same way, whether a rule or a model reads the name.
+	read := func(words string, deep bool) map[string]form.Value {
+		t.Helper()
+		var got form.Read
+		l.ada.Must("readForm", map[string]any{"form": "call", "words": words, "deep": deep}, &got)
+		return got.Fields
+	}
+	// Somebody fetches it for her: the number is hers, the call is his.
+	if f := read("Herr Dorn, "+line+", holt das Rad von Sabine Weber ab", false); f["name"].Value != "Herr Dorn" || f["to"].Value != nil {
+		t.Errorf("%+v", f)
+	}
+	l.brain = func(_ string, q attack.Question) attack.Answer {
+		return attack.Answer{Args: map[string]any{"fields": []map[string]string{{"field": "name", "value": "Herr Lang", "quote": "herr lang"}}}}
+	}
+	for words, name := range map[string]string{"Frau Kunz, " + line + ", ihr Rad eiert": "Frau Kunz", "hier war herr lang, " + line: "Herr Lang"} {
+		if f := read(words, true); f["name"].Value != name || f["to"].Value != nil {
+			t.Errorf("%q: %+v", words, f)
+		}
+	}
+	// An address is one person's here. Whose stands there as assumed, and the name they gave stays with the call.
+	var mia Request
+	l.ada.Must("createRequest", map[string]any{"text": "Ihr Rad eiert.", "name": "Mia Sommer", "email": "sommer@kunde.example", "phone": "0171 5559999", "read": true}, &mia)
+	if f := read("Herr Winter, sommer@kunde.example, sein Rad eiert", false); f["name"].Value != "Herr Winter" || !strings.Contains(f["to"].Why, "Mia Sommer") {
+		t.Errorf("%+v", f)
+	}
+	r := call(map[string]any{"text": "Sein Rad eiert.", "name": "Herr Winter", "customer": mia.Customer})
+	var x Whole
+	l.ada.Must("getRequest", map[string]any{"request": r.ID}, &x)
+	if r.Customer != mia.Customer || x.Messages[0].ByName != "Herr Winter" || !strings.Contains(l.s.talkOf(x.Messages, false), "as Herr Winter") {
+		t.Errorf("%+v %+v", r, x.Messages)
+	}
+	// Who is deleted takes nobody along who only shares the number.
+	ids, p := map[string]int64{}, app.Somebody{}
+	l.ok(l.s.DB.Do(l.rule(), func(ctx context.Context, _ *store.Tx) (err error) { // at once: forgetOld takes who has no request
+		for _, name := range []string{"Herr Bremer", "Sabine Weber"} {
+			if ids[name], err = l.s.DB.Insert(ctx, "customer", store.Set{"name": name, "phone": line, "at": store.Now()}); err != nil {
+				return err
+			}
+		}
+		p, err = l.s.somebody(ctx, customerRef(weber.Customer))
+		return err
+	}))
+	if has := p.Parts[0].Rows["customer"]; slices.Contains(has, ids["Herr Bremer"]) || !slices.Contains(has, ids["Sabine Weber"]) {
+		t.Errorf("%v of %v", has, ids)
+	}
+	// Two on one line fit: it is neither, and what is said there is in nobody's record.
+	const office = "0171 5557777"
+	first := call(map[string]any{"text": "Ihr Rad eiert.", "name": "Sabine Weber", "phone": office})
+	second := call(map[string]any{"text": "Ihr Rad eiert auch.", "name": "Anna Weber", "phone": office})
+	if r := call(map[string]any{"text": "Etwas Vertrauliches.", "name": "Frau Weber", "phone": office}); r.Customer == first.Customer || r.Customer == second.Customer {
+		t.Errorf("Frau Weber is %+v", r)
+	}
+	if r := call(map[string]any{"text": "Noch etwas.", "name": "Anna Weber", "phone": office}); r.Customer != second.Customer {
+		t.Errorf("Anna Weber is %+v", r)
+	}
+	// Whoever said no name there does not become the next one who says theirs; alone on a line they do.
+	nameless := call(map[string]any{"text": "Fragt nach einem Schloss.", "phone": office})
+	if r := call(map[string]any{"text": "Will ein Rad.", "name": "Herr Lang", "phone": office}); r.Customer == nameless.Customer {
+		t.Errorf("Herr Lang is %+v", r)
+	}
+	alone := call(map[string]any{"text": "Fragt nach einem Schloss.", "phone": "0171 5558888"})
+	if r := call(map[string]any{"text": "Will ein Rad.", "name": "Hr. Lang", "phone": "0171 5558888"}); r.Customer != alone.Customer || r.Name != "Hr. Lang" {
+		t.Errorf("Hr. Lang is %+v", r)
+	}
+	if r := call(map[string]any{"text": "Will ein Rad.", "name": "Frau Lang", "phone": "0171 5558888"}); r.Customer == alone.Customer {
+		t.Errorf("Frau Lang is %+v", r)
+	}
+	// The page gives nobody we know a name, so two who type theirs do not end up as one without.
+	call(map[string]any{"text": "Fragt nach einem Schloss.", "phone": "0171 5554444"})
+	typed := map[string]int64{}
+	for _, name := range []string{"Herr Zander", "Frau Quandt"} {
+		r, err := l.s.open(l.rule(), came{who: mail.Who{Name: name}, phone: "0171 5554444", channel: ByPage, text: "Wie lange dauert es?", at: time.Now()})
+		if l.ok(err); r.Name != name {
+			t.Errorf("%s is %+v", name, r)
+		}
+		typed[name] = r.Customer
+	}
+	if typed["Herr Zander"] == typed["Frau Quandt"] {
+		t.Errorf("%v", typed)
+	}
+	// Whose request a colleague gave to somebody is them, by any name: that goes along.
+	vogt := call(map[string]any{"text": "Ihr Rad eiert.", "name": "Frau Vogt", "phone": "0171 5556666"})
+	lena := call(map[string]any{"text": "Ihr Rad eiert.", "name": "Lena", "email": "lena@kunde.example", "phone": "0171 5556666"})
+	l.ada.Must("changeAddress", map[string]any{"customer": vogt.Customer, "email": "lena@kunde.example"}, nil)
+	p, err := l.s.somebody(l.rule(), customerRef(lena.Customer))
+	if l.ok(err); !slices.Contains(p.Parts[0].Rows["customer"], vogt.Customer) {
+		t.Errorf("%v is without Frau Vogt", p.Parts[0].Rows["customer"])
 	}
 }

@@ -88,10 +88,22 @@ func (s *Service) somebody(ctx context.Context, at string) (app.Somebody, error)
 	if err != nil {
 		return app.Somebody{}, err
 	}
-	// What stayed of them when they got another address: no request leads there any more.
-	left, err := store.All[int64](ctx, s.DB, `SELECT id FROM customer c WHERE id<>? AND NOT EXISTS (SELECT 1 FROM request r WHERE r.customer=c.id) AND (name<>'' AND name=? OR phone<>'' AND phone=?)`, c.ID, c.Name, c.Phone)
+	// What stayed of them when they got another address: no request leads there any more. Whose requests went to them
+	// is them by any name; who only shares their number is not.
+	old, err := store.All[struct {
+		ID   int64  `db:"id"`
+		Name string `db:"name"`
+		Went bool   `db:"went"`
+	}](ctx, s.DB, `SELECT id, name, EXISTS (SELECT 1 FROM kit_change k JOIN request r ON r.id=k.rid WHERE k.tbl='request' AND r.customer=?1 AND json_extract(k.before,'$.customer')=c.id) went
+		FROM customer c WHERE id<>?1 AND NOT EXISTS (SELECT 1 FROM request r WHERE r.customer=c.id) AND (name<>'' AND name=?2 OR phone<>'' AND phone=?3)`, c.ID, c.Name, c.Phone)
 	if err != nil {
 		return app.Somebody{}, err
+	}
+	var left []int64
+	for _, x := range old {
+		if x.Went || !another(x.Name, c.Name) {
+			left = append(left, x.ID)
+		}
 	}
 	g, err := s.hangs(ctx, rs, append([]int64{c.ID}, left...))
 	if err != nil {

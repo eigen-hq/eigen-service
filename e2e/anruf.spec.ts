@@ -134,6 +134,27 @@ test("T40 one's own words: the slips go, the agent changes the rest, and the tex
   await expect(card).toContainText("das geht vieleicht.");
 });
 
+test("T63 a known number under another name is somebody else, and the name they gave stands by the call", async ({ page }) => {
+  let sheet = await note(page);
+  await words(sheet).fill("Frau Quandt, 0171 5550063, ihr Rad eiert.");
+  await sheet.getByRole("button", { name: "Notieren", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Frau Quandt", exact: true })).toBeVisible();
+  // The same number and the same name: it stands there as known.
+  sheet = await note(page);
+  await words(sheet).fill("Mia Quandt, 0171 5550063, fragt, ob es fertig ist.");
+  await expect(sheet.getByRole("group", { name: /^Name/ })).toContainText("Frau Quandt");
+  await words(sheet).fill("Herr Zander, 0171 5550063, sein Licht flackert.");
+  await expect(sheet.getByRole("combobox", { name: "Name" })).toHaveValue("Herr Zander");
+  await sheet.getByRole("button", { name: "Notieren", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Herr Zander", exact: true })).toBeVisible();
+  // An address is one person's: it says whose, and the call says who it was.
+  sheet = await note(page);
+  await words(sheet).fill("Herr Sturm, sabine.krueger@mail.example, sein Reifen ist platt.");
+  await expect(sheet).toContainText("die Mailadresse gehört zu Sabine Krüger");
+  await sheet.getByRole("button", { name: "Notieren", exact: true }).click();
+  await expect(page.getByText("Herr Sturm am Telefon, notiert von Jana Lindner")).toBeVisible();
+});
+
 test("T41 the phone rings again: a second call beside the first, without a name, and two about one order become one", async ({ page }) => {
   let sheet = await note(page);
   await words(sheet).fill("Sucht einen Helm in Größe L");
