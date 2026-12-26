@@ -428,6 +428,7 @@ func TestTheirData(t *testing.T) {
 	do[House](w, "forgetAfter", map[string]any{"months": 6})
 	w.ok(w.s.forgetOld(w.s.rule(w.ctx)))
 	w.only()
+	w.idle() // what still runs would touch it again
 	old := store.Time(time.Now().AddDate(0, -7, 0))
 	w.ok(w.s.DB.Update(w.ctx, "request", x.Request.ID, store.Set{"done_at": old, "last_at": old}))
 	if a, b := do[Old](w, "countOld", map[string]any{"months": 6}), do[Old](w, "countOld", map[string]any{"months": 12}); a.Requests != 1 || b.Requests != 0 {
