@@ -67,7 +67,6 @@ const words: Tongue = {
   "Mail address or phone number": "E-posta veya telefon numarası",
   "Name (optional)": "Ad (isteğe bağlı)",
   "New answer": "Yeni yanıt",
-  "Next": "Devam",
   "No mail arrives at {}, our answer would be lost.": "{} adresine e-posta ulaşmıyor, yanıtımız kaybolur.",
   "No, leave it": "Hayır, böyle kalsın",
   "Nobody can ask here right now.": "Şu anda buradan soru sorulamıyor.",

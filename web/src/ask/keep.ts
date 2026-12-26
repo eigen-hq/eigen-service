@@ -17,7 +17,7 @@ function at<T>(where: () => Storage, name: string, value?: T | null): T | undefi
 /** Who shall answer: "" is whoever can first. */
 export type Way = "" | "person" | "call";
 /** What is typed and not sent yet: files are there by the key the server gave them. */
-export type Draft = { text?: string; name?: string; email?: string; way?: Way; step?: number; files?: { name: string; key: string }[]; at?: number };
+export type Draft = { text?: string; name?: string; email?: string; way?: Way; files?: { name: string; key: string }[]; at?: number };
 export const draft = {
   get(of: string): Draft {
     const d = at<Draft>(() => sessionStorage, "ask-draft-" + of) ?? {};

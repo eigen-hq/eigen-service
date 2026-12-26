@@ -67,7 +67,6 @@ const words: Tongue = {
   "Mail address or phone number": "Mailadres of telefoonnummer",
   "Name (optional)": "Naam (niet verplicht)",
   "New answer": "Nieuw antwoord",
-  "Next": "Verder",
   "No mail arrives at {}, our answer would be lost.": "Bij {} komt geen mail aan, ons antwoord zou verloren gaan.",
   "No, leave it": "Nee, zo laten",
   "Nobody can ask here right now.": "Hier kan nu niemand iets vragen.",

@@ -13,12 +13,11 @@ const as = (page: Page, now: (a: Asked) => object) =>
   });
 const staff = async (page: Page, op: string, data: object) => expect((await page.request.post("/api/" + op, { data })).ok()).toBeTruthy();
 const number = async (page: Page) => Number(/Anfrage (\d+)/.exec(await page.locator("p.foot").innerText())![1]);
-const send = (page: Page) => page.getByRole("button", { name: "Abschicken", exact: true }).click();
+const send = (page: Page) => page.getByRole("button", { name: /^(Abschicken|Trotzdem fragen)$/ }).click();
 const ask = async (page: Page, text: string, to: string, way?: string) => {
   await page.goto("/ask");
   await page.getByRole("textbox").first().fill(text);
   if (way) await page.getByRole("button", { name: way }).click();
-  await page.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
   await page.locator("input[type=email], input[type=tel]").first().fill(to);
   await send(page);
   await expect(page).toHaveURL(/\/ask\/.{20,}/);
@@ -82,7 +81,6 @@ test("C16 a call is on the page when there was one", async ({ page }) => {
   await page.goto("/ask");
   await page.getByRole("textbox").first().fill("Wann ist mein Rad fertig?");
   await page.getByRole("button", { name: "Lieber ein Anruf" }).click();
-  await page.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
   await page.locator("input[type=tel]").fill("0171 2233");
   await send(page);
   await expect(page.getByText("Da fehlen wohl Ziffern: 0171 2233.").first()).toBeVisible();
@@ -132,7 +130,6 @@ test("C18 a long letter has arrived at a glance, and large letters push nothing 
   await page.goto("/ask");
   await page.getByRole("textbox").first().fill("Sehr geehrte Damen und Herren,\n\n" + "ich wende mich heute an Sie, weil mir der Sattel zu hoch steht und ich ihn nicht verstellen kann. ".repeat(12) + "\n\nMit freundlichen Grüßen\nErnst Wolter");
   await page.getByRole("button", { name: "Lieber ein Mensch" }).click();
-  await page.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
   await send(page); // the address is missing: that stands under its field, not under the name
   const mail = page.getByLabel("E-Mail oder Telefonnummer");
   await expect(mail).toHaveAccessibleDescription(/fehlt noch/);
@@ -165,7 +162,6 @@ test("C13 whoever reads Polish asks in Polish, and what we say about it is in Po
   await expect(page.locator("html")).toHaveAttribute("lang", "pl");
   await page.getByRole("textbox", { name: "Pytanie" }).fill("Czy naprawiacie też rowery elektryczne innych marek?");
   await page.getByRole("button", { name: "Wolę telefon" }).click();
-  await page.getByRole("button", { name: /Mimo to zapytaj|Dalej/ }).click();
   await page.getByRole("textbox", { name: "Numer telefonu" }).fill("0171 22");
   await page.getByRole("button", { name: "Wyślij" }).click();
   await expect(page.getByRole("alert")).toContainText("Chyba brakuje cyfr: 0171 22.");

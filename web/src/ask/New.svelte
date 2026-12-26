@@ -1,12 +1,12 @@
 <script lang="ts">
-  // One field. While one types, what fits is there already; if it is not
-  // enough, the question goes off with a mail address and whatever photo helps.
+  // One field. While one types, what fits is there already, and below it where
+  // the answer goes: the question leaves with one press.
   import type { Fault as Wrong } from "@cell/app/api";
   import Fault from "@cell/app/Fault.svelte";
   import { num, t } from "./words.ts";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import Answers from "./Answers.svelte";
   import Clip from "./Clip.svelte";
   import DoubtOf from "./Doubt.svelte";
@@ -18,13 +18,13 @@
 
   let { house, asked, mine, before = "", open = true, headline = $bindable(""), back }: { house: House; asked: (token: string) => void; /** What was asked on this device. */ mine: Own[]; /** The question they come from, which may be none of these. */ before?: string; /** Someone can see it: the corner of a website may be shut. */ open?: boolean; headline?: string; back: (token: string) => void } = $props();
   // What stood here before a reload, or before they went to look at another page.
-  const had = draft.get("new"), again = !!had.text && had.step === 2 && (inside || history.state?.step === 2);
-  let text = $state(had.text ?? ""), name = $state(had.name ?? ""), email = $state(had.email ?? ""), way = $state<Way>(had.way ?? ""), trap = $state(""), step = $state(again ? 2 : 1), busy = $state(false), over = $state(false);
+  const had = draft.get("new");
+  let text = $state(had.text ?? ""), name = $state(had.name ?? ""), email = $state(had.email ?? ""), way = $state<Way>(had.way ?? ""), trap = $state(""), busy = $state(false), over = $state(false);
   let fault = $state.raw<Wrong>(), found = $state.raw<Shown[]>([]), glad = $state(false), pressed = $state(false), change = $state(false);
   let was = ""; // what stood there when an answer was enough
   let mailField = $state<HTMLInputElement>(), area = $state<HTMLTextAreaElement>();
   const files = new Files(had.files), MOST = 20000; // as the server takes it
-  $effect(() => draft.put("new", { text, name, email, way, step, files: files.list.filter((x) => x.key).map(({ name, key }) => ({ name, key })) }));
+  $effect(() => draft.put("new", { text, name, email, way, files: files.list.filter((x) => x.key).map(({ name, key }) => ({ name, key })) }));
 
   // What fits comes a moment after one stops typing, and it stays while the next search runs.
   $effect(() => {
@@ -81,39 +81,31 @@
   /** Where an earlier answer went, this one can go, too: they see where, and change it. */
   const like = $derived(change || email ? undefined : priors.find((x) => !x.asked.lost && !x.asked.byMail && (way === "call" ? x.asked.phone : x.asked.mail || (way && x.asked.phone))));
 
-  // The address is a step of its own: a phone's back button leads to the question first, not out of here.
   $effect(() => {
-    say({ ask: "deep", on: step === 2 || glad });
+    say({ ask: "deep", on: glad });
     return () => say({ ask: "deep", on: false });
   });
-  async function on2() {
-    step = 2;
-    pressed = false;
-    if (!inside) history.pushState({ step: 2 }, "");
-    await tick();
-    mailField?.focus();
-  }
-  function back1() {
-    if (inside) step = 1;
-    else history.back(); // went goes on
-  }
-  function went() {
-    if (inside) return;
-    if (glad && !history.state?.glad) return ungladden();
-    const to = history.state?.step === 2 && text.trim() ? 2 : 1;
-    if (to === step) return;
-    step = to;
-    pressed = false;
-    void tick().then(() => (to === 1 ? area : mailField)?.focus());
-  }
-  const told = (e: MessageEvent) => inside && e.source === parent && e.data?.ask === "back" && (glad ? ungladden() : ((step = 1), void tick().then(() => area?.focus())));
+  const went = () => void (!inside && glad && !history.state?.glad && ungladden());
+  const told = (e: MessageEvent) => inside && glad && e.source === parent && e.data?.ask === "back" && ungladden();
 
-  const go = (x: Way) => ((way = x), (step === 2 ? mailField : area)?.focus());
+  /** Where the answer goes is asked beside the question, once there is one; not at all where it is known. */
+  const wants = $derived(!like && !!(text.trim() || files.list.length || email || name || way || change));
+  // Who writes the address into the question need not write it once more.
+  let read = "";
+  $effect(() => {
+    const at = text.match(way === "call" ? /(?:\+|\b0)[\d (/).-]{6,20}\d/ : /[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.\p{L}{2,}/u)?.[0] ?? "";
+    untrack(() => {
+      if (at !== read && email === read) email = at;
+      read = at;
+    });
+  });
+
+  const go = (x: Way) => ((way = x), void tick().then(() => (text.trim() ? (mailField ?? area) : area)?.focus()));
 
   const to = $derived(email.trim());
   const isMail = $derived(/^[^\s@]+@[^\s@]+$/.test(to)), isTel = $derived(/^\+?[\d (/).-]{5,24}$/.test(to));
   /** What is still missing once they pressed the button: said in words, instead of a button that does nothing. */
-  const lack = $derived(!pressed ? "" : !text.trim() ? "text" : step === 1 ? "" : !to ? "to" : isMail || (way && isTel) ? "" : isTel ? "tel" : "odd");
+  const lack = $derived(!pressed ? "" : !text.trim() ? "text" : like ? "" : !to ? "to" : isMail || (way && isTel) ? "" : isTel ? "tel" : "odd");
   let doubt = $state.raw<Doubt & { at: string }>();
   let sureOf = ""; // the address they said is right
   let without = $state(false); // a file would stay behind: that is asked, not done silently
@@ -121,7 +113,6 @@
     if (busy) return;
     pressed = true;
     if (lack || text.length > MOST) return void (lack === "text" ? area : mailField)?.focus();
-    if (step === 1 && !like) return void on2();
     if (doubt?.at === email) return;
     busy = true;
     if (fault?.code !== "away") fault = undefined;
@@ -129,7 +120,7 @@
       // What leaves is what stands here at that moment, with every file that was still on its way.
       await files.settled();
       if ((without = files.bad.length > 0)) return void (fault = undefined);
-      const from = step === 1 ? like?.token : undefined;
+      const from = like?.token;
       const r = await get<{ token?: string } & Doubt>("new", once({ text, name, email, trap, sure: sureOf === email, person: !!way, like: from, files: files.keys }, JSON.stringify([text, name, email, way, from]))).catch(patient);
       fault = undefined;
       if (!r.token) return void (doubt = { at: email, ...r });
@@ -141,7 +132,7 @@
       trap = "";
       if (fault.code === "file-gone") files.clear();
       if (fault.code === "short-number") void tick().then(() => mailField?.select());
-      if (step === 1 && fault.status === 400) change = true; // that address works no more: they type one
+      if (like && fault.status === 400) change = true; // that address works no more: they type one
     } finally {
       busy = false;
     }
@@ -187,14 +178,14 @@
     {#if lack === "text"}<p class="lack pad" id="lack" role="alert">{files.list.length ? t("Ein Satz dazu fehlt noch: Worum geht es?", "One sentence is still missing: what is it about?") : t("Worum geht es? Ein Satz genügt.", "What is it about? One sentence is enough.")}</p>{/if}
     {#if files.list.length || files.over}<div class="pad"><Clip {files} list /></div>{/if}
     <div aria-live="polite">
-      {#if found.length && step === 1}
+      {#if found.length}
         <div class="found">
           <p class="small t2">{t("Vielleicht ist das schon die Antwort:", "Perhaps this is the answer already:")}</p>
           <Answers list={found} speaks={house.speaks} first {enough} />
         </div>
       {/if}
     </div>
-    {#if step === 2}
+    {#if wants}
       <div class="two">
         <div>
           <label><span>{way === "call" ? t("Telefonnummer", "Phone number") : way ? t("E-Mail oder Telefonnummer", "Email or phone number") : t("E-Mail für die Antwort", "Email for the answer")}</span><input type={way === "call" ? "tel" : "email"} required aria-invalid={!!lack && lack !== "text"} aria-describedby={lack && lack !== "text" ? "lack" : undefined} inputmode={way === "person" ? "text" : undefined} autocomplete={way === "call" ? "tel" : "email"} bind:value={email} bind:this={mailField} /></label>
@@ -211,7 +202,7 @@
       </div>
       <input class="trap" tabindex="-1" autocomplete="off" aria-hidden="true" bind:value={trap} name="leave-empty" />
     {:else if like && text.trim()}
-      <p class="small pad">{like.asked.phone ? t(`Wir rufen an: ${like.asked.phone}.`, `We will call: ${like.asked.phone}.`) : t(`Die Antwort kommt an ${like.asked.mail}.`, `The answer comes to ${like.asked.mail}.`)} <button type="button" class="lk" onclick={() => ((change = true), void on2())}>{t("Ändern", "Change")}</button></p>
+      <p class="small pad">{like.asked.phone ? t(`Wir rufen an: ${like.asked.phone}.`, `We will call: ${like.asked.phone}.`) : t(`Die Antwort kommt an ${like.asked.mail}.`, `The answer comes to ${like.asked.mail}.`)} <button type="button" class="lk" onclick={() => ((change = true), void tick().then(() => mailField?.focus()))}>{t("Ändern", "Change")}</button></p>
     {/if}
     {#if doubt && doubt.at === email}<DoubtOf {doubt} {email} {busy} swap={(a) => ((email = a), (doubt = undefined), void ask())} keep={() => ((sureOf = email), (doubt = undefined), void ask())} edit={() => ((doubt = undefined), mailField?.focus(), mailField?.select())} />{/if}
     {#if without && files.bad.length}<Without {files} go={() => ((without = false), void ask())} />{/if}
@@ -220,7 +211,7 @@
     <div class="foot" hidden={doubt?.at === email}><!-- the doubt has its own ways on -->
       <Clip {files} />
       <p class="small mute">{way ? person : t("Zuerst antwortet unser Computer (KI). Weiß er es nicht, antwortet ein Mensch.", "Our computer (AI) answers first. If it is unsure, a person takes over.")}</p>
-      <button class="b p l" disabled={busy}>{busy ? (files.busy ? t(`Lädt hoch, ${files.part} %`, `Uploading, ${files.part} %`) : t("Wird gesendet", "Sending")) : found.length && step === 1 ? t("Trotzdem fragen", "Ask anyway") : step === 2 || like ? t("Abschicken", "Send") : t("Weiter", "Next")}{#if !busy}<Icon name="arrow" size={14} />{/if}</button>
+      <button class="b p l" disabled={busy}>{busy ? (files.busy ? t(`Lädt hoch, ${files.part} %`, `Uploading, ${files.part} %`) : t("Wird gesendet", "Sending")) : found.length ? t("Trotzdem fragen", "Ask anyway") : t("Abschicken", "Send")}{#if !busy}<Icon name="arrow" size={14} />{/if}</button>
     </div>
   </form>
   <div class="ways small">
@@ -230,7 +221,7 @@
     {#if house.phone}<a class="lk" href="tel:{house.phone.replace(/[^\d+]/g, "")}"><Icon name="phone" size={16} />{ring(house)}: {house.phone.replace(/ /g, "\u00a0")}</a>{/if}
   </div>
   {#if later.length}<Notices list={later} />{/if}
-  {#if house.often?.length && !text.trim() && step === 1}
+  {#if house.often?.length && !text.trim()}
     <section class="often">
       <h2>{t("Oft gefragt", "Common questions")}</h2>
       <Answers list={house.often} speaks={house.speaks} {enough} />
@@ -354,6 +345,17 @@
   .two > div:has(input:focus-visible) {
     border-radius: 6px;
     box-shadow: inset 0 0 0 2px var(--focus);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .two {
+      animation: come var(--d2) var(--ease);
+    }
+    @keyframes come {
+      from {
+        opacity: 0;
+        translate: 0 -6px;
+      }
+    }
   }
   .two label > span {
     display: block;

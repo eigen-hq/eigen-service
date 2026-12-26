@@ -36,17 +36,16 @@
     scrollTo(0, 0);
     void tick().then(() => document.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true })); // what stands there now is said
   };
-  const show = (x: string, back = false) => {
+  const show = (x: string) => {
     before = x ? "" : token;
     if (inside) view.put(x, before);
-    else if (x && !back) history.replaceState(null, "", "/ask/" + x);
     else history.pushState(null, "", x ? "/ask/" + x : "/ask");
     turn(x);
   };
   const asked = (x: string) => (own.put(x), show(x));
   const went = () => {
     const x = location.pathname.split("/")[2] ?? "";
-    if (inside || x === token) return; // the step before is New's to go to
+    if (inside || x === token) return; // what New put there is New's to go back to
     before = x ? "" : token || before;
     turn(x);
   };
@@ -67,7 +66,7 @@
   {:else if house && !house.open}
     <h1>{t("Hier kann man gerade nicht fragen.", "Nobody can ask here right now.")}</h1>
     <p class="lead">{t("Per Mail sind wir erreichbar", "You can reach us by mail")}{#if house.mail}: <a href="mailto:{house.mail}">{house.mail}</a>{:else}.{/if}</p>
-  {:else if house}<New {house} {asked} {mine} {before} {open} bind:headline back={(x) => show(x, true)} />
+  {:else if house}<New {house} {asked} {mine} {before} {open} bind:headline back={show} />
   {:else if fault}<section class="card" data-seen><Fault {fault}><button class="b p" onclick={() => location.reload()}>{t("Noch einmal", "Try again")}</button></Fault></section>{/if}
   {#if house}<Legal {house} forget={() => (own.drop(), view.put(token), (before = ""), (mine = []))} />{/if}
 </main>

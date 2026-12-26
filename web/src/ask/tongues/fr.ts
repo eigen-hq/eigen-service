@@ -66,7 +66,6 @@ export default {
   "Mail address or phone number": "Adresse e-mail ou numéro de téléphone",
   "Name (optional)": "Nom (facultatif)",
   "New answer": "Nouvelle réponse",
-  "Next": "Continuer",
   "No mail arrives at {}, our answer would be lost.": "Aucun e-mail n'arrive chez {}, notre réponse serait perdue.",
   "No, leave it": "Non, la garder ainsi",
   "Nobody can ask here right now.": "Il n'est pas possible de poser une question ici pour le moment.",

@@ -67,7 +67,6 @@ const words: Tongue = {
   "Mail address or phone number": "Adres e-mail lub numer telefonu",
   "Name (optional)": "Imię i nazwisko (opcjonalnie)",
   "New answer": "Nowa odpowiedź",
-  "Next": "Dalej",
   "No mail arrives at {}, our answer would be lost.": "Na {} nie dochodzą żadne e-maile, nasza odpowiedź by zginęła.",
   "No, leave it": "Nie, zostaw tak",
   "Nobody can ask here right now.": "Teraz nie można tu zadać pytania.",
