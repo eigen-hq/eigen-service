@@ -79,6 +79,55 @@ func TestAFrequentQuestionEnds(t *testing.T) {
 	}
 }
 
+// Lea has just answered by hand, and the next one asks the same before the agent has learned it: they wait that moment and
+// get an answer, and Lea is not asked what she has just written. Where it burns, nobody waits.
+func TestTheNextOneAsksAtOnce(t *testing.T) {
+	w := start(t)
+	const tell = "Das Musterhaus ist jeden Samstag von 10 bis 14 Uhr offen."
+	var urgent, asked int
+	var learned, voice string
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", Sorted{Request: true, Gist: "Will das Musterhaus ansehen", Lang: "de", Urgent: urgent}, ""
+		case "learn":
+			learned = q.text
+			return "answer", kept{Keep: true, What: "Samstags von 10 bis 14 Uhr", Tell: tell, Title: "Musterhaus", Covers: "Wann man es ansehen kann"}, ""
+		}
+		if voice = q.system; strings.Contains(q.text, tell) {
+			return "write", writeIn{Text: "Guten Tag,\n\n" + tell}, ""
+		}
+		asked++
+		return "ask", askIn{Question: "Wann ist das Musterhaus offen?"}, ""
+	}
+	const what = "Wann ist das Musterhaus offen?"
+	m := do[Sent](w, "sendAnswer", Answer{Request: w.came("a@kunde.example", "Musterhaus", what), Text: "Guten Tag,\n\nsamstags von 10 bis 14 Uhr."}).Message
+	id := w.came("b@kunde.example", "Musterhaus", what)
+	if r, err := w.s.request(w.ctx, id); err != nil || r.State != Working || asked != 1 {
+		t.Fatalf("%v %s, asked %d times", err, r.State, asked)
+	}
+	urgent = 2
+	if w.came("c@kunde.example", "Musterhaus", what+" Wir stehen davor."); asked != 2 {
+		t.Fatalf("it burns, and they waited: asked %d times", asked)
+	}
+	w.learned(m)
+	_, _, err := w.s.DB.Exec(w.ctx, `DELETE FROM kit_job WHERE kind='learn'`)
+	w.ok(err)
+	_, _, err = w.s.DB.Exec(w.ctx, `UPDATE kit_job SET run_at=? WHERE kind='work' AND state='waiting'`, store.Now())
+	w.ok(err)
+	w.idle()
+	if l := w.cards("sendAnswer"); asked != 2 || !slices.ContainsFunc(l, func(p desk.Proposal) bool { return p.Ref == ref(id) && strings.Contains(string(p.Input), tell) }) {
+		t.Fatalf("asked %d times, %+v", asked, l)
+	}
+	if !strings.Contains(learned, "Keep what of it would answer the next customer") {
+		t.Error(learned)
+	}
+	// The tone for customers is none for the people here.
+	if !strings.Contains(voice, "What only colleagues read says du to them") {
+		t.Error(voice)
+	}
+}
+
 // What somebody says on the page to a question of the agent is their word: no second yes for the topic it makes. What
 // was there before nobody has confirmed, and what an assistant passed on is not their own word.
 func TestTheirWordConfirmsIt(t *testing.T) {

@@ -129,7 +129,8 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 		said = "A colleague said to the agent about this request:\n" + strings.Join(before, "\n") + "\n\nAnd then, which counts where it disagrees with that:\n" + m.Text
 	}
 	if m.Dir == "out" && m.Draft == "" {
-		said = "The agent had no answer. The colleague wrote one and sent:\n" + m.Text
+		// Whoever asks this next would lead to a question to them otherwise. It is read before it leaves, so it may be kept.
+		said = "The agent had no answer. The colleague wrote one and sent:\n" + m.Text + "\n\nIt stood in no topic. Keep what of it would answer the next customer who asks the same, in doubt too: a colleague reads each answer it goes into. Only what is about this one customer alone is not kept."
 	} else if m.Dir == "out" {
 		said = "The agent had written:\n" + m.Draft + "\n\nThe colleague changed it and sent:\n" + m.Text
 	}

@@ -619,6 +619,11 @@ none, the field for it comes as before. Whoever has the link reads the address a
 said we would do, and the cards. I came for something: a call, a message, days we are closed, each one press away. What went on?
 What was answered alone and what it learned. Is all well? The numbers of the week, last. Nothing is said twice.
 
+**S-115 The next one is not asked about again.** Somebody answers by hand what stood in no topic. Whoever asks the same a moment
+later waits until the agent has learned it, three minutes at most and never where it burns, and gets a draft. What it learns from
+such an answer it keeps in doubt, too: a person reads every answer it goes into. The tone the company has for its customers holds
+for them alone; what only colleagues read says du.
+
 ## What people see
 
 | Page | Answers | Picture |

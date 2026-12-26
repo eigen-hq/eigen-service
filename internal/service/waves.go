@@ -25,7 +25,7 @@ type Cause struct {
 	Say   string `json:"say" jsonschema:"a short answer that is true for all of them right now, in the company's language and voice, without greeting and closing words: that we know, what they can do meanwhile. Promise nothing nobody said"`
 	// One topic holds more than one question, and whoever asks another one is not answered with this.
 	Others []int64 `json:"others" jsonschema:"the numbers of those this answer would not settle it for: they write because of something else, or ask something else besides; empty when it does for all"`
-	End    string  `json:"end" jsonschema:"what would end it for good, in one sentence starting with a verb: a line on the website, a mail before it happens, something to repair"`
+	End    string  `json:"end" jsonschema:"what would end it for good, as a task for a colleague in one short sentence: a line on the website, a mail before it happens, something to repair. In English it starts with the verb, in German it has the verb at its end and addresses nobody (Auf der Website schreiben, wann wir offen haben)"`
 	Words  string  `json:"words,omitempty" jsonschema:"only where words on the website would end it: those words, ready to paste, for everyone who reads them there: one to three plain sentences in the company's language and voice that answer the question before anyone has to ask it. Say only what stands under What we tell customers. Left out when something else would end it, or when too little stands there"`
 }
 

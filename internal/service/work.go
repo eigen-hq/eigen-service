@@ -164,6 +164,9 @@ func (s *Service) workOn(ctx context.Context, in workJob) error {
 		_, _, err = s.DB.Exec(ctx, `DELETE FROM kit_job WHERE kind='work' AND key=? AND state='failed'`, itoa(r.ID))
 		return err
 	}
+	if errors.As(err, new(jobs.Again)) {
+		return err // it goes on in a moment
+	}
 	if r.State == Working {
 		// Nobody waits for a model: a person can answer it by hand meanwhile.
 		if e := s.act(ctx, "handOver", words.T{De: "Ohne KI weitergegeben", En: "Passed on without AI"}, func(ctx context.Context) error {
@@ -220,7 +223,25 @@ func (s *Service) workWith(ctx context.Context, r Request) error {
 			return err
 		}
 	}
+	if soon, err := s.learning(ctx, r, ms); err != nil {
+		return err
+	} else if soon {
+		return jobs.Again{At: now().Add(3 * time.Second)}
+	}
 	return s.write(ctx, r, ms)
+}
+
+// learning: a colleague has just written an answer of their own, and what it says for the next one is still on its way
+// into the topics. Where nothing is written down on this question yet, it waits that moment: otherwise the first one who
+// asks the same leads to a question to that colleague. Never longer than three minutes, and never where it burns.
+func (s *Service) learning(ctx context.Context, r Request, ms []Message) (bool, error) {
+	t, _ := s.topic(ctx, r.Topic)
+	if t.Tell != "" || r.Urgent > 1 || slices.ContainsFunc(ms, func(m Message) bool { return m.Dir != "in" }) {
+		return false, nil
+	}
+	return store.One[bool](ctx, s.DB, `SELECT EXISTS (SELECT 1 FROM kit_job j JOIN message m ON m.id=CAST(j.key AS INTEGER) JOIN request o ON o.id=m.request
+		WHERE j.kind='learn' AND j.state IN ('waiting','running') AND j.run_at<=?1 AND m.dir='out' AND m.author='person' AND m.draft='' AND m.at>=?2
+		AND o.id<>?3 AND (?4=0 OR coalesce(o.topic,0) IN (0,?4)))`, store.Time(now().Add(time.Minute)), store.Time(now().Add(-3*time.Minute)), r.ID, r.Topic)
 }
 
 // Sorted is what the first reading finds.
@@ -734,9 +755,10 @@ func (s *Service) write(ctx context.Context, r Request, ms []Message) error {
 	return s.hand(ctx, r, words.T{De: "Bitte selbst antworten", En: "Please answer this yourself"}.Both(), words.T{De: "Ich habe keine gute Antwort gefunden.", En: "I found no good answer."}.Both())
 }
 
-// voice is how the company writes, for whoever writes in its name.
+// voice is how the company writes, for whoever writes in its name. Colleagues are no customers: the app says du to them.
 func (*Service) voice(h House) string {
-	return "\nHow we write: " + orElse(h.Voice, "friendly and plain; in German say Sie until they say du") + "\n\n"
+	return "\nHow we write to customers: " + orElse(h.Voice, "friendly and plain; in German say Sie until they say du") +
+		"\nThat is for customers alone. What only colleagues read says du to them in German, and ihr to several, never Sie.\n\n"
 }
 
 // compose has the model work out an answer; step carries out what it decides on, and says what came of it.
