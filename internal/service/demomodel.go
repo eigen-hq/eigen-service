@@ -66,6 +66,7 @@ func (d *demoModel) RoundTrip(r *http.Request) (*http.Response, error) {
 		case "system":
 			q.system = t
 		case "user":
+			t, _, _ = strings.Cut(t, "\n\n[How the cards of this talk stand now") // the kit's own note below what the person said
 			q.text, q.round, q.last = t, 0, ""
 		case "tool":
 			q.round++
