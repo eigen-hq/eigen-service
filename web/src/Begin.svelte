@@ -77,6 +77,6 @@
     display: grid;
     align-content: start;
     gap: 8px;
-    min-height: 44px;
+    min-height: 64px;
   }
 </style>

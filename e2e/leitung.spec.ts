@@ -224,9 +224,11 @@ test("T59 one sentence fills a form, nothing moves while I type, and what is kno
   const places = (field: Locator) => field.evaluate((f) => [...f.closest("[role=dialog], section, main")!.querySelectorAll<HTMLElement>(".field > :first-child, .foot button")].map((e) => `${e.textContent!.trim().replace(/(Schon bekannt\?|\s*angenommen.*|Verwerfen|Abbrechen)$/, "")} ${Math.round(e.getBoundingClientRect().top + scrollY)}`));
   const typed = async (name: string | RegExp, text: string) => {
     const field = page.getByRole("textbox", { name }).first();
+    const empty = !(await field.inputValue()), before = await places(field);
     await field.fill("Kurz.");
     const was = await places(field);
     expect(was.length).toBeGreaterThan(0);
+    if (empty) expect(was).toEqual(before); // the first letter moves nothing either
     await field.fill(text);
     await page.waitForTimeout(1500);
     expect(await places(field)).toEqual(was);
@@ -245,9 +247,14 @@ test("T59 one sentence fills a form, nothing moves while I type, and what is kno
   await typed("Das sage ich Kunden", "Das ist vieleicht so.");
   // A sentence fills the form, and every field and button stays where it was.
   await page.goto("/");
-  await page.getByRole("button", { name: "Anruf notieren" }).click();
-  await typed(/worum geht es/i, "Sabine Krüger, ihre Bremse quietscht. Tom soll morgen zurückrufen, es eilt.");
-  const sheet = page.getByRole("dialog");
+  const sheet = page.getByRole("dialog"), ring = page.getByRole("button", { name: "Anruf notieren" });
+  await ring.click();
+  await sheet.getByRole("textbox", { name: /worum geht es/i }).fill("Rolf, sein Licht flackert.");
+  await page.keyboard.press("Escape"); // a call half noted waits above the next one, and stays there
+  await ring.click();
+  await expect(sheet).toContainText("Rolf, sein Licht flackert.");
+  await typed(/worum geht es/i, "Sabine Krüger, ihre Bremse quietscht, was kostet eine Durchsicht? Tom soll morgen zurückrufen, es eilt.");
+  await expect(sheet).toContainText("Mit Sabine ist noch etwas offen");
   await expect(sheet.getByRole("group", { name: /^Name/ })).toContainText("Sabine Krüger");
   await expect(sheet.getByRole("combobox", { name: "Wer kümmert sich?" })).toHaveValue(/tom/);
   await expect(sheet.getByRole("checkbox", { name: "Eilt" })).toBeChecked();
@@ -255,7 +262,7 @@ test("T59 one sentence fills a form, nothing moves while I type, and what is kno
   await sheet.getByRole("combobox", { name: "Wer kümmert sich?" }).selectOption({ label: "Ich" });
   await sheet.getByRole("textbox", { name: /worum geht es/i }).fill("Sabine Krüger, ihre Bremse quietscht sehr. Tom soll heute zurückrufen.");
   await expect(sheet).toContainText("Danach rufst du Sabine heute zurück."); // what one set by hand stays
-  await sheet.getByRole("button", { name: "Verwerfen" }).click();
+  await sheet.getByRole("button", { name: "Verwerfen", exact: true }).click();
   await page.getByRole("button", { name: "Urlaub oder Verzögerung" }).click();
   await typed("So lesen es Kunden", "Vom 24. Januar bis 2. Februar haben wir zu.");
   await expect(sheet).toContainText("Es gilt vom 24. Januar bis 2. Februar.");

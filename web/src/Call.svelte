@@ -1,7 +1,7 @@
 <script lang="ts">
   // Someone called, or stood in the shop. One sentence says who and what about, who calls back and by when, and the
   // fields below fill from it (S-119). The rest goes on like with any other request.
-  import { ahead, call, data, Doing, go, here, lastAct, local, onDay, Said, t, tell } from "@cell/app";
+  import { ahead, call, data, Doing, go, here, lastAct, local, more, onDay, Said, t, tell } from "@cell/app";
   import Fault from "@cell/app/Fault.svelte";
   import Say from "@cell/app/Say.svelte";
   import Sheet from "@cell/app/Sheet.svelte";
@@ -62,7 +62,8 @@
 </script>
 
 <Sheet title={t("Wer hat angerufen, und weshalb?", "Who called, and what about?")} {onclose}>
-  {#if !some && others.length}
+  <!-- It stays while they type: gone with the first letter, it would pull up every field below it. -->
+  {#if others.length}
     <ul class="kept" aria-label={t("Noch nicht notiert", "Not noted yet")}>{#each others as [k, h] (k)}<li><span class="cut">{line(h)}</span><button type="button" class="b sm" onclick={() => goOn(k, h)}>{t("Weiterschreiben", "Go on writing")}</button><button type="button" class="b sm round" aria-label={t(`${line(h)} verwerfen`, `Drop ${line(h)}`)} onclick={() => unsent.drop(k)}><Icon name="x" size={12} /></button></li>{/each}</ul>
   {/if}
   <form id="call" class="form" bind:this={form} novalidate onsubmit={(e) => (e.preventDefault(), void note(e.currentTarget))}>
@@ -75,7 +76,7 @@
       <label class="field"><span>{t("Bis wann?", "By when?")}</span>{#if dated}<input type="date" min={today} bind:value={f.due} />{:else}<select value={f.due} onchange={(e) => (e.currentTarget.value === "?" ? (dated = true) : (f.due = e.currentTarget.value))}><option value="">{t("Offen", "Open")}</option><option value={today}>{t("Heute", "Today")}</option><option value={tomorrow}>{t("Morgen", "Tomorrow")}</option>{#if f.due && f.due !== today && f.due !== tomorrow}<option value={f.due}>{onDay(f.due).replace(/^./, (c) => c.toUpperCase())}</option>{/if}<option value="?">{t("Tag wählen", "Pick a day")}</option></select>{/if}</label>
       <label class="hurry"><input type="checkbox" bind:checked={f.urgent} />{t("Eilt", "Urgent")}</label>
     </div>
-    <div class="more"><Belongs to={f.to} ask={t("Ging es darum?", "Was it about that?")} go={t("Dann sag es mir dort", "Then tell me there")} away={(open) => (said.words.trim() && unsent.put(`note/${open}`, { text: said.words }), end())} /><Knows text={said.words} /></div>
+    <div class="more" use:more={"y"}><Belongs to={f.to} ask={t("Ging es darum?", "Was it about that?")} go={t("Dann sag es mir dort", "Then tell me there")} away={(open) => (said.words.trim() && unsent.put(`note/${open}`, { text: said.words }), end())} /><Knows text={said.words} /></div>
     {#if doing.fault}<Fault fault={doing.fault} small />{/if}
   </form>
   {#snippet foot()}
@@ -125,6 +126,13 @@
     display: grid;
     align-content: start;
     gap: 8px;
-    min-height: 124px;
+    min-height: 148px;
+  }
+  /* A window that has more room than the form needs would grow with it. */
+  @media (min-width: 45.01em) and (min-height: 801px) {
+    .more {
+      height: 148px;
+      overflow-y: auto;
+    }
   }
 </style>
