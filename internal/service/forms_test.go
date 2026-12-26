@@ -87,6 +87,10 @@ func TestASentenceFillsTheForm(t *testing.T) {
 	l.ok(err)
 	read("topic", "Eine Gravur kostet 33 €", want{"title": "Gravur"}, false)
 	read("topic", "Bei uns gelten gutscheine drei Jahre", want{"title": "Gutscheine"}, false)
+	_, err = l.s.DB.Insert(ctx, "topic", store.Set{"title": "Klingel", "at": store.Now(), "changed_at": store.Now()})
+	l.ok(err)
+	read("topic", "Eine Klingel ist als Teil der Gutscheine zu haben", want{"title": "Klingel"}, false)
+	read("topic", "Gutscheine gelten auch für eine Klingel", want{"title": "Gutscheine"}, false)
 	read("topic", "Wir haben samstags von 10 bis 14 Uhr offen", want{}, false)
 	// What no rule knows a model finds, and only what is really said.
 	l.brain = func(_ string, q attack.Question) attack.Answer {

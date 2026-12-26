@@ -244,11 +244,18 @@ func (s *Service) readTopic(ctx context.Context, r *form.Reading) error {
 	if err != nil {
 		return err
 	}
+	// What a sentence names first is what it is about: "a bell with engraving" belongs to the bells.
+	title, quote, at := "", "", len(r.Words)
 	for _, t := range all {
 		if q := whole(r.Words, t.Title); q != "" {
-			r.Said("title", t.Title, q)
-			return nil
+			if i := strings.Index(r.Words, q); i < at || i == at && len(q) > len(quote) {
+				title, quote, at = t.Title, q, i
+			}
 		}
+	}
+	if title != "" {
+		r.Said("title", title, quote)
+		return nil
 	}
 	if s.Lang() != "de" {
 		return nil
