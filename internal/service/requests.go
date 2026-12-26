@@ -498,6 +498,9 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 			if c.aside == "" { // what its words say needs no model
 				set["kinds"] = grave(c.subject, c.text)
 			}
+			if c.channel != ByPhone { // so what goes to them before anyone read it is in their language, too
+				set["lang"] = orElse(letter.Tongue(c.subject+"\n"+c.text), readsIn(ctx, c.channel))
+			}
 			if c.urgent > 0 {
 				set["urgent"], set["urgent_by"] = c.urgent, who.From(ctx).Sub
 			}

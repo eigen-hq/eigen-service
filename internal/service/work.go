@@ -466,8 +466,38 @@ func (s *Service) reading(ctx context.Context, r Request, ms []Message, files []
 	} else {
 		x, err = ai.Ask[Sorted](ctx, s.AI, q)
 	}
-	x.Lang = strings.ToLower(x.Lang[:min(2, len(x.Lang))])
+	x.Lang = s.writesIn(r, ms, strings.ToLower(x.Lang[:min(2, len(x.Lang))]))
 	return x, ts, err
+}
+
+// writesIn is the language they write in, where said is what a model takes it for. It takes a short German question for
+// English now and then, and then the whole answer goes out in the wrong one. So the words themselves decide, those of
+// the newest message first. Where they show nothing, it is what they wrote or read our page in before, else ours.
+func (s *Service) writesIn(r Request, ms []Message, said string) string {
+	if said != "" && !letter.Known(said) {
+		return said
+	}
+	all := ""
+	for _, m := range slices.Backward(ms) {
+		if m.Dir != "in" {
+			continue
+		}
+		if m.Via == string(ByPhone) { // a colleague's words, not theirs
+			return orElse(said, r.Lang)
+		}
+		text := m.Text
+		if m.Signature == "" { // written on the page
+			text, _ = mail.SplitSignature(m.Text)
+		}
+		all += m.Subject + "\n" + text + "\n"
+		if l := letter.Tongue(all); l != "" {
+			return l
+		}
+	}
+	if said != "" && letter.Shows(all, said) {
+		return said
+	}
+	return orElse(r.Lang, s.Lang())
 }
 
 // byWords are the kinds what the customer wrote since then gives away by its words alone.

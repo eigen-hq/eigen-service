@@ -19,3 +19,33 @@ func TestStrange(t *testing.T) {
 		}
 	}
 }
+
+func TestTongue(t *testing.T) {
+	for text, want := range map[string]string{
+		"Was kostet der Versand nach Österreich?":                             "de",
+		"Wann ist das Musterhaus offen?":                                      "de",
+		"Habt ihr samstags geöffnet?":                                         "de",
+		"Wie lange ist die Lieferzeit für das Cargo Bike Long John?":          "de",
+		"Guten Tag,\n\nin was für Farben gibt es den Helm?":                   "de",
+		"Repariert ihr E-Bikes, die im Shop „The Bike and You“ gekauft sind?": "de",
+		"What does shipping to Austria cost?":                                 "en",
+		"Do you ship to Austria?":                                             "en",
+		"Hi, was my order sent?":                                              "en",
+		"Dear Mr Müller, when is the show house open?":                        "en",
+		"Combien coûte la livraison en Autriche ?":                            "fr",
+		"¿Cuánto cuesta el envío a Austria?":                                  "es",
+		"Quanto costa la spedizione in Austria?":                              "it",
+		"Wat kost de verzending naar Oostenrijk?":                             "nl",
+		"Ile kosztuje wysyłka do Austrii?":                                    "pl",
+		"Cargo Bike 29 Zoll":                                                  "",
+		"4711":                                                                "",
+		"":                                                                    "",
+	} {
+		if got := Tongue(text); got != want {
+			t.Errorf("%q: %q, want %q (%v)", text, got, want, shows(text))
+		}
+	}
+	if Shows("Cargo Bike 29 Zoll", "en") || !Shows("Shipping Austria?", "en") {
+		t.Error("what speaks for English")
+	}
+}

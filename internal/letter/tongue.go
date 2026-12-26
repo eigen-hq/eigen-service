@@ -19,6 +19,20 @@ var small = map[string][]string{
 	"tr": strings.Fields("ve veya ama değil bir bu şu o biz bizim ben siz sizin sen için ile gibi kadar daha çok da de mi mı var yok olarak evet hayır lütfen teşekkür teşekkürler merhaba eğer nasıl nerede"),
 }
 
+// more are words that show a language where a short question has none of the small ones, or shares them with another
+// ("Was kostet der Versand?" has "was", which is English, too).
+var more = map[string][]string{
+	"de": strings.Fields("was wer wen wem welche welcher welches welchen in an bin bis beim ins da dann doch mal so man habe hast hat haben hatte hätte gibt gab geht möchte würde könnte könnten könnt habt seid sein kostet kosten viel lange preis versand lieferung lieferzeit bestellung bestellt rechnung termin öffnungszeiten geöffnet guten tag liebe grüße mfg herr frau"),
+	"en": strings.Fields("much many any if would should may am been get got need want than more hi dear regards price cost costs shipping delivery order ordered invoice appointment opening hours open refund return"),
+	"fr": strings.Fields("quel quelle quels quelles combien prix livraison commande facture votre bien cordialement madame monsieur je j ai suis avez avons peux pouvez voudrais"),
+	"es": strings.Fields("cuánto cuanto cuesta precio envío pedido factura buenos días saludos quiero quisiera tienen tengo hay puedo"),
+	"it": strings.Fields("quanto costa prezzo spedizione ordine fattura buongiorno saluti vorrei avete ho posso i"),
+	"nl": strings.Fields("die der wat wie hoeveel kost prijs verzending levering bestelling factuur goedemorgen groeten heb heeft hebben kunt kunnen zou"),
+	"pt": strings.Fields("quanto custa preço envio encomenda pedido fatura bom dia cumprimentos quero gostaria têm tenho posso"),
+	"pl": strings.Fields("ile kosztuje cena wysyłka dostawa zamówienie faktura pozdrawiam chcę mogę mam czy są"),
+	"tr": strings.Fields("ne kaç fiyat kargo sipariş fatura günler saygılarımla istiyorum misiniz musunuz mu"),
+}
+
 var (
 	sentence = regexp.MustCompile(`[^.!?:\n]+`)
 	aside    = regexp.MustCompile(`„[^“”\n]*[“”]|“[^”\n]*”|"[^"\n]*"|«[^»\n]*»|»[^«\n]*«|https?://\S+|\S+@\S+`)
@@ -56,3 +70,46 @@ func Strange(text, lang string) string {
 	}
 	return ""
 }
+
+// Known are the languages whose words we know.
+func Known(lang string) bool { return small[lang] != nil }
+
+// shows counts how much in a text speaks for each language. A word that several have speaks a little for each of them.
+func shows(text string) map[string]float64 {
+	out := map[string]float64{}
+	for _, w := range word.FindAllString(strings.ToLower(aside.ReplaceAllString(text, " ")), -1) {
+		var have []string
+		for l := range small {
+			if slices.Contains(small[l], w) || slices.Contains(more[l], w) {
+				have = append(have, l)
+			}
+		}
+		if len(have) == 0 && strings.ContainsAny(w, "äß") { // of these nine only German has them
+			have = []string{"de"}
+		}
+		for _, l := range have {
+			out[l] += 1 / float64(len(have))
+		}
+	}
+	return out
+}
+
+// Tongue is the language a text is in, "" where its words do not plainly show it.
+func Tongue(text string) string {
+	first, second, lang := 0.0, 0.0, ""
+	for l, n := range shows(text) {
+		switch {
+		case n > first:
+			first, second, lang = n, first, l
+		case n > second:
+			second = n
+		}
+	}
+	if first < 1.5 || first < 2*second {
+		return ""
+	}
+	return lang
+}
+
+// Shows says whether anything in a text speaks for a language.
+func Shows(text, lang string) bool { return shows(text)[lang] > 0 }

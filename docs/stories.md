@@ -102,6 +102,7 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | C20 | hear when I mistype my number, when somebody tries again to call me, and read later what we agreed | |
 | C21 | know that the shop is closed today and from when on somebody answers | |
 | C22 | write my question and where the answer goes into one field, and show the address to nobody I pass the link to | |
+| C23 | get my answer in the language I wrote in, however short my question is | Go: `solved_test.go` |
 
 ## The first day
 

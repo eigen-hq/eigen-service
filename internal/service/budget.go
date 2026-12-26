@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,16 @@ func visitor(r *http.Request) context.Context {
 		ctx = context.WithValue(ctx, tongueKey{}, strings.ToLower(l[:2]))
 	}
 	return context.WithValue(ctx, networkKey{}, network(r))
+}
+
+var twoLetters = regexp.MustCompile(`^[a-z]{2}$`)
+
+// readsIn is the language somebody reads our page in, "" where it did not come from there.
+func readsIn(ctx context.Context, c Channel) string {
+	if l, _ := ctx.Value(tongueKey{}).(string); c == ByPage && twoLetters.MatchString(l) {
+		return l
+	}
+	return ""
 }
 
 func network(r *http.Request) string {
