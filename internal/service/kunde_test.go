@@ -213,3 +213,22 @@ func (w *world) only2(token string) Request {
 	w.ok(err)
 	return r
 }
+
+// Most write their address into the question. Whoever has the link reads the question, and the address only in part.
+func TestTheLinkNamesNoAddress(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	srv := w.asks()
+	for _, x := range []struct{ email, text, want string }{
+		{"peter.brandt@kunde.example", "Wo bleibt Auftrag 2291? Peter Brandt, peter.brandt@kunde.example.", "Wo bleibt Auftrag 2291? Peter Brandt, p…@kunde.example."},
+		{"0341 555 1234", "Wo bleibt Auftrag 22915? 0341 555 1234", "Wo bleibt Auftrag 22915? … 234"},
+	} {
+		token, a := w.ask(srv, map[string]any{"text": x.text, "email": x.email, "person": true})
+		if a.Turns[0].Text != x.want {
+			t.Errorf("%q", a.Turns[0].Text)
+		}
+		if ms := do[Whole](w, "getRequest", map[string]any{"request": w.token(token)}).Messages; ms[0].Text != x.text {
+			t.Errorf("a colleague reads it as it was written: %q", ms[0].Text)
+		}
+	}
+}

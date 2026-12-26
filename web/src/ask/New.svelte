@@ -1,6 +1,6 @@
 <script lang="ts">
-  // One field. While one types, what fits is there already, and below it where
-  // the answer goes: the question leaves with one press.
+  // One field for the question and where the answer goes: what fits is there while one types, an address in it is
+  // read, and only where there is none a field for it appears below. The question leaves with one press.
   import type { Fault as Wrong } from "@cell/app/api";
   import Fault from "@cell/app/Fault.svelte";
   import { num, t } from "./words.ts";
@@ -28,7 +28,7 @@
 
   // What fits comes a moment after one stops typing, and it stays while the next search runs.
   $effect(() => {
-    const q = text.trim();
+    const q = (heard ? text.replace(read, " ") : text).trim();
     if (q.length < 6) {
       found = [];
       return;
@@ -88,24 +88,33 @@
   const went = () => void (!inside && glad && !history.state?.glad && ungladden());
   const told = (e: MessageEvent) => inside && glad && e.source === parent && e.data?.ask === "back" && ungladden();
 
-  /** Where the answer goes is asked beside the question, once there is one; not at all where it is known. */
-  const wants = $derived(!like && !!(text.trim() || files.list.length || email || name || way || change));
-  // Who writes the address into the question need not write it once more.
-  let read = "";
+  // Who writes the address into the question need not write it once more. Their own stands last: before it may be whom
+  // they wrote to so far. Ours is none.
+  let read = $state("");
+  const there = $derived(way === "call" ? /(?:\+|\b0)[\d (/).-]{6,20}\d/g : /[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.\p{L}{2,}/gu);
+  const named = $derived([...new Set(text.match(there) ?? [])].filter((x) => x.toLowerCase() !== house.mail?.toLowerCase()));
   $effect(() => {
-    const at = text.match(way === "call" ? /(?:\+|\b0)[\d (/).-]{6,20}\d/ : /[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.\p{L}{2,}/u)?.[0] ?? "";
+    const at = named.at(-1) ?? "";
     untrack(() => {
       if (at !== read && email === read) email = at;
       read = at;
     });
   });
+  const to = $derived(email.trim());
+  const isMail = $derived(/^[^\s@]+@[^\s@]+$/.test(to)), isTel = $derived(/^\+?[\d (/).-]{5,24}$/.test(to));
+  /** They said it in the question: it is shown, and not asked for. With two of them they see which one it is. */
+  const heard = $derived(!change && !!to && to === read && named.length === 1 && (isMail || isTel));
+  /** What they ask, without where the answer goes. */
+  const asks = $derived((heard ? text.replace(read, "") : text).replace(/[\s.,;:!-]+/g, ""));
+  /** Where the answer goes is asked beside the question, once there is one; not at all where it is known. */
+  const wants = $derived(!like && !heard && !!(text.trim() || files.list.length || email || name || way || change));
+  /** They want to write it into its field. */
+  const alter = (all = false) => ((change = true), void tick().then(() => (mailField?.focus(), all && mailField?.select())));
 
   const go = (x: Way) => ((way = x), void tick().then(() => (text.trim() ? (mailField ?? area) : area)?.focus()));
 
-  const to = $derived(email.trim());
-  const isMail = $derived(/^[^\s@]+@[^\s@]+$/.test(to)), isTel = $derived(/^\+?[\d (/).-]{5,24}$/.test(to));
   /** What is still missing once they pressed the button: said in words, instead of a button that does nothing. */
-  const lack = $derived(!pressed ? "" : !text.trim() ? "text" : like ? "" : !to ? "to" : isMail || (way && isTel) ? "" : isTel ? "tel" : "odd");
+  const lack = $derived(!pressed ? "" : !asks ? "text" : like ? "" : !to ? "to" : isMail || (way && isTel) ? "" : isTel ? "tel" : "odd");
   let doubt = $state.raw<Doubt & { at: string }>();
   let sureOf = ""; // the address they said is right
   let without = $state(false); // a file would stay behind: that is asked, not done silently
@@ -131,8 +140,8 @@
       fault = asFault(x);
       trap = "";
       if (fault.code === "file-gone") files.clear();
-      if (fault.code === "short-number") void tick().then(() => mailField?.select());
-      if (like && fault.status === 400) change = true; // that address works no more: they type one
+      if (fault.code === "short-number") alter(true);
+      else if (like && fault.status === 400) change = true; // that address works no more: they type one
     } finally {
       busy = false;
     }
@@ -174,7 +183,7 @@
     ondragleave={() => (over = false)}
     ondrop={(e) => (e.preventDefault(), (over = false), files.add(e.dataTransfer?.files))}
   >
-    <textarea bind:this={area} bind:value={text} rows="3" required aria-invalid={lack === "text"} aria-describedby={lack === "text" ? "lack" : undefined} onpaste={files.paste} aria-label={t("Die Frage", "The question")} placeholder={t("Worum geht es? Eine Bestellnummer hilft, wenn es eine gibt.", "What is it about? An order number helps, if there is one.")}></textarea>
+    <textarea bind:this={area} bind:value={text} rows="3" required aria-invalid={lack === "text"} aria-describedby={lack === "text" ? "lack" : undefined} onpaste={files.paste} aria-label={t("Die Frage", "The question")} placeholder={like ? t("Worum geht es? Eine Bestellnummer hilft, wenn es eine gibt.", "What is it about? An order number helps, if there is one.") : way === "call" ? t("Worum geht es, und welche Nummer sollen wir anrufen?", "What is it about, and which number should we call?") : way ? t("Worum geht es, und wohin geht die Antwort? Eine Mailadresse oder eine Telefonnummer genügt.", "What is it about, and where should the answer go? A mail address or a phone number is enough.") : t("Worum geht es, und an welche Mailadresse geht die Antwort? Eine Bestellnummer hilft, wenn es eine gibt.", "What is it about, and which mail address should the answer go to? An order number helps, if there is one.")}></textarea>
     {#if lack === "text"}<p class="lack pad" id="lack" role="alert">{files.list.length ? t("Ein Satz dazu fehlt noch: Worum geht es?", "One sentence is still missing: what is it about?") : t("Worum geht es? Ein Satz genügt.", "What is it about? One sentence is enough.")}</p>{/if}
     {#if files.list.length || files.over}<div class="pad"><Clip {files} list /></div>{/if}
     <div aria-live="polite">
@@ -200,11 +209,11 @@
         </div>
         <div><label><span>{t("Name (freiwillig)", "Name (optional)")}</span><input autocomplete="name" bind:value={name} /></label></div>
       </div>
-      <input class="trap" tabindex="-1" autocomplete="off" aria-hidden="true" bind:value={trap} name="leave-empty" />
-    {:else if like && text.trim()}
-      <p class="small pad">{like.asked.phone ? t(`Wir rufen an: ${like.asked.phone}.`, `We will call: ${like.asked.phone}.`) : t(`Die Antwort kommt an ${like.asked.mail}.`, `The answer comes to ${like.asked.mail}.`)} <button type="button" class="lk" onclick={() => ((change = true), void tick().then(() => mailField?.focus()))}>{t("Ändern", "Change")}</button></p>
+    {:else if text.trim()}{@const tel = like ? like.asked.phone : isTel ? to : ""}
+      <p class="small pad" aria-live="polite">{tel ? t(`Wir rufen an: ${tel}.`, `We will call: ${tel}.`) : t(`Die Antwort kommt an ${like ? like.asked.mail : to}.`, `The answer comes to ${like ? like.asked.mail : to}.`)} <button type="button" class="lk" onclick={() => alter()}>{t("Ändern", "Change")}</button></p>
     {/if}
-    {#if doubt && doubt.at === email}<DoubtOf {doubt} {email} {busy} swap={(a) => ((email = a), (doubt = undefined), void ask())} keep={() => ((sureOf = email), (doubt = undefined), void ask())} edit={() => ((doubt = undefined), mailField?.focus(), mailField?.select())} />{/if}
+    {#if wants || heard}<input class="trap" tabindex="-1" autocomplete="off" aria-hidden="true" bind:value={trap} name="leave-empty" />{/if}
+    {#if doubt && doubt.at === email}<DoubtOf {doubt} {email} {busy} swap={(a) => ((email = a), (doubt = undefined), void ask())} keep={() => ((sureOf = email), (doubt = undefined), void ask())} edit={() => ((doubt = undefined), alter(true))} />{/if}
     {#if without && files.bad.length}<Without {files} go={() => ((without = false), void ask())} />{/if}
     {#if text.length > MOST}<p class="small pad long" role="status">{t(`Das sind ${num(text.length)} Zeichen, ${num(MOST)} gehen auf einmal. Der Rest passt als Datei dazu.`, `That is ${num(text.length)} characters, ${num(MOST)} work at once. The rest fits in as a file.`)}</p>{/if}
     {#if fault}<div class="pad"><Fault {fault} small /></div>{/if}

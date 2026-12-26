@@ -203,6 +203,25 @@ func (s *Service) byToken(ctx context.Context, token string) (Request, error) {
 	return s.itself(ctx, id)
 }
 
+var (
+	reAddress = regexp.MustCompile(`([^\s@<>()\[\],;:"])[^\s@<>()\[\],;:"]*@([^\s@<>()\[\],;:"]+)`)
+	reDial    = regexp.MustCompile(`\+?\d[\d (/).-]{4,22}\d`)
+)
+
+// partly is what they asked, with where the answer goes in part: most write it into the question, and whoever has the
+// link reads that, too.
+func partly(text, phone string) string {
+	text = reAddress.ReplaceAllString(text, "$1…@$2")
+	tel := digits.ReplaceAllString(phone, "")
+	return reDial.ReplaceAllStringFunc(text, func(x string) string {
+		n := digits.ReplaceAllString(x, "")
+		if k := min(len(n), len(tel), 7); k > 4 && n[len(n)-k:] == tel[len(tel)-k:] { // 0341 or +49 341
+			return "… " + n[len(n)-3:]
+		}
+		return x
+	})
+}
+
 func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 	out := Asked{Number: r.ID, Happy: r.Happy, Company: s.Company(ctx), Turns: []Spoken{}, ByMail: r.Channel == ByMail}
 	until, err := s.parted(ctx, r)
@@ -295,7 +314,7 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 			}
 			out.Turns, out.Missed, tell = append(out.Turns, x), "", nil
 		case m.Dir == "in" && m.Via == string(ByPage):
-			out.Turns = append(out.Turns, Spoken{Mine: true, Text: m.Text, At: m.At, Files: spokenFiles(m)})
+			out.Turns = append(out.Turns, Spoken{Mine: true, Text: partly(m.Text, r.Phone), At: m.At, Files: spokenFiles(m)})
 		case m.Dir == "out" && m.State == "failed" && (r.Channel != ByPage || m.Back == nil || b == nil):
 			// Another one took its place.
 		case m.Dir == "out" && !here && (m.State != "leaving" || m.Tries > 0):
