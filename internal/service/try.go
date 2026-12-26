@@ -81,7 +81,7 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 			if err := json.Unmarshal(c.Args, &w); err != nil || strings.TrimSpace(w.Text) == "" {
 				return "", false, bad(err)
 			}
-			a := Answer{Text: strings.TrimSpace(w.Text), Ours: strings.TrimSpace(w.Ours), Topics: w.Topics, Files: w.Files, Before: strings.TrimSpace(w.Before), Besides: strings.TrimSpace(w.Besides), Vows: w.Vows}
+			a := Answer{Inner: inside(at), Text: strings.TrimSpace(w.Text), Ours: strings.TrimSpace(w.Ours), Topics: w.Topics, Files: w.Files, Before: strings.TrimSpace(w.Before), Besides: strings.TrimSpace(w.Besides), Vows: w.Vows}
 			if err := s.attachable(at, r, a.Topics, a.Files); err != nil {
 				return "", false, err
 			}
@@ -98,15 +98,8 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 					return "", false, err
 				}
 			}
-			if len(k.Holds) == 0 { // the last look before one leaves alone
-				d, err := s.secondLook(ctx, r, ms, a)
-				if err != nil {
-					return "", false, err
-				}
-				a.Doubts, a.Unasked = d.Statements, d.Unasked
-				if k, err = s.checkIn(ctx, r, ms, a); err != nil {
-					return "", false, err
-				}
+			if k, err = s.lookAgain(at, r, ms, &a, k); err != nil {
+				return "", false, err
 			}
 			out.Does, out.Text, out.Ours, out.Before, out.Besides, out.Check, out.Alone = "answers", a.Text, a.Ours, a.Before, a.Besides, k, len(k.Holds) == 0
 			k.Ending = s.ending(ctx, r, who.From(ctx), out.Alone, a.Text)

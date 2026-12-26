@@ -370,6 +370,19 @@ var evals = []evalCase{
 		e.is(x.Does == "answers" && matches(x.Text, `abend`), "whether the evening before is fine")
 		e.is(len([]rune(x.Text)) < 600, "too long")
 	}},
+	{"two calls, and nobody said more", func(e *eval) {
+		var a, b Request
+		for text, r := range map[string]*Request{"Die Bremse an ihrem Rad quietscht. Was kostet es, sie einzustellen?": &a, "Fragt, ob sie ihr Rad am Vormittag vorbeibringen kann.": &b} {
+			*r = do[Request](e.world, "createRequest", map[string]any{"text": text, "channel": "phone", "name": "Sabine Weber", "phone": "0171 5551234", "email": "weber@kunde.example"})
+		}
+		e.idle()
+		r := do[Request](e.world, "joinRequests", map[string]any{"request": a.ID, "with": b.ID})
+		e.idle()
+		for _, d := range do[Whole](e.world, "getRequest", map[string]any{"request": r.ID}).Cards {
+			fmt.Fprintf(&e.log, "%s %s\n\n", d.Kind, d.Input)
+			e.is(!matches(string(d.Input), `repariert`, `(selben?|gleichen?) rad`, `gehör\w+ zusammen`), "nobody said that: ", string(d.Input))
+		}
+	}},
 	{"an answer, and something to do", func(e *eval) {
 		x := e.try("Hallo, die Schuhe aus Bestellung 48213 sind mir zu klein, getragen habe ich sie nicht. Wie schicke ich sie zurück, und könnt ihr mir das Etikett gleich schicken?\n\nPaul Hartmann")
 		e.is(matches(x.Text+x.Besides, `etikett`), "nothing about the label")

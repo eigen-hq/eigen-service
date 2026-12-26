@@ -2919,6 +2919,8 @@ export interface operations {
                     doubts?: string[];
                     /** @description set by itself: what it passes over */
                     unasked?: string[];
+                    /** @description set by itself: what stood in it at first and nobody had said */
+                    struck?: string[];
                     /** @description set by itself */
                     inner?: boolean;
                     /** @description in a text of one's own: what was promised or was still to be done before is done with it. Left out, that stays */
@@ -9038,6 +9040,8 @@ export interface operations {
                     doubts?: string[];
                     /** @description set by itself: what it passes over */
                     unasked?: string[];
+                    /** @description set by itself: what stood in it at first and nobody had said */
+                    struck?: string[];
                     /** @description set by itself */
                     inner?: boolean;
                     /** @description in a text of one's own: what was promised or was still to be done before is done with it. Left out, that stays */

@@ -467,8 +467,6 @@ func TestAnAnswerThatWaitsHasTheNewPrice(t *testing.T) {
 		case "write":
 			written++
 			return "write", writeIn{Text: text, Topics: []int64{hour.ID, small.ID}}, ""
-		case "second-look":
-			return "answer", Doubts{Statements: []string{}}, ""
 		}
 		return "answer", kept{}, ""
 	}

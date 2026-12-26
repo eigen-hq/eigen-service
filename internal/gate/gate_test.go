@@ -26,6 +26,7 @@ func TestHolds(t *testing.T) {
 		"no-topic":     func(i *In) { i.Topic = false },
 		"open-facts":   func(i *In) { i.Facts = append(i.Facts, proof.Fact{Kind: "money", State: proof.Said}) },
 		"unfounded":    func(i *In) { i.Unfounded = []string{"x"} },
+		"struck":       func(i *In) { i.Struck = []string{"x"} },
 		"unasked":      func(i *In) { i.Unasked = []string{"x"} },
 		"unread":       func(i *In) { i.Unread = 1 },
 		"again":        func(i *In) { i.InARow = 2 },

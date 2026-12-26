@@ -669,6 +669,13 @@ nowhere again.
 English: then a model asks them in German now and then. So the code looks at the words of each question, task and remark for the people
 here, and has the agent say it again once. What it hands in again all the same they get, since nobody waits for a language.
 
+**S-123 A draft is read once more, too.** Extends S-120. Numbers, days and prices are looked up in every answer; what is said in words was read
+again only where an answer leaves by itself. But whoever releases a draft trusts what is not marked. So every answer of the agent gets the
+second look, knowing what its writer knew: does each sentence follow from a topic, from the conversation, from what a colleague said? That two
+matters belong together, or that we repaired something before, holds only where somebody wrote it. The agent hears once what nobody said and
+takes it out; what it leaves in is marked, like a number that stands nowhere. An answer from which it took something out does not leave by
+itself: somebody looks at it, and reads what it was. This costs one more look of the model at each draft.
+
 ## What people see
 
 | Page | Answers | Picture |

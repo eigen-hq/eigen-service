@@ -109,7 +109,7 @@ func (d *demoModel) RoundTrip(r *http.Request) (*http.Response, error) {
 			q.what = "form"
 		}
 	}
-	if d.slow > 0 {
+	if d.slow > 0 && q.what != "second-look" { // nobody watches that one, and the example has many answers to begin with
 		select {
 		case <-time.After(d.slow):
 		case <-r.Context().Done():

@@ -32,6 +32,8 @@ type world struct {
 	box   Box
 	// speaks: think is asked for translations of the page, too.
 	speaks bool
+	// looks: think is asked for the second look at an answer, too; else it finds nothing.
+	looks bool
 	// patience is how long idle waits at most, where a real model thinks.
 	patience time.Duration
 }
@@ -46,6 +48,9 @@ func start(t *testing.T) *world {
 		return &demoModel{think: func(q thought) (string, any, string) {
 			if q.what == "tongue" && !w.speaks {
 				return "answer", Tongue{}, ""
+			}
+			if q.what == "second-look" && !w.looks {
+				return "answer", Doubts{Statements: []string{}, Unasked: []string{}}, ""
 			}
 			return w.think(q)
 		}}
@@ -190,6 +195,7 @@ func TestAPersonReleasesAnAnswer(t *testing.T) {
 
 func TestItAnswersAlone(t *testing.T) {
 	w := start(t)
+	w.looks = true
 	ship := w.topic("Versand", shipping, true)
 	doubts, text := []string{}, "Hallo Lena, ab 80 € ist der Versand kostenlos."
 	kinds, helped := []gate.Kind{}, ""

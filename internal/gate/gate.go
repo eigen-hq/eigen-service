@@ -230,6 +230,7 @@ type In struct {
 	Strange   string   // a sentence in another language than the rest
 	Stray     bool     // a file goes along that no topic has as a person confirmed it
 	Unasked   []string // what they asked or wanted and the answer passes over, as the second look read it
+	Struck    []string // what the second look found nowhere, and the agent took out then
 	Bare      string   // the words that say something is attached, where nothing is
 	Often     bool     // this address got enough answers today that nobody read
 	Lang      string   // the language they write in; empty while nobody knows
@@ -344,7 +345,10 @@ func Holds(in In, lang string) []Reason {
 		add("open-facts", "Einige Angaben darin stehen nirgends, wo ich nachsehen kann.", "Some things in it stand nowhere I can look them up.")
 	}
 	if len(in.Unfounded) > 0 {
-		add("unfounded", "Beim zweiten Lesen fand ich etwas, das wir so nirgends sagen.", "On second reading I found something we do not say anywhere.")
+		add("unfounded", "Beim zweiten Lesen fand ich etwas, das niemand gesagt hat.", "On second reading I found something nobody said.")
+	}
+	if len(in.Struck) > 0 {
+		add("struck", "Beim zweiten Lesen habe ich etwas herausgenommen, das niemand gesagt hat: „"+in.Struck[0]+"“", "On second reading I took out something nobody had said: “"+in.Struck[0]+"”")
 	}
 	if len(in.Unasked) > 0 {
 		add("unasked", "Auf etwas darin geht die Antwort nicht ein: „"+in.Unasked[0]+"“", "The answer passes over something they wrote: “"+in.Unasked[0]+"”")

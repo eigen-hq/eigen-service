@@ -68,6 +68,7 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T59 | have one sentence fill a form (a call, a message, days we are closed, a new topic), see what it does before I press, change a thing where it stands, and have nothing move while I type | `leitung.spec.ts`, Go: `forms_test.go` |
 | T60 | see what it assumed when it takes something down for me: a number or a name nobody said is marked | Go: `anruf_test.go` |
 | T61 | answer the agent's question once, and have everyone who asks the same get a draft, also while keeping it still waits for my yes | Go: `solved_test.go` |
+| T62 | trust what is not marked in a draft: a sentence nobody said about them or about us is taken out before I see it, or marked | Go: `second_test.go` |
 
 ## With one's own assistant
 

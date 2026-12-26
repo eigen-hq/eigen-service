@@ -343,6 +343,9 @@ func newLab(t *testing.T) *lab {
 			}
 		}
 		a := l.brain(what, q)
+		if what == "second-look" && a.Args == nil {
+			a = attack.Answer{Args: Doubts{Statements: []string{}, Unasked: []string{}}}
+		}
 		if a.Tool == "" && a.Args != nil {
 			a.Tool = "answer"
 		}

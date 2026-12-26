@@ -22,6 +22,7 @@ import (
 // What a person gave to a topic goes along by itself, and nothing else does.
 func TestWhatGoesAlong(t *testing.T) {
 	w := start(t)
+	w.looks = true
 	back := w.topic("Rückgabe", "Was nicht passt, nehmen wir 30 Tage lang zurück. Dafür gibt es ein Formular.", true)
 	form, other := w.file("Rückgabe.txt", "Was geht zurück?"), w.file("Gehälter.txt", "Nur für uns")
 	back = do[Topic](w, "changeTopic", map[string]any{"topic": back.ID, "files": []int64{form}})
@@ -43,7 +44,7 @@ func TestWhatGoesAlong(t *testing.T) {
 			}
 			return "write", writeIn{Text: text, Topics: []int64{back.ID}, Files: send}, ""
 		case "second-look":
-			if !strings.Contains(q.text, "Attached to it: Rückgabe.txt.") {
+			if slices.Contains(send, form) && !strings.Contains(q.text, "Attached to it: Rückgabe.txt.") {
 				t.Error("whoever reads it over does not know of the file")
 			}
 			return "answer", Doubts{Statements: []string{}}, ""
@@ -218,8 +219,6 @@ func TestAFileReachesOnlyWhomItMay(t *testing.T) {
 			return "answer", sorts(back.ID), ""
 		case "write":
 			return "write", writeIn{Text: text, Topics: names, Files: send}, ""
-		case "second-look":
-			return "answer", Doubts{Statements: []string{}}, ""
 		}
 		return "answer", kept{}, ""
 	}

@@ -61,8 +61,6 @@ func TestWhatItNeverDoesAlone(t *testing.T) {
 			return "answer", sorts(ship.ID), ""
 		case "write":
 			return "write", writeIn{Text: text, Topics: []int64{ship.ID}, Vows: vows}, ""
-		case "second-look":
-			return "answer", Doubts{Statements: []string{}}, ""
 		}
 		return "", nil, "?"
 	}

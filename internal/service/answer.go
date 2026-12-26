@@ -60,6 +60,7 @@ type Answer struct {
 	// Doubts are what the second look did not find anywhere.
 	Doubts  []string `json:"doubts,omitempty" jsonschema:"set by itself: what stands nowhere"`
 	Unasked []string `json:"unasked,omitempty" jsonschema:"set by itself: what it passes over"`
+	Struck  []string `json:"struck,omitempty" jsonschema:"set by itself: what stood in it at first and nobody had said"`
 	Inner   bool     `json:"inner,omitempty" jsonschema:"set by itself"`
 	Settled bool     `json:"settled,omitempty" jsonschema:"in a text of one's own: what was promised or was still to be done before is done with it. Left out, that stays"`
 	Vows    []string `json:"vows,omitempty" jsonschema:"set by itself: what it promises that one of us has to keep"`
@@ -349,7 +350,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 		}
 	}
 	away = append(away, s.priced(ctx, a, from, days, facts)...)
-	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: append(slices.Clip(facts), proof.Check(a.Ours, src)...), Owned: r.Owner != "", Person: byPerson(r, ms), Unfounded: a.Doubts, Unasked: a.Unasked, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner, Away: away, Vows: vowed(a.Text, a.Vows, src)}
+	in := gate.In{Lang: r.Lang, Kinds: r.Kinds, Facts: append(slices.Clip(facts), proof.Check(a.Ours, src)...), Owned: r.Owner != "", Person: byPerson(r, ms), Unfounded: a.Doubts, Unasked: a.Unasked, Struck: a.Struck, Besides: a.Besides != "", Before: a.Before != "", Strange: letter.Strange(a.Text, r.Lang), Inner: a.Inner, Away: away, Vows: vowed(a.Text, a.Vows, src)}
 	var ts []Topic
 	if t, err := s.topic(ctx, r.Topic); err == nil {
 		in.Topic, in.Released, in.Alone, ts = true, t.Released, t.Alone, append(ts, t)
@@ -606,8 +607,9 @@ func strict(ctx context.Context, was string) context.Context {
 }
 
 type hears struct {
-	of  map[string]bool
-	was string
+	of     map[string]bool
+	was    string
+	struck []string // what it took out because nobody said it
 }
 
 // first is what the agent hears about an answer before anyone else sees it.
@@ -720,22 +722,15 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 			return out, err
 		}
 	}
-	out.Holds = c.Holds
 	me := who.From(ctx)
-	if me.Via != who.Auto {
-		out.Holds = append(out.Holds, gate.Reason{Code: "asked", Says: words.T{De: "Du wolltest es vorher sehen.", En: "You wanted to see it first."}.In(me.Lang)})
-	}
-	if len(out.Holds) == 0 {
-		d, err := s.secondLook(ctx, r, ms, a)
-		if err != nil {
+	if me.Via == who.Auto {
+		if c, err = s.lookAgain(ctx, r, ms, &a, c); err != nil {
 			return out, err
 		}
-		if a.Doubts, a.Unasked = d.Statements, d.Unasked; len(a.Doubts)+len(a.Unasked) > 0 {
-			if c, err = s.checkIn(ctx, r, ms, a); err != nil {
-				return out, err
-			}
-			out.Holds = c.Holds
-		}
+	}
+	out.Holds = c.Holds
+	if me.Via != who.Auto {
+		out.Holds = append(out.Holds, gate.Reason{Code: "asked", Says: words.T{De: "Du wolltest es vorher sehen.", En: "You wanted to see it first."}.In(me.Lang)})
 	}
 	a.Draft, a.Written = a.Text, day(now().In(s.Config.Zone))
 	if len(out.Holds) == 0 {
