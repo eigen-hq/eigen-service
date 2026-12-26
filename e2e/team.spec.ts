@@ -284,8 +284,8 @@ test("T15 the customers' page wears the company's logo and color, and any other 
   await face.getByLabel("Farbe", { exact: true }).fill("#ffd400");
   await expect(said(page)).toContainText("So sehen es Kunden jetzt.");
   await ask.reload();
-  await expect(ask.getByRole("button", { name: "Weiter" })).toHaveCSS("background-color", "rgb(255, 212, 0)");
-  await expect(ask.getByRole("button", { name: "Weiter" })).toHaveCSS("color", "rgb(16, 16, 18)");
+  await expect(ask.getByRole("button", { name: "Abschicken" })).toHaveCSS("background-color", "rgb(255, 212, 0)");
+  await expect(ask.getByRole("button", { name: "Abschicken" })).toHaveCSS("color", "rgb(16, 16, 18)");
   expect(await (await page.request.get("/ask.js")).text()).toContain('"#ffd400"');
   await face.locator("input[type=file]").setInputFiles({ name: "logo.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#7a1fa2"/></svg>') });
   await expect(face.getByText("Das Logo habt ihr hier eingesetzt.")).toBeVisible();
@@ -302,9 +302,8 @@ test("T17 what we always send along goes along by itself, and a forgotten attach
   const ask = await context.newPage();
   await ask.goto("/ask");
   await ask.getByRole("textbox").first().fill("Hallo, wo finde ich die Rahmennummer an meinem Rad?");
-  await ask.getByRole("button", { name: /Trotzdem fragen|Weiter/ }).click();
   await ask.locator("input[type=email]").fill("rita.moll@mail.example");
-  await ask.getByRole("button", { name: "Abschicken", exact: true }).click();
+  await ask.getByRole("button", { name: /^(Abschicken|Trotzdem fragen)$/ }).click();
   await expect(ask).toHaveURL(/\/ask\/.{20,}/);
   await open(page, "rita.moll");
   const card = page.getByRole("article", { name: /Antwort an rita/ });
@@ -439,13 +438,19 @@ test("T22 the open card stays: whoever comes in goes on top, a reload keeps the 
   await card.getByRole("button", { name: "Meins verwerfen und weiter" }).click();
   await expect(row(page, /mein Tandem/)).toBeHidden();
 
-  // With nothing typed one line says it, and the next one lies there.
+  // With nothing typed one line says it, and the next one lies there. What one sent oneself just before still comes back.
+  await asks(page, "Udo Brink", "Was kostet eine Durchsicht für mein Hochrad?");
+  await row(page, /mein Hochrad/).click({ timeout: 15_000 });
+  await page.getByRole("article", { name: "Antwort an Udo Brink" }).getByRole("button", { name: /^(Senden|Weiterlesen)$/ }).click();
+  await expect(said(page)).toContainText("Geht an Udo raus.");
   await row(page, /mein Einrad/).click();
   await expect(page.getByRole("article", { name: "Antwort an Nele Sommer" })).toBeVisible();
   const nele = (await (await page.request.post("/api/findRequests", { data: { text: "Nele Sommer" } })).json()).requests[0].id;
   await tom.request.post("/api/sendAnswer", { data: { request: nele, text: "Hallo Nele,\n\n69 Euro." } });
   await expect(said(page)).toContainText("Tom hat Nele gerade geantwortet.", { timeout: 15_000 });
   await expect(page.getByRole("article", { name: "Antwort an Nele Sommer" })).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(said(page)).toContainText("Zurückgeholt.");
   await tom.close();
 });
 

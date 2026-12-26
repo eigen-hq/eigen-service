@@ -9,7 +9,7 @@
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick, untrack } from "svelte";
   import { api, called, first, keyOf as key, many, needs, over, signs, since, span, spanOf, unproved, type Decision, type Passed, type Today } from "../api.ts";
-  import { want, wanted } from "../back.ts";
+  import { heard, want, wanted } from "../back.ts";
   import Bars from "../Bars.svelte";
   import Card from "../Decision.svelte";
   import Drafts from "../Drafts.svelte";
@@ -106,7 +106,7 @@
         asked = "";
         if (!x || k !== picked || v?.decisions.some((x) => key(x) === k)) return;
         if (unsent.get(k)) return void (passed = x);
-        tell(x.says);
+        heard(x.says);
         go(k);
       }, () => (asked = ""));
     });

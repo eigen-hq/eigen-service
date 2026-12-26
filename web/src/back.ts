@@ -21,6 +21,8 @@ export function noted() {
   if (l.act) way = { line: l.id, back: () => undo(l.act!) };
   else if (!l.button && !l.fault) way = undefined;
 }
+/** Says what somebody else did: one's own last step can still be taken back. */
+export const heard = (text: string) => void (seen = tell(text));
 export function takeBack() {
   const w = way;
   way = undefined;
