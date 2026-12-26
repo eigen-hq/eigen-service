@@ -307,3 +307,92 @@ func Turned(was, now string, turns []Turn) bool {
 	}
 	return true
 }
+
+// Swap is a price a text no longer has, and the one that stands there in its place.
+type Swap struct {
+	Old, New string // as they stood there and stand there now
+	old      string
+	about    []string // what they are for, by the words beside them
+}
+
+// Swapped are the prices that changed between two versions of a text, each with the one in its place. A price that
+// still stands somewhere in the text has not gone, and where nobody can tell which one took whose place, none has.
+func Swapped(was, now string) (out []Swap) {
+	a, b := amounts(was), amounts(now)
+	lacks := func(l []amount, x amount) bool {
+		return !slices.ContainsFunc(l, func(y amount) bool { return y.key == x.key })
+	}
+	var gone, came []amount
+	if len(a) == len(b) {
+		for i := range a {
+			if a[i].key != b[i].key && lacks(b, a[i]) {
+				gone, came = append(gone, a[i]), append(came, b[i])
+			}
+		}
+	} else {
+		for _, x := range a {
+			if lacks(b, x) && lacks(gone, x) {
+				gone = append(gone, x)
+			}
+		}
+		for _, x := range b {
+			if lacks(a, x) && lacks(came, x) {
+				came = append(came, x)
+			}
+		}
+		if len(gone) != 1 || len(came) != 1 {
+			return nil
+		}
+	}
+	unsure := map[string]bool{"": true}
+	for i, x := range gone {
+		n := came[i]
+		if at := slices.IndexFunc(out, func(s Swap) bool { return s.old == x.key }); at >= 0 {
+			unsure[x.key] = unsure[x.key] || Amount(out[at].New) != n.key
+			out[at].about = append(out[at].about, meansBy(was, x.span)...)
+			continue
+		}
+		unsure[x.key] = unsure[x.key] || n.key == ""
+		out = append(out, Swap{Old: was[x.from:x.to], New: now[n.from:n.to], old: x.key, about: append(meansBy(was, x.span), meansBy(now, n.span)...)})
+	}
+	return slices.DeleteFunc(out, func(s Swap) bool { return unsure[s.old] })
+}
+
+// meansBy are the words that say what the sentence around a place is about.
+func meansBy(text string, at span) []string {
+	for _, one := range sentences(text) {
+		if one.from <= at.from && at.to <= one.to {
+			return about(text[one.from:one.to])
+		}
+	}
+	return nil
+}
+
+// Still are the sentences of another text that have the old price. same: each of them speaks of the same thing, as far as
+// its words say; 78 € may be the price of something else there.
+func (s Swap) Still(text string) (says []string, same bool) {
+	l := amounts(text)
+	same = true
+	for _, one := range sentences(text) {
+		if slices.ContainsFunc(l, func(a amount) bool { return a.key == s.old && one.from <= a.from && a.to <= one.to }) {
+			x := text[one.from:one.to]
+			says = append(says, x)
+			same = same && slices.ContainsFunc(about(x), func(w string) bool { return slices.Contains(s.about, w) })
+		}
+	}
+	return says, same && len(says) > 0
+}
+
+// All puts each new price in the place of its old one, all at once: 78 € becomes 84 €, and the 84 € there was, 90 €.
+func All(swaps []Swap, text string) string {
+	for _, a := range slices.Backward(amounts(text)) {
+		i := slices.IndexFunc(swaps, func(s Swap) bool { return s.old == a.key })
+		at := reFigure.FindStringIndex(text[a.from:a.to])
+		if i >= 0 && at != nil {
+			text = text[:a.from+at[0]] + reFigure.FindString(swaps[i].New) + text[a.from+at[1]:]
+		}
+	}
+	return text
+}
+
+var reFigure = regexp.MustCompile(`\d[\d.,]*\d|\d`)

@@ -13,6 +13,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { unsent } from "../kept.ts";
   import Spell from "../Spell.svelte";
+  import Still from "../Still.svelte";
   import Along from "../Along.svelte";
   import Try from "../Try.svelte";
 
@@ -44,9 +45,13 @@
   const asks = $derived(!!x?.released && !!x.tell && !x.alone && x.inARow >= x.needed);
   const doing = new Doing();
   let field = $state<HTMLTextAreaElement>();
+  let still = $state<Still>();
+  let also = $state<number[]>([]); // where the old price goes along with it
+  const keep = $derived(dirty && says !== x?.tell && also.length ? (also.length === 1 ? t("An beiden Stellen merken", "Keep it in both places") : t(`An allen ${num(also.length + 1)} Stellen merken`, `Keep it in all ${num(also.length + 1)} places`)) : t("Merken", "Keep it"));
   const save = () =>
     doing.do(async () => {
-      const now = await api.changeTopic({ topic: id, tell: says, how, released: !!says.trim() || undefined });
+      if (await still?.unseen()) return;
+      const now = await api.changeTopic({ topic: id, tell: says, how, released: !!says.trim() || undefined, also: says !== x?.tell ? also : [] });
       tell(turning(now) ? `${t("Gemerkt.", "Kept in mind.")} ${turning(now)}` : t("Gemerkt. Gilt ab der nächsten Antwort.", "Kept in mind. It counts from the next answer on."), { undo: true });
       await topic.again();
     }, true);
@@ -106,9 +111,9 @@
         <section class="card">
           <label class="field"><span>{t("Das sage ich Kunden", "This is what I tell customers")}</span><textarea class="big" bind:this={field} bind:value={says} placeholder={t("Was stimmt: Preise, Tage, Regeln, Links", "What is true: prices, days, rules, links")}></textarea></label>
           {#if !dirty && turning(x)}<p class="small t2 turns"><Icon name="calendar" size={14} /><span>{turning(x)} {x.turns?.some((c) => c.old) && t("Den alten Preis nehme ich dann selbst aus dem Text.", "I then take the old price out of the text myself.") || ""}</span></p>{/if}
-          {#if says !== x.tell}<div class="fix"><Spell text={says} change={(t) => (says = t)} /></div>{/if}
+          {#if says !== x.tell}<div class="fix"><Spell text={says} change={(t) => (says = t)} /></div><Still bind:this={still} topic={id} tell={says} bind:also />{/if}
           <label class="field gap"><span>{t("So machen wir es (sehen Kunden nie)", "How we do it (customers never see this)")}</span><textarea bind:value={how} placeholder={t("Bei Stammkunden sind wir großzügig, ab 200 Euro entscheidet Tom", "We are generous with regulars, above 200 euros Tom decides")}></textarea></label>
-          {#if dirty}<div class="acts save"><button class="b p l" disabled={doing.now} onclick={save}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => ((says = x.tell), (how = x.how ?? ""))}>{t("Verwerfen", "Discard")}</button></div>
+          {#if dirty}<div class="acts save"><button class="b p l" disabled={doing.now} onclick={save}>{keep}</button><button class="b l" onclick={() => ((says = x.tell), (how = x.how ?? ""))}>{t("Verwerfen", "Discard")}</button></div>
           {:else}<p class="small mute save">{from}{#if x.releasedBy}{from ? ", " : ""}{t(`bestätigt von ${first(x.releasedBy)}`, `confirmed by ${first(x.releasedBy)}`)}{/if}. {t("Du kannst es mir auch einfach unten sagen.", "You can also just tell me below.")}</p>{/if}
           <Along topic={id} files={x.files ?? []} shown={!!house.value?.page && x.released && x.shown} done={topic.again} />
           {#if house.value?.page && x.released && x.tell}<div class="page-too"><div><p class="b1">{t("Auf eurer Seite für Kunden", "On your page for customers")}</p><p class="small t2">{x.shown ? t("Wer dort danach sucht, findet es sofort und muss nicht erst schreiben.", "Whoever looks for it there finds it at once and need not write.") : t("Stell es dorthin, dann finden Kunden es, bevor sie schreiben.", "Put it there, and customers find it before they write.")}</p></div><button class="sw" role="switch" aria-checked={x.shown} aria-label={t("Auf der Seite für Kunden zeigen", "Show it on the page for customers")} disabled={doing.now || dirty} onclick={() => show(!x.shown)}></button></div>{/if}

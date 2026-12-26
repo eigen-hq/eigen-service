@@ -128,7 +128,7 @@ func TestItAsksOutside(t *testing.T) {
 	}
 	w.outsideMail(mail.Mail{From: mail.Who{Name: "Petra Hollmann", Address: "petra@berg.example"}, Subject: "Re: " + q.Subject, Text: "Wir sehen nach."}, false)
 	x = do[Whole](w, "getRequest", map[string]any{"request": id})
-	if r := x.Request; r.State != Waiting || r.Asks != "Berg Großhandel" || r.DueAt != day(now().AddDate(0, 0, 5)) || len(x.Cards) != 0 || x.Messages[3].Dir != told || x.Messages[3].ByName != "Petra Hollmann" {
+	if r := x.Request; r.State != Waiting || r.Asks != "Berg Großhandel" || r.DueAt != day(now().In(w.s.Config.Zone).AddDate(0, 0, 5)) || len(x.Cards) != 0 || x.Messages[3].Dir != told || x.Messages[3].ByName != "Petra Hollmann" {
 		t.Fatalf("%+v %+v", r, x.Messages)
 	}
 

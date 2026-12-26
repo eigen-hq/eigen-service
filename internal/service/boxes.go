@@ -615,7 +615,7 @@ func (s *Service) mailCame(ctx context.Context, b Box, m mail.Mail, sent bool) e
 	if s.knows(ctx, m) {
 		return nil
 	}
-	err := s.takeMail(ctx, b, m, sent)
+	err := s.takeMail(ctx, b, m, sent, false)
 	if err != nil && s.knows(ctx, m) {
 		return nil // another reader was faster: a mailbox just connected, or a mail to two of our addresses
 	}
@@ -630,7 +630,7 @@ func (s *Service) knows(ctx context.Context, m mail.Mail) bool {
 	return err == nil && n > 0
 }
 
-func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) error {
+func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent, junk bool) error {
 	if m.Returned != nil {
 		return s.returned(ctx, m)
 	}
@@ -668,7 +668,7 @@ func (s *Service) takeMail(ctx context.Context, b Box, m mail.Mail, sent bool) e
 			belongs = 0
 		}
 	}
-	c := came{who: letter.Customer(m, ours), phone: letter.Left(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, text: m.Text, signature: m.Signature, quote: m.Quote, id: m.ID, refs: append(append([]string{}, m.References...), m.InReplyTo...), at: m.At, request: belongs, doubtful: letter.Doubtful(m, ours), form: letter.Form(m, ours)}
+	c := came{who: letter.Customer(m, ours), phone: letter.Left(m, ours), box: b.ID, channel: ByMail, subject: m.Subject, text: m.Text, signature: m.Signature, quote: m.Quote, id: m.ID, refs: append(append([]string{}, m.References...), m.InReplyTo...), at: m.At, request: belongs, doubtful: letter.Doubtful(m, ours) || junk, junk: junk, form: letter.Form(m, ours)}
 	if c.who.Address == "" && c.phone == "" {
 		return nil
 	}
@@ -721,7 +721,7 @@ func (s *Service) never(ctx context.Context, address string, site bool) bool {
 		Aside int `json:"aside"`
 		Other int `json:"other"`
 	}
-	n, err := store.One[seen](ctx, s.DB, `SELECT count(*) FILTER (WHERE r.state='aside' AND r.no_by<>'' AND (?2 OR NOT EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.via IN ('doubt','form')))) AS aside, count(*) FILTER (WHERE r.state<>'aside') AS other FROM request r JOIN customer c ON c.id=r.customer WHERE c.email=?1`, strings.ToLower(address), site)
+	n, err := store.One[seen](ctx, s.DB, `SELECT count(*) FILTER (WHERE r.state='aside' AND r.no_by<>'' AND (?2 OR NOT EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.via IN ('doubt','junk','form')))) AS aside, count(*) FILTER (WHERE r.state<>'aside') AS other FROM request r JOIN customer c ON c.id=r.customer WHERE c.email=?1`, strings.ToLower(address), site)
 	return err == nil && n.Aside >= 2 && n.Other == 0
 }
 

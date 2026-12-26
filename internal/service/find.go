@@ -28,6 +28,36 @@ func (s *Service) index(ctx context.Context, kind string, id int64, text ...stri
 
 var word = regexp.MustCompile(`[\pL\pN][\pL\pN.@+-]*`)
 
+// price is an amount of money however somebody writes it: "78 €", "78 Euro", "€ 78,00", "78,- EUR".
+var price = regexp.MustCompile(`(?i)(?:(€|\beuro?)\s?)?(\d+(?:[.,]\d+)*)(?:,(?:-|–|—))?(?:\s?(€|euros?\b|eur\b))?`)
+
+// samePrices writes every price in what somebody looks for the same way, so that one form of it finds the others.
+func samePrices(text string) string { return oneForm(text, false) }
+
+// findable is a text to look for words in: small, and each price in that one form beside its own.
+func findable(text string) string { return oneForm(strings.ToLower(text), true) }
+
+func oneForm(text string, beside bool) string {
+	return price.ReplaceAllStringFunc(text, func(x string) string {
+		m := price.FindStringSubmatch(x)
+		if m[1] == "" && m[3] == "" {
+			return x
+		}
+		n := strings.ReplaceAll(m[2], ",", ".")
+		n = strings.TrimSuffix(strings.TrimSuffix(n, ".00"), ".0") + "euro"
+		if beside {
+			return x + " " + n
+		}
+		return n
+	})
+}
+
+// isPrice is the number in a price as samePrices writes it.
+func isPrice(w string) (string, bool) {
+	n, ok := strings.CutSuffix(w, "euro")
+	return n, ok && n != "" && n[0] >= '0' && n[0] <= '9'
+}
+
 // Words nobody looks for.
 var stop = map[string]bool{}
 
@@ -82,10 +112,10 @@ func (s *Service) search(ctx context.Context, text string) (map[int64]hit, error
 	var best, exact float64
 	exactly := map[int64]float64{}
 	for _, d := range l {
-		h, low := hit{}, strings.ToLower(d.Text)
+		h, low := hit{}, findable(d.Text)
 		for _, w := range asked {
 			if number(w) {
-				if strings.Contains(low, w) {
+				if _, ok := isPrice(w); holds(low, w) == 1 && ok || !ok && strings.Contains(low, w) {
 					h.fits++
 					exactly[d.ID]++
 				}
@@ -119,7 +149,7 @@ func lineOf(text string, asked []string) string {
 	lines := strings.Split(text, "\n")
 	best, at := 0.0, ""
 	for i, l := range lines {
-		low, n := strings.ToLower(l), 0.0
+		low, n := findable(l), 0.0
 		for _, w := range asked {
 			if utf8.RuneCountInString(w) > 2 {
 				n += holds(low, w)
@@ -170,6 +200,11 @@ func (s *Service) find(ctx context.Context, kind, text string, limit int) ([]int
 		words = words[:min(8, len(words))]
 	}
 	for i, w := range words {
+		if n, ok := isPrice(w); ok { // the index has it as it was written
+			n = strings.ReplaceAll(n, ".", ",")
+			words[i] = `"` + n + ` €" OR "` + n + `€" OR "€ ` + n + `" OR "` + n + ` eur" OR "` + n + `,00"`
+			continue
+		}
 		words[i] = `"` + strings.ReplaceAll(w, `"`, "") + `"`
 	}
 	if len(words) == 0 {

@@ -108,7 +108,7 @@ type Today struct {
 	Lessons   []Lesson   `json:"lessons" jsonschema:"what it learned in the last seven days, the newest first"`
 	Boxes     []Box      `json:"boxes"`
 	Page      bool       `json:"page,omitempty" jsonschema:"the page where customers ask is open; with no mailbox and no page nobody is heard"`
-	Drafts    int        `json:"drafts" jsonschema:"topics with facts nobody confirmed yet"`
+	Drafts    int        `json:"drafts" jsonschema:"topics with facts nobody confirmed yet, read in old mail, on the website or in a document. What it learned from your own answers does not count: that waits for no one"`
 	Topics    int        `json:"topics"`
 	Aside     int        `json:"aside" jsonschema:"what it set aside since yesterday as no request"`
 	Thinks    bool       `json:"thinks" jsonschema:"a model answers"`
@@ -355,7 +355,7 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 		Topics int `json:"topics"`
 		Aside  int `json:"aside"`
 	}
-	n, err := store.One[n3](ctx, s.DB, `SELECT (SELECT count(*) FROM topic WHERE gone=0 AND released=0 AND tell<>'') AS drafts, (SELECT count(*) FROM topic WHERE gone=0) AS topics, (SELECT count(*) FROM request WHERE state='aside' AND at>=?) AS aside`, store.Time(now().AddDate(0, 0, -1)))
+	n, err := store.One[n3](ctx, s.DB, `SELECT (SELECT count(*) FROM topic t WHERE gone=0 AND released=0 AND tell<>'' AND NOT EXISTS (SELECT 1 FROM lesson WHERE topic=t.id AND request<>0)) AS drafts, (SELECT count(*) FROM topic WHERE gone=0) AS topics, (SELECT count(*) FROM request WHERE state='aside' AND at>=?) AS aside`, store.Time(now().AddDate(0, 0, -1)))
 	out.Drafts, out.Topics, out.Aside = n.Drafts, n.Topics, n.Aside
 	return out, err
 }

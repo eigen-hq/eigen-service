@@ -189,7 +189,7 @@ type Message struct {
 // claimed: whoever wrote it only says who they are. Anyone types anyone's address on the page and in a website's form,
 // and what an AI took down it may have read in a stranger's mail.
 func (m Message) claimed() bool {
-	return m.Via == string(ByPage) || m.Via == byForm || m.Via == doubtful || m.Via == relayed
+	return m.Via == string(ByPage) || m.Via == byForm || m.Via == doubtful || m.Via == junked || m.Via == relayed
 }
 
 // asker is how we name whoever asks where they may read it: on the page as they named themselves there. The name we

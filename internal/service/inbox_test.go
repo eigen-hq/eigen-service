@@ -26,6 +26,12 @@ func (l lit) Size() int64 { return int64(l.Reader.Len()) }
 // inbox gives a mailbox an IMAP server with these mails in it.
 func inbox(t *testing.T, s *Service, box Box, raws ...string) Box {
 	t.Helper()
+	return inboxWith(t, s, box, map[string][]string{"INBOX": raws})
+}
+
+// inboxWith is the same with more folders.
+func inboxWith(t *testing.T, s *Service, box Box, folders map[string][]string) Box {
+	t.Helper()
 	ok := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -34,10 +40,12 @@ func inbox(t *testing.T, s *Service, box Box, raws ...string) Box {
 	}
 	mem := imapmemserver.New()
 	u := imapmemserver.NewUser("x", "pw")
-	ok(u.Create("INBOX", nil))
-	for _, r := range raws {
-		_, err := u.Append("INBOX", lit{bytes.NewReader([]byte(strings.ReplaceAll(r, "\n", "\r\n")))}, &imap.AppendOptions{Time: time.Now()})
-		ok(err)
+	for f, raws := range folders {
+		ok(u.Create(f, nil))
+		for _, r := range raws {
+			_, err := u.Append(f, lit{bytes.NewReader([]byte(strings.ReplaceAll(r, "\n", "\r\n")))}, &imap.AppendOptions{Time: time.Now()})
+			ok(err)
+		}
 	}
 	mem.AddUser(u)
 	srv := imapserver.New(&imapserver.Options{NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {

@@ -158,7 +158,7 @@ to the one who asked: anyone can copy anyone in.
 **S-21 Whom people set aside twice stays aside.** A sender from whom people here set aside two mails, and
 never kept one, is no request the third time either. No model is asked, and one tap brings it back.
 
-**S-22 A sender is a claim, and we say how good it is.** Anyone can type anyone's address on the page, and a
+**S-22 A sender is a claim, and we say how good it is.** *Refined by S-111.* Anyone can type anyone's address on the page, and a
 mail says what its sender wrote. The card names the address an answer goes to, what it was before, whether it
 was only typed, who gets a copy and what goes along: the yes counts for exactly that. A page's link shows only
 what was asked and answered there. A mail from someone else in a conversation is a request of its own. Changing
@@ -253,7 +253,7 @@ Someone attaches the same file by hand a second time: it asks once whether it sh
 sees to the rest: no other file ever leaves without a person, what one customer sent or got goes to nobody else, and
 nothing leaves that says "attached" with nothing attached. Who writes "attached" themselves and forgets the file hears it before the mail is gone.
 
-**S-43 It stays until fewer ask.** Where words on the website would end a question (S-06), they lie ready to be
+**S-43 It stays until fewer ask.** *Refined by S-109.* Where words on the website would end a question (S-06), they lie ready to be
 copied, and every fact in them stands in the topic, or they are not shown. "It is done" is the yes. Two weeks later
 the agent looks and says what it sees: a third fewer or better, and it helped; else it thinks again, knows what was
 tried, and recommends something else.
@@ -293,7 +293,7 @@ did not help" asks what is missing before a person gets it. A person's mail carr
 the agent's, where the question came from the page and nobody else reads along, and is signed once: what they typed
 under it themselves is not added again.
 
-**S-50 An address is checked before something is promised to it.** *Refined by S-89.* One without a real ending is asked about like a
+**S-50 An address is checked before something is promised to it.** *Refined by S-89, S-110.* One without a real ending is asked about like a
 known typo, and it cannot be confirmed as it is. As long as nothing left, whoever holds the link puts their address
 right on the page: it was they who typed it. After that only an address where our mail came back can be changed there
 (S-22 for everything else).
@@ -314,7 +314,7 @@ question, for 30 days or until they are done with it, so they find back and the 
 answer is there. The website itself learns only that something is awaited, never what or the link. Nothing before
 someone writes, no cookie, and the page says so and forgets it on request.
 
-**S-54 A person first, for whoever wants one.** *Refined by S-88 and S-89.* The way to a person stands beside the question, not after an answer that
+**S-54 A person first, for whoever wants one.** *Refined by S-88, S-89, S-110.* The way to a person stands beside the question, not after an answer that
 did not help, and with it the company's phone number if it wants that there. Who asks for a person can leave a number
 instead of an address: nothing is answered by itself then, and the card says that they want a call.
 
@@ -394,7 +394,7 @@ look at what goes and what is better done before (`lookAtForgetting`), and the d
 work here get their own data in the settings. A copy goes along with an answer only to the one it is about, and not
 before a mail has come from their address. The code sees to that, whoever attaches it.
 
-**S-75 What leaves alone rests on what a person confirmed.** *Refined by S-81.* An answer nobody reads takes its facts from confirmed topics,
+**S-75 What leaves alone rests on what a person confirmed.** *Refined by S-81, S-107.* An answer nobody reads takes its facts from confirmed topics,
 the conversation, and what the company says about itself. A note an assistant wrote down, a topic an AI has changed and a
 text shown only on the page wait for a person's yes first. Where an answer is written in another language than the
 company's, both versions are checked, and the check of what is in the files covers the text a model could read of them.
@@ -423,7 +423,7 @@ asks only where customers come or rely on hours, and only once (`sayHolidays`). 
 never claimed. Closed days are compared day by day with what an answer offers, and what lies ready is written anew
 once such a day is known. What a colleague typed stays, with the reason on it.
 
-**S-81 A price that changes on a day changes on that day.** *Refined by S-100.* A topic may say "69 €, from 1 January 75 €". Until then the new
+**S-81 A price that changes on a day changes on that day.** *Refined by S-100, S-108.* A topic may say "69 €, from 1 January 75 €". Until then the new
 price leaves only with its day, afterwards the old one no longer leaves at all. When the day has come the agent takes
 the old price out of the topic by itself. A model writes the text, the code checks that nothing else went or came, and
 only then the topic stays confirmed. It says so, and one press takes it back. If the text cannot be changed like that, it stays as it is.
@@ -488,7 +488,7 @@ not answered with a yes, a task is only ticked off. An assistant reads the big a
 what is easy, what is wrong and whom it is about stays, what only the page draws goes. Each is the whole answer with
 fields left out, so a new field comes along by itself.
 
-**S-92 A fact is confirmed where it is said, a freedom taken back at once.** "From January a check-up costs 75 €" to an
+**S-92 A fact is confirmed where it is said, a freedom taken back at once.** *Refined by S-107, S-108.* "From January a check-up costs 75 €" to an
 assistant asks back with the very sentences that are new and what goes for them; the yes confirms these and nothing
 else: whether the agent answers alone stays a question of its own, asked with how many answers went out as they were and how
 many were changed. Until the yes the old sentences hold. One sentence is added or replaced without the rest (`add`,
@@ -581,6 +581,30 @@ like any other card, and what is put off comes back on a day somebody is here.
 **S-106 No question without something to say yes to.** A topic with no text asks what holds, and nothing can confirm it. After an
 answer that was not right the agent does not ask at once whether it may go on alone: the count begins anew, and the message
 says that every answer on this topic is shown first again.
+
+**S-107 Who says it has confirmed it.** Somebody notes on the page what holds for a topic that had nothing to tell, or writes the
+answer to a question nobody had an answer for: what they said is what the topic tells from then on, and no second question asks
+whether it is right. That holds only for a person's own words in the app, for a text that was empty, and never where the topic
+answers alone or stands on the page. What an assistant or the agent made of it is asked about as before. An answer written with
+no draft before it teaches as much as a corrected one: the fifth of the same kind is no longer typed.
+
+**S-108 A price changes everywhere it stands.** Somebody puts in a new price, and other topics still tell the old one. The app
+looks for it by code and shows each place with the sentence as it would read, right where the change is made. What speaks of the
+same thing is ticked, what may be another thing at the same price is shown and left alone. One yes changes them together, one
+undo brings them back together. A card, the talk and an assistant do the same, and name each place in what one says yes to.
+
+**S-109 What is asked again and again is offered for the page.** Four customers in 30 days got the same topic's answer from people,
+and the page does not show it: the agent lays it ready with the words customers would read, once, with the number as the reason. A
+yes puts it there. A no holds for 90 days, and what somebody took off the page is never offered again.
+
+**S-110 One question, one press.** Question and address stand on one page for customers: the address appears while they type, one
+written in the question fills it in, and one button sends. What the page knows already is shown above it as they write, so whoever
+finds the answer there never gets to the button.
+
+**S-111 What the mail server takes for spam is looked through.** A complaint can lie in the spam folder for weeks while its writer
+waits. Every five minutes the agent looks through the one of each mailbox. Whoever we know and whoever answers us comes in at once;
+of the others a model says which a person wrote with a matter for us, and adverts and lists stay where they are. What comes in from
+there says so on the request, never leaves alone, and its sender counts as unproved. Nothing in the folder is moved or deleted.
 
 ## What people see
 

@@ -52,7 +52,7 @@ type soonIn struct {
 // Nobody hears late that their question of last week arrived.
 func (s *Service) waitsOn(ctx context.Context, hours int) ([]Request, error) {
 	return s.list(ctx, `WHERE (r.state='you' OR r.state='waiting' AND r.asks<>'') AND r.waits_since<>'' AND (r.waits_since<? OR r.channel='mail' AND r.kinds LIKE '%"danger"%') AND r.waits_since>? AND r.heard_at='' AND c.email<>'' AND r.channel IN ('mail','page')
-		AND NOT EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND (m.dir IN ('out','between') AND m.state='leaving' OR m.dir='in' AND m.via IN ('doubt','talk'))) ORDER BY r.waits_since LIMIT 30`,
+		AND NOT EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND (m.dir IN ('out','between') AND m.state='leaving' OR m.dir='in' AND m.via IN ('doubt','junk','talk'))) ORDER BY r.waits_since LIMIT 30`,
 		store.Time(now().Add(-time.Duration(hours)*time.Hour)), store.Time(now().Add(-time.Duration(hours+24)*time.Hour)))
 }
 

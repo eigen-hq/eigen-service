@@ -1,0 +1,297 @@
+package service
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eigen-hq/eigen-kit/app"
+	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/op"
+	"github.com/eigen-hq/eigen-kit/store"
+	"github.com/eigen-hq/eigen-kit/who"
+	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/gate"
+)
+
+// learned has the agent look at what a person just sent or said.
+func (w *world) learned(id int64) {
+	w.Helper()
+	_, _, err := w.s.DB.Exec(w.ctx, `UPDATE message SET state='sent' WHERE id=? AND dir='out'`, id)
+	w.ok(err)
+	w.ok(w.s.learn(who.With(w.ctx, who.App(who.Rule, "de")), sendJob{id}))
+}
+
+// Five ask the same, and Lea writes each an answer of her own. The agent learns it from that, and lays before her what
+// ends the question: its answer on the page where customers ask.
+func TestAFrequentQuestionEnds(t *testing.T) {
+	w := start(t)
+	const tell = "Das Musterhaus ist jeden Samstag von 10 bis 14 Uhr offen."
+	var heard string
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", Sorted{Request: true, Gist: "Will das Musterhaus ansehen", Lang: "de", NewTopic: "Musterhaus", NewCovers: "Wann man es ansehen kann"}, ""
+		case "learn":
+			if heard = q.text; strings.Contains(heard, tell) {
+				return "answer", kept{}, ""
+			}
+			return "answer", kept{Keep: true, What: "Samstags von 10 bis 14 Uhr", Tell: tell}, ""
+		}
+		return "ask", askIn{Question: "Wann ist das Musterhaus offen?"}, ""
+	}
+	do[House](w, "changeHouse", map[string]any{"page": true})
+	often := func() []desk.Proposal { return w.cards("often") }
+	for i := range 4 {
+		id := w.came(fmt.Sprintf("k%d@kunde.example", i), "Musterhaus", "Wann ist das Musterhaus offen?")
+		if len(often()) != 0 {
+			t.Fatalf("after %d", i)
+		}
+		w.learned(do[Sent](w, "sendAnswer", Answer{Request: id, Text: "Guten Tag,\n\ndas Musterhaus ist samstags von 10 bis 14 Uhr offen."}).Message)
+	}
+	if !strings.Contains(heard, "The agent had no answer. The colleague wrote one") {
+		t.Error(heard)
+	}
+	l := often()
+	if len(l) != 1 || l[0].Op != "showTopic" || !strings.HasPrefix(words.Read(l[0].Title, "de"), "4 Leute haben nach „Musterhaus“ gefragt.") {
+		t.Fatalf("%+v", l)
+	}
+	// Learned from their own answers: nothing for which somebody has to go through the topics.
+	if d := do[Today](w, "getToday", app.None{}); d.Drafts != 0 || d.Decisions[len(d.Decisions)-1].Topic.Tell != tell {
+		t.Fatalf("%d %+v", d.Drafts, d.Decisions)
+	}
+	do[any](w, "acceptProposal", map[string]any{"id": l[0].ID})
+	x := do[Topics](w, "listTopics", app.None{}).Topics[0]
+	if !x.Shown || !x.Released || x.ReleasedBy != "Jana Lindner" || x.Alone {
+		t.Fatalf("%+v", x)
+	}
+	// Whoever takes it off the page again is not asked once more.
+	do[Topic](w, "hideTopic", map[string]any{"topic": x.ID})
+	_, _, err := w.s.DB.Exec(w.ctx, `UPDATE proposal SET at='2020-01-01T00:00:00Z' WHERE kind='often'`)
+	w.ok(err)
+	w.ok(w.s.oftenAsked(w.s.auto(w.ctx)))
+	if l = often(); len(l) != 0 {
+		t.Fatalf("%+v", l)
+	}
+}
+
+// What somebody says on the page to a question of the agent is their word: no second yes for the topic it makes. What
+// was there before nobody has confirmed, and what an assistant passed on is not their own word.
+func TestTheirWordConfirmsIt(t *testing.T) {
+	w := start(t)
+	w.think = func(q thought) (string, any, string) {
+		if q.what == "learn" {
+			return "answer", kept{Keep: true, What: "Dächer decken wir nicht", Tell: "Dächer decken wir nicht.", Title: "Dächer", Covers: "Dächer"}, ""
+		}
+		return "ask", askIn{Question: "Decken wir Dächer?"}, ""
+	}
+	say := func(id int64) Topic {
+		do[Request](w, "tellAgent", map[string]any{"request": id, "text": "Nein, Dächer decken wir nicht."})
+		m, err := store.One[int64](w.ctx, w.s.DB, `SELECT max(id) FROM message WHERE dir='note' AND author='person'`)
+		w.ok(err)
+		w.learned(m)
+		r, err := w.s.request(w.ctx, id)
+		w.ok(err)
+		x, err := w.s.topic(w.ctx, r.Topic)
+		w.ok(err)
+		return x
+	}
+	if x := say(w.came("a@kunde.example", "Dach", "Decken Sie Dächer?")); !x.Released || x.ReleasedBy != "Jana Lindner" || x.Alone || x.Shown {
+		t.Fatalf("%+v", x)
+	}
+	w.ctx = who.As(w.ctx, who.Assistant)
+	if x := say(w.came("b@kunde.example", "Dach", "Decken Sie auch ein Garagendach?")); x.Released {
+		t.Fatalf("an assistant confirmed it: %+v", x)
+	}
+	w.ctx = who.As(w.ctx, who.Page)
+	read := do[Topic](w, "changeTopic", map[string]any{"title": "Dach", "tell": "Wir machen alles.", "released": false})
+	id := w.came("c@kunde.example", "Dach", "Und ein Flachdach?")
+	w.ok(w.s.DB.Update(w.ctx, "request", id, store.Set{"topic": read.ID}))
+	if x := say(id); x.Released {
+		t.Fatalf("one sentence confirmed what was read elsewhere: %+v", x)
+	}
+}
+
+// A price stands in more than one topic. Whoever changes it sees the other places, and one press changes them all.
+func TestTheOldPriceIsNowhereAnyMore(t *testing.T) {
+	w := start(t)
+	w.think = func(q thought) (string, any, string) {
+		return "answer", kept{Keep: true, What: "Eine Stunde kostet 90 €", Tell: "Eine Stunde Maurerarbeit kostet 90 €. Die Anfahrt ist frei."}, ""
+	}
+	hour := w.topic("Preise", "Eine Stunde Maurerarbeit kostet 78 €. Die Anfahrt ist frei.", false)
+	small := w.topic("Kleine Reparaturen", "Wir kommen auch wegen Kleinigkeiten. Wir rechnen mindestens eine Stunde ab, das sind 78 €.", false)
+	sack := w.topic("Zement", "Ein Sack Zement kostet 78,00 Euro.", false)
+	const now = "Eine Stunde Maurerarbeit kostet 84 €. Die Anfahrt ist frei."
+	l := do[OldPrices](w, "oldPrices", map[string]any{"topic": hour.ID, "tell": now}).Still
+	if len(l) != 2 || l[0].Topic != small.ID || !l[0].Same || l[0].Would != "Wir rechnen mindestens eine Stunde ab, das sind 84 €." || l[1].Same || l[1].Would != "Ein Sack Zement kostet 84 Euro." {
+		t.Fatalf("%+v", l)
+	}
+	x := do[Topic](w, "changeTopic", map[string]any{"topic": hour.ID, "tell": now, "released": true, "also": []int64{small.ID}})
+	tells := func(id int64) string {
+		o, err := w.s.topic(w.ctx, id)
+		w.ok(err)
+		if !o.Released {
+			t.Errorf("%s waits for a yes", o.Title)
+		}
+		return o.Tell
+	}
+	if len(x.Still) != 1 || x.Still[0].Topic != sack.ID || tells(small.ID) != "Wir kommen auch wegen Kleinigkeiten. Wir rechnen mindestens eine Stunde ab, das sind 84 €." || tells(sack.ID) != sack.Tell {
+		t.Fatalf("%+v", x)
+	}
+	// One step back for both.
+	act, err := store.One[int64](w.ctx, w.s.DB, `SELECT max(id) FROM kit_act WHERE op='changeTopic'`)
+	w.ok(err)
+	if _, err := w.s.DB.Undo(store.Begin(w.ctx, &store.Act{Op: "undo"}), act); err != nil || tells(hour.ID) != hour.Tell || tells(small.ID) != small.Tell {
+		t.Fatal(err, tells(hour.ID), tells(small.ID))
+	}
+	// Said in passing about a request, it comes as one card that names both.
+	id := w.came("a@kunde.example", "Preis", "Was kostet die Stunde?")
+	w.ok(w.s.DB.Update(w.ctx, "request", id, store.Set{"topic": hour.ID}))
+	do[Request](w, "tellAgent", map[string]any{"request": id, "text": "Eine Stunde kostet jetzt 90 €."})
+	m, err := store.One[int64](w.ctx, w.s.DB, `SELECT max(id) FROM message WHERE dir='note' AND author='person'`)
+	w.ok(err)
+	w.learned(m)
+	cards := w.cards("keep")
+	var in TopicChange
+	if len(cards) != 1 || json.Unmarshal(cards[0].Input, &in) != nil || !slices.Equal(in.Also, []int64{small.ID}) || !strings.Contains(w.s.confirmed(w.ctx, in), "Auch in „Kleine Reparaturen“: Wir rechnen mindestens eine Stunde ab, das sind 90 €.") {
+		t.Fatalf("%+v", cards)
+	}
+	do[any](w, "acceptProposal", map[string]any{"id": cards[0].ID})
+	if !strings.Contains(tells(hour.ID), "90 €") || !strings.Contains(tells(small.ID), "90 €") {
+		t.Fatal(tells(hour.ID), tells(small.ID))
+	}
+	// Where answers leave alone, an assistant asks first, also when only the other topic does so.
+	do[Topic](w, "trustTopic", map[string]any{"topic": small.ID})
+	yes, tell := true, "Eine Stunde Maurerarbeit kostet 95 €."
+	if !w.s.confirms(who.As(w.ctx, who.Chat), TopicChange{Topic: hour.ID, Tell: &tell, Released: &yes, Also: []int64{small.ID}}) {
+		t.Error("it left without a yes")
+	}
+}
+
+// However somebody writes a price, it is found, and 78 € is not 178 €.
+func TestAPriceIsFound(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	hour := w.topic("Preise", "Eine Stunde Maurerarbeit kostet 78 €.", false)
+	w.topic("Kran", "Der Kran kostet 178 Euro am Tag.", false)
+	id := w.came("a@kunde.example", "Rechnung", "Warum stehen da € 78,00 drauf?")
+	w.came("b@kunde.example", "Rechnung", "Warum 178 Euro?")
+	for _, text := range []string{"78 €", "78 Euro", "78€", "€ 78", "78,00 EUR"} {
+		if l := do[FoundTopics](w, "findTopics", map[string]any{"text": text}).Topics; len(l) != 1 || l[0].Topic != hour.ID {
+			t.Errorf("topics, %s: %+v", text, l)
+		}
+		if l := do[Requests](w, "findRequests", map[string]any{"q": text}).Requests; len(l) != 1 || l[0].ID != id {
+			t.Errorf("requests, %s: %+v", text, l)
+		}
+	}
+}
+
+// Some letters of real people lie with the spam, where nobody looks. The agent does, and takes in only those.
+func TestWhatLiesWithTheSpam(t *testing.T) {
+	w := start(t)
+	var read string
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "junk":
+			read = q.text
+			return "answer", Meant{Real: []int{2, 9}}, ""
+		case "sort":
+			return "answer", Sorted{Request: true, Gist: "Kündigt", Lang: "de"}, ""
+		}
+		return "write", writeIn{Text: "Hallo Eva, das tut uns leid."}, ""
+	}
+	letter := func(from, id, subject, more, text string) string {
+		return "From: " + from + "\nTo: hallo@radwerk.example\nSubject: " + subject + "\nMessage-ID: <" + id + "@x.example>\n" + more + "\n" + text + "\n"
+	}
+	box := inboxWith(t, w.s, w.box, map[string][]string{"INBOX": nil, "Junk Mail": {
+		letter("Bank <a@bank.example>", "1", "Ihr Konto", "", "Bestätigen Sie Ihr Passwort."),
+		letter("Eva <eva@kunde.example>", "2", "Beschwerde", "", "Mein Rad ist schon wieder kaputt, ich kündige den Wartungsvertrag."),
+		letter("Deals <d@deals.example>", "3", "Angebote", "List-Unsubscribe: <mailto:x@deals.example>\n", "Nur heute."),
+	}})
+	rule := who.With(w.ctx, who.App(who.Rule, "de"))
+	w.ok(w.s.junk(rule, box))
+	w.idle()
+	if strings.Contains(read, "Nur heute") || !strings.Contains(read, "Passwort") {
+		t.Errorf("read: %s", read)
+	}
+	x := w.only()
+	if x.Customer.Email != "eva@kunde.example" || x.Request.State != You || x.Messages[0].Via != junked || !x.Messages[0].claimed() || x.Check == nil {
+		t.Fatalf("%+v", x)
+	}
+	if !slices.ContainsFunc(x.Check.Holds, func(r gate.Reason) bool { return r.Code == "junk" }) {
+		t.Fatalf("nobody is told: %+v", x.Check.Holds)
+	}
+	read = ""
+	w.ok(w.s.junk(rule, box)) // once is enough
+	if w.idle(); read != "" || len(do[Requests](w, "findRequests", map[string]any{}).Requests) != 1 {
+		t.Fatal("read again", read)
+	}
+	// With no model only whoever is known here comes in; the others wait until there is one.
+	w.s.AI.URL = ""
+	box = inboxWith(t, w.s, box, map[string][]string{"INBOX": nil, "Junk": {
+		letter("Eva <eva@kunde.example>", "4", "Noch etwas", "", "Und das Licht geht auch nicht."),
+		letter("Ole <ole@kunde.example>", "5", "Frage", "", "Habt ihr offen?"),
+	}})
+	w.ok(w.s.junk(rule, box))
+	w.idle()
+	if l := do[Requests](w, "findRequests", map[string]any{}).Requests; len(l) != 2 || slices.ContainsFunc(l, func(r Request) bool { return r.Email == "ole@kunde.example" }) {
+		t.Fatalf("%+v", l)
+	}
+	if n, err := store.One[int](w.ctx, w.s.DB, `SELECT count(*) FROM x_place WHERE folder='Junk'`); err != nil || n != 0 {
+		t.Fatal("nobody would read them", n, err)
+	}
+}
+
+// Why a card is there is read in one language, whoever reads it.
+func TestOneLanguageAtATime(t *testing.T) {
+	w := start(t)
+	w.think = func(q thought) (string, any, string) {
+		if q.what == "sort" {
+			return "answer", Sorted{Request: true, Gist: "Fragt", Lang: "de"}, ""
+		}
+		return "write", writeIn{Text: "Hallo Lena, ja."}, ""
+	}
+	id := w.came("lena@kunde.exampel", "Frage", "Habt ihr offen?")
+	m := do[Sent](w, "sendAnswer", Answer{Request: id, Text: "Hallo Lena, ja."}).Message
+	_, _, err := w.s.DB.Exec(w.ctx, `UPDATE message SET state='sent' WHERE id=?`, m)
+	w.ok(err)
+	w.report(w.out(), "lena@kunde.exampel", "gone")
+	w.idle()
+	x, err := op.Call[Whole](w.ctx, w.s.R, "getRequest", map[string]any{"request": id})
+	w.ok(err)
+	raw, err := json.Marshal(x)
+	w.ok(err)
+	for lang, not := range map[string]string{"de": "There is no address", "en": "kam nicht an"} {
+		if got := words.ReadJSON(raw, lang); bytes.Contains(got, []byte(not)) {
+			t.Errorf("%s: %s", lang, got)
+		}
+	}
+}
+
+func TestADayOffIsNoWorkingDay(t *testing.T) {
+	at := func(s string) time.Time {
+		x, err := time.ParseInLocation("2006-01-02 15:04", s, time.UTC)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	same := func(l ...string) (out []wait) {
+		for _, x := range l {
+			out = append(out, wait{at(x), at(x)})
+		}
+		return out
+	}
+	// Three answers in one night of a Saturday, each at once.
+	h, ok := habitOf(same("2026-12-17 10:00", "2026-12-18 11:00", "2026-12-21 12:00", "2026-12-19 23:00", "2026-12-19 23:10", "2026-12-19 23:20"))
+	if !ok || h.days[time.Saturday] || !h.days[time.Friday] || h.takes != habitTakes {
+		t.Fatalf("%v %+v", ok, h)
+	}
+	if h, _ = habitOf(same("2026-12-17 10:00", "2026-12-18 11:00", "2026-12-12 12:00", "2026-12-19 12:00", "2026-12-21 12:00")); !h.days[time.Saturday] {
+		t.Error("open on Saturdays")
+	}
+}

@@ -18,7 +18,8 @@ import (
 
 const (
 	habitWeeks = 8
-	habitLeast = 5 // answers, on three days at least
+	habitLeast = 5                // answers, on three days at least
+	habitTakes = 30 * time.Minute // nobody is told less, however fast they were
 )
 
 // habit is when people here answer, in the company's time.
@@ -41,8 +42,13 @@ func habitOf(l []wait) (h habit, ok bool) {
 	on := map[string]bool{}
 	var all []int
 	var per [7][]int
+	var dates [7]map[string]bool
 	for _, w := range l {
 		d := w.came.Weekday()
+		if dates[d] == nil {
+			dates[d] = map[string]bool{}
+		}
+		dates[d][day(w.came)] = true
 		on[day(w.came)], per[d], all = true, append(per[d], minutes(w.came)), append(all, minutes(w.came))
 	}
 	if len(l) < habitLeast || len(on) < 3 {
@@ -54,7 +60,8 @@ func habitOf(l []wait) (h habit, ok bool) {
 		return from, max(to, from+60)
 	}
 	for d := range per {
-		h.days[d] = len(per[d]) > len(l)/25 // once in a while on a Sunday makes it no working day
+		// Once in a while on a Sunday makes it no working day, and neither does one weekend with much to do.
+		h.days[d] = len(per[d]) > len(l)/25 && (len(dates[d]) > 1 || d != int(time.Saturday) && d != int(time.Sunday))
 		if h.from[d], h.to[d] = hours(all); len(per[d]) >= habitLeast {
 			h.from[d], h.to[d] = hours(per[d])
 		}
@@ -64,7 +71,7 @@ func habitOf(l []wait) (h habit, ok bool) {
 		took = append(took, h.within(w.asked, w.came))
 	}
 	slices.Sort(took)
-	h.takes = took[(3*len(took)+3)/4-1]
+	h.takes = max(took[(3*len(took)+3)/4-1], habitTakes)
 	return h, true
 }
 

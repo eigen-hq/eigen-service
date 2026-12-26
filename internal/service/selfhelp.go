@@ -110,7 +110,7 @@ func weigh(texts, asked []string) []float64 {
 	has := make([][]float64, len(texts))
 	many := make([]float64, len(asked))
 	for i, t := range texts {
-		t = strings.ToLower(t)
+		t = findable(t)
 		has[i] = make([]float64, len(asked))
 		for k, w := range asked {
 			has[i][k] = holds(t, w)
@@ -135,7 +135,7 @@ func weigh(texts, asked []string) []float64 {
 // terms are the words of a text that say what it is about.
 func terms(text string) []string {
 	var out []string
-	for _, w := range word.FindAllString(strings.ToLower(text), -1) {
+	for _, w := range word.FindAllString(samePrices(strings.ToLower(text)), -1) {
 		if w = strings.Trim(w, ".-+"); utf8.RuneCountInString(w) >= 3 && !stop[w] && !slices.Contains(out, w) && len(out) < 24 {
 			out = append(out, w)
 		}
@@ -146,6 +146,12 @@ func terms(text string) []string {
 // holds says how well a text has a word: 1 in any of its forms (kostet, kosten), a half when only
 // its beginning is there (zurückschicken, zurückgeben).
 func holds(text, w string) float64 {
+	if _, ok := isPrice(w); ok { // 78 € is not 178 €
+		if onItsOwn(text, w) {
+			return 1
+		}
+		return 0
+	}
 	r := []rune(w)
 	n := len(r)
 	switch {
@@ -169,7 +175,7 @@ func best(text string, asked []string) string {
 	var out string
 	top, second := 0.0, 0.0
 	for _, one := range sentences(text) {
-		n, low := 0.0, strings.ToLower(one)
+		n, low := 0.0, findable(one)
 		for _, w := range asked {
 			n += holds(low, w)
 		}

@@ -55,7 +55,7 @@ func (s *Service) waves(ctx context.Context) error {
 		}
 		bad = append(bad, s.wave(ctx, w, false))
 	}
-	return errors.Join(append(bad, s.didItHelp(ctx))...)
+	return errors.Join(append(bad, s.didItHelp(ctx), s.oftenAsked(ctx))...)
 }
 
 func (s *Service) wave(ctx context.Context, w cause.Wave, sudden bool) error {

@@ -3,7 +3,8 @@
   // what goes is struck through.
   import { t } from "@cell/app";
   import type { Topic } from "./api.ts";
-  let { input, topic }: { input: Record<string, any>; topic?: Pick<Topic, "tell" | "how"> } = $props();
+  import Still from "./Still.svelte";
+  let { input, topic }: { input: Record<string, any>; topic?: Pick<Topic, "id" | "tell" | "how"> } = $props();
   // "1. Januar" ends no sentence.
   const parts = (s: string) => s.match(/[^\n]+?(?:(?:[!?]|\.(?!(?<=\b\d\d?\.)\s(?:Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez)))(?=\s|$)|$)/gm)?.map((x) => x.trim()).filter(Boolean) ?? [];
   const both = $derived(
@@ -28,6 +29,7 @@
 {:else}
   {#if topic?.tell}<div class="n"><p class="small t2">{t("Das sage ich Kunden dazu:", "This is what I tell customers about it:")}</p><p class="w">{topic.tell}</p></div>{/if}
 {/each}
+{#if topic && typeof input.tell === "string" && input.also?.length}<Still topic={topic.id} tell={input.tell} fixed={input.also} />{/if}
 
 <style>
   .n {

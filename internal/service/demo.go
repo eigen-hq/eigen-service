@@ -459,7 +459,7 @@ func (d *demoWorld) now() error {
 	if err := ready(demoRequest{name: "Sabine Krüger", topic: "Werkstatt", subject: "Bremse", ago: 26 * time.Minute, urgent: 2, photo: true, why: "Sie fährt heute noch damit", gist: "Die Vorderbremse griff nach unserer Durchsicht nicht mehr, sie ist gestürzt und leicht verletzt",
 		vows: []string{"wir holen es ab", "Wir sehen uns die Bremse sofort an", "du bekommst so lange ein Leihrad"},
 		text: "Guten Tag,\n\nmein Rad war letzte Woche bei euch zur Durchsicht. Heute früh hat die Vorderbremse plötzlich nicht mehr gegriffen, und ich bin an der Ampel gestürzt. Zum Glück habe ich mich nur leicht verletzt. Ein Foto hängt dran. Ich brauche das Rad heute Nachmittag wieder. Was soll ich jetzt tun?\n\nSabine Krüger"},
-		"Hallo Sabine,\n\ndas tut mir leid, und gut, dass dir nicht mehr passiert ist. Bitte fahr mit dem Rad nicht mehr.\n\nBring es "+come+" vorbei. Wenn das nicht geht, ruf an unter 030 23125 014, und wir holen es ab. Wir sehen uns die Bremse sofort an, und du bekommst so lange ein Leihrad."); err != nil {
+		"Hallo Sabine,\n\ndas tut mir leid, und gut, dass dir nicht mehr passiert ist. Bitte fahr mit dem Rad nicht mehr.\n\nBring es "+come+" vorbei. Wenn das nicht geht, ruf an unter 030 23125 014, und wir holen es ab. Wir sehen uns die Bremse sofort an, und du bekommst so lange ein Leihrad.", "Öffnungszeiten"); err != nil {
 		return err
 	}
 	if err := ready(demoRequest{name: "Paul Hartmann", topic: "Rückgabe", subject: "Kinderrad zurückgeben", ago: 74 * time.Minute, gist: "Möchte ein ungefahrenes Kinderrad zurückgeben und sein Geld zurück",

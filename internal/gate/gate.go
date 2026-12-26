@@ -223,6 +223,7 @@ type In struct {
 	Inner     bool     // it was written knowing how we go about things: that is for us, not for the customer
 	Outside   string   // whom we asked outside and who wrote back since our last answer: that is for us, too
 	Doubtful  bool     // a machine wrote it, or someone under another's name
+	Junk      bool     // the mail server took a mail of theirs for spam
 	Before    bool     // a colleague should look at something before it leaves
 	Besides   bool     // a colleague has something to do beside the answer: who would tell them otherwise
 	Vows      []string // what it promises that a colleague has to keep and nobody has said yes to
@@ -387,6 +388,9 @@ func Holds(in In, lang string) []Reason {
 	}
 	if in.Stray && leaves {
 		add("stray-file", "Es geht eine Datei mit, die zu keinem Thema gehört.", "A file goes along that belongs to no topic.")
+	}
+	if in.Junk {
+		add("junk", "Diese Mail lag im Spam-Ordner. Sieh bitte nach, ob sie echt ist.", "This mail lay in the spam folder. Please check whether it is genuine.")
 	}
 	if in.Doubtful {
 		add("doubtful", "Der Absender ist eine Maschine, oder jemand schreibt unter fremdem Namen.", "The sender is a machine, or someone writes under another's name.")

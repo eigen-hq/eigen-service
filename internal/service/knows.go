@@ -143,7 +143,7 @@ func knows(t Topic, asked []string) Knows {
 	out, top := Knows{Topic: t.ID, Title: t.Title, Sure: t.Released}, -1.0
 	for i, text := range []string{t.Tell, t.How} {
 		for _, one := range sentences(text) {
-			n, low := 0.0, strings.ToLower(one)
+			n, low := 0.0, findable(one)
 			for _, w := range asked {
 				n += holds(low, w)
 			}

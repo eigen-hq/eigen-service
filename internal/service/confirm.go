@@ -102,8 +102,12 @@ func (s *Service) confirms(ctx context.Context, in TopicChange) bool {
 	if via := who.From(ctx).Via; via == who.Assistant || via == who.Auto {
 		return true
 	}
-	t, err := s.changing(ctx, in)
-	return err == nil && (t.Alone || t.Shown)
+	for _, id := range append([]int64{in.Topic}, in.Also...) {
+		if t, err := s.topic(ctx, id); err == nil && (t.Alone || t.Shown) {
+			return true
+		}
+	}
+	return false
 }
 
 // confirmable says why there is nothing to say yes to.
@@ -182,6 +186,15 @@ func (s *Service) confirmed(ctx context.Context, in TopicChange) string {
 	}
 	if len(gone) > 0 {
 		out = append(out, words.T{De: "Das fällt weg: ", En: "This goes: "}.In(lang)+strings.Join(gone, " "))
+	}
+	for _, id := range in.Also { // the same price elsewhere, sentence for sentence
+		o, err := s.topic(ctx, id)
+		if err != nil {
+			continue
+		}
+		if says := without(proof.All(proof.Swapped(t.Tell, tell), o.Tell), o.Tell); len(says) > 0 {
+			out = append(out, words.T{De: "Auch in „" + o.Title + "“: ", En: "In “" + o.Title + "”, too: "}.In(lang)+strings.Join(says, " "))
+		}
 	}
 	if in.How != nil && strings.TrimSpace(*in.How) != t.How {
 		out = append(out, words.T{De: "Nur für euch: ", En: "Only for you here: "}.In(lang)+strings.TrimSpace(*in.How))

@@ -373,7 +373,7 @@ func backOf(ms []Message) *Back {
 		switch {
 		case m.Dir == "out" && m.State == "failed":
 			out = m.Back
-		case m.Dir == "out", m.Dir == "in" && (m.Via == string(ByMail) || m.Via == doubtful):
+		case m.Dir == "out", m.Dir == "in" && (m.Via == string(ByMail) || m.Via == doubtful || m.Via == junked):
 			out = nil
 		}
 	}

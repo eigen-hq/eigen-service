@@ -332,6 +332,8 @@
         return { label: t("Ist gemacht", "It is done"), icon: "check", press: () => yes(t("Gut. In zwei Wochen sage ich dir, ob weniger fragen.", "Good. In two weeks I'll tell you whether fewer people ask.")) };
       case "trustTopic":
         return { label: t("Ja, mach das allein", "Yes, do it by yourself"), icon: "check", press: alone };
+      case "often":
+        return { label: t("Auf die Seite stellen", "Put it on the page"), icon: "check", press: () => yes(t("Steht auf eurer Seite.", "It is on your page.")) };
       case "renew":
         return { label: t("Ja, ändern", "Yes, change it"), icon: "check", press: () => yes(async () => ((x) => (x ? `${t("Geändert.", "Changed.")} ${x}` : t("Geändert. Gilt ab der nächsten Antwort.", "Changed. It counts from the next answer on.")))(d.topic && turning(await api.getTopic({ topic: d.topic.id })))) };
       case "along":
@@ -530,6 +532,15 @@
         <p class="small t2">{t("Unfälle, Beschwerden, Geld zurück, Kündigungen, Rechtliches und alles, was ich nicht belegen kann, kommen weiter zu dir. Ändern kannst du es jederzeit.", "Accidents, complaints, money back, cancellations, legal matters and anything I cannot trace still come to you. You can change this at any time.")}</p>
       {/if}
     </div>
+  {:else if kind === "often"}
+    <div class="ask">
+      <h2>{card.title}</h2>
+      {#if card.why}<p class="lead">{card.why}</p>{/if}
+      {#if d.topic}
+        <div class="tells"><p class="small t2">{t("Das lesen Kunden dort:", "This is what customers read there:")}</p><p>{d.topic.tell}</p>{#if d.topic.files?.length}<Attached files={d.topic.files} small />{/if}</div>
+        <a class="lk small" href="/topics/{d.topic.id}">{d.topic.released ? t(`Zum Thema „${d.topic.title}“`, `To the topic “${d.topic.title}”`) : t("Stimmt etwas nicht? Im Thema ändern", "Something not right? Change it in the topic")}</a>
+      {/if}
+    </div>
   {:else if kind === "along"}
     <div class="ask">
       <h2>{card.title}</h2>
@@ -566,7 +577,7 @@
     <div class="ask">
       <h2>{name}</h2>
       {#if card.why}<p class="lead">{card.why}</p>{/if}
-      {#each [input.text, input.say] as x (x)}{#if x && !card.title.includes(x)}<div class="tells"><p>{x}</p></div>{/if}{/each}
+      {#each [input.text, input.say] as x, i (i)}{#if x && !card.title.includes(x)}<div class="tells"><p>{x}</p></div>{/if}{/each}
       {#if card.without}<p class="small t2">{t("Wenn nicht: ", "If not: ")}{card.without}</p>{/if}
     </div>
   {/if}

@@ -185,6 +185,8 @@ func (s *Service) yes(ctx context.Context, p desk.Proposal) words.T {
 		return words.T{De: "Ein Ja heißt: ist gemacht. Ich ändere nichts daran und sehe in zwei Wochen nach, ob weniger fragen.", En: "A yes says that it is done. The agent changes nothing itself and looks in two weeks whether fewer ask."}
 	case "trustTopic":
 		return words.T{De: "Ab dann gehen Antworten dazu raus, ohne dass jemand sie liest. askFirst nimmt es zurück.", En: "From then on answers on it leave without anyone reading them. askFirst takes it back."}
+	case "often":
+		return words.T{De: "Ab dann lesen es Kunden dort, bevor sie schreiben. hideTopic nimmt es zurück.", En: "From then on customers read it there before they write. hideTopic takes it back."}
 	case "sudden":
 		if p.Op == "" {
 			return words.T{De: "Ein Ja heißt nur: gesehen.", En: "A yes only says: seen."}

@@ -12,7 +12,7 @@ import (
 // demoModel stands in for a model in the example and in tests: it speaks the gateway's protocol, and
 // think says what it answers.
 type demoModel struct {
-	// think gets what is asked for (sort, write, second-look, learn, gather, cause, turn, others, tongue or talk), what the
+	// think gets what is asked for (sort, write, second-look, learn, gather, junk, cause, turn, others, tongue or talk), what the
 	// house knows and the newest words, and answers a tool with its input, or only text (tool "").
 	think func(q thought) (tool string, in any, text string)
 	// slow is how long a thought takes, so the example feels like the real thing.
@@ -88,6 +88,8 @@ func (d *demoModel) RoundTrip(r *http.Request) (*http.Response, error) {
 			q.what = "second-look"
 		case has("keep"):
 			q.what = "learn"
+		case has("real"):
+			q.what = "junk"
 		case has("cause"):
 			q.what = "cause"
 		case has("topics"):

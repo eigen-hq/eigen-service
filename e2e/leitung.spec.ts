@@ -15,6 +15,24 @@ test("T42 what an answer promises is asked before it leaves", async ({ page }) =
   await expect(card.getByRole("button", { name: "Halten wir, senden" })).toBeVisible();
 });
 
+test("T50 a new price is kept wherever the old one stands, and comes back in one step", async ({ page }) => {
+  const post = async (op: string, data: object) => (await page.request.post(`/api/${op}`, { data })).json();
+  const a = await post("changeTopic", { title: "Gravur", tell: "Eine Gravur auf dem Rahmen kostet 33 €.", released: true });
+  const b = await post("changeTopic", { title: "Geschenke", tell: "Zum Geschenk machen wir eine Gravur für 33,00 Euro.", released: true });
+  await post("changeTopic", { title: "Trinkflaschen", tell: "Eine Trinkflasche aus Stahl kostet 33 €.", released: true });
+  await page.goto(`/topics/${a.id}`);
+  const tell = page.getByRole("textbox", { name: "Das sage ich Kunden" });
+  await tell.fill("Eine Gravur auf dem Rahmen kostet 36 €.");
+  await expect(page.getByRole("checkbox", { name: /Geschenke/ })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /Trinkflaschen/ })).not.toBeChecked();
+  await page.getByRole("button", { name: "An beiden Stellen merken" }).click();
+  const tells = async (id: number) => (await post("getTopic", { topic: id })).tell as string;
+  await expect.poll(() => tells(b.id)).toContain("36");
+  await said(page).getByRole("button", { name: "Rückgängig" }).click();
+  await expect.poll(() => tells(b.id)).toContain("33,00 Euro");
+  await expect.poll(() => tells(a.id)).toContain("33 €");
+});
+
 test("T43 what it never does alone stands in one place, and takes our own words", async ({ page }) => {
   await page.goto("/settings#never");
   const never = page.locator("#never");

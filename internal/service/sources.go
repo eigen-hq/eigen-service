@@ -21,6 +21,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
+	"github.com/eigen-hq/eigen-service/internal/proof"
 )
 
 // What a company tells its customers mostly stands somewhere already: a price list, the terms, a page
@@ -307,6 +308,17 @@ func (s *Service) askToChange(ctx context.Context, t Topic, c TopicChange, p des
 		}
 		if !strings.Contains(was.why, p.Why) {
 			p.Why = strings.TrimSpace(was.why + "\n" + p.Why)
+		}
+	}
+	if c.Tell != nil { // the same price stands in other topics, too: one yes for all of them
+		l, err := s.stillTold(ctx, t.ID, proof.Swapped(t.Tell, *c.Tell))
+		if err != nil {
+			return err
+		}
+		for _, x := range l {
+			if x.Same && !slices.Contains(c.Also, x.Topic) {
+				c.Also = append(c.Also, x.Topic)
+			}
 		}
 	}
 	if p.Input, err = json.Marshal(c); err != nil {

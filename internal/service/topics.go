@@ -43,6 +43,7 @@ type Topic struct {
 	At         string       `json:"at"`
 	ChangedAt  string       `json:"changedAt" db:"changed_at"`
 	Next       string       `json:"next,omitempty" db:"-" jsonschema:"what a person still has to do about what was just changed"`
+	Still      []Still      `json:"still,omitempty" db:"-" jsonschema:"other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing"`
 	Lost       []string     `json:"lost,omitempty" db:"-" jsonschema:"what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed"`
 }
 
@@ -90,6 +91,7 @@ type TopicChange struct {
 	Cause    *string  `json:"cause,omitempty" jsonschema:"what makes people ask this, and what would end it"`
 	Files    *[]int64 `json:"files,omitempty" jsonschema:"all files that go along with answers on it, by number; for one more take sendAlong"`
 	Released *bool    `json:"released,omitempty" jsonschema:"true when the person says that this is right: they are asked once more, with the new sentences"`
+	Also     []int64  `json:"also,omitempty" jsonschema:"other topics, by number, that told the old price of the same thing: the new one comes in there, too, and nothing else changes. oldPrices and still say which"`
 	Learned  []News   `json:"learned,omitempty" jsonschema:"where it was learned; usually left out"`
 }
 
@@ -113,10 +115,8 @@ func (s *Service) topic(ctx context.Context, id int64) (Topic, error) {
 
 // mayShow says why customers cannot read a topic on their page yet.
 func mayShow(t Topic) error {
-	if strings.TrimSpace(t.Tell) == "" || !t.Released {
-		return fault.New(409, "not-released",
-			"Dieses Thema hat noch niemand bestätigt. | Kunden sollen nur lesen, was stimmt. | Sieh dir den Text an und bestätige ihn, dann geht es.",
-			"Nobody has confirmed this topic yet. | Customers should only read what is right. | Look at its text and confirm it, then it works.").Then("changeTopic")
+	if strings.TrimSpace(t.Tell) == "" {
+		return nothingToTell()
 	}
 	return nil
 }
@@ -142,6 +142,9 @@ func (s *Service) topicOps() {
 			out.Lessons, err = store.All[Lesson](ctx, s.DB, `SELECT *, coalesce((SELECT f.mime FROM kit_file f WHERE f.id=lesson.file),'') AS mime FROM lesson WHERE topic=? ORDER BY id DESC LIMIT 20`, in.Topic)
 			return out, err
 		})
+	op.Add(s.R, op.Op{Name: "oldPrices", Kind: op.Read, Rare: true, Title: words.T{De: "Alten Preis gesucht", En: "Looked for the old price"},
+		About: "Before a topic gets a new text: which other topics tell a price that is no longer in it. changeTopic takes their numbers in also."},
+		s.oldPrices)
 	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Does: words.T{De: "Etwas merken", En: "Keep something in mind"}, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
 		About: "Keeps a fact or a rule for all answers to come, in a new topic or one there is. Facts for customers go into tell (one new sentence: add), how colleagues handle it into how, what is always sent along into files. With released the person confirms the new sentences with a yes, and until then the old ones hold. While released is false in the answer, a person reads each answer that uses it, and someone still has to confirm it: say so, with the link (next)."},
 		s.changeTopic, op.Asks("Confirming what customers are told", s.confirms), op.Card(s.confirming), op.Reads(s.confirmed), op.Try(s.confirmable), op.Right(s.woven), carries(s, func(in TopicChange) []int64 {
@@ -202,7 +205,7 @@ func (s *Service) topicOps() {
 			return s.settleTopic(ctx, t, store.Set{"alone": false, "asked_at": store.Now(), "changed_at": store.Now()})
 		})
 	op.Add(s.R, op.Op{Name: "showTopic", Kind: op.Reach, Counter: "hideTopic", Does: words.T{De: "Auf die Kundenseite stellen", En: "Put on the customers' page"}, Title: words.T{De: "Auf die Kundenseite gestellt", En: "Put on the customers' page"},
-		About: "Shows what a topic tells customers on the page where they ask, so they find the answer without writing. Only topics a person here confirmed."},
+		About: "Shows what a topic tells customers on the page where they ask, so they find the answer without writing. The person's yes also confirms that its text is right."},
 		func(ctx context.Context, in topicIn) (Topic, error) {
 			t, err := s.topic(ctx, in.Topic)
 			if err != nil {
@@ -211,7 +214,11 @@ func (s *Service) topicOps() {
 			if err := mayShow(t); err != nil {
 				return t, err
 			}
-			return s.settleTopic(ctx, t, store.Set{"shown": true, "changed_at": store.Now()})
+			set := store.Set{"shown": true, "changed_at": store.Now()}
+			if !t.Released { // whoever puts it before customers has read it, and says that it is right
+				set["released"], set["released_by"] = true, who.From(ctx).Name
+			}
+			return s.settleTopic(ctx, t, set)
 		},
 		op.Card(func(ctx context.Context, in topicIn) (string, string) {
 			t, err := s.topic(ctx, in.Topic)
@@ -221,6 +228,9 @@ func (s *Service) topicOps() {
 			return words.T{De: "„" + t.Title + "“ auf der Kundenseite zeigen", En: "Show “" + t.Title + "” on the customers' page"}.Both(), topicRef(t.ID)
 		}), op.Reads(func(ctx context.Context, in topicIn) string {
 			t, _ := s.topic(ctx, in.Topic)
+			if t.Tell != "" && !t.Released {
+				return words.T{De: "Mit deinem Ja sagst du auch, dass das stimmt: „" + t.Tell + "“", En: "Your yes also says that this is right: “" + t.Tell + "”"}.In(who.From(ctx).Lang)
+			}
 			return t.Tell
 		}), op.Try(func(ctx context.Context, in topicIn) error {
 			t, err := s.topic(ctx, in.Topic)
@@ -409,6 +419,9 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 		t.Next = words.T{De: "Bestätigen, dass es stimmt: ", En: "Confirm that it is right: "}.In(me.Lang) + strings.TrimRight(s.Config.URL, "/") + "/to/" + topicRef(t.ID)
 	}
 	t.Lost = lost(was, t.Tell)
+	if err == nil && in.Topic != 0 && told {
+		t.Still, err = s.priceAlong(ctx, t, was, in)
+	}
 	if err == nil && in.Topic != 0 && t.Released && (draft || told && !slices.Equal(prices(was), prices(t.Tell))) { // what lies ready may name the price from before
 		err = s.Jobs.Add(ctx, "reckon", itoa(now().UnixNano()), reckonJob{Topic: t.ID}, time.Time{})
 	}

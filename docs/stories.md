@@ -56,6 +56,10 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T47 | say in one sentence how we are open around the holidays, and have each answer checked by its own day | Go: `tage_test.go` |
 | T48 | get what people write into the form of our website as a request of theirs, whatever sends it | Go: `form_test.go`, `tage_test.go` |
 | T49 | hear what to say while somebody is on the phone, first of all where it is dangerous, and be done with a call I answered on the spot | `anruf.spec.ts` |
+| T50 | change a price once, and have it changed wherever else it stands | `leitung.spec.ts` |
+| T51 | have what customers keep asking offered for the page, and be done with it after one yes | Go: `solved_test.go` |
+| T52 | answer once by hand, and have the next one of its kind lie ready | Go: `solved_test.go` |
+| T53 | see what a customer wrote when the mail server took it for spam | Go: `solved_test.go` |
 | T50 | say what an answer lacks and never have it lost, also when no new one comes | `laid_test.go` |
 | T51 | give what is still to be done to a colleague or to a day, and never have it back on a day nobody is here | `team.spec.ts` |
 | T52 | read in one line what the day came to | `anruf.spec.ts` |

@@ -12,6 +12,7 @@ export type Message = Whole["messages"][number];
 export type Checked = NonNullable<Decision["check"]>;
 export type Fact = Checked["facts"][number];
 export type Topic = Out<"listTopics">["topics"][number];
+export type OldPrices = Out<"oldPrices">;
 export type Boxes = Out<"listBoxes">;
 export type Notice = Out<"listNotices">["notices"][number];
 export type Tried = Out<"tryQuestion">;
@@ -104,6 +105,7 @@ export const needs = (d: Decision): string =>
     news: t("Dürfen Kunden das wissen?", "May customers know this?"),
     growing: t("Kommt immer öfter", "Comes more and more"),
     trustTopic: t("Darf ich das allein?", "May I do this alone?"),
+    often: t("Wird oft gefragt", "Asked often"),
     keep: t("Soll ich mir das merken?", "Shall I keep this?"),
     renew: t("Stimmt das jetzt so?", "Is that right now?"),
     changeTopic: t("Sagst du Ja, gilt es", "With your yes it counts"),
@@ -115,7 +117,7 @@ export const needs = (d: Decision): string =>
     report: t("Das habe ich gefunden", "This is what I found"),
   })[d.card.kind] ?? t("Ein Vorschlag", "A suggestion");
 
-export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", trustTopic: "check", keep: "book", renew: "book", changeTopic: "book", along: "clip", soon: "clock", holidays: "calendar", others: "team", news: "phone", forgetPerson: "x", todo: "todo", askOutside: "mail", report: "clock" };
+export const signs: Record<string, IconName> = { sudden: "warn", growing: "spark", often: "team", trustTopic: "check", keep: "book", renew: "book", changeTopic: "book", along: "clip", soon: "clock", holidays: "calendar", others: "team", news: "phone", forgetPerson: "x", todo: "todo", askOutside: "mail", report: "clock" };
 
 /** What people found who read over what left alone. */
 export const over = (read: number, wrong: number) =>

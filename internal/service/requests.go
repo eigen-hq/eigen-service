@@ -426,6 +426,7 @@ type came struct {
 	quiet            bool     // from long ago: nobody waits for an answer
 	relayed          bool     // an AI wrote it down: what comes of it waits for a person (S-12)
 	doubtful         bool     // see letter.Doubtful
+	junk             bool     // it lay with the spam
 	form             bool     // see letter.Form
 	shut             bool     // nobody here can open it: a person looks into the mailbox
 	lost             []string // attachments that are not here
@@ -555,6 +556,8 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 		switch {
 		case c.relayed:
 			via = relayed
+		case c.junk:
+			via = junked
 		case c.doubtful:
 			via = doubtful
 		case c.form:

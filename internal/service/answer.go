@@ -354,7 +354,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 	theirs := false // files that came from them
 	said := []string{a.Text, a.Ours}
 	for _, m := range ms {
-		in.Relayed, in.Doubtful = in.Relayed || m.Via == relayed, in.Doubtful || m.Via == doubtful
+		in.Relayed, in.Doubtful, in.Junk = in.Relayed || m.Via == relayed, in.Doubtful || m.Via == doubtful, in.Junk || m.Via == junked
 		in.Unread += len(m.Lost)
 		switch {
 		case m.Dir == "out" && m.Author == "agent":
@@ -434,7 +434,7 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 	}
 	if b := backOf(ms); b != nil && b.Again == "" {
 		out.Back = b
-		out.Holds = append([]gate.Reason{{Code: "back", Says: words.T{De: "Die letzte Antwort kam nicht an. ", En: "The last answer did not arrive. "}.In(lang) + b.Says}}, out.Holds...)
+		out.Holds = append([]gate.Reason{{Code: "back", Says: words.T{De: "Die letzte Antwort kam nicht an. ", En: "The last answer did not arrive. "}.Both() + b.Says}}, out.Holds...)
 	}
 	return out, nil
 }
@@ -957,7 +957,8 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 	if err == nil && len(a.Files) > 0 && !byItself && !law {
 		err = s.Jobs.Add(ctx, "along", itoa(out.Message), sendJob{out.Message}, at.Add(time.Second))
 	}
-	if err == nil && a.Draft != "" && !byItself && !opening { // what we tell one customer unasked is no rule for others
+	// What we tell one customer unasked is no rule for others. What someone wrote with no draft before them says how it is.
+	if err == nil && !byItself && !opening && (a.Draft != "" || !law && s.AI.Ready()) {
 		err = s.Jobs.Add(ctx, "learn", itoa(out.Message), sendJob{out.Message}, at.Add(time.Second))
 	}
 	if wrong, ok := notHelped(r, ms); err == nil && ok && !byItself {
@@ -1169,7 +1170,7 @@ func (s *Service) deliver(ctx context.Context, in sendJob) error {
 	// What came from the public page is not quoted: anyone can type anyone's address there, and we
 	// would carry their words to a stranger.
 	// A mail's sender proves no more, so an answer nobody read quotes nothing.
-	if last, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='in' AND via IN ('mail','doubt','form') AND id<? ORDER BY id DESC LIMIT 1`, r.ID, m.ID); err == nil && m.Author == "person" && m.Dir != asked {
+	if last, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='in' AND via IN ('mail','doubt','junk','form') AND id<? ORDER BY id DESC LIMIT 1`, r.ID, m.ID); err == nil && m.Author == "person" && m.Dir != asked {
 		out.Text += "\n\n" + s.quote(last, r)
 	}
 	for _, id := range m.FileIDs {

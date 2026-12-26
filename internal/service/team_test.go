@@ -75,7 +75,7 @@ func TestAnsweredOnTheSpot(t *testing.T) {
 			t.Errorf("%s: %+v", text, r)
 		}
 	}
-	if r := in("Schon beantwortet.", "due", day(now())); r.State == Done || r.DueAt == "" {
+	if r := in("Schon beantwortet.", "due", day(now().In(w.s.Config.Zone))); r.State == Done || r.DueAt == "" {
 		t.Errorf("%+v", r)
 	}
 }

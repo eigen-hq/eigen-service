@@ -1264,6 +1264,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/oldPrices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Looked for the old price
+         * @description Before a topic gets a new text: which other topics tell a price that is no longer in it. changeTopic takes their numbers in also.
+         */
+        post: operations["oldPrices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/partRequests": {
         parameters: {
             query?: never;
@@ -1615,7 +1635,7 @@ export interface paths {
         put?: never;
         /**
          * Put on the customers' page
-         * @description Shows what a topic tells customers on the page where they ask, so they find the answer without writing. Only topics a person here confirmed.
+         * @description Shows what a topic tells customers on the page where they ask, so they find the answer without writing. The person's yes also confirms that its text is right.
          */
         post: operations["showTopic"];
         delete?: never;
@@ -2144,6 +2164,19 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                        still?: {
+                            topic: number;
+                            title: string;
+                            old: string;
+                            new: string;
+                            /** @description what it says there today */
+                            says: string;
+                            /** @description the same with the new price */
+                            would: string;
+                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                            same: boolean;
+                        }[];
                         /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                         lost?: string[];
                     };
@@ -2702,6 +2735,8 @@ export interface operations {
                     files?: number[];
                     /** @description true when the person says that this is right: they are asked once more, with the new sentences */
                     released?: null | boolean;
+                    /** @description other topics, by number, that told the old price of the same thing: the new one comes in there, too, and nothing else changes. oldPrices and still say which */
+                    also?: number[];
                     /** @description where it was learned; usually left out */
                     learned?: {
                         /** @description what is new, in one sentence */
@@ -2771,6 +2806,19 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                        still?: {
+                            topic: number;
+                            title: string;
+                            old: string;
+                            new: string;
+                            /** @description what it says there today */
+                            says: string;
+                            /** @description the same with the new price */
+                            would: string;
+                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                            same: boolean;
+                        }[];
                         /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                         lost?: string[];
                     };
@@ -3688,6 +3736,19 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                        still?: {
+                            topic: number;
+                            title: string;
+                            old: string;
+                            new: string;
+                            /** @description what it says there today */
+                            says: string;
+                            /** @description the same with the new price */
+                            would: string;
+                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                            same: boolean;
+                        }[];
                         /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                         lost?: string[];
                     };
@@ -5112,6 +5173,19 @@ export interface operations {
                             changedAt: string;
                             /** @description what a person still has to do about what was just changed */
                             next?: string;
+                            /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                            still?: {
+                                topic: number;
+                                title: string;
+                                old: string;
+                                new: string;
+                                /** @description what it says there today */
+                                says: string;
+                                /** @description the same with the new price */
+                                would: string;
+                                /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                                same: boolean;
+                            }[];
                             /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                             lost?: string[];
                         };
@@ -5545,6 +5619,19 @@ export interface operations {
                                 changedAt: string;
                                 /** @description what a person still has to do about what was just changed */
                                 next?: string;
+                                /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                                still?: {
+                                    topic: number;
+                                    title: string;
+                                    old: string;
+                                    new: string;
+                                    /** @description what it says there today */
+                                    says: string;
+                                    /** @description the same with the new price */
+                                    would: string;
+                                    /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                                    same: boolean;
+                                }[];
                                 /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                                 lost?: string[];
                             };
@@ -5918,7 +6005,7 @@ export interface operations {
                         }[];
                         /** @description the page where customers ask is open; with no mailbox and no page nobody is heard */
                         page?: boolean;
-                        /** @description topics with facts nobody confirmed yet */
+                        /** @description topics with facts nobody confirmed yet, read in old mail, on the website or in a document. What it learned from your own answers does not count: that waits for no one */
                         drafts: number;
                         topics: number;
                         /** @description what it set aside since yesterday as no request */
@@ -6011,6 +6098,19 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                        still?: {
+                            topic: number;
+                            title: string;
+                            old: string;
+                            new: string;
+                            /** @description what it says there today */
+                            says: string;
+                            /** @description the same with the new price */
+                            would: string;
+                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                            same: boolean;
+                        }[];
                         /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                         lost?: string[];
                         /** @description requests in the last 90 days */
@@ -6206,6 +6306,19 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                        still?: {
+                            topic: number;
+                            title: string;
+                            old: string;
+                            new: string;
+                            /** @description what it says there today */
+                            says: string;
+                            /** @description the same with the new price */
+                            would: string;
+                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                            same: boolean;
+                        }[];
                         /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                         lost?: string[];
                     };
@@ -7104,6 +7217,19 @@ export interface operations {
                             changedAt: string;
                             /** @description what a person still has to do about what was just changed */
                             next?: string;
+                            /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                            still?: {
+                                topic: number;
+                                title: string;
+                                old: string;
+                                new: string;
+                                /** @description what it says there today */
+                                says: string;
+                                /** @description the same with the new price */
+                                would: string;
+                                /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                                same: boolean;
+                            }[];
                             /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                             lost?: string[];
                             /** @description requests in the last 90 days */
@@ -7352,6 +7478,19 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                        still?: {
+                            topic: number;
+                            title: string;
+                            old: string;
+                            new: string;
+                            /** @description what it says there today */
+                            says: string;
+                            /** @description the same with the new price */
+                            would: string;
+                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                            same: boolean;
+                        }[];
                         /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                         lost?: string[];
                     };
@@ -7466,6 +7605,57 @@ export interface operations {
                         message: number;
                         /** @description when it comes back by itself: a day, or a time where nobody answered */
                         back?: string;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    oldPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the topic that changes, by number (or title) */
+                    topic: number | string;
+                    /** @description its whole new text for customers */
+                    tell: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        still: {
+                            topic: number;
+                            title: string;
+                            old: string;
+                            new: string;
+                            /** @description what it says there today */
+                            says: string;
+                            /** @description the same with the new price */
+                            would: string;
+                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                            same: boolean;
+                        }[];
                     };
                 };
             };
@@ -8121,6 +8311,19 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                        still?: {
+                            topic: number;
+                            title: string;
+                            old: string;
+                            new: string;
+                            /** @description what it says there today */
+                            says: string;
+                            /** @description the same with the new price */
+                            would: string;
+                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                            same: boolean;
+                        }[];
                         /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                         lost?: string[];
                     };
@@ -8576,6 +8779,19 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                        still?: {
+                            topic: number;
+                            title: string;
+                            old: string;
+                            new: string;
+                            /** @description what it says there today */
+                            says: string;
+                            /** @description the same with the new price */
+                            would: string;
+                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                            same: boolean;
+                        }[];
                         /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                         lost?: string[];
                     };
@@ -8859,6 +9075,19 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                        still?: {
+                            topic: number;
+                            title: string;
+                            old: string;
+                            new: string;
+                            /** @description what it says there today */
+                            says: string;
+                            /** @description the same with the new price */
+                            would: string;
+                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                            same: boolean;
+                        }[];
                         /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                         lost?: string[];
                     };
@@ -9169,6 +9398,19 @@ export interface operations {
                         changedAt: string;
                         /** @description what a person still has to do about what was just changed */
                         next?: string;
+                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                        still?: {
+                            topic: number;
+                            title: string;
+                            old: string;
+                            new: string;
+                            /** @description what it says there today */
+                            says: string;
+                            /** @description the same with the new price */
+                            would: string;
+                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                            same: boolean;
+                        }[];
                         /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                         lost?: string[];
                     };
@@ -9274,6 +9516,19 @@ export interface operations {
                             changedAt: string;
                             /** @description what a person still has to do about what was just changed */
                             next?: string;
+                            /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+                            still?: {
+                                topic: number;
+                                title: string;
+                                old: string;
+                                new: string;
+                                /** @description what it says there today */
+                                says: string;
+                                /** @description the same with the new price */
+                                would: string;
+                                /** @description by its words it is the price of the same thing; where false, ask whether it is */
+                                same: boolean;
+                            }[];
                             /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
                             lost?: string[];
                         };

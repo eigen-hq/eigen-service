@@ -104,6 +104,7 @@ func (s *Service) setup() error {
 	s.wayBack()
 	s.work()
 	s.Jobs.Every("mail", time.Minute, s.readBoxes)
+	s.Jobs.Every("junk", 5*time.Minute, s.readJunk)
 	s.Jobs.Every("due", 5*time.Minute, s.due)
 	s.Jobs.Every("holidays", time.Hour, s.askHolidays)
 	s.Jobs.Every("turnPrices", time.Hour, s.turnPrices)

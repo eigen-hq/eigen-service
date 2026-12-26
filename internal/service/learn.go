@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -36,7 +37,7 @@ type kept struct {
 	What   string `json:"what,omitempty" jsonschema:"what is new, in one sentence, in the company's language"`
 	Tell   string `json:"tell,omitempty" jsonschema:"the topic's whole new text for customers, with the new part worked in and what it replaces taken out; leave it out when that text stays as it is"`
 	How    string `json:"how,omitempty" jsonschema:"the topic's whole new text on how we go about it, which customers never see; leave it out when it stays as it is"`
-	Topic  int64  `json:"topic,omitempty" jsonschema:"the number of another topic it belongs to, when not the one named"`
+	Topic  int64  `json:"topic,omitempty" jsonschema:"the number of the topic it belongs to, when not the one named; also when nothing is kept, so that it is known what people ask"`
 	Title  string `json:"title,omitempty" jsonschema:"only when no topic fits: a name for a new one, two or three words"`
 	Covers string `json:"covers,omitempty" jsonschema:"which questions the new topic covers, in one sentence"`
 }
@@ -103,8 +104,8 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 	if err != nil {
 		return nil
 	}
-	if m.Dir == "out" && !changed(m.Draft, m.Text) {
-		return s.trust(ctx, r)
+	if m.Dir == "out" && m.Draft != "" && !changed(m.Draft, m.Text) {
+		return errors.Join(s.trust(ctx, r), s.oftenAsked(ctx))
 	}
 	if !s.AI.Ready() {
 		return ai.None()
@@ -127,7 +128,9 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 	if len(before) > 0 {
 		said = "A colleague said to the agent about this request:\n" + strings.Join(before, "\n") + "\n\nAnd then, which counts where it disagrees with that:\n" + m.Text
 	}
-	if m.Dir == "out" {
+	if m.Dir == "out" && m.Draft == "" {
+		said = "The agent had no answer. The colleague wrote one and sent:\n" + m.Text
+	} else if m.Dir == "out" {
 		said = "The agent had written:\n" + m.Draft + "\n\nThe colleague changed it and sent:\n" + m.Text
 	}
 	k, err := ai.Ask[kept](ctx, s.AI, ai.Req{What: "learn", Max: 4000, Msgs: []ai.Msg{
@@ -136,7 +139,7 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 	if err != nil {
 		return err
 	}
-	if m.Dir == "out" && t.Alone {
+	if m.Dir == "out" && m.Draft != "" && t.Alone {
 		err := s.act(ctx, "trustTopic", words.T{De: "Fragt wieder", En: "Asks again"}, func(ctx context.Context) error {
 			return s.askAgain(ctx, t.ID, r.ID, words.T{De: "Die letzte habt ihr geändert.", En: "You changed the last one."})
 		})
@@ -145,7 +148,12 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 		}
 	}
 	if !k.Keep || k.What == "" || k.Tell == "" && k.How == "" || s.corrected(ctx, m) {
-		return nil
+		if _, err := s.topic(ctx, k.Topic); err == nil && r.Topic == 0 && m.Dir == "out" { // answered from what is known: one more who asked it
+			if err := s.DB.Update(ctx, "request", r.ID, store.Set{"topic": k.Topic}); err != nil {
+				return err
+			}
+		}
+		return s.oftenAsked(ctx)
 	}
 	// Who asked goes into no topic: it speaks to everyone who comes after them.
 	if p, err := s.customer(ctx, r.Customer); err != nil || names(k.What+"\n"+k.Tell+"\n"+k.How, known, p) {
@@ -175,20 +183,36 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 			return s.askToChange(ctx, t, c, desk.Proposal{Kind: "keep", Why: k.What})
 		})
 	}
-	return s.act(ctx, "changeTopic", words.T{De: "Dazugelernt", En: "Learned something"}, func(ctx context.Context) error {
+	err = s.act(ctx, "changeTopic", words.T{De: "Dazugelernt", En: "Learned something"}, func(ctx context.Context) error {
 		return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
 			n, err := s.changeTopic(from(ctx, "answer"), c)
 			if err != nil {
 				return err
+			}
+			// They said it themselves, here, and read each answer it goes into: that is their yes (S-107). What stood
+			// there before nobody has confirmed, and what an assistant passed on is not their own word (S-79).
+			if m.Dir == "note" && m.Via == "" && t.Tell == "" && n.Tell != "" && !n.Alone && !n.Shown {
+				if err := s.DB.Update(ctx, "topic", n.ID, store.Set{"released": true, "released_by": m.ByName}); err != nil {
+					return err
+				}
 			}
 			if r.Topic == 0 {
 				if err := s.DB.Update(ctx, "request", r.ID, store.Set{"topic": n.ID}); err != nil {
 					return err
 				}
 			}
+			// A new price, and the old one still stands elsewhere: one card for all of these.
+			if i := slices.IndexFunc(n.Still, func(x Still) bool { return x.Same }); i >= 0 {
+				o, err := s.topic(ctx, n.Still[i].Topic)
+				if err != nil {
+					return err
+				}
+				return s.askToChange(ctx, o, TopicChange{Topic: o.ID, Tell: &n.Still[i].all, Learned: c.Learned}, desk.Proposal{Kind: "keep", Why: k.What})
+			}
 			return nil
 		})
 	})
+	return errors.Join(err, s.oftenAsked(ctx))
 }
 
 // names says whether a text names this customer, by a part of the name alone, too: "Mrs Vogt". One that stands in what
