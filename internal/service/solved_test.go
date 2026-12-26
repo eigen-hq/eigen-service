@@ -230,7 +230,26 @@ func TestWhatLiesWithTheSpam(t *testing.T) {
 	if w.idle(); read != "" || len(do[Requests](w, "findRequests", map[string]any{}).Requests) != 1 {
 		t.Fatal("read again", read)
 	}
-	// With no model only whoever is known here comes in; the others wait until there is one.
+	// Where a model answers nothing one can use, whoever is known here comes in all the same.
+	think := w.think
+	w.think = func(q thought) (string, any, string) {
+		if q.what == "junk" {
+			return "", nil, "Hm."
+		}
+		return think(q)
+	}
+	box = inboxWith(t, w.s, box, map[string][]string{"INBOX": nil, "Spam": {
+		letter("Ole <ole@kunde.example>", "6", "Frage", "", "Habt ihr offen?"),
+		letter("Eva <eva@kunde.example>", "7", "Klingel", "", "Die Klingel klemmt."),
+	}})
+	if err := w.s.junk(rule, box); err == nil {
+		t.Fatal("nobody read Ole's")
+	}
+	w.idle()
+	if l := do[Requests](w, "findRequests", map[string]any{}).Requests; len(l) != 2 || slices.ContainsFunc(l, func(r Request) bool { return r.Email == "ole@kunde.example" }) {
+		t.Fatalf("%+v", l)
+	}
+	// With no model at all it is the same; the others wait until there is one.
 	w.s.AI.URL = ""
 	box = inboxWith(t, w.s, box, map[string][]string{"INBOX": nil, "Junk": {
 		letter("Eva <eva@kunde.example>", "4", "Noch etwas", "", "Und das Licht geht auch nicht."),
@@ -238,7 +257,7 @@ func TestWhatLiesWithTheSpam(t *testing.T) {
 	}})
 	w.ok(w.s.junk(rule, box))
 	w.idle()
-	if l := do[Requests](w, "findRequests", map[string]any{}).Requests; len(l) != 2 || slices.ContainsFunc(l, func(r Request) bool { return r.Email == "ole@kunde.example" }) {
+	if l := do[Requests](w, "findRequests", map[string]any{}).Requests; len(l) != 3 || slices.ContainsFunc(l, func(r Request) bool { return r.Email == "ole@kunde.example" }) {
 		t.Fatalf("%+v", l)
 	}
 	if n, err := store.One[int](w.ctx, w.s.DB, `SELECT count(*) FROM x_place WHERE folder='Junk'`); err != nil || n != 0 {

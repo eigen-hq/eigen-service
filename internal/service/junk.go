@@ -97,6 +97,28 @@ func (s *Service) junk(ctx context.Context, b Box) error {
 			look = append(look, h.UID)
 		}
 	}
+	bring := func(uids []uint32) error {
+		for _, uid := range uids {
+			raws, err := c.Read([]uint32{uid})
+			if err != nil {
+				return err
+			}
+			for _, r := range raws {
+				m, err := parse(r.Body)
+				if err != nil || s.knows(ctx, m) {
+					continue
+				}
+				m.At = when(m.At, r.At)
+				if err := s.takeMail(ctx, b, m, false, true); err != nil && !s.knows(ctx, m) {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := bring(take); err != nil { // first, so that they wait for no model
+		return err
+	}
 	look = look[max(0, len(look)-mostJunk):]
 	ready := s.AI.Ready()
 	if ready && len(look) > 0 {
@@ -104,22 +126,8 @@ func (s *Service) junk(ctx context.Context, b Box) error {
 		if err != nil {
 			return err // read once more next time
 		}
-		take = append(take, real...)
-	}
-	for _, uid := range take {
-		raws, err := c.Read([]uint32{uid})
-		if err != nil {
+		if err := bring(real); err != nil {
 			return err
-		}
-		for _, r := range raws {
-			m, err := parse(r.Body)
-			if err != nil || s.knows(ctx, m) {
-				continue
-			}
-			m.At = when(m.At, r.At)
-			if err := s.takeMail(ctx, b, m, false, true); err != nil && !s.knows(ctx, m) {
-				return err
-			}
 		}
 	}
 	if !ready && len(look) > 0 {
