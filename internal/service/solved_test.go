@@ -86,10 +86,11 @@ func TestTheNextOneAsksAtOnce(t *testing.T) {
 	const tell = "Das Musterhaus ist jeden Samstag von 10 bis 14 Uhr offen."
 	var urgent, asked int
 	var learned, voice string
+	gist := "Will das Musterhaus ansehen"
 	w.think = func(q thought) (string, any, string) {
 		switch q.what {
 		case "sort":
-			return "answer", Sorted{Request: true, Gist: "Will das Musterhaus ansehen", Lang: "de", Urgent: urgent}, ""
+			return "answer", Sorted{Request: true, Gist: gist, Lang: "de", Urgent: urgent}, ""
 		case "learn":
 			learned = q.text
 			return "answer", kept{Keep: true, What: "Samstags von 10 bis 14 Uhr", Tell: tell, Title: "Musterhaus", Covers: "Wann man es ansehen kann"}, ""
@@ -106,8 +107,12 @@ func TestTheNextOneAsksAtOnce(t *testing.T) {
 	if r, err := w.s.request(w.ctx, id); err != nil || r.State != Working || asked != 1 {
 		t.Fatalf("%v %s, asked %d times", err, r.State, asked)
 	}
-	urgent = 2
-	if w.came("c@kunde.example", "Musterhaus", what+" Wir stehen davor."); asked != 2 {
+	gist = "Fragt nach einer Rikscha"
+	if w.came("d@kunde.example", "Rikscha", "Baut ihr Rikschas?"); asked != 2 {
+		t.Fatalf("something else waited for it: asked %d times", asked)
+	}
+	gist, urgent = "Will das Musterhaus ansehen", 2
+	if w.came("c@kunde.example", "Musterhaus", what+" Wir stehen davor."); asked != 3 {
 		t.Fatalf("it burns, and they waited: asked %d times", asked)
 	}
 	w.learned(m)
@@ -116,7 +121,7 @@ func TestTheNextOneAsksAtOnce(t *testing.T) {
 	_, _, err = w.s.DB.Exec(w.ctx, `UPDATE kit_job SET run_at=? WHERE kind='work' AND state='waiting'`, store.Now())
 	w.ok(err)
 	w.idle()
-	if l := w.cards("sendAnswer"); asked != 2 || !slices.ContainsFunc(l, func(p desk.Proposal) bool { return p.Ref == ref(id) && strings.Contains(string(p.Input), tell) }) {
+	if l := w.cards("sendAnswer"); asked != 3 || !slices.ContainsFunc(l, func(p desk.Proposal) bool { return p.Ref == ref(id) && strings.Contains(string(p.Input), tell) }) {
 		t.Fatalf("asked %d times, %+v", asked, l)
 	}
 	if !strings.Contains(learned, "Keep what of it would answer the next customer") {

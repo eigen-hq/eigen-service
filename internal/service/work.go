@@ -231,17 +231,27 @@ func (s *Service) workWith(ctx context.Context, r Request) error {
 	return s.write(ctx, r, ms)
 }
 
-// learning: a colleague has just written an answer of their own, and what it says for the next one is still on its way
-// into the topics. Where nothing is written down on this question yet, it waits that moment: otherwise the first one who
-// asks the same leads to a question to that colleague. Never longer than three minutes, and never where it burns.
+// learning: a colleague has just written an answer of their own to the same question, and what it says for the next one
+// is still on its way into the topics. Where nothing is written down yet, this one waits that moment: otherwise the first
+// who asks the same leads to a question to that colleague. Never longer than three minutes, never where it burns or a
+// person looks at it anyway, and no other question waits for it.
 func (s *Service) learning(ctx context.Context, r Request, ms []Message) (bool, error) {
 	t, _ := s.topic(ctx, r.Topic)
-	if t.Tell != "" || r.Urgent > 1 || slices.ContainsFunc(ms, func(m Message) bool { return m.Dir != "in" }) {
+	about := terms(r.Gist)
+	if t.Tell != "" || r.Urgent > 1 || len(r.Kinds) > 0 || len(about) == 0 || slices.ContainsFunc(ms, func(m Message) bool { return m.Dir != "in" }) {
 		return false, nil
 	}
-	return store.One[bool](ctx, s.DB, `SELECT EXISTS (SELECT 1 FROM kit_job j JOIN message m ON m.id=CAST(j.key AS INTEGER) JOIN request o ON o.id=m.request
-		WHERE j.kind='learn' AND j.state IN ('waiting','running') AND j.run_at<=?1 AND m.dir='out' AND m.author='person' AND m.draft='' AND m.at>=?2
-		AND o.id<>?3 AND (?4=0 OR coalesce(o.topic,0) IN (0,?4)))`, store.Time(now().Add(time.Minute)), store.Time(now().Add(-3*time.Minute)), r.ID, r.Topic)
+	l, err := store.All[string](ctx, s.DB, `SELECT o.gist||' '||coalesce((SELECT group_concat(q.text,' ') FROM message q WHERE q.request=o.id AND q.dir='in'),'')
+		FROM kit_job j JOIN message m ON m.id=CAST(j.key AS INTEGER) JOIN request o ON o.id=m.request
+		WHERE j.kind='learn' AND j.state IN ('waiting','running') AND j.run_at<=?1 AND m.dir='out' AND m.author='person' AND m.draft='' AND m.at>=?2 AND o.id<>?3`,
+		store.Time(now().Add(time.Minute)), store.Time(now().Add(-3*time.Minute)), r.ID)
+	return slices.ContainsFunc(l, func(x string) bool {
+		x, fits := strings.ToLower(x), 0.0
+		for _, w := range about {
+			fits += holds(x, w)
+		}
+		return 2*fits >= float64(len(about))
+	}), err
 }
 
 // Sorted is what the first reading finds.
