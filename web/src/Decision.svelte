@@ -168,10 +168,15 @@
   const before = data(() => (asking ? api.listAsked({}) : Promise.resolve(undefined)), []);
   const has = $derived(/^\S+@\S+\.\S+$/.test(whom.trim()));
   const askThem = () => said(t(`Frag bitte per Mail bei ${whom.trim()} nach${what.trim() ? `: ${what.trim()}` : "."}`, `Please ask ${whom.trim()} by mail${what.trim() ? `: ${what.trim()}` : "."}`), t("Gut. Ich schreibe die Frage, du liest sie vorher.", "Good. I write the question, and you read it first."));
-  /** It is settled here. What was typed goes with it, unless one comes back to it later. */
-  const leave = (answered = false, keep = false) => {
+  /** Asked after a step: is nothing else open than when it began? */
+  const asItWas = () => {
+    const [to, day] = [giving, moving];
+    return () => giving === to && moving === day;
+  };
+  /** It is settled here. What was typed goes with it, unless one comes back to it later. What was opened meanwhile stays. */
+  const leave = (answered = false, keep = false, shut = true) => {
     settled = !keep;
-    [giving, hint, moving, onto] = [undefined, "", false, ""];
+    if (shut) [giving, hint, moving, onto] = [undefined, "", false, ""];
     if (!keep) unsent.drop(at);
     if (answered) for (let k; r && (k = unsent.about(r.id)); ) unsent.drop(k);
     gone?.(answered);
@@ -202,10 +207,11 @@
   /** Runs a step, says what came of it, and makes room for the next card. */
   const settle = (step: () => Promise<unknown>, did: string | (() => Promise<string>), o: { undo?: boolean; answered?: boolean; keep?: boolean } = {}, quiet = false) =>
     doing.do(async () => {
+      const same = asItWas();
       await step();
       const act = lastAct() || undefined;
       tell(typeof did === "string" ? did : await did(), o.undo ? { act } : {});
-      leave(o.answered, o.keep);
+      leave(o.answered, o.keep, same());
     }, quiet);
   const said = (words: string, did = rings ? t("Gut. Ich schreibe auf, was du sagen kannst.", "Good. I write down what you can say.") : t(`Gut. Ich schreibe ${first(r!.name)}.`, `Good. I am writing to ${first(r!.name)}.`), draft?: string) =>
     settle(() => ((kind === "question" || kind === "handover") && !passed ? call("acceptProposal", { id: card.id, changes: { text: words, draft } }) : api.tellAgent({ request: r!.id, text: words, draft })), did, {}, true);
@@ -261,7 +267,10 @@
     leave();
   }, true);
   const sooner = () => doing.do(async () => (await call("acceptProposal", { id: card.id }), leave()), true);
-  const notYet = () => doing.do(async () => (await call("postponeProposal", { id: card.id, until: new Date().toISOString() }), leave()), true);
+  const notYet = () => {
+    const same = asItWas();
+    return doing.do(async () => (await call("postponeProposal", { id: card.id, until: new Date().toISOString() }), leave(false, false, same())), true);
+  };
   const went = $derived.by(() => {
     try {
       return card.state === "failed" && card.result ? new Broken(JSON.parse(card.result)) : undefined;

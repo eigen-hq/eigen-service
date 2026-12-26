@@ -585,9 +585,11 @@ test("T26 what is put off says when it comes back, and T27 a colleague gets a wo
   await page.goto(`/requests/${id}`);
   await expect(page.locator("header.head")).toContainText(back);
   await expect(card).toContainText("69 €"); // the draft is there all the same
+  // Whoever is faster than the network keeps what they have opened meanwhile.
+  await page.route("**/api/postponeProposal", async (x) => (await new Promise((go) => setTimeout(go, 800)), await x.continue()));
   await more("Jetzt schon vornehmen");
-
   await more("An Tom geben");
+  await expect(page.locator("header.head")).not.toContainText(back);
   await card.getByRole("textbox", { name: "Ein Satz an Tom" }).fill("Schau bitte, ob wir Faltradreifen da haben");
   await card.getByRole("button", { name: "An Tom geben" }).click();
   await expect(said(page)).toContainText("Liegt jetzt bei Tom.");
