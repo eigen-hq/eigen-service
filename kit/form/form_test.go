@@ -103,6 +103,24 @@ func TestAFormWithoutAModel(t *testing.T) {
 	}
 }
 
+// Where nobody will find more in the words, the person hears it instead of waiting.
+func TestNothingWasUnderstood(t *testing.T) {
+	c := &ai.Client{URL: "http://model.example/v1", HTTP: &http.Client{Transport: model(func(string) string { return `{"fields":[]}` })}}
+	f := Form{Name: "leave", Rules: func(context.Context, *Reading) error { return nil }}
+	for _, x := range []struct {
+		words string
+		alone bool
+	}{{"etwas ganz anderes", true}, {"", false}, {"am", false}} {
+		if r, err := f.Fill(t.Context(), c, In{Words: x.words}, today); err != nil || r.Alone != x.alone || r.More {
+			t.Errorf("%q: %+v %v", x.words, r, err)
+		}
+	}
+	f.Fields = []Field{{Name: "why", About: "the reason"}}
+	if r, err := f.Fill(t.Context(), c, In{Words: "etwas ganz anderes", Deep: true}, today); err != nil || !r.Alone {
+		t.Errorf("a model found nothing either: %+v %v", r, err)
+	}
+}
+
 func TestPiecesAreCutWherePeopleCut(t *testing.T) {
 	r := &Reading{In: In{Words: "Dr. Karim Haddad, seit 3. März da. Mag Tee\nTel. abends"}}
 	if got := strings.Join(r.Pieces(), "|"); got != "Dr. Karim Haddad|seit 3. März da|Mag Tee|Tel. abends" {

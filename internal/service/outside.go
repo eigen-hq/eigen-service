@@ -574,6 +574,9 @@ func (s *Service) shy(ctx context.Context, r Request, ms []Message) bool {
 	if strings.TrimSpace(t.How) != "" {
 		return true
 	}
+	if soon, err := s.spoken(ctx); err == nil && soon[t.ID].Tell != nil {
+		return true // a colleague has said something on it that nobody has confirmed for everyone
+	}
 	l, err := s.reachable(ctx, r, ms)
 	return err == nil && len(l) > 0
 }

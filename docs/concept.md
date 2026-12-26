@@ -630,7 +630,7 @@ newest message first. Where they show nothing ("Lastenrad Long John"), it is wha
 in, else the company's. The model is asked only for languages whose words we do not know, and for a call, which a colleague wrote
 down. The same goes for what leaves before anyone read the question: that it arrived.
 
-**S-117 A question that waits is looked at again.** Extends S-115. A colleague's answer to us counts like one to a customer: whoever asks the
+**S-117 A question that waits is looked at again.** *Extended by S-121.* Extends S-115. A colleague's answer to us counts like one to a customer: whoever asks the
 same meanwhile waits until it is learned. That holds where the topic has a text already, too, but only once the agent would
 ask; what it can answer never waits. And when a topic says something new, whoever wrote it, the agent goes over the questions to colleagues
 that are about that and still lie there: with an answer in the topic, a draft takes the question's place. A task stays, since a text
@@ -658,6 +658,16 @@ away.
 name, a number, an address in it has to stand in what it was told or read, the rest has to follow from it. The code holds it against
 that (`Said` and `Retold` of an operation): the first time the agent hears that nobody said it, and where it stays with it, the talk
 shows it as assumed. A wrong number to call is found only by the customer who waits.
+
+**S-121 A word that waits for its yes helps the next one already.** Extends S-117. What a colleague says about a topic somebody confirmed
+changes it only with a yes (S-107). Until then whoever asks the same, before or after, gets a draft from it all the same: the agent
+reads the topic with that word in it, as something nobody has confirmed yet, and the card says so beside each number that rests on it.
+Such a draft never leaves by itself, not even on a topic the agent answers alone, and where the yes becomes a no, its numbers stand
+nowhere again.
+
+**S-122 What colleagues read is in their language.** Extends S-116. A customer writes German, the topics are German, and the people here read
+English: then a model asks them in German now and then. So the code looks at the words of each question, task and remark for the people
+here, and has the agent say it again once. What it hands in again all the same they get, since nobody waits for a language.
 
 ## What people see
 

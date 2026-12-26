@@ -66,7 +66,7 @@ type In struct {
 type Read struct {
 	Fields map[string]Value `json:"fields"`
 	More   bool             `json:"more,omitempty" jsonschema:"there are words no rule could read, and a model could: ask again with deep"`
-	Alone  bool             `json:"alone,omitempty" jsonschema:"no model could read along just now: these are only what a rule finds"`
+	Alone  bool             `json:"alone,omitempty" jsonschema:"nobody reads more in it than this: no model could read along just now, or nothing was found at all"`
 }
 
 // Reading is a sentence while it is read.
@@ -202,6 +202,9 @@ func (f Form) Fill(ctx context.Context, c *ai.Client, in In, today time.Time) (R
 				out.Alone = true
 			}
 		}
+	}
+	if !out.More && len(r.got) == 0 && open(r) {
+		out.Alone = true // they said something, and nobody will read more in it than nothing
 	}
 	if f.Rest != nil {
 		if err := f.Rest(ctx, r); err != nil {

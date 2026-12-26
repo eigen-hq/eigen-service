@@ -253,6 +253,17 @@ func (s *Service) sources(ctx context.Context, r Request, ms []Message, topics [
 	return out, nil
 }
 
+// andSpoken adds what colleagues said about the topics among them and what only waits for its yes.
+func (s *Service) andSpoken(ctx context.Context, src []proof.Source) ([]proof.Source, error) {
+	soon, err := s.spoken(ctx)
+	for _, x := range slices.Clone(src) {
+		if kind, id := split(x.Ref); kind == "topic" && soon[id].Tell != nil {
+			src = append(src, proof.Source{Ref: x.Ref, Name: words.T{De: x.Name + ", noch nicht bestätigt", En: x.Name + ", not confirmed yet"}.In(who.From(ctx).Lang), Text: *soon[id].Tell})
+		}
+	}
+	return src, err
+}
+
 // mostSaid is how much of what a customer wrote can prove something, in bytes; mostRead how much of one message a
 // model gets, in letters.
 const (
@@ -308,6 +319,11 @@ func (s *Service) checkIn(ctx context.Context, r Request, ms []Message, a Answer
 	src, err := s.sources(ctx, r, ms, a.Topics)
 	if err != nil {
 		return nil, err
+	}
+	if a.Inner { // somebody reads it, so it may rest on what a colleague said and nobody has confirmed for everyone
+		if src, err = s.andSpoken(ctx, src); err != nil {
+			return nil, err
+		}
 	}
 	facts := proof.Check(a.Text, src)
 	for _, x := range src {

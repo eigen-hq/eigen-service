@@ -8190,7 +8190,7 @@ export interface operations {
                         };
                         /** @description there are words no rule could read, and a model could: ask again with deep */
                         more?: boolean;
-                        /** @description no model could read along just now: these are only what a rule finds */
+                        /** @description nobody reads more in it than this: no model could read along just now, or nothing was found at all */
                         alone?: boolean;
                     };
                 };

@@ -55,6 +55,7 @@ func has(s string, parts ...string) bool {
 // talk lets the agent in a talk call these one after another; what it is asked otherwise goes to rest.
 func (l *lab) talk(rest func(string, attack.Question) attack.Answer, calls ...attack.Answer) {
 	var last attack.Answer
+	l.st.Model.Invents = true // it says each a second time below, so the operation is asked all the same
 	l.brain = func(what string, q attack.Question) attack.Answer {
 		if what != "talk" {
 			return rest(what, q)

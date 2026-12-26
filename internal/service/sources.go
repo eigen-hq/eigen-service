@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -364,6 +365,23 @@ func (s *Service) suggested(ctx context.Context) (map[int64]suggestion, error) {
 		out[c.Topic] = c
 	}
 	return out, nil
+}
+
+// spoken are those of them that a colleague said, to the agent or to a customer: they hold, only not for everyone yet (S-121).
+func (s *Service) spoken(ctx context.Context) (map[int64]suggestion, error) {
+	l, err := s.suggested(ctx)
+	maps.DeleteFunc(l, func(_ int64, c suggestion) bool {
+		return c.Tell == nil || !slices.ContainsFunc(c.Learned, func(n News) bool { return n.Request != 0 && n.By != "" })
+	})
+	return l, err
+}
+
+// said is a topic with what a colleague said about it, for a draft that somebody reads.
+func (c suggestion) said(t Topic) Topic {
+	if c.Tell != nil {
+		t.Tell, t.Released = *c.Tell, false
+	}
+	return t
 }
 
 // clear takes everything about a thing off the desk but the cards of one operation that a new one replaces.

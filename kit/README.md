@@ -412,7 +412,10 @@ s.Nobody().Do("GET", "/api/files/1", nil, nil)          // a stranger
 
 `attack/attack_test.go` attacks the kit itself and shows how. An app adds what
 is its own: each operation, asked by who may not. Each stage is an app of its
-own, so such tests may run side by side (`t.Parallel()`).
+own, so such tests may run side by side (`t.Parallel()`). A call through the agent
+says its values in the talk (`Say`): what nobody said is stopped before the operation
+is asked, and the test fails instead of passing without an attack (`Model.Invents`
+where that is what it is about).
 
 ## Visitors
 

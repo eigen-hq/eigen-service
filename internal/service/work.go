@@ -255,7 +255,15 @@ func (s *Service) learning(ctx context.Context, r Request, ms []Message) (bool, 
 
 // taught: while the agent thought about it, a topic was written that speaks of this, so it need not ask any more.
 func (s *Service) taught(ctx context.Context, r Request, ms []Message, since string) (bool, error) {
-	l, err := store.All[Topic](ctx, s.DB, `SELECT * FROM topic WHERE gone=0 AND tell<>'' AND changed_at>=?`, since)
+	l, err := store.All[Topic](ctx, s.DB, `SELECT * FROM topic WHERE gone=0 AND (tell<>'' AND changed_at>=?1
+		OR EXISTS (SELECT 1 FROM proposal WHERE op='changeTopic' AND ref='topic/'||topic.id AND state IN ('open','timed','later') AND at>=?1))`, since)
+	if err != nil || len(l) == 0 {
+		return false, err
+	}
+	soon, err := s.spoken(ctx)
+	for i, t := range l {
+		l[i] = soon[t.ID].said(t)
+	}
 	return slices.ContainsFunc(l, func(t Topic) bool { return t.ID == r.Topic || speaksOf(t.Title+" "+t.Covers+" "+t.Tell, r, ms) }), err
 }
 
@@ -889,9 +897,13 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 			near, seen[id] = append(near, t), true
 		}
 	}
+	soon, err := s.spoken(ctx)
+	if err != nil {
+		return false, err
+	}
 	for _, t := range near {
 		if !alone {
-			b.WriteString(sheet(t))
+			b.WriteString(sheet(soon[t.ID].said(t)))
 		} else if t.out() {
 			b.WriteString(tells(t))
 		}
@@ -1027,6 +1039,9 @@ func (s *Service) step(at, ctx context.Context, r Request, c ai.Call) (say strin
 		if err := s.attachable(ctx, r, in.Topics, in.Files); err != nil {
 			return "", false, err
 		}
+		if err := s.toUs(at, in.Before, in.Besides); err != nil {
+			return "", false, err
+		}
 		err := s.act(at, "prepareAnswer", words.T{De: "Antwort geschrieben", En: "Wrote an answer"}, func(ctx context.Context) error {
 			_, err := s.prepareAnswer(ctx, Written{Request: r.ID, Text: in.Text, Subject: in.Subject, Ours: in.Ours, Topics: in.Topics, Files: in.Files, Promise: in.Promise, PromiseDay: op.Day(in.PromiseDay), Before: in.Before, Besides: in.Besides, Vows: in.Vows})
 			return err
@@ -1037,11 +1052,17 @@ func (s *Service) step(at, ctx context.Context, r Request, c ai.Call) (say strin
 		if err := json.Unmarshal(c.Args, &in); err != nil || strings.TrimSpace(in.Question) == "" {
 			return "", false, bad(err)
 		}
+		if err := s.toUs(at, in.Question, in.Why); err != nil {
+			return "", false, err
+		}
 		return "ok", true, s.lay(ctx, r, "question", in.Question, in.Why, Word(in.hold))
 	case "handOver":
 		var in handIn
 		if err := json.Unmarshal(c.Args, &in); err != nil || strings.TrimSpace(in.What) == "" {
 			return "", false, bad(err)
+		}
+		if err := s.toUs(at, in.What, in.Found); err != nil {
+			return "", false, err
 		}
 		return "ok", true, s.lay(ctx, r, "handover", in.What, in.Found, Word(in.hold))
 	case "askOutside":
@@ -1079,12 +1100,32 @@ func (s *Service) step(at, ctx context.Context, r Request, c ai.Call) (say strin
 	return "", false, fault.Bad("", "There is no such tool.").With(errors.New(c.Name))
 }
 
+// toUs: what the agent says to the people here is in their language, whatever the customer or a topic is written in. It
+// hears that once; what it hands in again all the same, they get.
+func (s *Service) toUs(ctx context.Context, texts ...string) error {
+	h, _ := ctx.Value(strictKey{}).(*hears)
+	if h == nil || h.of["our-language"] || !letter.Known(s.Lang()) {
+		return nil
+	}
+	for _, x := range texts {
+		if l := letter.Tongue(x); l != "" && l != s.Lang() || letter.Strange(x, s.Lang()) != "" {
+			h.of["our-language"] = true
+			return fault.New(409, "our-language", "Das liest jemand aus dem Team: "+first(x, 200)+" | Das Team spricht "+words.T{De: "Deutsch", En: "Englisch"}.In(s.Lang())+". | Schreib es noch einmal in dieser Sprache.",
+				"A colleague reads this: "+first(x, 200)+" | The people here read "+langName(s.Lang())+". | Say it again in "+langName(s.Lang())+". What you write to the customer stays in theirs.")
+		}
+	}
+	return nil
+}
+
 // another is a further topic, as far as whoever writes may know it.
 func (s *Service) another(at context.Context, id int64) (string, error) {
 	t, err := s.topic(at, id)
 	switch {
-	case err != nil || inside(at):
-		return sheet(t), err
+	case err != nil:
+		return "", err
+	case inside(at):
+		soon, err := s.spoken(at)
+		return sheet(soon[t.ID].said(t)), err
 	case !t.out():
 		return "Nobody has confirmed this topic yet.", nil
 	}

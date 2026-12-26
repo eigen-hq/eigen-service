@@ -181,7 +181,11 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 	if (t.Alone || t.Released) && c.Tell != nil {
 		// What a person confirmed for customers, only a person changes.
 		return s.act(ctx, "changeTopic", words.T{De: "Vorgeschlagen, etwas zu merken", En: "Suggested to keep something"}, func(ctx context.Context) error {
-			return s.askToChange(ctx, t, c, desk.Proposal{Kind: "keep", Why: k.What})
+			if err := s.askToChange(ctx, t, c, desk.Proposal{Kind: "keep", Why: k.What}); err != nil {
+				return err
+			}
+			// Whoever has asked the same need not wait for that yes: a colleague reads their answer (S-121).
+			return s.Jobs.Add(ctx, "reckon", "told/"+itoa(t.ID), reckonJob{Told: t.ID}, time.Time{})
 		})
 	}
 	err = s.act(ctx, "changeTopic", words.T{De: "Dazugelernt", En: "Learned something"}, func(ctx context.Context) error {

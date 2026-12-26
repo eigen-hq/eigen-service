@@ -17,6 +17,7 @@ import (
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
+	"github.com/eigen-hq/eigen-service/internal/proof"
 )
 
 // learned has the agent look at what a person just sent or said.
@@ -218,6 +219,98 @@ func TestAWaitingQuestionIsLookedAtAgain(t *testing.T) {
 	is(other, "sendAnswer")
 	if asked != 5 {
 		t.Fatalf("asked %d times", asked)
+	}
+}
+
+// Somebody confirmed the topic, so what a colleague tells the agent now waits for a yes before it counts for everyone. Whoever
+// has asked the same, or asks it now, gets a draft from it all the same: somebody reads that, and it leaves by itself never,
+// not even where the topic answers alone (S-121).
+func TestAWordThatWaitsForItsYesHelpsTheNextOne(t *testing.T) {
+	w := start(t)
+	const was, tell = "Leihräder kosten 15 € am Tag.", "Leihräder kosten 15 € am Tag. Am Wochenende kosten sie 25 €."
+	bikes := w.topic("Leihräder", was, false)
+	w.ok(w.s.DB.Update(w.ctx, "topic", bikes.ID, store.Set{"released": true, "alone": true}))
+	asked, sure := 0, ""
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", Sorted{Request: true, Gist: "Fragt, was ein Leihrad am Wochenende kostet", Lang: "de", Topic: bikes.ID}, ""
+		case "learn":
+			return "answer", kept{Keep: true, What: "Am Wochenende 25 €", Topic: bikes.ID, Tell: tell}, ""
+		}
+		if strings.Contains(q.text, "25 €") {
+			sure = q.text
+			return "write", writeIn{Text: "Guten Tag,\n\nam Wochenende kostet ein Leihrad 25 €.", Topics: []int64{bikes.ID}}, ""
+		}
+		asked++
+		return "ask", askIn{Question: "Was kostet ein Leihrad am Wochenende?"}, ""
+	}
+	first := w.came("a@kunde.example", "Leihrad", "Was kostet ein Leihrad am Wochenende?")
+	same := w.came("b@kunde.example", "Leihrad", "Hallo, was kostet ein Leihrad am Wochenende?")
+	do[Request](w, "tellAgent", map[string]any{"request": first, "text": "Am Wochenende 25 €."})
+	w.idle()
+	note, err := store.One[int64](w.ctx, w.s.DB, `SELECT max(id) FROM message WHERE request=? AND dir='note'`, first)
+	w.ok(err)
+	w.learned(note)
+	w.idle()
+	later := w.came("c@kunde.example", "Leihrad", "Guten Tag, was kostet am Wochenende ein Leihrad?")
+	if l := w.cards("keep"); len(l) != 1 {
+		t.Fatalf("a confirmed topic changes only with a yes: %+v", l)
+	}
+	for _, id := range []int64{same, later} {
+		i := slices.IndexFunc(w.cards("sendAnswer"), func(p desk.Proposal) bool { return p.Ref == ref(id) })
+		if i < 0 {
+			t.Fatalf("no draft for %d, asked %d times: %+v", id, asked, w.cards("question"))
+		}
+		var a Answer
+		w.ok(json.Unmarshal(w.cards("sendAnswer")[i].Input, &a))
+		c, err := w.s.check(w.ctx, a)
+		w.ok(err)
+		if len(c.Holds) == 0 {
+			t.Error("it would leave without anybody having confirmed that")
+		}
+		if i := slices.IndexFunc(c.Facts, func(f proof.Fact) bool { return f.Text == "25 €" }); i < 0 || c.Facts[i].State != proof.Proved || !strings.Contains(c.Facts[i].Name, "noch nicht bestätigt") {
+			t.Errorf("where it comes from: %+v", c.Facts)
+		}
+		// Written by hand or by one who does not know it, the same number stands nowhere.
+		a.Inner = false
+		if c, err = w.s.check(w.ctx, a); err != nil || !slices.ContainsFunc(c.Facts, func(f proof.Fact) bool { return f.Text == "25 €" && f.State == proof.Open }) {
+			t.Errorf("%v %+v", err, c.Facts)
+		}
+	}
+	if !strings.Contains(sure, "Nobody here has confirmed this yet") {
+		t.Error(sure)
+	}
+}
+
+// The people here speak English, a customer and what the agent read about it German: what it asks a colleague is in English.
+func TestAQuestionToUsIsInOurLanguage(t *testing.T) {
+	w := start(t)
+	w.ok(w.s.DB.SetSetting(w.ctx, "lang", "en"))
+	bikes := w.topic("Leihräder", "Leihräder kosten 15 € am Tag.", false)
+	tool, said := "ask", []string{"Was kostet ein Leihrad am Wochenende?", "What does a rental bike cost on weekends?"}
+	w.think = func(q thought) (string, any, string) {
+		if q.what == "sort" {
+			return "answer", Sorted{Request: true, Gist: "Asks what a rental bike costs on weekends", Lang: "de", Topic: bikes.ID}, ""
+		}
+		x := said[0]
+		if len(said) > 1 {
+			said = said[1:]
+		}
+		if tool == "handOver" {
+			return tool, handIn{What: x}, ""
+		}
+		return tool, askIn{Question: x, Why: "Only the day is written down."}, ""
+	}
+	w.came("a@kunde.example", "Leihrad", "Was kostet ein Leihrad am Wochenende?")
+	if l := w.cards("question"); len(l) != 1 || l[0].Title != "What does a rental bike cost on weekends?" {
+		t.Errorf("%+v", l)
+	}
+	// What it stays with, they get: nobody waits forever for a language.
+	tool, said = "handOver", []string{"Bitte ein Leihrad für das Wochenende zur Seite stellen."}
+	w.came("b@kunde.example", "Leihrad", "Bitte ein Leihrad für das Wochenende zurücklegen.")
+	if l := w.cards("handover"); len(l) != 1 {
+		t.Errorf("%+v", l)
 	}
 }
 

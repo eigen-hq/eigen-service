@@ -597,7 +597,11 @@ func (s *Service) settles(ctx context.Context, topic int64, p desk.Proposal, req
 		return false
 	}
 	t, err := s.topic(ctx, topic)
-	if err != nil || t.Tell == "" {
+	if err != nil {
+		return false
+	}
+	soon, err := s.spoken(ctx)
+	if t = soon[topic].said(t); err != nil || t.Tell == "" {
 		return false
 	}
 	r, err := s.request(ctx, request)
