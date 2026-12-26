@@ -7,6 +7,7 @@
   import Icon from "@cell/ui/Icon.svelte";
   import { tick, untrack, type Snippet } from "svelte";
   import { api, type Checked, type Fact } from "./api.ts";
+  import Price from "./Price.svelte";
 
   let { request, text, topics = [], more, check, change, still = false, place = "", ending = true, greeting = "", begun = false, unsure = $bindable(false), vouched = $bindable([]), vows = $bindable([]), read = $bindable(), under = 0, seen, head, children, beside, tools }: { request: number; text: string; topics?: number[]; /** What else goes with it: another address, files. */ more?: { to?: string; files?: number[]; private?: boolean; written?: string; draft?: string; vows?: string[] }; check?: Checked; change?: (text: string) => void; still?: boolean; place?: string; ending?: boolean; /** What is put before it for each of many. */ greeting?: string; /** One is in the middle of writing it. */ begun?: boolean; /** Something in it stands nowhere. */ unsure?: boolean; /** What that is: whoever sends it says that it is right. */ vouched?: string[]; /** What it promises: whoever sends it says that they keep it. */ vows?: string[]; /** Its end was on the screen; unknown until one has looked. */ read?: boolean; /** How much of the window's lower edge is covered. */ under?: number; /** Looked up anew. */ seen?: (c: Checked) => void; /** Whom it goes to, above the text. */ head?: Snippet; /** What goes along, below it. */ children?: Snippet; /** The same in the language of the people here. */ beside?: Snippet; /** Beside "Change it". */ tools?: Snippet } = $props();
   const given = untrack(() => text); // what the check that came along is about
@@ -18,6 +19,26 @@
 
   const known = $derived(now ?? check);
   const facts = $derived((known?.facts ?? []).filter((f) => text.slice(f.start, f.end) === f.text));
+
+  // A price from a topic that no longer holds is changed right here: pressed, or written over in the text.
+  let opened = $state.raw<Fact>();
+  const isPrice = (f: Fact) => !still && !!change && f.kind === "money" && f.state === "proved" && /^topic\/\d+$/.test(f.ref ?? "") && f.text.match(/\d[\d.,]*/g)?.length === 1;
+  // The page may look everything up again while one types.
+  const held = $derived(opened && facts.find((f) => f.ref === opened!.ref && f.text === opened!.text));
+  const over = $derived.by(() => {
+    const one = (l: Fact[]) => (new Set(l.map((f) => f.text)).size === 1 ? l[0] : undefined), here = new Set(facts.map((f) => f.text));
+    const fact = one((check?.facts ?? []).filter((f) => isPrice(f) && !here.has(f.text))), fresh = one(open.filter((f) => f.kind === "money" && !f.off));
+    return fact && fresh ? { fact, now: fresh.text } : held && !writing ? { fact: held, now: "" } : undefined;
+  });
+  async function kept(is: string, stays: boolean) {
+    const was = opened;
+    picked = opened = undefined;
+    // In what one typed oneself it is put in here. An answer of the agent has it already.
+    if (was && (begun || stays)) return change?.(facts.filter((f) => f.text === was.text && f.ref === was.ref).reduceRight((s, f) => s.slice(0, f.start) + is + s.slice(f.end), text));
+    const s = text, c = await api.checkAnswer({ request, text: s, topics, ...more }).catch(() => undefined);
+    if (c && s === text) (now = c), (checked = s), seen?.(c);
+  }
+
   const open = $derived(facts.filter((f) => f.state === "open"));
   const off = $derived(open.find((f) => f.off));
   const doubts = $derived((known?.doubts ?? []).filter((d) => text.includes(d)));
@@ -38,7 +59,7 @@
   }
   export const on = () => end?.on();
   // On a phone the line that says where it stands lies below the edge.
-  const press = (f: Fact) => ((picked = f), void tick().then(() => source?.scrollIntoView({ block: "nearest", behavior: moves() ? "smooth" : "auto" })));
+  const press = (f: Fact) => ((picked = f), (opened = isPrice(f) ? f : undefined), void tick().then(() => source?.scrollIntoView({ block: "nearest", behavior: moves() ? "smooth" : "auto" })));
 
   $effect(() => {
     const s = text;
@@ -156,6 +177,7 @@
       {@render tools?.()}
       {#if !writing}<button type="button" class="b sm" onclick={write}><Icon name="write" size={14} />{t("Selbst ändern", "Change it")}</button>{/if}
     </div>
+    {#if over}{#key over.fact.ref + over.fact.text + over.now}<Price fact={over.fact} topic={Number(over.fact.ref!.slice(6))} now={over.now} done={kept} />{/key}{/if}
   {/if}
 </div>
 

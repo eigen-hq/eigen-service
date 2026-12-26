@@ -172,6 +172,72 @@ func TestTheOldPriceIsNowhereAnyMore(t *testing.T) {
 	}
 }
 
+// An answer lies ready with the old price. Whoever puts in the new one from there has it in the answer, too, at once and
+// without a model; where a figure alone would not do, it is written anew.
+func TestAnAnswerThatWaitsHasTheNewPrice(t *testing.T) {
+	w := start(t)
+	hour := w.topic("Preise", "Eine Stunde Maurerarbeit kostet 78 €. Ein Kübel Mörtel kostet 78 €. Die Anfahrt ist frei.", false)
+	small := w.topic("Kleine Reparaturen", "Wir rechnen mindestens eine Stunde ab, das sind 78 €.", false)
+	text, written := "", 0
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", sorts(hour.ID), ""
+		case "write":
+			written++
+			return "write", writeIn{Text: text, Topics: []int64{hour.ID, small.ID}}, ""
+		case "second-look":
+			return "answer", Doubts{Statements: []string{}}, ""
+		}
+		return "answer", kept{}, ""
+	}
+	ready := func(id int64) (a Answer) {
+		l := do[Whole](w, "getRequest", map[string]any{"request": id}).Cards
+		if len(l) != 1 || json.Unmarshal(l[0].Input, &a) != nil {
+			t.Fatalf("%+v", l)
+		}
+		return a
+	}
+	text = "Guten Tag Lena, eine Stunde Maurerarbeit kostet 78 €."
+	one := w.came("a@kunde.example", "Gartenmauer", "Was kostet die Stunde?")
+	text = "Guten Tag Lena, zwei Stunden kosten 156 €, eine 78 €."
+	two := w.came("b@kunde.example", "Zwei Stunden", "Was kosten zwei Stunden?")
+	text = "Guten Tag Lena, ja, die Stunde kostet 78 €."
+	said := w.came("c@kunde.example", "Stimmt das?", "Kostet die Stunde wirklich 78 €?")
+
+	// The same price stands in the topic for something else: only what is meant changes.
+	x := do[OldPrices](w, "oldPrices", map[string]any{"topic": hour.ID, "old": "78 €", "new": "84", "says": "Eine Stunde Maurerarbeit kostet 78 €."})
+	if x.Here == nil || !x.Here.Stays || !x.Here.Released || x.Here.Tell != "Eine Stunde Maurerarbeit kostet 84 €. Ein Kübel Mörtel kostet 78 €. Die Anfahrt ist frei." {
+		t.Fatalf("%+v", x.Here)
+	}
+	do[Topic](w, "changeTopic", map[string]any{"topic": hour.ID, "tell": "Eine Stunde Maurerarbeit kostet 78 €. Die Anfahrt ist frei."})
+	w.idle()
+	x = do[OldPrices](w, "oldPrices", map[string]any{"topic": hour.ID, "old": "78,00 Euro", "new": "84 €"})
+	if x.Here.Stays || x.Here.Says != "Eine Stunde Maurerarbeit kostet 78 €." || x.Here.Would != "Eine Stunde Maurerarbeit kostet 84 €." || len(x.Still) != 1 || !x.Still[0].Same {
+		t.Fatalf("%+v %+v", x.Here, x.Still)
+	}
+	written, text = 0, "Guten Tag Lena, neu geschrieben: eine Stunde kostet 84 €."
+	do[Topic](w, "changeTopic", map[string]any{"topic": hour.ID, "tell": x.Here.Tell, "also": []int64{small.ID}})
+	if a := ready(one); a.Text != "Guten Tag Lena, eine Stunde Maurerarbeit kostet 84 €." || a.Draft != a.Text {
+		t.Fatalf("%+v", a)
+	}
+	w.idle()
+	if a, b := ready(two), ready(said); written != 2 || a.Text != text || b.Text != text {
+		t.Fatal(written, a.Text, b.Text)
+	}
+	// One step back, and the answer says what the topic says.
+	act, err := store.One[int64](w.ctx, w.s.DB, `SELECT max(id) FROM kit_act WHERE op='changeTopic'`)
+	w.ok(err)
+	_, err = w.s.DB.Undo(store.Begin(w.ctx, &store.Act{Op: "undo"}), act)
+	w.ok(err)
+	if a := ready(one); a.Text != "Guten Tag Lena, eine Stunde Maurerarbeit kostet 78 €." {
+		t.Fatal(a.Text)
+	}
+	if _, err := op.Call[OldPrices](w.ctx, w.s.R, "oldPrices", map[string]any{"topic": hour.ID, "old": "12 €", "new": "14"}); err == nil {
+		t.Error("a price that is not there")
+	}
+}
+
 // However somebody writes a price, it is found, and 78 € is not 178 €.
 func TestAPriceIsFound(t *testing.T) {
 	w := start(t)

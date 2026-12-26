@@ -1275,7 +1275,7 @@ export interface paths {
         put?: never;
         /**
          * Looked for the old price
-         * @description Before a topic gets a new text: which other topics tell a price that is no longer in it. changeTopic takes their numbers in also.
+         * @description Before a price changes: which other topics tell the old one, too, and how each would read. Give the topic's new text, or only the old price and the new one, then its new text comes back in here. changeTopic takes that as tell, and the numbers of the others in also.
          */
         post: operations["oldPrices"];
         delete?: never;
@@ -7632,7 +7632,13 @@ export interface operations {
                     /** @description the topic that changes, by number (or title) */
                     topic: number | string;
                     /** @description its whole new text for customers */
-                    tell: string;
+                    tell?: string;
+                    /** @description in place of tell: the price that is over, such as 78 € */
+                    old?: string;
+                    /** @description with old: the price that holds now, such as 84 € */
+                    new?: string;
+                    /** @description with old: the sentence it stands in, where the topic has the same price for something else, too */
+                    says?: string;
                 };
             };
         };
@@ -7656,6 +7662,20 @@ export interface operations {
                             /** @description by its words it is the price of the same thing; where false, ask whether it is */
                             same: boolean;
                         }[];
+                        /** @description with old: the topic itself */
+                        here?: {
+                            title: string;
+                            /** @description what it says today */
+                            says: string;
+                            /** @description the same with the new price */
+                            would: string;
+                            /** @description its whole text with the new price */
+                            tell: string;
+                            /** @description somebody has confirmed the topic */
+                            released: boolean;
+                            /** @description the old price also stands here for something else, and stays there */
+                            stays?: boolean;
+                        };
                     };
                 };
             };

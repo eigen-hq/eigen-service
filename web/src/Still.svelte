@@ -4,25 +4,27 @@
   import { t } from "@cell/app";
   import { SvelteMap } from "svelte/reactivity";
   import { api, type OldPrices } from "./api.ts";
-  let { topic, tell, also = $bindable([]), fixed }: { topic: number; /** Its new text. */ tell: string; /** The topics that change along. */ also?: number[]; /** On a card that says already which. */ fixed?: number[] } = $props();
+  type Swap = { old: string; new: string; /** The sentence it stands in. */ says?: string };
+  let { topic, tell = "", swap, here = $bindable(), also = $bindable([]), fixed }: { topic: number; /** Its new text. */ tell?: string; /** In place of it: one price for another. */ swap?: Swap; /** The topic itself with it. */ here?: OldPrices["here"]; /** The topics that change along. */ also?: number[]; /** On a card that says already which. */ fixed?: number[] } = $props();
+  const asked = $derived(JSON.stringify(swap ? { topic, ...swap } : { topic, tell }));
   let found = $state.raw<OldPrices["still"]>([]);
   const chosen = new SvelteMap<number, boolean>();
   const list = $derived(fixed ? found.filter((x) => fixed.includes(x.topic)) : found);
   const on = (x: OldPrices["still"][number]) => chosen.get(x.topic) ?? x.same;
-  let looked = ""; // the text that was looked up last
+  let looked = ""; // what was looked up last
   const look = async (now: string) => {
-    const x = await api.oldPrices({ topic, tell: now }).catch(() => undefined);
-    if (x && now === tell) (looked = now), (found = x.still);
+    const x = await api.oldPrices(JSON.parse(now)).catch(() => undefined);
+    if (x && now === asked) (looked = now), (found = x.still), (here = x.here);
   };
   $effect(() => {
-    const now = tell, w = setTimeout(() => void look(now), fixed ? 0 : 300);
+    const now = asked, w = setTimeout(() => void look(now), fixed ? 0 : 300);
     return () => clearTimeout(w);
   });
   /** The hand was faster than the look: there are places nobody has seen yet. */
   export async function unseen() {
-    if (looked === tell) return false;
+    if (looked === asked) return false;
     const had = found.length;
-    await look(tell);
+    await look(asked);
     return found.length > had;
   }
   $effect(() => {
@@ -35,9 +37,10 @@
   };
 </script>
 
-{#snippet line(x: OldPrices["still"][number])}<span><b>{x.title}</b> {#each words(x) as w, i (i)}{#if w.was === w.to}{w.to}{:else}<s class="t2">{w.was}</s> <mark>{w.to}</mark>{/if}{" "}{/each}</span>{/snippet}
+{#snippet line(x: { title: string; says: string; would: string })}<span><b>{x.title}</b> {#each words(x) as w, i (i)}{#if w.was === w.to}{w.to}{:else}<s class="t2">{w.was}</s> <mark>{w.to}</mark>{/if}{" "}{/each}</span>{/snippet}
 
 <div aria-live="polite">
+  {#if here}<div class="still small"><p>{@render line(here)}</p></div>{/if}
   {#if list.length}
     <div class="still small">
       <p class="t2">{fixed ? t("Das ändert sich dann auch:", "This changes then, too:") : list.length === 1 ? t("Hier steht der alte Preis auch noch:", "The old price still stands here, too:") : t("An diesen Stellen steht der alte Preis auch noch:", "The old price still stands in these places, too:")}</p>

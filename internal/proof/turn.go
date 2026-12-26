@@ -368,6 +368,42 @@ func meansBy(text string, at span) []string {
 	return nil
 }
 
+// Put is a text with a new price in the place of an old one, wherever a sentence speaks of the same thing as about: 78 €
+// may be the price of something else in the next one. says and would are the sentences that change, before and after;
+// stays: the old one still stands in another.
+func Put(text, old, now, thing string) (out, says, would string, stays bool) {
+	s := Swap{Old: old, New: now, old: Amount(old), about: about(thing)}
+	if s.old == "" || Figure(now) == "" {
+		return text, "", "", false
+	}
+	in := slices.DeleteFunc(sentences(text), func(one span) bool { return !s.Has(text[one.from:one.to]) })
+	out = text
+	for _, one := range slices.Backward(in) {
+		was := text[one.from:one.to]
+		if _, same := s.Still(was); !same && len(in) > 1 {
+			stays = true
+			continue
+		}
+		is := All([]Swap{s}, was)
+		out = out[:one.from] + is + out[one.to:]
+		says, would = strings.TrimSpace(was+" "+says), strings.TrimSpace(is+" "+would)
+	}
+	return out, says, would, stays
+}
+
+// Figure is the number in what somebody wrote for a price: 84 of "84 €"; "" where there is none, or more than one.
+func Figure(text string) string {
+	if l := reFigure.FindAllString(text, 2); len(l) == 1 {
+		return l[0]
+	}
+	return ""
+}
+
+// Has says whether a text names this price, however it is written.
+func (s Swap) Has(text string) bool {
+	return slices.ContainsFunc(amounts(text), func(a amount) bool { return a.key == s.old })
+}
+
 // Still are the sentences of another text that have the old price. same: each of them speaks of the same thing, as far as
 // its words say; 78 € may be the price of something else there.
 func (s Swap) Still(text string) (says []string, same bool) {

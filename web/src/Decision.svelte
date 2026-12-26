@@ -125,6 +125,15 @@
       if (m?.state === "leaving") recallable(t(`Geht an ${first(name)} raus.`, `On its way to ${first(name)}.`), () => recall(m.id, id), m.sendAt);
     }, true);
   const recall = async (message: number, request: number) => (want((x) => x.request?.id === request), await api.recallAnswer({ message }), tell(t("Zurückgeholt.", "Recalled.")));
+  // A new price went into it while it lies here: whoever has typed nothing of their own sees it with that.
+  let stood = untrack(() => String(input.text ?? ""));
+  $effect(() => {
+    const now = String(input.text ?? "");
+    untrack(() => {
+      if (text === stood) text = now;
+      stood = now;
+    });
+  });
   let settled = false;
   $effect(() => {
     const now: Unsent = { request: r?.id, text, say, telling, own, to, subject, along: $state.snapshot(along), only, ask: $state.snapshot(ask) };

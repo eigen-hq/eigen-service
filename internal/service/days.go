@@ -521,6 +521,7 @@ type reckonJob struct {
 	Days     []string `json:"days,omitempty"`
 	Requests []int64  `json:"requests,omitempty"`
 	Topic    int64    `json:"topic,omitempty"` // whose prices changed
+	Over     []string `json:"over,omitempty"`  // what it told before
 }
 
 // reckon has what lies ready looked at once more after somebody said something about single days, or something that
@@ -571,7 +572,10 @@ func (s *Service) anew(ctx context.Context, in reckonJob) error {
 				if err != nil {
 					continue
 				}
-				again = slices.ContainsFunc(c.Facts, func(f proof.Fact) bool { return f.Kind == "money" && f.State == proof.Open })
+				// The customer may have named the old price: then it stands somewhere, and is over all the same.
+				again = slices.ContainsFunc(c.Facts, func(f proof.Fact) bool {
+					return f.Kind == "money" && (f.State == proof.Open || f.State == proof.Said && slices.ContainsFunc(in.Over, func(x string) bool { return proof.Amount(x) != "" && proof.Amount(x) == proof.Amount(f.Text) }))
+				})
 			}
 		} else if !again {
 			again = s.asksOf(ctx, p, id, in.Days)
