@@ -22,6 +22,7 @@ type BeginIn struct {
 	Customer Whom    `json:"customer,omitempty" named:"-" jsonschema:"their number, name or mail address; also somebody only the CRM or the ERP knows"`
 	Name     string  `json:"name,omitempty"`
 	Email    string  `json:"email,omitempty" jsonschema:"needed for someone nobody here knows yet"`
+	Same     bool    `json:"same,omitempty" jsonschema:"a colleague said that it is this customer, although the address or the name is another"`
 	Say      string  `json:"say" jsonschema:"what they should hear, in plain words, with every fact that belongs in it"`
 	Files    []int64 `json:"files,omitempty" jsonschema:"files to send along, by number"`
 }
@@ -35,11 +36,10 @@ type Begun struct {
 func (s *Service) beginOps() {
 	op.Add(s.R, op.Op{Name: "writeFirst", Kind: op.Write, Said: []string{"name", "email"}, Retold: []string{"say"}, Does: words.T{De: "Eine Nachricht beginnen", En: "Begin a message"}, Title: words.T{De: "Nachricht begonnen", En: "Began a message"},
 		About: "Writes to someone who did not ask: a repair is ready, an appointment has to move, a supplier is late. The agent writes the mail from what you say, in about a minute, and lays it ready; it leaves once a person has read it and said yes. When a request of theirs about it is open, use tellAgent with that. Not for advertising."},
-		func(ctx context.Context, in BeginIn) (Begun, error) {
-			r, err := s.writeFirst(ctx, in)
-			return Begun{r, words.T{De: "Ich schreibe gerade die Mail. Noch ist nichts verschickt: Sie liegt gleich in der Anfrage bereit und geht erst mit einem Ja raus.",
-				En: "I am writing the mail. Nothing has been sent yet: in a moment it lies ready in the request, and it leaves only with a yes."}.In(who.From(ctx).Lang)}, err
-		}, carries(s, func(in BeginIn) []int64 { return in.Files }))
+		s.writeFirst, carries(s, func(in BeginIn) []int64 { return in.Files }))
+	op.Add(s.R, op.Op{Name: "recognizeCustomer", Kind: op.Read, Title: words.T{De: "Kunden erkennen", En: "Recognize a customer"},
+		About: "Says whether somebody is a customer we know, by the name, the number and the mail address they gave. This is the rule every request is put down by: them is certain, likely is taken and said so, perhaps is somebody of that name with another number or address, which only a person can tell."},
+		s.recognize)
 	op.Add(s.R, op.Op{Name: "findCustomers", Kind: op.Read, Title: words.T{De: "Kunden suchen", En: "Look for customers"},
 		About: "Finds customers by name, mail address, phone number or company, with what is still open with them. When nobody is called that, it names who is called nearly that (near): ask which one is meant."},
 		s.findCustomers)
@@ -78,13 +78,22 @@ func (s *Service) findCustomers(ctx context.Context, in struct {
 	return out, err
 }
 
-func (s *Service) writeFirst(ctx context.Context, in BeginIn) (Request, error) {
+func (s *Service) writeFirst(ctx context.Context, in BeginIn) (Begun, error) {
 	if in.Say = strings.TrimSpace(in.Say); in.Say == "" {
-		return Request{}, fault.Bad("Was soll ich schreiben? | | Ein Satz genügt, zum Beispiel: Das Rad ist fertig, abholen geht bis 18 Uhr.", "What shall I write? | | One sentence is enough, such as: The bike is ready, to be picked up until 6 pm.")
+		return Begun{}, fault.Bad("Was soll ich schreiben? | | Ein Satz genügt, zum Beispiel: Das Rad ist fertig, abholen geht bis 18 Uhr.", "What shall I write? | | One sentence is enough, such as: The bike is ready, to be picked up until 6 pm.")
 	}
 	p, err := s.somebodyNamed(ctx, in.Customer)
 	if err != nil && in.Email == "" {
-		return Request{}, err
+		return Begun{}, err
+	}
+	meant, line := p, p.Phone
+	called := in.Customer.gives(p, &line, &in.Email)
+	p, says, err := s.whose(ctx, claim{name: orElse(strings.TrimSpace(in.Name), called), mail: letter.Address(in.Email).Address}, p, in.Same)
+	if err != nil {
+		return Begun{}, err
+	}
+	if meant != (Customer{}) && p != meant {
+		in.Name = orElse(in.Name, orElse(called, meant.Name))
 	}
 	var r Request
 	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
@@ -130,7 +139,9 @@ func (s *Service) writeFirst(ctx context.Context, in BeginIn) (Request, error) {
 		note(ctx, r)
 		return s.look(ctx, id)
 	})
-	return r, err
+	lang := who.From(ctx).Lang
+	return Begun{r, strings.TrimSpace(says.In(lang) + " " + words.T{De: "Ich schreibe gerade die Mail. Noch ist nichts verschickt: Sie liegt gleich in der Anfrage bereit und geht erst mit einem Ja raus.",
+		En: "I am writing the mail. Nothing has been sent yet: in a moment it lies ready in the request, and it leaves only with a yes."}.In(lang))}, err
 }
 
 func noAddress() *fault.Fault {

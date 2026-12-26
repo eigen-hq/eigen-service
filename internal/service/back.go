@@ -387,7 +387,8 @@ func (s *Service) address(ctx context.Context, c Customer, a string) (Customer, 
 		return c, badAddress()
 	}
 	if o, err := store.One[int64](ctx, s.DB, `SELECT id FROM customer WHERE email=? AND id<>?`, a, c.ID); err == nil {
-		if _, _, err := s.DB.Exec(ctx, `UPDATE request SET customer=? WHERE customer=?`, o, c.ID); err != nil {
+		// Where they called from goes along: the one we know may have another number.
+		if _, _, err := s.DB.Exec(ctx, `UPDATE request SET customer=?1, phone=CASE WHEN phone='' AND ?3<>(SELECT phone FROM customer WHERE id=?1) THEN ?3 ELSE phone END WHERE customer=?2`, o, c.ID, c.Phone); err != nil {
 			return c, err
 		}
 		return s.customer(ctx, o)
@@ -495,6 +496,9 @@ func (s *Service) correct(ctx context.Context, r Request, ms []Message, a, tel s
 				err = s.DB.Update(ctx, "request", r.ID, store.Set{"customer": p.ID})
 			}
 			if err != nil {
+				return err
+			}
+			if err := s.DB.Update(ctx, "request", r.ID, store.Set{"phone": ""}); err != nil { // what they put in now holds
 				return err
 			}
 			now, err := s.request(ctx, r.ID)

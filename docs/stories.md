@@ -70,6 +70,8 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T61 | answer the agent's question once, and have everyone who asks the same get a draft, also while keeping it still waits for my yes | Go: `solved_test.go` |
 | T62 | trust what is not marked in a draft: a sentence nobody said about them or about us is taken out before I see it, or marked | Go: `second_test.go` |
 | T63 | note a call from a number I know under another name, and find it under the name they gave | `anruf.spec.ts`, Go: `anruf_test.go` |
+| T64 | be asked when somebody of a known name calls from another number, so that no answer goes to a stranger, and find the number they called from | `anruf.spec.ts`, Go: `whose_test.go` |
+| T65 | name somebody I know and have it stand with them, and see where their answers go before another address holds | `anruf.spec.ts`, Go: `whose_test.go` |
 
 ## With one's own assistant
 

@@ -395,7 +395,7 @@ export interface paths {
         put?: never;
         /**
          * Take down a request
-         * @description Takes down a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. It goes to the customer's mail address; without one it is ready to be told by phone. With settled it is only kept, for what was answered on the spot.
+         * @description Takes down a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. It goes to the customer's mail address; without one it is ready to be told by phone. With settled it is only kept, for what was answered on the spot. Who it was is never guessed: with another number or address than the one we have, the same name gets a contact of its own, and stands tells so. Then ask whether it is the same person; if so, changeAddress for one with the other's mail address makes them one.
          */
         post: operations["createRequest"];
         delete?: never;
@@ -1478,6 +1478,26 @@ export interface paths {
          * @description Takes back what answerMany just sent to many, as far as it has not left. It lies ready again as one message to all of them.
          */
         post: operations["recallMany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recognizeCustomer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recognize a customer
+         * @description Says whether somebody is a customer we know, by the name, the number and the mail address they gave. This is the rule every request is put down by: them is certain, likely is taken and said so, perhaps is somebody of that name with another number or address, which only a person can tell.
+         */
+        post: operations["recognizeCustomer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2729,6 +2749,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                        stands?: string;
                         /** @description looked for with alone: how the answer it gave by itself begins */
                         answer?: string;
                     };
@@ -3125,6 +3147,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                        stands?: string;
                         /** @description looked for with alone: how the answer it gave by itself begins */
                         answer?: string;
                     };
@@ -3410,6 +3434,8 @@ export interface operations {
                     read?: boolean;
                     /** @description instead of name and address: their number, name or mail address; somebody only the CRM or the ERP knows comes along with their address */
                     customer?: number | string;
+                    /** @description a colleague said that it is this customer, although the number, the address or the name is another. Never from a likeness alone */
+                    same?: boolean;
                 };
             };
         };
@@ -3483,6 +3509,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                        stands?: string;
                         /** @description looked for with alone: how the answer it gave by itself begins */
                         answer?: string;
                     };
@@ -4199,6 +4227,8 @@ export interface operations {
                             doneAt?: string;
                             /** @description looked for by words: the line they stand in */
                             found?: string;
+                            /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                            stands?: string;
                             /** @description looked for with alone: how the answer it gave by itself begins */
                             answer?: string;
                         }[];
@@ -5023,6 +5053,8 @@ export interface operations {
                             doneAt?: string;
                             /** @description looked for by words: the line they stand in */
                             found?: string;
+                            /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                            stands?: string;
                             /** @description looked for with alone: how the answer it gave by itself begins */
                             answer?: string;
                         };
@@ -5357,6 +5389,8 @@ export interface operations {
                             doneAt?: string;
                             /** @description looked for by words: the line they stand in */
                             found?: string;
+                            /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                            stands?: string;
                             /** @description looked for with alone: how the answer it gave by itself begins */
                             answer?: string;
                         }[];
@@ -5573,6 +5607,8 @@ export interface operations {
                                 doneAt?: string;
                                 /** @description looked for by words: the line they stand in */
                                 found?: string;
+                                /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                                stands?: string;
                                 /** @description looked for with alone: how the answer it gave by itself begins */
                                 answer?: string;
                             };
@@ -5805,6 +5841,8 @@ export interface operations {
                                 doneAt?: string;
                                 /** @description looked for by words: the line they stand in */
                                 found?: string;
+                                /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                                stands?: string;
                                 /** @description looked for with alone: how the answer it gave by itself begins */
                                 answer?: string;
                             }[];
@@ -5923,6 +5961,8 @@ export interface operations {
                             doneAt?: string;
                             /** @description looked for by words: the line they stand in */
                             found?: string;
+                            /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                            stands?: string;
                             /** @description looked for with alone: how the answer it gave by itself begins */
                             answer?: string;
                         }[];
@@ -6528,6 +6568,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                        stands?: string;
                         /** @description looked for with alone: how the answer it gave by itself begins */
                         answer?: string;
                     };
@@ -6634,6 +6676,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                        stands?: string;
                         /** @description looked for with alone: how the answer it gave by itself begins */
                         answer?: string;
                     };
@@ -7706,6 +7750,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                        stands?: string;
                         /** @description looked for with alone: how the answer it gave by itself begins */
                         answer?: string;
                         message: number;
@@ -7881,6 +7927,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                        stands?: string;
                         /** @description looked for with alone: how the answer it gave by itself begins */
                         answer?: string;
                     };
@@ -8372,6 +8420,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                        stands?: string;
                         /** @description looked for with alone: how the answer it gave by itself begins */
                         answer?: string;
                     };
@@ -8414,6 +8464,62 @@ export interface operations {
                         recalled: number;
                         /** @description how many had left already */
                         gone: number;
+                    };
+                };
+            };
+            /** @description It did not work: what happened, why and what helps. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+        };
+    };
+    recognizeCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    phone?: string;
+                    email?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description them, likely, perhaps, or nobody */
+                        is: string;
+                        /** @description what that goes by, where it is not plain */
+                        why?: string;
+                        customer?: {
+                            id: number;
+                            name: string;
+                            email?: string;
+                            phone?: string;
+                            company?: string;
+                            lang?: string;
+                            /** @description what is good to know about them; never told to them */
+                            note?: string;
+                            at: string;
+                            /** @description their newest request that is not closed; what belongs to it is said there, with tellAgent */
+                            open?: number;
+                            openGist?: string;
+                        };
                     };
                 };
             };
@@ -8612,6 +8718,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                        stands?: string;
                         /** @description looked for with alone: how the answer it gave by itself begins */
                         answer?: string;
                     };
@@ -9180,6 +9288,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                        stands?: string;
                         /** @description looked for with alone: how the answer it gave by itself begins */
                         answer?: string;
                     };
@@ -9424,6 +9534,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                        stands?: string;
                         /** @description looked for with alone: how the answer it gave by itself begins */
                         answer?: string;
                     };
@@ -9972,6 +10084,8 @@ export interface operations {
                     name?: string;
                     /** @description needed for someone nobody here knows yet */
                     email?: string;
+                    /** @description a colleague said that it is this customer, although the address or the name is another */
+                    same?: boolean;
                     /** @description what they should hear, in plain words, with every fact that belongs in it */
                     say: string;
                     /** @description files to send along, by number */
@@ -10049,6 +10163,8 @@ export interface operations {
                         doneAt?: string;
                         /** @description looked for by words: the line they stand in */
                         found?: string;
+                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+                        stands?: string;
                         /** @description looked for with alone: how the answer it gave by itself begins */
                         answer?: string;
                         /** @description where it stands now */

@@ -155,6 +155,89 @@ test("T63 a known number under another name is somebody else, and the name they 
   await expect(page.getByText("Herr Sturm am Telefon, notiert von Jana Lindner")).toBeVisible();
 });
 
+test("T64 the same name from another number is asked about, and is somebody new until one says yes", async ({ page }) => {
+  await page.goto("/");
+  const dialog = page.getByRole("dialog"), field = (name: string) => dialog.getByRole("textbox", { name });
+  const say = async (words: string) => {
+    await page.getByRole("button", { name: "Anruf notieren" }).click();
+    await dialog.getByRole("textbox", { name: "Wer war es" }).fill(words);
+  };
+  const note = async () => {
+    await dialog.getByRole("button", { name: "Notieren" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/requests\/\d+/);
+  };
+  await say("Herr Ostrow, 0171 1958107, ostrow@kunde.example, fragt nach einem Helm.");
+  await note();
+  // The number is not his: nobody is taken, what was said stays, and one line asks.
+  await page.goto("/");
+  await say("Herr Ostrow, 0172 2109101, sein Licht flackert.");
+  await expect(dialog.getByText("mit einer anderen Nummer: 0171 1958107")).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Name" })).toHaveValue("Herr Ostrow");
+  await expect(field("Telefon")).toHaveValue("0172 2109101");
+  await expect(field("E-Mail")).toHaveValue("");
+  await expect(dialog.getByText("ostrow@kunde.example")).toHaveCount(0);
+  await note();
+  await expect(page.getByRole("link", { name: "0172 2109101" }).first()).toBeVisible();
+  await expect(page.getByText("ostrow@kunde.example")).toHaveCount(0);
+  // It is him: the answer goes to his address, and he is called back where he called from.
+  await page.goto("/");
+  await say("Herr Ostrow, 0173 3209101, seine Klingel klemmt.");
+  await expect(dialog.getByText("Es ist derselbe Mensch")).toHaveCount(0); // two are called so by now: it is neither
+  await field("Telefon").fill("0171 1958107");
+  await expect(field("E-Mail")).toHaveValue("ostrow@kunde.example");
+  await dialog.getByRole("button", { name: "Verwerfen" }).click();
+  await say("Frau Ilgner, 0171 1958108, ilgner@kunde.example, fragt nach einem Helm.");
+  await note();
+  await page.goto("/");
+  await say("Frau Ilgner, 0172 2109108, ihr Licht flackert.");
+  await dialog.getByRole("button", { name: "Es ist derselbe Mensch" }).click();
+  await expect(field("Telefon")).toHaveValue("0172 2109108");
+  await expect(dialog.getByText("eine Antwort an ilgner@kunde.example")).toBeVisible();
+  await note();
+  await expect(page.getByText("Diesmal von")).toBeVisible();
+  await expect(page.getByRole("link", { name: "ilgner@kunde.example", exact: true })).toBeVisible();
+});
+
+test("T65 whom one means stays, and another address moves nobody until one says that it is them", async ({ page }) => {
+  await page.goto("/");
+  const dialog = page.getByRole("dialog"), field = (name: string) => dialog.getByRole("textbox", { name }), same = dialog.getByRole("button", { name: "Es ist derselbe Mensch" });
+  const say = async (words: string) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Anruf notieren" }).click();
+    await dialog.getByRole("textbox", { name: "Wer war es" }).fill(words);
+  };
+  const note = async () => {
+    await dialog.getByRole("button", { name: "Notieren" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/requests\/\d+/);
+  };
+  const known = async (text: string) => ((await (await page.request.post("/api/findCustomers", { data: { text } })).json()).customers as { email?: string }[]).map((c) => c.email ?? "").sort();
+  await say("Herr Quast, 0171 1958201, quast@kunde.example, fragt nach einem Helm.");
+  await note();
+  // By the name alone it is him, and he stays one.
+  await say("Herr Quast, seine Klingel klemmt.");
+  await expect(field("E-Mail")).toHaveValue("quast@kunde.example");
+  await note();
+  await expect(page.getByRole("link", { name: "quast@kunde.example", exact: true })).toBeVisible();
+  expect(await known("Quast")).toEqual(["quast@kunde.example"]);
+  // With his address he is found, and another one put in its place is somebody else's.
+  await say("Herr Quast, quast@kunde.example, sein Licht flackert.");
+  await expect(dialog.getByRole("button", { name: "Jemand anderes" })).toBeVisible();
+  await field("E-Mail").fill("quast@andere.example");
+  await expect(dialog.getByText("mit einer anderen Mailadresse: quast@kunde.example")).toBeVisible();
+  await note();
+  expect(await known("Quast")).toEqual(["quast@andere.example", "quast@kunde.example"]);
+  // It is him: the form says first where his answers go from now on.
+  await say("Herr Rastow, 0171 1958202, rastow@kunde.example, fragt nach einem Helm.");
+  await note();
+  await say("Herr Rastow, rastow@neu.example, sein Licht flackert.");
+  await same.click();
+  await expect(dialog.getByText("gehen dann immer an rastow@neu.example, nicht mehr an rastow@kunde.example")).toBeVisible();
+  await note();
+  expect(await known("Rastow")).toEqual(["rastow@neu.example"]);
+});
+
 test("T41 the phone rings again: a second call beside the first, without a name, and two about one order become one", async ({ page }) => {
   let sheet = await note(page);
   await words(sheet).fill("Sucht einen Helm in Größe L");

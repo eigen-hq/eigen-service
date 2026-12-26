@@ -37,7 +37,7 @@ var (
 	named1   = regexp.MustCompile(`(?:(?i:angerufen hat|(?:an)?ruf von|rückruf an|call from|call back|spoke to|schreib(?:e|en)?(?: bitte)?(?: an)?|sag(?:e|en)?(?: bitte)?|schick(?:e|en)?(?: bitte)?|write(?: to)?|tell|text))\s+` + aName)
 	alone1   = regexp.MustCompile(`^\s*(\p{Lu}[\p{L}'’\-]+)\s*,\s*(?:\+?\d|\S+@)`)
 	noPerson = regexp.MustCompile(`^(?i:(?:kund(?:e|in|en)|ein|eine|einer|der|die|das|jemand|anruf|rückruf|bitte|frage|bestellung|lieferung|customer|someone|somebody|a|the|call|order|please)\s+)`)
-	byTitle  = regexp.MustCompile(`^(?i:herrn?|frau|familie|mr|mrs|ms|miss)\.?\s`)
+	byTitle  = regexp.MustCompile(`^\s*(?i:herrn?|hr|frau|fr|familie|firma|mr|mrs|ms|miss)\.?\s`)
 	hurries  = regexp.MustCompile(`(?i)(?:^|[^\p{L}])((?:es |das )?eilt(?: sehr)?|(?:sehr )?dringend|(?:ist )?eilig|so schnell wie möglich|(?:it is |it's )?urgent|asap|as soon as possible)(?:[^\p{L}]|$)`)
 	negated  = regexp.MustCompile(`^(?i:\s+(?:nicht|not)(?:[^\p{L}]|$))`)
 	noHurry  = regexp.MustCompile(`(?i)\b(?:nicht|kein(?:e|er|en)?|not|no)\s+(?:so |sehr |that |very )?$`)
@@ -92,95 +92,39 @@ func (s *Service) readWhom(ctx context.Context, r *form.Reading) error {
 	return s.whoItIs(ctx, r)
 }
 
-// whoItIs finds whom we know already by address, number or name. Two who fit are nobody, and a number under another
-// name is somebody else's, too (S-124).
+// whoItIs finds whom we know already, by the one rule there is (whoIs). Who is only perhaps meant stays out: the form
+// asks about them.
 func (s *Service) whoItIs(ctx context.Context, r *form.Reading) error {
 	if r.Knows("to") || r.Words == "" {
 		return nil
 	}
-	all, err := store.All[Customer](ctx, s.DB, `SELECT * FROM customer WHERE name<>'' OR email<>'' OR phone<>'' ORDER BY id DESC LIMIT 5000`)
+	if !r.Knows("name") { // a name we know, however it is written
+		names, err := store.All[string](ctx, s.DB, `SELECT DISTINCT name FROM customer WHERE trim(name) LIKE '% %'`)
+		if err != nil {
+			return err
+		}
+		if names = slices.DeleteFunc(names, func(n string) bool { return whole(r.Words, n) == "" }); len(names) == 1 {
+			r.Said("name", names[0], whole(r.Words, names[0]))
+		}
+	}
+	var g claim
+	g.mail, _ = r.Get("email").(string)
+	g.phone, _ = r.Get("phone").(string)
+	g.name, _ = r.Get("name").(string)
+	c, m, err := s.whoIs(ctx, g)
+	if err != nil || m < likely {
+		return err
+	}
+	who, err := store.One[Known](ctx, s.DB, knownAs+` WHERE c.id=?`, c.ID)
 	if err != nil {
 		return err
 	}
-	only := func(fits func(Customer) string) (one int64, quote string) {
-		for _, c := range all {
-			if q := fits(c); q != "" && one != 0 {
-				return 0, ""
-			} else if q != "" {
-				one, quote = c.ID, q
-			}
-		}
-		return one, quote
-	}
-	mail, _ := r.Get("email").(string)
-	phone, _ := r.Get("phone").(string)
-	name, _ := r.Get("name").(string)
-	when := func(ok bool, q string) string {
-		if ok {
-			return q
-		}
-		return ""
-	}
-	id, quote := only(func(c Customer) string { return when(mail != "" && strings.EqualFold(c.Email, mail), mail) })
-	if mail != "" && id == 0 {
-		return nil // a new address is somebody new
-	}
-	if id == 0 && phone != "" {
-		id, quote = only(func(c Customer) string {
-			return when(sameLine(c.Phone, phone) && (name == "" || c.Name != "" && !another(name, c.Name)), phone)
-		})
-	}
-	if id == 0 {
-		id, quote = only(func(c Customer) string {
-			if !strings.Contains(strings.TrimSpace(c.Name), " ") {
-				return ""
-			}
-			return when(!another(name, c.Name), orElse(whole(r.Words, c.Name), when(strings.EqualFold(c.Name, name), name)))
-		})
-	}
-	why := words.T{}
-	if f := strings.Fields(name); id == 0 && len(f) > 1 && byTitle.MatchString(name) {
-		last := f[len(f)-1]
-		id, _ = only(func(c Customer) string {
-			g := strings.Fields(c.Name)
-			return when(len(g) > 1 && strings.EqualFold(g[len(g)-1], last), last)
-		})
-		why = words.T{De: "sonst heißt niemand so", En: "nobody else has that name"}
-	}
-	if id == 0 {
-		return nil
-	}
-	who, err := store.One[Known](ctx, s.DB, knownAs+` WHERE c.id=?`, id)
-	if err != nil {
-		return err
-	}
-	if mail != "" && another(name, who.Name) { // an address is one person's here; they see whose, and the name they gave stays
-		why = words.T{De: "die Mailadresse gehört zu " + who.Name, En: "the mail address belongs to " + who.Name}
-	}
-	if why.De != "" {
+	if why := g.why(c, m); why.De != "" {
 		r.Assume("to", who, why)
 	} else {
-		r.Said("to", who, quote)
+		r.Said("to", who, orElse(g.mail, orElse(g.phone, g.name)))
 	}
 	return nil
-}
-
-// sameLine: two ways to write one number, with or without the country.
-func sameLine(a, b string) bool {
-	bare := func(s string) string {
-		d := strings.TrimLeft(strings.Map(func(r rune) rune {
-			if r < '0' || r > '9' {
-				return -1
-			}
-			return r
-		}, s), "0")
-		if s = strings.TrimSpace(s); strings.HasPrefix(s, "+") || strings.HasPrefix(s, "00") {
-			d = strings.TrimLeft(strings.TrimPrefix(d, "49"), "0")
-		}
-		return d
-	}
-	x := bare(a)
-	return len(x) > 5 && x == bare(b)
 }
 
 // readCall reads a note of a call: who called, who calls back and by when, and whether it hurries or is settled.

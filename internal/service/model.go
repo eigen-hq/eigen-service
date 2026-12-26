@@ -106,10 +106,11 @@ type Request struct {
 	AnsweredAt string      `json:"answeredAt,omitempty" db:"answered_at"`
 	DoneAt     string      `json:"doneAt,omitempty" db:"done_at"`
 	Found      string      `json:"found,omitempty" jsonschema:"looked for by words: the line they stand in"`
+	Stands     string      `json:"stands,omitempty" db:"-" jsonschema:"just put in: with whom it stands, where that is not plain; say so to whoever had it noted"`
 	Answer     string      `json:"answer,omitempty" db:"-" jsonschema:"looked for with alone: how the answer it gave by itself begins"`
 }
 
-const requests = `SELECT r.id, r.customer, c.name, c.email, c.phone, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds, r.person,
+const requests = `SELECT r.id, r.customer, c.name, c.email, coalesce(nullif(r.phone,''), (SELECT j.phone FROM request j WHERE j.joined=r.id AND j.joined<>0 AND j.phone<>'' ORDER BY j.id DESC LIMIT 1), c.phone) AS phone, coalesce(r.box,0) AS box, r.channel, r.subject, r.gist, coalesce(r.topic,0) AS topic, coalesce(t.title,'') AS topic_title, r.state, r.why, r.kinds, r.person,
   r.urgent, r.urgent_why, r.urgent_by, r.lang, r.owner, r.owner_at, coalesce(p.name,'') AS owner_name, r.due_at, r.due_why, coalesce((SELECT title FROM proposal WHERE kind='todo' AND state IN ('open','later') AND ref IN (SELECT 'todo/'||id FROM message WHERE request=r.id) ORDER BY id LIMIT 1),'') AS todo,
   EXISTS (SELECT 1 FROM message m WHERE m.request=r.id AND m.dir='called' AND m.state='write' AND m.id>coalesce((SELECT max(id) FROM message WHERE request=r.id AND dir IN ('in','out')),0)) AS writes,
   coalesce((SELECT by_name FROM message WHERE request=r.id AND author='person' AND id>coalesce((SELECT max(id) FROM message WHERE request=r.id AND dir='in'),0) ORDER BY id DESC LIMIT 1),'') AS said, r.asks, r.waits_since, CASE r.state WHEN 'working' THEN '' ELSE coalesce((SELECT max(until) FROM proposal WHERE ref='request/'||r.id AND state='later'),'') END AS later, coalesce(o.id,0) AS maybe, coalesce(o.gist,'') AS maybe_gist, r.joined, r.happy, r.token, r.read_to, r.at, r.last_at, r.answered_at, r.done_at

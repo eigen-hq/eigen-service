@@ -677,11 +677,33 @@ takes it out; what it leaves in is marked, like a number that stands nowhere. An
 itself: somebody looks at it, and reads what it was. This costs one more look of the model at each draft.
 A greeting is no claim: to greet somebody by the name they gave, or by the one we have for them, is never marked. By another's name it is.
 
-**S-124 A number is not a person.** A family or an office shares one. Whoever calls from a number we know under another name is somebody else and
+**S-124 A number is not a person** (S-125 says it for all that is given)**.** A family or an office shares one. Whoever calls from a number we know under another name is somebody else and
 gets a record of their own; Frau Weber may be Sabine Weber, but Herr Weber is not Frau Weber. Where two on it could be meant, or nobody gave a
 name, it is neither: better a record too many than one person's words in another's. A mail address stays one person's: a call noted with it goes
 to them, the form says whose it is, and the name that was given stands beside the call. Who is deleted takes nobody along who only shares their
 number, and everything a colleague had given to them, under whatever name it came.
+
+**S-125 One rule says whose a call is** (`whose.go`, for the forms, the agent, assistants, mail and the page alike). A wrong contact may send an answer
+to a stranger, one too many costs a click; so what somebody gave has to be theirs, and what is not is never overlooked.
+
+| Address given | Number given | Name | It is |
+|---|---|---|---|
+| theirs | any | any | them; under another name the form says whose address it is |
+| another | any | fits | asked: "known already, but with another address". Until somebody says yes, a contact of its own |
+| another | any | another, or none | somebody new |
+| none | theirs | fits | them |
+| none | theirs | none | them, and it says so; where several share the number, somebody new |
+| none | another | fits | asked, as with an address |
+| none | we have none | fits | them, and it says so: the number is new |
+| none | none | the whole name | them; by the last name alone, them, and it says so |
+| none | any | another | somebody new |
+
+A name fits when one is part of the other and Herr is not Frau; a first name alone says nothing. Where two could be meant, it is neither. Whom a
+person named or picked is them; whom the agent named is looked at by the same rule, unless a colleague said that it is the same person (`same`).
+What stands on the page or in a form anyone may have typed, so there only the address or a number nobody has with an address counts. The number
+they called from stays with the request, also when two contacts or two requests become one; they are called back there, and from then on it is
+theirs, too. A yes that it is them never sends answers to an address unasked: the form says which one holds from then on, and everyone else puts it
+in first (`changeAddress`). `recognizeCustomer` says the rule to everyone who asks.
 
 ## What people see
 

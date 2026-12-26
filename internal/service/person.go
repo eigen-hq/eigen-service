@@ -138,7 +138,7 @@ func (s *Service) somebody(ctx context.Context, at string) (app.Somebody, error)
 	if n > 0 {
 		out.Parts = append(out.Parts,
 			app.Part{What: words.T{De: "Anfragen", En: "Requests"}, Count: n, Rows: map[string][]int64{"request": g.rows["request"], "lesson": g.rows["lesson"], "proposal": g.rows["proposal"]},
-				Head:  []words.T{{De: "Nummer", En: "Number"}, {De: "Betreff", En: "Subject"}, {De: "Kurz", En: "In short"}, {De: "Eilig, weil", En: "Urgent because"}, {De: "Vom", En: "From"}, {De: "Erledigt", En: "Settled"}, {De: "Warum abgeschlossen", En: "Why it was closed"}},
+				Head:  []words.T{{De: "Nummer", En: "Number"}, {De: "Betreff", En: "Subject"}, {De: "Kurz", En: "In short"}, {De: "Eilig, weil", En: "Urgent because"}, {De: "Vom", En: "From"}, {De: "Erledigt", En: "Settled"}, {De: "Warum abgeschlossen", En: "Why it was closed"}, {De: "Angerufen von", En: "Called from"}},
 				Lines: func(ctx context.Context) ([][]any, error) { return s.matters(ctx, g.rows["request"]) }},
 			app.Part{What: words.T{De: "Nachrichten", En: "Messages"}, Count: len(g.rows["message"]), Rows: map[string][]int64{"message": g.rows["message"]}, Files: g.files,
 				Head:  []words.T{{De: "Wann", En: "When"}, {De: "Anfrage", En: "Request"}, {De: "Von", En: "From"}, {De: "Text", En: "Text"}, {De: "In Kopie", En: "Copied in"}, {De: "Darunter zitiert", En: "Quoted below it"}},
@@ -195,7 +195,14 @@ func (s *Service) contacts(ctx context.Context, ids []int64) (out [][]any, err e
 func (s *Service) matters(ctx context.Context, ids []int64) (out [][]any, err error) {
 	rs, err := s.list(ctx, `WHERE r.joined=0 AND r.id IN (`+numbers(ids)+`) ORDER BY r.id`)
 	for _, r := range rs {
-		out = append(out, []any{r.ID, r.Subject, r.Gist, r.UrgentWhy, r.At, r.DoneAt, r.Why})
+		from, err := store.All[string](ctx, s.DB, `SELECT DISTINCT phone FROM request WHERE (id=?1 OR joined=?1) AND phone<>''`, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		if len(from) == 0 && r.Channel == ByPhone && r.Phone != "" {
+			from = append(from, r.Phone)
+		}
+		out = append(out, []any{r.ID, r.Subject, r.Gist, r.UrgentWhy, r.At, r.DoneAt, r.Why, strings.Join(from, ", ")})
 	}
 	return out, err
 }
@@ -413,11 +420,21 @@ func (s *Service) hangs(ctx context.Context, rs []Request, customers []int64) (h
 			if err != nil {
 				return h, err
 			}
+			if w.col == "phone" && n == 0 { // somebody else may have called from there
+				if n, err = store.One[int](ctx, s.DB, `SELECT count(*) FROM request WHERE phone=? AND id NOT IN (`+in+`)`, w.is); err != nil {
+					return h, err
+				}
+			}
 			if n == 0 {
 				h.words = append(h.words, w.is)
 			}
 		}
 	}
+	lines, err := store.All[string](ctx, s.DB, `SELECT DISTINCT phone FROM request WHERE id IN (`+in+`) AND phone<>'' AND phone NOT IN (SELECT phone FROM customer WHERE id NOT IN (`+numbers(customers)+`)) AND phone NOT IN (SELECT phone FROM request WHERE id NOT IN (`+in+`))`)
+	if err != nil {
+		return h, err
+	}
+	h.words = append(h.words, lines...)
 	h.rows = map[string][]int64{"request": ids, "message": messages, "lesson": lessons, "proposal": proposals, "customer": customers}
 	return h, nil
 }

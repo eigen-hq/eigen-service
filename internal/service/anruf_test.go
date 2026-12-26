@@ -295,7 +295,7 @@ func TestAnotherNameOnAKnownNumber(t *testing.T) {
 	if f := read("Herr Winter, sommer@kunde.example, sein Rad eiert", false); f["name"].Value != "Herr Winter" || !strings.Contains(f["to"].Why, "Mia Sommer") {
 		t.Errorf("%+v", f)
 	}
-	r := call(map[string]any{"text": "Sein Rad eiert.", "name": "Herr Winter", "customer": mia.Customer})
+	r := call(map[string]any{"text": "Sein Rad eiert.", "name": "Herr Winter", "email": "sommer@kunde.example", "customer": mia.Customer})
 	var x Whole
 	l.ada.Must("getRequest", map[string]any{"request": r.ID}, &x)
 	if r.Customer != mia.Customer || x.Messages[0].ByName != "Herr Winter" || !strings.Contains(l.s.talkOf(x.Messages, false), "as Herr Winter") {
