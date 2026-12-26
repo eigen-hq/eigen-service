@@ -8,7 +8,7 @@
   import Open from "./Open.svelte";
   import Papers from "./Papers.svelte";
   import Site from "./Site.svelte";
-  let { me, v, again, first = $bindable() }: { me: Me; v: Today; again: () => Promise<void>; /** Whether it asks for the first thing it needs; unknown until it knows the company. */ first?: boolean } = $props();
+  let { me, v, again }: { me: Me; v: Today; again: () => Promise<void> } = $props();
   const house = data(() => api.getHouse(), ["house"]);
   let later = $state(localStorage.getItem("next-later") ?? "");
   const put = (step: string) => {
@@ -26,7 +26,6 @@
     if (!h.website && !v.drafts && v.topics < 5 && !later.includes("site")) return "site";
     return !h.page && v.topics > 2 && !later.includes("page") ? "page" : "";
   });
-  $effect(() => void (house.value && (first = step === "box" || step === "site")));
   const doing = new Doing();
   let opening = $state(false);
   const open = () => {

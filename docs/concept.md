@@ -588,7 +588,7 @@ whether it is right. That holds only for a person's own words in the app, for a 
 answers alone or stands on the page. What an assistant or the agent made of it is asked about as before. An answer written with
 no draft before it teaches as much as a corrected one: the fifth of the same kind is no longer typed.
 
-**S-108 A price changes everywhere it stands.** Somebody puts in a new price, and other topics still tell the old one. The app
+**S-108 A price changes everywhere it stands.** *Refined by S-112.* Somebody puts in a new price, and other topics still tell the old one. The app
 looks for it by code and shows each place with the sentence as it would read, right where the change is made. What speaks of the
 same thing is ticked, what may be another thing at the same price is shown and left alone. One yes changes them together, one
 undo brings them back together. A card, the talk and an assistant do the same, and name each place in what one says yes to.
@@ -597,7 +597,7 @@ undo brings them back together. A card, the talk and an assistant do the same, a
 and the page does not show it: the agent lays it ready with the words customers would read, once, with the number as the reason. A
 yes puts it there. A no holds for 90 days, and what somebody took off the page is never offered again.
 
-**S-110 One question, one press.** Question and address stand on one page for customers: the address appears while they type, one
+**S-110 One question, one press.** *Refined by S-113.* Question and address stand on one page for customers: the address appears while they type, one
 written in the question fills it in, and one button sends. What the page knows already is shown above it as they write, so whoever
 finds the answer there never gets to the button.
 
@@ -606,11 +606,24 @@ waits. Every five minutes the agent looks through the one of each mailbox. Whoev
 of the others a model says which a person wrote with a matter for us, and adverts and lists stay where they are. What comes in from
 there says so on the request, never leaves alone, and its sender counts as unproved. Nothing in the folder is moved or deleted.
 
+**S-112 A price is changed where one sees that it is wrong.** The old price stands in the answer that waits. A press on it, or the
+new price typed over it, asks for the new one right there and shows each place that tells the old one (S-108). One yes changes the
+topics and every waiting answer that still reads as the agent wrote it, one undo brings all of it back. An answer somebody worked
+on is left as it is, and so is one where the old price also stands for something else.
+
+**S-113 Question and address go into one field.** On the page for customers the one field asks for both. When an address stands
+in the text, a line says where the answer goes and lets them change it, and nothing else is asked. With two addresses in it, or
+none, the field for it comes as before. Whoever has the link reads the address and number a customer wrote only in part.
+
+**S-114 Today answers in the order people ask.** Do I have to do something? The headline, a line on who waits longest and what we
+said we would do, and the cards. I came for something: a call, a message, days we are closed, each one press away. What went on?
+What was answered alone and what it learned. Is all well? The numbers of the week, last. Nothing is said twice.
+
 ## What people see
 
 | Page | Answers | Picture |
 |---|---|---|
-| Today | What needs me? What did it do? | One decision at a time, then the day as light |
+| Today | What needs me? What did I come for? What did it do? | One decision at a time, what one can begin, then the day as light |
 | Requests | Is anyone waiting? | Everyone who waits on one line of time, the longest at the end |
 | A request | What do they want, what do we say? | The conversation, the answer with its facts traced, the customer beside it |
 | Topics | What does it know, what may it do? | First what wants a yes, then what it does alone and what it shows first, by how often it comes up |

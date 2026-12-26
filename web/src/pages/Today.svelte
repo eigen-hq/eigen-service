@@ -2,18 +2,21 @@
   // What needs a person, one thing at a time, and what was done without them.
   import { ago, at, call, data, day, daysTo, Doing, more, moves, num, t, tell, undo, when, type Data, type Me } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
-  import Empty from "@cell/app/Empty.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import Proposal from "@cell/app/Proposal.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import Mascot from "@cell/ui/Mascot.svelte";
   import { tick, untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import { api, called, first, keyOf as key, many, needs, over, signs, since, span, spanOf, unproved, type Decision, type Passed, type Today } from "../api.ts";
   import { heard, want, wanted } from "../back.ts";
   import Bars from "../Bars.svelte";
+  import Begin from "../Begin.svelte";
+  import Call from "../Call.svelte";
   import Card from "../Decision.svelte";
   import Drafts from "../Drafts.svelte";
   import First from "../First.svelte";
+  import Holds from "../Holds.svelte";
   import Judge from "../Judge.svelte";
   import { unsent } from "../kept.ts";
   import { keys } from "../keys.svelte.ts";
@@ -193,6 +196,7 @@
   const ready = $derived(all.filter((d) => d.card.kind === "sendAnswer" && !d.check?.missing).length);
   /** Nothing is connected: nobody can reach it, and it must not sound as if all ran. */
   const deaf = $derived(!!v && !v.boxes.length && !v.page);
+  const reading = $derived(v?.boxes.find((b) => b.learned?.state === "reading"));
   const headline = $derived.by(() => {
     if (!v) return "";
     if (deaf && !left && !waiting) return t("Noch höre ich niemanden.", "I hear nobody yet.");
@@ -204,17 +208,20 @@
     if (!w) return left === 1 ? t("Eine Sache möchte ich dich fragen.", "There is one thing I want to ask you.") : t(`${num(left)} Dinge möchte ich dich fragen.`, `There are ${num(left)} things I want to ask you.`);
     return t(`${w === 1 ? "Ein Mensch wartet" : `${num(w)} Menschen warten`}. ${ready ? (ready === 1 ? "Eine Antwort liegt" : `${num(ready)}\u00a0Antworten liegen`) + " bereit." : "Ich brauche dich."}`, `${w === 1 ? "One person is" : `${num(w)} people are`} waiting. ${ready ? (ready === 1 ? "One answer is" : `${num(ready)}\u00a0answers are`) + " ready." : "I need you."}`);
   });
+  /** What the day came to, in one line: above when nobody waits, else beside what was answered. */
+  const sum = $derived.by(() => {
+    if (!v?.day.byUs) return v?.day.alone ? t(`Heute habe ich ${v.day.alone === 1 ? "eine Anfrage" : `${num(v.day.alone)} Anfragen`} schon allein beantwortet.`, `Today I already answered ${v.day.alone === 1 ? "one request" : `${num(v.day.alone)} requests`} by myself.`) : "";
+    const n = v.day.alone + v.day.byUs, de = [v.day.alone && `${num(v.day.alone)} davon von mir allein`, v.day.phone && `${num(v.day.phone)}${v.day.alone ? "" : " davon"} am Telefon`], en = [v.day.alone && `${num(v.day.alone)} of them by me alone`, v.day.phone && `${num(v.day.phone)}${v.day.alone ? "" : " of them"} on the phone`];
+    return t([`Heute ${n === 1 ? "ist eine Anfrage" : `sind ${num(n)} Anfragen`} beantwortet`, ...(n === 1 ? [] : de.filter(Boolean))].join(", ") + ".", [`${n === 1 ? "One request was" : `${num(n)} requests were`} answered today`, ...(n === 1 ? [] : en.filter(Boolean))].join(", ") + ".");
+  });
   const lead = $derived.by(() => {
     if (!v) return "";
     const s: string[] = [];
     if (deaf) s.push(t("Kein Postfach ist verbunden, und eure Seite für Kunden ist zu. Ich sehe nur, was ihr selbst notiert.", "No mailbox is connected, and your page for customers is closed. I see only what you note down yourselves."));
     else if (!v.boxes.length) s.push(t("Kein Postfach ist verbunden: Ich höre nur, wer auf eurer Seite fragt.", "No mailbox is connected: I hear only who asks on your page."));
     if (waiting && v.longest && clock - +new Date(v.longest) > 6e5) s.push(t(`Am längsten wartet jemand seit ${spanOf(v.longest, clock)}.`, `The longest wait is ${spanOf(v.longest, clock)}.`));
-    if (v.day.byUs) {
-      const n = v.day.alone + v.day.byUs, de = [v.day.alone && `${num(v.day.alone)} davon von mir allein`, v.day.phone && `${num(v.day.phone)}${v.day.alone ? "" : " davon"} am Telefon`], en = [v.day.alone && `${num(v.day.alone)} of them by me alone`, v.day.phone && `${num(v.day.phone)}${v.day.alone ? "" : " of them"} on the phone`];
-      s.push(t([`Heute ${n === 1 ? "ist eine Anfrage" : `sind ${num(n)} Anfragen`} beantwortet`, ...(n === 1 ? [] : de.filter(Boolean))].join(", ") + ".", [`${n === 1 ? "One request was" : `${num(n)} requests were`} answered today`, ...(n === 1 ? [] : en.filter(Boolean))].join(", ") + "."));
-    } else if (v.day.alone) s.push(t(`Heute habe ich ${v.day.alone === 1 ? "eine Anfrage" : `${num(v.day.alone)} Anfragen`} schon allein beantwortet.`, `Today I already answered ${v.day.alone === 1 ? "one request" : `${num(v.day.alone)} requests`} by myself.`));
-    else if (v.week.alone) s.push(t(`In den letzten sieben Tagen habe ich ${num(v.week.alone)} Anfragen allein beantwortet.`, `In the last seven days I answered ${num(v.week.alone)} requests by myself.`));
+    if (sum && (!waiting || !v.lately.length)) s.push(sum);
+    else if (!left && !waiting && !deaf && !reading && !v.drafts && v.thinks && v.topics) s.push(t("Was hereinkommt, beantworte ich. Wenn ich dich brauche, steht es hier.", "I answer what comes in. When I need you, it stands here."));
     return s.join(" ");
   });
   // What we said we would do, in one line: late, today, tomorrow.
@@ -223,10 +230,22 @@
     return [n[0] && t(`${n[0]} überfällig`, `${n[0]} overdue`), n[1] && t(`${n[1]} für heute`, `${n[1]} for today`), n[2] && t(`${n[2]} für morgen`, `${n[2]} for tomorrow`)].filter(Boolean).join(", ");
   });
   const share = $derived(v && v.week.alone + v.week.byUs ? Math.round((100 * v.week.alone) / (v.week.alone + v.week.byUs)) : 0);
-  let asks = $state<boolean>();
-  const reading = $derived(v?.boxes.find((b) => b.learned?.state === "reading"));
+  // What people come for beside what waits: each is one press away. On a phone it stands below what waits.
+  const phone = new MediaQuery("max-width: 720px");
+  let begun = $state<"" | "call" | "message" | "notice">("");
   const fresh = $derived(!!v && !v.boxes.length && !v.waiting && !v.decisions.length && !v.lately.length && !v.week.came);
 </script>
+
+{#snippet wishes()}
+  <nav class="wish" aria-label={t("Was möchtest du tun?", "What would you like to do?")}>
+    <button class="b" onclick={() => (begun = "call")}><Icon name="phone" size={16} />{t("Anruf notieren", "Note a call")}</button>
+    <button class="b" onclick={() => (begun = "message")}><Icon name="write" size={16} />{t("Nachricht schreiben", "Write a message")}</button>
+    <button class="b" onclick={() => (begun = "notice")}><Icon name="clock" size={16} />{t("Urlaub oder Verzögerung", "Closed or delayed")}</button>
+  </nav>
+{/snippet}
+{#if begun === "call"}<Call onclose={() => (begun = "")} />
+{:else if begun === "message"}<Begin onclose={() => (begun = "")} />
+{:else if begun === "notice"}<Holds onclose={() => (begun = "")} />{/if}
 
 {#if fresh}<First {me} drafts={v!.drafts} again={today.again} />
 {:else}
@@ -234,9 +253,9 @@
     <header class="head">
       <p class="eyebrow">{hello}</p>
       {#if v}<h1 class="headline long">{headline}</h1>
-        {#if lead}<p class="lead">{lead}</p>{/if}
-        {#if due}<p class="due"><a class="lk" href="/requests?show=due"><Icon name="calendar" size={14} />{t(`Zugesagt: ${due}`, `Promised: ${due}`)}</a></p>{/if}{:else if !today.fault}<div class="wait" style:height="56px" style:max-width="520px"></div>{/if}
+        {#if lead || due}<p class="lead">{lead}{#if due}{" "}<a class="lk2" href="/requests?show=due">{t(`Zugesagt: ${due}`, `Promised: ${due}`)}</a>.{/if}</p>{/if}{:else if !today.fault}<div class="wait" style:height="56px" style:max-width="520px"></div>{/if}
     </header>
+    {#if v && !(phone.current && now)}{@render wishes()}{/if}
     {#if today.fault && !v}<section class="card"><Fault fault={today.fault} again={today.again} /></section>{/if}
     {#each v?.boxes.filter((b) => b.fault) ?? [] as b (b.id)}
       <section class="card need"><Fault fault={{ message: b.fault!.error, code: b.fault!.code ?? "", detail: b.fault!.detail ?? "", next: b.fault!.next ?? "", raw: b.fault!.raw ?? "" }}><a class="b p" href="/settings">{t(`Zu ${b.address}`, `To ${b.address}`)}</a></Fault></section>
@@ -278,11 +297,10 @@
           </aside>
         {/if}
       </div>
-    {:else if v && v.thinks && !v.drafts && !reading && !deaf && asks === false}
-      <section class="card"><Empty mood="happy" title={t("Für dich ist nichts zu tun.", "There is nothing for you to do.")} text={t("Was hereinkommt, beantworte ich. Wenn ich dich brauche, steht es hier.", "I answer what comes in. When I need you, it stands here.")} /></section>
     {/if}
 
-    {#if v && !reading}<Next {me} {v} again={today.again} bind:first={asks} />{/if}
+    {#if phone.current && now}{@render wishes()}{/if}
+    {#if v && !reading}<Next {me} {v} again={today.again} />{/if}
 
     {#if leaving.length}
       <section class="card">
@@ -302,19 +320,7 @@
 
     {#if v}
       <div class="grid2">
-        {#if v.days.some((d) => d.alone || d.byUs)}<section class="card">
-          <h2 class="ct"><Icon name="ai" />{v.week.alone ? t("Ohne dich erledigt", "Done without you") : t("Gemeinsam beantwortet", "Answered together")}<span class="end">{t("7 Tage", "7 days")}</span></h2>
-          <p class="t-num">{v.week.alone ? `${share} %` : num(v.week.byUs)}</p>
-          <p class="t2 under">{#if !v.week.alone}{t("Ich schreibe, einer von euch liest. Was ich sicher kann, übernehme ich allein, sobald du es mir bei einem Thema erlaubst.", "I write, one of you reads. What I can do safely I take on alone, as soon as you allow me to in a topic.")}{:else}{t(`${num(v.week.alone)} von ${num(v.week.alone + v.week.byUs)} Antworten gab ich allein.`, `I gave ${num(v.week.alone)} of ${num(v.week.alone + v.week.byUs)} answers by myself.`)}{/if}{#if v.week.minutes >= 0}{" "}{t(`Die erste Antwort kommt meist nach ${span(v.week.minutes)}.`, `The first answer usually comes after ${span(v.week.minutes)}.`)}{/if}{#if v.week.served}{" "}{t(`${v.week.served === 1 ? "Ein Mensch fand" : `${num(v.week.served)} Menschen fanden`} die Antwort schon auf eurer Seite.`, `${v.week.served === 1 ? "One person" : `${num(v.week.served)} people`} found the answer on your page already.`)}{/if}{#if v.week.read}{" "}{over(v.week.read, v.week.wrong)}{/if}</p>
-          <Bars days={v.days} />
-          <dl class="nums">
-            <div><dd>{num(v.week.came)}</dd><dt>{many(v.week.came, t("Anfrage kam", "request came"), t("Anfragen kamen", "requests came"))}</dt></div>
-            <div><dd>{num(v.week.changed)}</dd><dt>{t("habt ihr vorher geändert", "you changed first")}</dt></div>
-            {#if v.week.helped + v.week.not}<div><dd>{num(v.week.helped)}<span class="mute">{t(` von ${num(v.week.helped + v.week.not)}`, ` of ${num(v.week.helped + v.week.not)}`)}</span></dd><dt>{t("sagten: hat geholfen", "said: it helped")}</dt></div>{/if}
-            {#if v.week.upset}<div><dd><a class="lk2" href="/requests?show=upset">{num(v.week.upset)}</a></dd><dt>{many(v.week.upset, t("war unzufrieden", "was unhappy"), t("waren unzufrieden", "were unhappy"))}</dt></div>{/if}
-          </dl>
-        </section>{/if}
-        <div class="stack">
+        {#if v.sample || v.lately.length || v.lessons.length || (v.drafts && all.length < 2)}<div class="stack">
           {#if v.sample}{@const x = v.sample}
             <section class="card sample">
               <h2 class="ct"><Icon name="eye" />{t("Liest du eine für mich gegen?", "Would you read one over for me?")}</h2>
@@ -329,6 +335,7 @@
           {#if v.lately.length}
             <section class="card">
               <h2 class="ct"><Icon name="check" />{t("Zuletzt allein beantwortet", "Answered alone lately")}<a class="lk end small" href="/requests?show=alone">{t("Alle ansehen", "See all")}</a></h2>
+              {#if sum && waiting}<p class="t2 sum">{sum}</p>{/if}
               <ul class="rows">
                 {#each v.lately.slice(0, 6) as l, i (i)}
                   <li><a class="row" href="/requests/{l.request}"><Avatar name={l.name} size={32} /><span class="mid"><span class="cut b1">{l.gist}</span><small class="cut">{l.topic}, {ago(l.at)}</small></span>{#if l.happy > 0}<span class="tag"><Icon name="check" size={12} />{t("Hat geholfen", "Helped")}</span>{/if}</a></li>
@@ -348,7 +355,19 @@
             </section>
           {/if}
           {#if v.drafts && all.length < 2}<Drafts many={v.drafts} />{/if}
-        </div>
+        </div>{/if}
+        {#if v.days.some((d) => d.alone || d.byUs)}<section class="card">
+          <h2 class="ct"><Icon name="ai" />{v.week.alone ? t("Ohne dich erledigt", "Done without you") : t("Gemeinsam beantwortet", "Answered together")}<span class="end">{t("7 Tage", "7 days")}</span></h2>
+          <p class="t-num">{v.week.alone ? `${share} %` : num(v.week.byUs)}</p>
+          <p class="t2 under">{#if !v.week.alone}{t("Ich schreibe, einer von euch liest. Was ich sicher kann, übernehme ich allein, sobald du es mir bei einem Thema erlaubst.", "I write, one of you reads. What I can do safely I take on alone, as soon as you allow me to in a topic.")}{:else}{t(`${num(v.week.alone)} von ${num(v.week.alone + v.week.byUs)} Antworten gab ich allein.`, `I gave ${num(v.week.alone)} of ${num(v.week.alone + v.week.byUs)} answers by myself.`)}{/if}{#if v.week.minutes >= 0}{" "}{t(`Die erste Antwort kommt meist nach ${span(v.week.minutes)}.`, `The first answer usually comes after ${span(v.week.minutes)}.`)}{/if}{#if v.week.served}{" "}{t(`${v.week.served === 1 ? "Ein Mensch fand" : `${num(v.week.served)} Menschen fanden`} die Antwort schon auf eurer Seite.`, `${v.week.served === 1 ? "One person" : `${num(v.week.served)} people`} found the answer on your page already.`)}{/if}{#if v.week.read}{" "}{over(v.week.read, v.week.wrong)}{/if}</p>
+          <Bars days={v.days} />
+          <dl class="nums">
+            <div><dd>{num(v.week.came)}</dd><dt>{many(v.week.came, t("Anfrage kam", "request came"), t("Anfragen kamen", "requests came"))}</dt></div>
+            <div><dd>{num(v.week.changed)}</dd><dt>{t("habt ihr vorher geändert", "you changed first")}</dt></div>
+            {#if v.week.helped + v.week.not}<div><dd>{num(v.week.helped)}<span class="mute">{t(` von ${num(v.week.helped + v.week.not)}`, ` of ${num(v.week.helped + v.week.not)}`)}</span></dd><dt>{t("sagten: hat geholfen", "said: it helped")}</dt></div>{/if}
+            {#if v.week.upset}<div><dd><a class="lk2" href="/requests?show=upset">{num(v.week.upset)}</a></dd><dt>{many(v.week.upset, t("war unzufrieden", "was unhappy"), t("waren unzufrieden", "were unhappy"))}</dt></div>{/if}
+          </dl>
+        </section>{/if}
       </div>
     {/if}
   </div>
@@ -358,11 +377,21 @@
   .headline {
     max-width: none;
   }
-  .due a {
-    display: inline-flex;
-    align-items: center;
+  .head {
+    padding-bottom: var(--s4);
+  }
+  .wish {
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
-    color: var(--t2);
+    margin-bottom: var(--s5);
+  }
+  .wish .b {
+    height: 36px;
+    padding: 0 14px;
+  }
+  .sum {
+    margin-bottom: 6px;
   }
   .desk {
     display: grid;

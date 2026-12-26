@@ -123,6 +123,31 @@ test("C17 every question asked here leads back, and the next one knows where its
   await expect(page.locator("li.mine")).toContainText("Lastenrad");
 });
 
+test("C22 question and address go into one field, and nothing more is asked", async ({ page }) => {
+  await page.goto("/ask");
+  const field = page.getByRole("textbox", { name: "Die Frage" }), mail = page.locator("input[type=email]");
+  await expect(field).toHaveAttribute("placeholder", /^Worum geht es, und an welche Mailadresse geht die Antwort\?/);
+  // Two addresses: they see which one it is.
+  await field.fill("Ich hatte an alt@kunde.example geschrieben. Wo bleibt mein Rad? hanna@kunde.example");
+  await expect(mail).toHaveValue("hanna@kunde.example");
+  await field.fill("hanna@kunde.example");
+  await send(page);
+  await expect(page.getByRole("alert")).toHaveText("Worum geht es? Ein Satz genügt.");
+  await field.fill("Wo bleibt mein Rad aus Auftrag 4711? Hanna Wirth, hanna@kunde.example");
+  await expect(page.getByText("Die Antwort kommt an hanna@kunde.example.")).toBeVisible();
+  await expect(mail).toHaveCount(0);
+  // It can be another one all the same.
+  await page.getByRole("button", { name: "Ändern" }).click();
+  await expect(mail).toBeFocused();
+  await expect(mail).toHaveValue("hanna@kunde.example");
+  await page.reload();
+  await expect(mail).toHaveCount(0);
+  await send(page);
+  await expect(page).toHaveURL(/\/ask\/.{20,}/);
+  // Whoever gets the link reads the question, not the address.
+  await expect(page.locator("li.mine").first()).toContainText("Hanna Wirth, h…@kunde.example");
+});
+
 test("C18 a long letter has arrived at a glance, and large letters push nothing off the screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = "24px")));

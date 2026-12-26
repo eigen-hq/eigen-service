@@ -15,7 +15,7 @@ test("T42 what an answer promises is asked before it leaves", async ({ page }) =
   await expect(card.getByRole("button", { name: "Halten wir, senden" })).toBeVisible();
 });
 
-test("T50 a new price is kept wherever the old one stands, and comes back in one step", async ({ page }) => {
+test("T54 a new price is kept wherever the old one stands, and comes back in one step", async ({ page }) => {
   const post = async (op: string, data: object) => (await page.request.post(`/api/${op}`, { data })).json();
   const a = await post("changeTopic", { title: "Gravur", tell: "Eine Gravur auf dem Rahmen kostet 33 €.", released: true });
   const b = await post("changeTopic", { title: "Geschenke", tell: "Zum Geschenk machen wir eine Gravur für 33,00 Euro.", released: true });
@@ -31,6 +31,52 @@ test("T50 a new price is kept wherever the old one stands, and comes back in one
   await said(page).getByRole("button", { name: "Rückgängig" }).click();
   await expect.poll(() => tells(b.id)).toContain("33,00 Euro");
   await expect.poll(() => tells(a.id)).toContain("33 €");
+});
+
+test("T54 an answer waits with the old price: the new one goes in right there, for everyone", async ({ page }) => {
+  const post = async (op: string, data: object) => (await page.request.post(`/api/${op}`, { data })).json();
+  const a = await post("changeTopic", { title: "Einbau", tell: "Ein Paar Bremsbeläge für 14,90 € bauen wir gleich ein.", released: true });
+  const card = (await post("getToday", {})).decisions.find((d: any) => d.card.input.text?.includes("14,90 €")).card.id as number;
+  const other = async () => (await post("getTopic", { topic: a.id })).tell as string;
+  await page.goto(`/?card=c${card}`);
+  const sheet = page.locator("article").first(), old = sheet.getByRole("button", { name: "14,90 €" });
+  await old.click();
+  await sheet.getByRole("textbox", { name: "Neuer Preis" }).fill("16,90");
+  await expect(sheet.getByRole("checkbox", { name: /Einbau/ })).toBeChecked();
+  await sheet.getByRole("button", { name: "An beiden Stellen merken" }).click();
+  await expect(sheet.getByRole("button", { name: "16,90 €" })).toBeVisible();
+  await expect(sheet.getByRole("textbox", { name: "Neuer Preis" })).toHaveCount(0);
+  expect(await other()).toContain("16,90 €");
+  await said(page).getByRole("button", { name: "Rückgängig" }).click();
+  await expect(old).toBeVisible();
+  expect(await other()).toContain("14,90 €");
+  // Written over in the letter, it asks whether that holds for everyone.
+  await sheet.getByRole("button", { name: "Selbst ändern" }).click();
+  const text = sheet.getByRole("textbox", { name: "Antwort an den Kunden" });
+  await text.fill((await text.inputValue()).replace("14,90 €", "15,90 €"));
+  await expect(sheet).toContainText("Kostet das jetzt für alle 15,90 € statt 14,90 €?");
+  await sheet.getByRole("button", { name: "An beiden Stellen merken" }).click();
+  await expect.poll(other).toContain("15,90 €");
+  await expect(sheet).not.toContainText("Kostet das jetzt für alle");
+  await expect(text).toHaveValue(/15,90 €/);
+});
+
+test("T57 what one comes for beside what waits is one press away", async ({ page }) => {
+  await page.goto("/");
+  const row = page.getByRole("navigation", { name: "Was möchtest du tun?" }), sheet = page.getByRole("dialog");
+  for (const [press, field] of [["Anruf notieren", "Worum geht es?"], ["Nachricht schreiben", /./]] as const) {
+    await row.getByRole("button", { name: press }).click();
+    await expect(sheet.getByRole("textbox", { name: field }).first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+  }
+  await row.getByRole("button", { name: "Urlaub oder Verzögerung" }).click();
+  await sheet.getByRole("textbox", { name: "So lesen es Kunden" }).fill("Am Montag haben wir wegen Umbau zu.");
+  await sheet.getByRole("button", { name: "So sagen" }).click();
+  await expect(said(page)).toContainText("Gut, das sage ich allen, die es angeht.");
+  await said(page).getByRole("button", { name: "Doch nicht" }).click();
+  await expect(said(page)).toContainText("Gilt nicht mehr.");
+  await expect.poll(async () => (await (await page.request.post("/api/listNotices", { data: {} })).json()).notices.some((n: any) => n.text.includes("Umbau"))).toBe(false);
 });
 
 test("T43 what it never does alone stands in one place, and takes our own words", async ({ page }) => {

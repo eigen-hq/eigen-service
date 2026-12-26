@@ -65,8 +65,8 @@ test("T49 on the phone: what to say first, a sentence for each question, and who
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("radio", { name: "Erledigt" }).click();
   await expect(page.getByRole("link", { name: /Wann habt ihr am Samstag offen/ })).toBeVisible();
-  await page.goto("/"); // T52
-  await expect(page.locator("header").getByText(/Heute (ist eine Anfrage|sind \d+ Anfragen) beantwortet/)).toBeVisible();
+  await page.goto("/"); // T52: beside what was answered, and at the top where nobody waits
+  await expect(page.getByText(/Heute (ist eine Anfrage|sind \d+ Anfragen) beantwortet/)).toBeVisible();
 });
 
 test("T37 danger is on Today before the model has said anything, and what one types stays when it has", async ({ page }) => {
