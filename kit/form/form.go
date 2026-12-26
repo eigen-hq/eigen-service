@@ -134,19 +134,29 @@ func (r *Reading) Left() string {
 
 // Pieces are the words left over, cut where people cut: at commas and the ends of sentences and lines.
 func (r *Reading) Pieces() []string {
+	return cut(r.Left(), cuts, " .!?:-–")
+}
+
+// Sentences are the sentences and lines of a text, each as it stands there.
+func Sentences(s string) []string { return cut(s, ends, " ") }
+
+// cut takes a text apart at the given places and trims each piece.
+func cut(s string, at *regexp.Regexp, trim string) []string {
 	var out []string
-	left := r.Left()
-	for i, at := 0, cuts.FindAllStringIndex(left, -1); i < len(at); i++ { // the full stop of "Dr." and of "3. März" ends nothing
-		if a := at[i][0]; left[a] == '.' && short.MatchString(left[:a]) {
-			left = left[:a] + dot + left[a+1:]
-		}
-	}
-	for _, p := range cuts.Split(left, -1) {
-		p = strings.ReplaceAll(p, dot, ".")
-		if p = strings.Trim(strings.TrimSpace(p), " .:-–"); p != "" {
+	from := 0
+	add := func(to int) {
+		if p := strings.Trim(strings.TrimSpace(s[from:to]), trim); p != "" {
 			out = append(out, p)
 		}
 	}
+	for _, m := range at.FindAllStringSubmatchIndex(s, -1) {
+		if s[m[0]] == '.' && short.MatchString(s[from:m[0]]) { // the full stop of "Dr." and of "3. März" ends nothing
+			continue
+		}
+		add(max(m[3], m[5])) // what closes a sentence stays with it
+		from = m[1]
+	}
+	add(len(s))
 	return out
 }
 
@@ -156,12 +166,10 @@ func (r *Reading) Texts() []string {
 }
 
 var (
-	cuts  = regexp.MustCompile(`[,;|\n]+|[.!?]\s+`)
+	cuts  = regexp.MustCompile(`()[,;|\n]+|([.!?])\s+`)
+	ends  = regexp.MustCompile(`()\n+|([.!?]["“”»«)]?)\s+`)
 	short = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:\p{L}|\d+|dr|prof|hr|fr|mrs?|ms|st|str|nr|no|tel|mob|ca|inkl|exkl|bzw|evtl|ggf|dipl|ing)$`)
 )
-
-// A byte no text has holds the place of a full stop that ends nothing.
-const dot = "\x00"
 
 // Longest is how much one may say to a form at once.
 const Longest = 4000

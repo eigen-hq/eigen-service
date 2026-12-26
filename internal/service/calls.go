@@ -47,7 +47,7 @@ type CallNoted struct {
 }
 
 func (s *Service) callOps() {
-	op.Add(s.R, op.Op{Name: "noteCall", Kind: op.Write, Does: words.T{De: "Anruf festhalten", En: "Note how a call went"}, Title: words.T{De: "Anruf festgehalten", En: "Noted how a call went"},
+	op.Add(s.R, op.Op{Name: "noteCall", Kind: op.Write, Retold: []string{"text"}, Does: words.T{De: "Anruf festhalten", En: "Note how a call went"}, Title: words.T{De: "Anruf festgehalten", En: "Noted how a call went"},
 		About: "Notes that a colleague called a customer: spoken to, with what was agreed, or nobody answered. Spoken to settles the request, or keeps it until the day that was agreed; what lay ready for them goes. Nobody answered brings it back by itself. Nothing is sent. For a call that came in use createRequest."},
 		s.noteCall)
 }

@@ -145,7 +145,7 @@ func (s *Service) topicOps() {
 	op.Add(s.R, op.Op{Name: "oldPrices", Kind: op.Read, Rare: true, Title: words.T{De: "Alten Preis gesucht", En: "Looked for the old price"},
 		About: "Before a price changes: which other topics tell the old one, too, and how each would read. Give the topic's new text, or only the old price and the new one, then its new text comes back in here. changeTopic takes that as tell, and the numbers of the others in also."},
 		s.oldPrices)
-	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Does: words.T{De: "Etwas merken", En: "Keep something in mind"}, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
+	op.Add(s.R, op.Op{Name: "changeTopic", Kind: op.Write, Retold: []string{"tell", "add", "how"}, Does: words.T{De: "Etwas merken", En: "Keep something in mind"}, Title: words.T{De: "Gemerkt", En: "Kept in mind"},
 		About: "Keeps a fact or a rule for all answers to come, in a new topic or one there is. Facts for customers go into tell (one new sentence: add), how colleagues handle it into how, what is always sent along into files. With released the person confirms the new sentences with a yes, and until then the old ones hold. While released is false in the answer, a person reads each answer that uses it, and someone still has to confirm it: say so, with the link (next)."},
 		s.changeTopic, op.Asks("Confirming what customers are told", s.confirms), op.Card(s.confirming), op.Reads(s.confirmed), op.Try(s.confirmable), op.Right(s.woven), carries(s, func(in TopicChange) []int64 {
 			if in.Files == nil {

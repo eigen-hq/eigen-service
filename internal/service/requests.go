@@ -182,7 +182,7 @@ func (s *Service) requestOps() {
 	op.Add(s.R, op.Op{Name: "getRequest", Kind: op.Read, Title: words.T{De: "Anfrage ansehen", En: "See a request"},
 		About: "One request in full: the conversation, what waits for a decision, where each fact of the prepared answer comes from, and the customer's other requests."},
 		func(ctx context.Context, in requestIn) (Whole, error) { return s.whole(ctx, in.Request) })
-	op.Add(s.R, op.Op{Name: "createRequest", Kind: op.Write, Does: words.T{De: "Anfrage aufnehmen", En: "Take down a request"}, Title: words.T{De: "Anfrage aufgenommen", En: "Took down a request"},
+	op.Add(s.R, op.Op{Name: "createRequest", Kind: op.Write, Said: []string{"name", "email", "phone", "company"}, Retold: []string{"text"}, Does: words.T{De: "Anfrage aufnehmen", En: "Take down a request"}, Title: words.T{De: "Anfrage aufgenommen", En: "Took down a request"},
 		About: "Takes down a request that came another way: a call, a visit, a chat, another app. The agent reads it and prepares the answer. It goes to the customer's mail address; without one it is ready to be told by phone. With settled it is only kept, for what was answered on the spot."},
 		s.createRequest)
 	op.Add(s.R, op.Op{Name: "changeRequest", Kind: op.Write, Does: words.T{De: "Anfrage ändern", En: "Change a request"}, Title: words.T{De: "Anfrage geändert", En: "Changed a request"},
@@ -226,7 +226,7 @@ func (s *Service) requestOps() {
 			}
 			return s.request(ctx, r.ID)
 		})
-	op.Add(s.R, op.Op{Name: "changeCustomer", Kind: op.Write, Does: words.T{De: "Kontakt ändern", En: "Change a contact"}, Title: words.T{De: "Kontakt geändert", En: "Changed a contact"},
+	op.Add(s.R, op.Op{Name: "changeCustomer", Kind: op.Write, Said: []string{"name", "phone", "company"}, Retold: []string{"note"}, Does: words.T{De: "Kontakt ändern", En: "Change a contact"}, Title: words.T{De: "Kontakt geändert", En: "Changed a contact"},
 		About: "Changes a customer's name, phone, company, or the note about them that only colleagues see. Their mail address is changed with changeAddress."},
 		func(ctx context.Context, in struct {
 			Customer int64   `json:"customer"`

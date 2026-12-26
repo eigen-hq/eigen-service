@@ -153,6 +153,10 @@ func TestTimesLengthsAndShares(t *testing.T) {
 		"2 to 5 pm":                         "14:00-17:00",
 		"9 am to 5 pm":                      "09:00-17:00",
 		"20 bis 30 Kilo":                    "",
+		"Donnerstag um 10 bei ihnen":        "10:00-",
+		"Thursday at 2, tasting":            "02:00-",
+		"um 10 Kilo mehr":                   "",
+		"um halb 3":                         "02:30-",
 	} {
 		var l []string
 		for _, h := range Times(said) {

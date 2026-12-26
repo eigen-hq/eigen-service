@@ -376,6 +376,25 @@ place from the start. An operation of the app's own can take the place of `readF
 `deep` and `has` and answers `fields`, `more` and `alone`. In the example the model's answer has a property
 `fields`.
 
+## Nothing anybody said is not kept
+
+A model fills a form to its end: asked back and given half an answer, it writes the other half as if somebody
+had said it. So an operation names the fields only a person or something read can know, and the agent holds
+what it wants to keep against what it was told and what it read:
+
+```go
+op.Add(k.Ops, op.Op{Name: "addPerson", Kind: op.Write,
+	Said:   []string{"name", "phone"}, // to the letter: a name, a number, an address, an amount in whole cents
+	Retold: []string{"about"},         // in its own words, about something they said
+	…})
+```
+
+The first time the agent is told which fields nobody said, and that an empty one is right. Where it stays with
+it, because it follows from what they said, it is kept and stands in the talk as assumed (`Step.Assumed`, the
+page shows it by itself). A person's own assistant does not show its talk, so for it only the operation's own
+words can ask for this. Name no field whose content the program or the model has to work out: a day out of
+"next week", a kind, a summary's title.
+
 ## Attacks
 
 Who may do what is the part of an app that breaks without anybody noticing. The

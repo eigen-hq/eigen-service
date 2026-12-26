@@ -429,7 +429,7 @@
     <div class="ask timed">
       <div class="tells"><p>{text}</p></div>
       {#if doing.fault}<Fault fault={asFault(doing.fault)} small />{/if}
-      <div class="acts"><button class="b l" disabled={doing.now} onclick={sooner}><Icon name="up" size={14} />{t("Doch gleich senden", "Send it now")}</button><button class="b q l" disabled={doing.now} onclick={notYet}>{t("Doch noch nicht", "Not yet after all")}</button></div>
+      <div class="acts"><button class="b l" disabled={doing.now} onclick={sooner}><Icon name="up" size={14} />{t("Jetzt gleich senden", "Send it now")}</button><button class="b q l" disabled={doing.now} onclick={notYet}>{t("Anhalten", "Stop it")}</button></div>
     </div>
   {:else}
   {#if went}<Fault fault={went} small />{/if}

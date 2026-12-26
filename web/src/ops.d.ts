@@ -5413,6 +5413,8 @@ export interface operations {
                                 op: string;
                                 title: string;
                                 ok: boolean;
+                                /** @description kept although nobody had said it */
+                                assumed?: string[];
                             }[];
                             /** @description proposals that came up, by number */
                             cards?: number[];
@@ -8742,6 +8744,8 @@ export interface operations {
                                 op: string;
                                 title: string;
                                 ok: boolean;
+                                /** @description kept although nobody had said it */
+                                assumed?: string[];
                             }[];
                             /** @description proposals that came up, by number */
                             cards?: number[];

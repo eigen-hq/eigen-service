@@ -108,4 +108,7 @@ func TestPiecesAreCutWherePeopleCut(t *testing.T) {
 	if got := strings.Join(r.Pieces(), "|"); got != "Dr. Karim Haddad|seit 3. März da|Mag Tee|Tel. abends" {
 		t.Error(got)
 	}
+	if got := strings.Join(Sentences("Mit Dr. Sommer gesprochen. Vereinbart: Muster bis 3. März!\nSie fragt: „Geht das?“ Ja."), "|"); got != "Mit Dr. Sommer gesprochen.|Vereinbart: Muster bis 3. März!|Sie fragt: „Geht das?“|Ja." {
+		t.Error(got)
+	}
 }

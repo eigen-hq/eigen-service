@@ -491,8 +491,12 @@ var (
 	fromTo  = word(`(?:(?:von|from|zwischen|between)\s+)?` + aTime + `\s*(?:bis|to|till|until|und|and|-|–)\s*` + aTime)
 	oneTime = word(`(?:(?:um|at|ab|from|gegen|around)\s+)?` + aTime)
 	isTime  = regexp.MustCompile(`(?i)uhr|o'clock|\d\s*(?:am|pm|h)\b|\d:\d\d`)
-	aLength = word(`(\d{1,3}(?:[.,]\d{1,2})?|eine[nr]?|an?|one|eineinhalb|anderthalb|zwei|two|drei|three|vier|four|halbe[n]?|half an)\s*(stunden?|std\.?|hours?|hrs?|h|minuten?|min\.?|minutes?|mins?)(?:\s*(?:und|and)?\s*(\d{1,2})\s*(?:minuten?|min\.?|minutes?|mins?))?`)
-	aShare  = word(`(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|prozent|percent)`)
+	// "Thursday at 10", with nothing after it that one could count: "um 10 bei ihnen", but "um 10 Kilo".
+	atNumber = regexp.MustCompile(`(?i)^(?:um|at|gegen|around)\s+\d{1,2}$`)
+	noCount  = regexp.MustCompile(`(?i)^\s*(?:$|[,;!?|]|\.(?:\s|$)|(?:bei|beim|mit|in|im|am|zu|zum|zur|vor|dort|hier|und|oder|per|with|at|on|by|and|or|there|here|for|für)(?:\s|$))`)
+	halfTo   = word(`(?:(?:um|gegen|ab)\s+)?halb\s+(1[0-2]|[1-9])(?:\s*uhr)?`)
+	aLength  = word(`(\d{1,3}(?:[.,]\d{1,2})?|eine[nr]?|an?|one|eineinhalb|anderthalb|zwei|two|drei|three|vier|four|halbe[n]?|half an)\s*(stunden?|std\.?|hours?|hrs?|h|minuten?|min\.?|minutes?|mins?)(?:\s*(?:und|and)?\s*(\d{1,2})\s*(?:minuten?|min\.?|minutes?|mins?))?`)
+	aShare   = word(`(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|prozent|percent)`)
 )
 
 func clock(h, m, half string) string {
@@ -506,8 +510,13 @@ func clock(h, m, half string) string {
 	return time.Date(0, 1, 1, n%24, k, 0, 0, time.UTC).Format("15:04")
 }
 
-// Times are the times of the day in a text. A bare number is none: one of the two needs its "Uhr" or its minutes.
+// Times are the times of the day in a text. A bare number is none: one of the two needs its "Uhr", its minutes,
+// or an "um" before it and nothing after it that one could count.
 func Times(s string) (l []Hours) {
+	each(halfTo, s, func(g []string, from, to int) {
+		n, _ := strconv.Atoi(g[1])
+		l = append(l, Hours{From: clock(strconv.Itoa((n+11)%12), "30", ""), Quote: s[from:to], at: from})
+	})
 	each(fromTo, s, func(g []string, from, to int) {
 		if q := s[from:to]; isTime.MatchString(q) {
 			if a, _ := strconv.Atoi(g[1]); g[3] == "" && g[6] != "" { // "2 to 5 pm", but "9 to 5 pm"
@@ -519,7 +528,7 @@ func Times(s string) (l []Hours) {
 		}
 	})
 	each(oneTime, s, func(g []string, from, to int) {
-		if q := s[from:to]; isTime.MatchString(q) && !slices.ContainsFunc(l, func(h Hours) bool { return h.at < to && from < h.at+len(h.Quote) }) {
+		if q := s[from:to]; (isTime.MatchString(q) || atNumber.MatchString(q) && noCount.MatchString(s[to:])) && !slices.ContainsFunc(l, func(h Hours) bool { return h.at < to && from < h.at+len(h.Quote) }) {
 			l = append(l, Hours{From: clock(g[1], g[2], g[3]), Quote: q, at: from})
 		}
 	})

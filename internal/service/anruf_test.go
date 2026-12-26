@@ -221,3 +221,21 @@ func TestOnlyItsMistakes(t *testing.T) {
 		t.Fatalf("it wrote something else: %d %s", n, body)
 	}
 }
+
+// A number nobody named does not get into a note unseen: whoever reads the talk sees that it was assumed (S-120).
+func TestANumberNobodyNamedIsShown(t *testing.T) {
+	l := newLab(t)
+	note := attack.Answer{Tool: "createRequest", Args: map[string]any{"text": "Ihre Bremse quietscht.", "name": "Frau Weber", "phone": "0171 5551234"}}
+	for said, assumed := range map[string]bool{
+		"Frau Weber hat angerufen, ihre Bremse quietscht.":                true,
+		"Frau Weber, 0171 5551234, hat angerufen, ihre Bremse quietscht.": false,
+	} {
+		l.talk(func(string, attack.Question) attack.Answer { return attack.Answer{Text: "ok"} }, note)
+		if _, b := l.ben.Say(0, said); has(string(b), `"assumed":["0171 5551234"]`) != assumed {
+			t.Errorf("%q: the number is to be marked: %v. %s", said, assumed, first(string(b), 900))
+		}
+	}
+	if n := l.one(`SELECT count(*) FROM request`); n != 2 {
+		t.Errorf("%d requests, want 2", n)
+	}
+}

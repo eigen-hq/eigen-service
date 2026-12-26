@@ -188,7 +188,7 @@ test("T11 and T16 an answer is agreed for the morning and taken back after all; 
   await page.goto("/");
   await expect(page.getByRole("listitem").filter({ hasText: "An Paul Hartmann" })).toContainText("morgen, 08:00");
   await open(page, "Paul Hartmann");
-  await page.getByRole("button", { name: "Doch noch nicht" }).click();
+  await page.getByRole("button", { name: "Anhalten" }).click();
   await expect(page.getByRole("button", { name: "Senden" })).toBeVisible();
 
   // What says "today" is not agreed for tomorrow by accident.
@@ -201,7 +201,7 @@ test("T11 and T16 an answer is agreed for the morning and taken back after all; 
   await expect(page.getByText("Geht morgen um 08:00 raus")).toBeVisible();
 
   // Sent after all. It promised a label: that waits for someone until it is done.
-  await page.getByRole("button", { name: "Doch gleich senden" }).click();
+  await page.getByRole("button", { name: "Jetzt gleich senden" }).click();
   await page.goto("/");
   await expect(row(page, /Paul das Etikett|Kinderrad/)).toContainText("Steht noch aus", { timeout: 15_000 });
   await row(page, /Paul das Etikett|Kinderrad/).click();

@@ -654,6 +654,11 @@ become one. *A number names its time.* *Nothing moves while one types:* what app
 stands below, and what is written down in the settings is kept on leaving the field, without a button that comes and pushes the next field
 away.
 
+**S-120 What nobody said is not noted as said.** In the talk the agent takes down a call, a message, a fact or a customer's number. A
+name, a number, an address in it has to stand in what it was told or read, the rest has to follow from it. The code holds it against
+that (`Said` and `Retold` of an operation): the first time the agent hears that nobody said it, and where it stays with it, the talk
+shows it as assumed. A wrong number to call is found only by the customer who waits.
+
 ## What people see
 
 | Page | Answers | Picture |
