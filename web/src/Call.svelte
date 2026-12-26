@@ -1,78 +1,99 @@
 <script lang="ts">
-  // Someone called, or stood in the shop: who, and what about. Who calls back and by when can stand in the same
-  // sentence. The rest goes on like with any other request.
-  import { ahead, call, data, day, Doing, first, go, here, lastAct, local, onDay, t, tell } from "@cell/app";
+  // Someone called, or stood in the shop. One sentence says who and what about, who calls back and by when, and the
+  // fields below fill from it (S-119). The rest goes on like with any other request.
+  import { ahead, call, data, Doing, go, here, lastAct, local, onDay, Said, t, tell } from "@cell/app";
   import Fault from "@cell/app/Fault.svelte";
+  import Say from "@cell/app/Say.svelte";
   import Sheet from "@cell/app/Sheet.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import { untrack } from "svelte";
-  import { api } from "./api.ts";
+  import { api, first, them } from "./api.ts";
+  import Belongs from "./Belongs.svelte";
   import { unsent } from "./kept.ts";
   import Knows from "./Knows.svelte";
+  import Then from "./Then.svelte";
   import Whom, { type Known } from "./Whom.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
+  type Form = { to?: Known; name: string; email: string; phone: string; owner: string; due: string; urgent: boolean; /** The sentence asks for a call back; it says that all is said. */ calls: boolean; settled: boolean };
+  const none: Form = { to: undefined, name: "", email: "", phone: "", owner: "", due: "", urgent: false, calls: false, settled: false };
   // Closed by accident or for a customer at the counter, it is kept. The next call begins empty all the same.
-  type Half = { who: string; to?: Known; text: string; email: string; phone: string; owner: string; due: string; urgent: boolean };
-  const none: Half = { who: "", text: "", email: "", phone: "", owner: "", due: "", urgent: false };
-  let at = $state(`call/${Date.now()}`), x = $state<Half>({ ...none });
+  type Half = Form & { words: string };
+  const f = $state<Form>({ ...none });
+  const said = new Said(f, (x) => api.readForm({ form: "call", ...x }));
+  let at = $state(`call/${Date.now()}`);
   const others = $derived(unsent.all<Half>("call").filter(([k]) => k !== at));
-  const some = $derived(!!(x.to || x.who.trim() || x.text.trim() || x.email.trim() || x.phone.trim()));
+  const some = $derived(!!(said.words.trim() || f.to || f.name.trim() || f.email.trim() || f.phone.trim()));
   let done = false;
   $effect(() => {
-    const now = $state.snapshot(x);
+    const now = { ...$state.snapshot(f), words: said.words };
     if (!done) untrack(() => (some ? unsent.put(at, now) : unsent.drop(at)));
   });
   const end = () => ((done = true), unsent.drop(at), onclose());
-  const goOn = (k: string, h: Half) => ((at = k), (x = { ...none, ...h }));
-  const line = (h: Half) => [h.to?.name || h.who, h.text.replace(/\s+/g, " ")].filter(Boolean).join(": ") || h.phone || h.email;
-  let field = $state<HTMLTextAreaElement>(), asked = $state(false), dated = $state(false);
+  const goOn = (k: string, { words, ...h }: Half) => ((at = k), Object.assign(f, h), said.say(words));
+  const line = (h: Half) => h.words.replace(/\s+/g, " ") || h.to?.name || h.name || h.phone || h.email;
+  let asked = $state(false), dated = $state(false);
   const people = data(() => call<{ people: { sub: string; name: string }[] }>("listPeople"), ["kit_person"]);
   const today = local(new Date().toISOString()).slice(0, 10), tomorrow = local(ahead(1, 12)).slice(0, 10);
+  const phone = $derived(f.to?.phone || f.phone), email = $derived(f.to?.email || f.email);
+  /** Nothing else is left to do for anyone. */
+  const over = $derived(f.settled && !f.owner && !f.due && !f.urgent);
+  const name = $derived(f.to?.name || f.name), who = $derived(name ? them(name) : t("den Menschen am Telefon", "whoever called"));
+  const by = $derived(f.owner === here.me?.person.sub ? t("Du", "You") : first((people.value?.people ?? []).find((p) => p.sub === f.owner)?.name ?? ""));
+  const on = $derived(f.due ? ` ${onDay(f.due)}` : "");
   const doing = new Doing();
   /** settled: they had their answer on the spot, so it is only kept. */
-  const note = (settled = false) =>
+  const note = (form: HTMLFormElement, settled = false) =>
     doing.do(async () => {
-      if (!x.text.trim()) return void ((asked = true), field?.focus());
-      const about = { text: x.text.trim(), channel: "phone" as const, owner: x.owner || undefined, due: x.due || undefined, urgent: x.urgent ? 2 : undefined, phone: x.phone.trim() || undefined, settled: settled || undefined };
-      const r = await api.createRequest({ ...about, ...(x.to ? { customer: x.to.id } : { name: x.who.trim(), email: x.email.trim() }) });
+      if (!said.words.trim()) return void ((asked = true), form.querySelector("textarea")?.focus());
+      if (!(await said.ready(form))) return;
+      const about = { text: said.words.trim(), channel: "phone" as const, read: true, owner: f.owner || undefined, due: f.due || undefined, urgent: f.urgent ? 2 : undefined, settled: settled || over || undefined };
+      // Who else has that address is the same person.
+      const to = f.to && (f.to.email || !f.email.trim() ? f.to.id : (await api.changeAddress({ customer: f.to.id, email: f.email.trim() })).id);
+      const r = await api.createRequest({ ...about, phone: f.phone.trim() || undefined, ...(to ? { customer: to } : { name: f.name.trim(), email: f.email.trim() }) });
       const act = lastAct() || undefined;
       end();
       if (r.state === "done") return void tell(t("Notiert. Damit ist es erledigt.", "Noted. That settles it."), { act });
       const by = r.owner === here.me?.person.sub ? t("Du rufst", "You call") : r.ownerName ? t(`${first(r.ownerName)} ruft`, `${first(r.ownerName)} calls`) : "", on = r.dueAt ? ` ${onDay(r.dueAt)}` : "";
-      tell(!r.call ? t("Notiert. Ich schreibe eine Antwort.", "Noted. I am writing an answer.") : by ? t(`Notiert. ${by}${on} zurück.`, `Noted. ${by} back${on}.`) : t(`Notiert. Der Rückruf steht${on || " jetzt"} unter Heute.`, `Noted. The call back stands under Today${on}.`));
+      tell(!r.call ? t("Notiert. Ich schreibe eine Antwort.", "Noted. I am writing an answer.") : by ? t(`Notiert. ${by}${on} zurück.`, `Noted. ${by} back${on}.`) : t(`Notiert. Der Rückruf steht${on || " jetzt"} unter Heute.`, `Noted. The call back stands under Today${on}.`), { act });
       go(`/requests/${r.id}`);
     }, true);
+  let form = $state<HTMLFormElement>();
 </script>
 
-<Sheet title={t("Wer hat angerufen?", "Who called?")} {onclose}>
+<Sheet title={t("Wer hat angerufen, und weshalb?", "Who called, and what about?")} {onclose}>
   {#if !some && others.length}
     <ul class="kept" aria-label={t("Noch nicht notiert", "Not noted yet")}>{#each others as [k, h] (k)}<li><span class="cut">{line(h)}</span><button type="button" class="b sm" onclick={() => goOn(k, h)}>{t("Weiterschreiben", "Go on writing")}</button><button type="button" class="b sm round" aria-label={t(`${line(h)} verwerfen`, `Drop ${line(h)}`)} onclick={() => unsent.drop(k)}><Icon name="x" size={12} /></button></li>{/each}</ul>
   {/if}
-  <form id="call" class="form" novalidate onsubmit={(e) => (e.preventDefault(), void note())}>
-    {#key at}<Whom bind:to={x.to} bind:whom={x.who} label={t("Name (geht auch ohne)", "Name (works without, too)")} picked={() => field?.focus()} away={(open) => (x.text.trim() && unsent.put(`note/${open}`, { text: x.text }), end())} belongs={{ ask: t("Ging es darum?", "Was it about that?"), go: t("Dann sag es mir dort", "Then tell me there") }} />{/key}
-    <label class="field"><span>{t("Worum geht es?", "What is it about?")}</span><textarea bind:this={field} bind:value={x.text} aria-invalid={asked && !x.text.trim()} onkeydown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && (e.preventDefault(), void note())} placeholder={t("Sein Laufrad eiert. Tom soll nachmittags zurückrufen.", "His wheel wobbles. Tom should call back in the afternoon.")}></textarea>
-      {#if asked && !x.text.trim()}<small class="t2" role="alert">{t("Ein Satz genügt.", "One sentence is enough.")}</small>{/if}</label>
-    <Knows text={x.text} />
-    {#if !x.to || !x.to.phone || !x.to.email}<div class="two">
-      {#if !x.to?.phone}<label class="field"><span>{t("Telefon", "Phone")}</span><input type="tel" bind:value={x.phone} autocomplete="off" /></label>{/if}
-      {#if !x.to}<label class="field"><span>{t("E-Mail, dann schreibe ich", "Email, then I write")}</span><input type="email" bind:value={x.email} autocomplete="off" /></label>{/if}
-    </div>{/if}
-    <div class="two three">
-      <label class="field"><span>{t("Wer kümmert sich?", "Who takes care of it?")}</span><select bind:value={x.owner}><option value="">{t("Wer zuerst kann", "Whoever is free")}</option>{#each people.value?.people ?? [] as p (p.sub)}<option value={p.sub}>{p.sub === here.me?.person.sub ? t("Ich", "Me") : p.name}</option>{/each}</select></label>
-      <label class="field"><span>{t("Bis wann?", "By when?")}</span>{#if dated || (x.due && x.due !== today && x.due !== tomorrow)}<input type="date" min={today} bind:value={x.due} />{:else}<select value={x.due} onchange={(e) => (e.currentTarget.value === "?" ? (dated = true) : (x.due = e.currentTarget.value))}><option value="">{t("Offen", "Open")}</option><option value={today}>{t("Heute", "Today")}</option><option value={tomorrow}>{t("Morgen", "Tomorrow")}</option><option value="?">{t("Tag wählen", "Pick a day")}</option></select>{/if}</label>
-      <label class="hurry"><input type="checkbox" bind:checked={x.urgent} />{t("Eilt", "Urgent")}</label>
+  <form id="call" class="form" bind:this={form} novalidate onsubmit={(e) => (e.preventDefault(), void note(e.currentTarget))}>
+    <Say {said} label={t("Wer war es, und worum geht es?", "Who was it, and what is it about?")} hint={t("Uwe Kolb, sein Laufrad eiert. Tom soll morgen zurückrufen.", "Uwe Kolb, his wheel wobbles. Tom should call back tomorrow.")} />
+    <div class="fields">
+      <Whom bind:to={f.to} bind:whom={f.name} {said} label={t("Name, wenn bekannt", "Name, if known")} address={(a) => (f.email = a)} />
+      <label class="field"><span>{t("Telefon", "Phone")}</span>{#if f.to?.phone}<input type="tel" value={phone} readonly />{:else}<input type="tel" bind:value={f.phone} autocomplete="off" />{/if}</label>
+      <label class="field"><span>{t("E-Mail, dann schreibe ich", "Email, then I write")}</span>{#if f.to?.email}<input type="email" value={email} readonly />{:else}<input type="email" bind:value={f.email} autocomplete="off" />{/if}</label>
+      <label class="field"><span>{t("Wer kümmert sich?", "Who takes care of it?")}</span><select bind:value={f.owner}><option value="">{t("Wer zuerst kann", "Whoever is free")}</option>{#each people.value?.people ?? [] as p (p.sub)}<option value={p.sub}>{p.sub === here.me?.person.sub ? t("Ich", "Me") : p.name}</option>{/each}</select></label>
+      <label class="field"><span>{t("Bis wann?", "By when?")}</span>{#if dated}<input type="date" min={today} bind:value={f.due} />{:else}<select value={f.due} onchange={(e) => (e.currentTarget.value === "?" ? (dated = true) : (f.due = e.currentTarget.value))}><option value="">{t("Offen", "Open")}</option><option value={today}>{t("Heute", "Today")}</option><option value={tomorrow}>{t("Morgen", "Tomorrow")}</option>{#if f.due && f.due !== today && f.due !== tomorrow}<option value={f.due}>{onDay(f.due).replace(/^./, (c) => c.toUpperCase())}</option>{/if}<option value="?">{t("Tag wählen", "Pick a day")}</option></select>{/if}</label>
+      <label class="hurry"><input type="checkbox" bind:checked={f.urgent} />{t("Eilt", "Urgent")}</label>
     </div>
+    <div class="more"><Belongs to={f.to} ask={t("Ging es darum?", "Was it about that?")} go={t("Dann sag es mir dort", "Then tell me there")} away={(open) => (said.words.trim() && unsent.put(`note/${open}`, { text: said.words }), end())} /><Knows text={said.words} /></div>
     {#if doing.fault}<Fault fault={doing.fault} small />{/if}
   </form>
-  {#snippet foot()}<button class="b p l" form="call" disabled={doing.now}>{t("Notieren", "Note it")}</button><button class="b l" disabled={doing.now} onclick={() => note(true)}>{t("Schon beantwortet", "Answered already")}</button>{#if some}<button class="b l" onclick={end}>{t("Verwerfen", "Drop it")}</button>{:else}<button class="b l" onclick={onclose}>{t("Abbrechen", "Cancel")}</button>{/if}{/snippet}
+  {#snippet foot()}
+    <Then missing={asked && !said.words.trim() ? t("Ein Satz genügt.", "One sentence is enough.") : ""}>
+      {#if !said.words.trim()}{t("Daraus wird eine Anfrage, um die sich jemand kümmert.", "It becomes a request that somebody takes care of.")}
+      {:else if over}{t("Damit ist es erledigt, ich halte es nur fest.", "That settles it, I only keep it.")}
+      {:else if f.calls || !email}{by ? (by === "Du" ? t(`Danach rufst du ${who}${on} zurück.`, "") : t(`Danach ruft ${by} ${who}${on} zurück.`, `${by} then ${by === "You" ? "call" : "calls"} ${who} back${on}.`)) : t(`Der Rückruf steht danach${on} für alle unter Heute.`, `The call back then stands under Today for everyone${on}.`)}
+      {:else}{t(`Danach schreibe ich eine Antwort an ${email}.`, `I then write an answer to ${email}.`)}{/if}
+    </Then>
+    <button class="b p l" form="call" disabled={doing.now}>{t("Notieren", "Note it")}</button><button class="b l" disabled={doing.now} onclick={() => form && note(form, true)}>{t("Schon beantwortet", "Answered already")}</button>{#if some}<button class="b l" onclick={end}>{t("Verwerfen", "Drop it")}</button>{:else}<button class="b l" onclick={onclose}>{t("Abbrechen", "Cancel")}</button>{/if}
+  {/snippet}
 </Sheet>
 
 <style>
   .form {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
+    gap: 14px;
   }
   .kept {
     display: grid;
@@ -92,24 +113,18 @@
     flex: 1;
     min-width: 0;
   }
-  .two {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
-    align-items: end;
-    gap: 16px;
-  }
-  .three {
-    grid-template-columns: 1fr 1fr auto;
-  }
   .hurry {
     display: flex;
     align-items: center;
+    align-self: end;
     gap: 8px;
-    min-height: 44px;
+    min-height: 40px;
   }
-  @media (max-width: 480px) {
-    .three {
-      grid-template-columns: 1fr 1fr;
-    }
+  /* What may come while they type has its room, so the button below stays where it is. */
+  .more {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    min-height: 124px;
   }
 </style>

@@ -65,6 +65,7 @@ in place of a model; `KEYS=1 npm run e2e` walks all of them without a mouse. How
 | T52 | read in one line what the day came to | `anruf.spec.ts` |
 | T57 | begin what I came for right on Today: a call, a message, days we are closed | `leitung.spec.ts` |
 | T58 | have on the screen what I say yes to, without a press to read on | `leitung.spec.ts` |
+| T59 | have one sentence fill a form (a call, a message, days we are closed, a new topic), see what it does before I press, change a thing where it stands, and have nothing move while I type | `leitung.spec.ts`, Go: `forms_test.go` |
 
 ## With one's own assistant
 

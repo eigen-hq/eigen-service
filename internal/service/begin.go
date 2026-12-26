@@ -52,6 +52,9 @@ type Known struct {
 	OpenGist string `json:"openGist,omitempty" db:"open_gist"`
 }
 
+const knownAs = `SELECT c.*, coalesce(r.id,0) AS open, coalesce(r.gist,'') AS open_gist FROM customer c
+		LEFT JOIN request r ON r.id=(SELECT max(id) FROM request WHERE customer=c.id AND state IN ('working','you','waiting'))`
+
 // Customers are those found.
 type Customers struct {
 	Customers []Known `json:"customers"`
@@ -66,8 +69,7 @@ func (s *Service) findCustomers(ctx context.Context, in struct {
 	if in.Limit <= 0 {
 		in.Limit = 20
 	}
-	out.Customers, err = store.All[Known](ctx, s.DB, `SELECT c.*, coalesce(r.id,0) AS open, coalesce(r.gist,'') AS open_gist FROM customer c
-		LEFT JOIN request r ON r.id=(SELECT max(id) FROM request WHERE customer=c.id AND state IN ('working','you','waiting'))
+	out.Customers, err = store.All[Known](ctx, s.DB, knownAs+`
 		WHERE c.name LIKE ?1 ESCAPE '\' OR c.email LIKE ?1 ESCAPE '\' OR c.company LIKE ?1 ESCAPE '\' OR c.phone LIKE ?1 ESCAPE '\'
 		ORDER BY (SELECT max(last_at) FROM request WHERE customer=c.id) DESC LIMIT ?2`, like, min(in.Limit, 200))
 	if err == nil && len(out.Customers) == 0 {

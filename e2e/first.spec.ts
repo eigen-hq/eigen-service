@@ -15,8 +15,8 @@ test("F2 a fact told on the first day is a topic it answers from", async ({ page
   await page.goto("/topics");
   await page.getByRole("button", { name: /Neues Thema|Thema anlegen|Neu/ }).first().click();
   const sheet = page.getByRole("dialog");
-  await sheet.getByRole("textbox").first().fill("Parken");
-  await sheet.getByRole("textbox").last().fill("Parken kann man im Hof.");
+  await sheet.getByRole("textbox", { name: "Was darf ich Kunden sagen?" }).fill("Parken kann man im Hof.");
+  await expect(sheet.getByRole("textbox", { name: "Wonach fragen Kunden?" })).toHaveValue("Parken");
   await sheet.getByRole("button", { name: /Anlegen|Merken/ }).click();
   await expect(page.getByRole("textbox", { name: "Das sage ich Kunden" })).toHaveValue("Parken kann man im Hof.");
 });

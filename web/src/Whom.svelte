@@ -4,31 +4,32 @@
 </script>
 
 <script lang="ts">
-  // Who it is about: someone we know already is found by a few letters, and stands there once, not twice.
-  import { data, t } from "@cell/app";
+  // Who it is about: someone we know already is found by a few letters, and stands there once, not twice. Those who
+  // fit lie over the form, so no field moves.
+  import { data, t, type Said } from "@cell/app";
   import Avatar from "@cell/app/Avatar.svelte";
+  import Mark from "@cell/app/Mark.svelte";
   import { api } from "./api.ts";
 
-  let { to = $bindable(), whom = $bindable(""), label, mail = false, picked, away, belongs, none }: {
+  let { to = $bindable(), whom = $bindable(""), said, label, mail = false, address }: {
     to?: Known;
     whom?: string;
+    said: Said<any>;
     label: string;
-    /** Only who can be written to. */
+    /** Only who can be written to, or whose address is still to come. */
     mail?: boolean;
-    picked?: () => void;
-    /** Leaves for the request that is still open with them. */
-    away: (request: number) => void;
-    belongs: { ask: string; go: string };
-    /** What to say when nobody fits. */
-    none?: string;
+    /** Somebody typed a mail address here: it has a field of its own. */
+    address: (mail: string) => void;
   } = $props();
   const id = $props.id();
-  let search = $state<HTMLInputElement>();
-  const found = data(async () => (whom.trim().length > 1 && !to ? (await api.findCustomers({ text: whom.trim(), limit: 5 })).customers.filter((c) => c.email || !mail) : []), ["customer"]);
+  let search = $state<HTMLInputElement>(), change = $state<HTMLButtonElement>();
+  /** Without Herr or Frau: we know them as Uwe Wolters. */
+  const asked = $derived(whom.trim().replace(/^(herrn?|frau|familie|mrs?|ms|miss)\.?\s+/i, ""));
+  const found = data(async () => (asked.length > 1 && !to ? (await api.findCustomers({ text: asked, limit: 5 })).customers.filter((c) => c.email || !mail) : []), ["customer"]);
   const fits = $derived(to ? [] : (found.value ?? []));
   // The whole name of the one person who has it: that is them, not a second one of the same name. One sees it
   // and can say otherwise; then it is not asked again.
-  let not = $state(""), here = $state(false), list = $state<HTMLElement>();
+  let not = $state(""), here = $state(false), box = $state<HTMLElement>(), list = $state<HTMLElement>();
   const same = (a = "", b = "") => a.trim().toLowerCase() === b.trim().toLowerCase();
   const them = $derived.by(() => {
     const l = fits.filter((c) => same(c.name, whom));
@@ -37,38 +38,60 @@
   $effect(() => {
     if (!here && them) to = them;
   });
-  const address = $derived(/^\S+@\S+\.\S+$/.test(whom.trim()) ? whom.trim().toLowerCase() : "");
-  const pick = (c: Known) => ((to = c), setTimeout(() => picked?.()));
-  const other = () => ((not = to!.name), (to = undefined), setTimeout(() => search?.select()));
+  const pick = (c: Known) => ((to = c), (here = false), setTimeout(() => change?.focus()));
+  const other = () => ((not = to!.name), (whom ||= to!.name), (to = undefined), setTimeout(() => search?.select()));
   const about = (c: Known) => [c.name && (c.email || c.phone), c.company].filter(Boolean).join(", ");
-  // Enter takes the first one that fits, unless a whole address stands there that is somebody new. Tab goes on
-  // to the next field and takes nobody; the arrows lead to those who fit.
+  // Enter takes the first one that fits. Tab goes on to the next field and takes nobody; the arrows lead to those who fit.
   const go = (e: KeyboardEvent) => {
     const l = [...(list?.querySelectorAll<HTMLElement>("button") ?? [])], i = l.indexOf(e.target as HTMLElement), to = e.key === "ArrowDown" ? l[i + 1] : e.key === "ArrowUp" ? (i > 0 ? l[i - 1] : search) : undefined;
     if (to) e.preventDefault(), to.focus();
+    if (e.key === "Escape" && here && fits.length) e.preventDefault(), (here = false), search?.focus();
   };
-  const enter = (e: KeyboardEvent) => e.key.startsWith("Arrow") ? go(e) : e.key === "Enter" && fits[0] && (!address || fits.some((c) => c.email === address)) && (e.preventDefault(), pick(fits[0]));
+  const enter = (e: KeyboardEvent) => (e.key === "Enter" && here && fits[0] ? (e.preventDefault(), pick(fits[0])) : go(e));
+  const left = (e: FocusEvent) => {
+    here = !!box?.contains(e.relatedTarget as Node);
+    if (!here && /^\S+@\S+\.\S+$/.test(whom.trim())) address(whom.trim()), (whom = "");
+  };
 </script>
 
-{#if to}
-  <div class="to"><Avatar name={to.name || to.email || to.phone || ""} size={36} /><span class="mid"><b class="cut">{to.name || to.email || to.phone}</b><small class="cut mute">{about(to)}</small></span><button type="button" class="b sm" onclick={other}>{t("Jemand anderes", "Someone else")}</button></div>
-  {#if to.open}<p class="small t2 open">{t(`Mit ${first(to.name || to.email || "")} ist noch etwas offen: „${to.openGist}“. ${belongs.ask}`, `Something is still open with ${first(to.name || to.email || "")}: “${to.openGist}”. ${belongs.ask}`)} <a class="lk" href="/requests/{to.open}" onclick={() => (away(to!.open!))}>{belongs.go}</a></p>{/if}
-{:else}
-  <div>
-    <!-- svelte-ignore a11y_autofocus -->
-    <label class="field"><span>{label}</span><input autofocus bind:this={search} bind:value={whom} role="combobox" aria-expanded={fits.length > 0} aria-controls={fits.length ? `${id}-fits` : undefined} aria-autocomplete="list" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={enter} onfocus={() => (here = true)} onblur={(e) => (here = !!list?.contains(e.relatedTarget as Node))} /></label>
-    <div aria-live="polite" bind:this={list}>
-      {#if fits.length}<ul class="rows fits" id="{id}-fits" role="listbox" aria-label={t("Kunden, die passen", "Customers who fit")}>{#each fits as c (c.id)}<li role="presentation"><button type="button" role="option" aria-selected="false" class="row" tabindex="-1" onkeydown={go} onclick={() => pick(c)}><Avatar name={c.name || c.email || c.phone || ""} size={32} /><span class="mid"><span class="cut b1">{c.name || c.email || c.phone}</span><small class="cut mute">{about(c)}</small></span></button></li>{/each}</ul>
-      {:else if none && whom.trim().length > 1 && found.value && !address}<p class="small t2 none">{none}</p>{/if}
+<div class="field who" bind:this={box}>
+  {#if to}
+    <span id="{id}-who">{label}<Mark {said} of="to" /></span>
+    <div class="in to" role="group" aria-labelledby="{id}-who"><b class="cut" title={about(to)}>{to.name || to.email || to.phone}</b><button type="button" class="lk" bind:this={change} aria-label={t("Jemand anderes", "Someone else")} onclick={other}>{t("Ändern", "Change")}</button></div>
+  {:else}
+    <span class="top"><label for="{id}-name">{label}</label>{#if fits.length && !here}<button type="button" class="lk" onclick={() => search?.focus()}>{t("Schon bekannt?", "Known already?")}</button>{/if}</span>
+    <input id="{id}-name" bind:this={search} bind:value={whom} role="combobox" aria-expanded={here && fits.length > 0} aria-controls={here && fits.length ? `${id}-fits` : undefined} aria-autocomplete="list" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={enter} oninput={() => (here = true)} onfocus={() => (here = true)} onblur={left} />
+    <div class="over" aria-live="polite" bind:this={list}>
+      {#if here && fits.length}<ul class="rows fits" id="{id}-fits" role="listbox" aria-label={t("Kunden, die passen", "Customers who fit")}>{#each fits as c (c.id)}<li role="presentation"><button type="button" role="option" aria-selected="false" class="row" tabindex="-1" onkeydown={go} onblur={left} onclick={() => pick(c)}><Avatar name={c.name || c.email || c.phone || ""} size={32} /><span class="mid"><span class="cut b1">{c.name || c.email || c.phone}</span><small class="cut mute">{about(c)}</small></span></button></li>{/each}</ul>{/if}
     </div>
-  </div>
-{/if}
+  {/if}
+</div>
 
 <style>
+  .who {
+    position: relative;
+    z-index: 3;
+  }
   .to {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
+    padding-block: 0;
+  }
+  .to b {
+    flex: 1;
+    min-width: 0;
+    font-weight: 500;
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .lk {
+    padding: 0;
+    font-size: var(--t-sm);
+    font-weight: 400;
   }
   .mid {
     display: grid;
@@ -82,17 +105,21 @@
   small {
     font-size: var(--t-cap);
   }
-  .open {
-    margin-top: -4px;
-    line-height: 1.5;
+  .over {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    width: 100%;
+    min-width: min(300px, calc(100vw - 2 * var(--s5)));
   }
   .fits {
-    margin-top: 8px;
+    margin-top: 6px;
+    padding: 6px;
+    border-radius: var(--r-md);
+    background: var(--surface);
+    box-shadow: var(--shadow-lg), inset 0 0 0 1px var(--edge);
   }
   .fits .row {
     width: 100%;
-  }
-  .none {
-    margin-top: 8px;
   }
 </style>

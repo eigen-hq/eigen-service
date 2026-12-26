@@ -1,55 +1,82 @@
 <script lang="ts">
-  // Someone should hear something they did not ask about. A sentence is
-  // enough: the agent writes the mail, and shows it before it leaves.
-  import { Doing, go, t, tell } from "@cell/app";
+  // Someone should hear something they did not ask about. One sentence says whom and what (S-119): the agent
+  // writes the mail, and shows it before it leaves.
+  import { Doing, go, Said, t, tell } from "@cell/app";
   import Fault from "@cell/app/Fault.svelte";
+  import Say from "@cell/app/Say.svelte";
   import Sheet from "@cell/app/Sheet.svelte";
-  import { api } from "./api.ts";
+  import { api, them } from "./api.ts";
+  import Belongs from "./Belongs.svelte";
   import { unsent } from "./kept.ts";
+  import Then from "./Then.svelte";
   import Whom, { type Known } from "./Whom.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
+  type Form = { to?: Known; name: string; email: string };
+  const f = $state<Form>({ to: undefined, name: "", email: "" });
+  const said = new Said(f, (x) => api.readForm({ form: "message", ...x }));
   // As with a call: what one began stands there again.
-  type Half = { whom: string; to?: Known; name: string; say: string };
-  const was = unsent.get<Half>("begin");
-  let whom = $state(was?.whom ?? ""), name = $state(was?.name ?? ""), say = $state(was?.say ?? "");
-  let to = $state.raw(was?.to);
-  const some = $derived(!!(to || whom.trim() || say.trim()));
-  let done = false;
+  const was = unsent.get<Form & { words: string }>("begin");
+  if (was) {
+    const { words, ...h } = was;
+    Object.assign(f, h);
+    said.say(words);
+  }
+  const some = $derived(!!(said.words.trim() || f.to || f.name.trim() || f.email.trim()));
+  let done = false, asked = $state(false);
   $effect(() => {
-    const now: Half = { whom, to, name, say };
+    const now = { ...$state.snapshot(f), words: said.words };
     if (!done) some ? unsent.put("begin", now) : unsent.drop("begin");
   });
   const end = () => ((done = true), unsent.drop("begin"), onclose());
-  let field = $state<HTMLTextAreaElement>();
-  const address = $derived(/^\S+@\S+\.\S+$/.test(whom.trim()) ? whom.trim() : "");
-  const ready = $derived(!!say.trim() && (!!to || !!address));
+  const email = $derived(f.to?.email || f.email.trim()), who = $derived(them(f.to?.name || f.name) || email);
+  const missing = $derived(!asked ? "" : !said.words.trim() ? t("Was soll ich schreiben? Ein Satz genügt.", "What shall I write? One sentence is enough.") : !email ? t("Wohin? Eine Mailadresse fehlt noch.", "Where to? A mail address is still missing.") : "");
   const doing = new Doing();
-  const write = () =>
+  const write = (form: HTMLFormElement) =>
     doing.do(async () => {
-      const r = await api.writeFirst({ ...(to ? { customer: to.id } : { email: address, name: name.trim() }), say: say.trim() });
+      await said.done();
+      asked = true;
+      if (!said.words.trim()) return void form.querySelector("textarea")?.focus();
+      if (!email) return void form.querySelector<HTMLInputElement>("[type=email]")?.focus();
+      if (!form.reportValidity()) return;
+      // Who else has that address is the same person.
+      const to = f.to && (f.to.email ? f.to.id : (await api.changeAddress({ customer: f.to.id, email })).id);
+      const r = await api.writeFirst({ ...(to ? { customer: to } : { email, name: f.name.trim() }), say: said.words.trim() });
       end();
       tell(t("Ich schreibe die Nachricht. Raus geht sie erst mit deinem Ja.", "I am writing the message. It leaves only with your yes."));
       go(`/requests/${r.id}`);
     }, true);
 </script>
 
-<Sheet title={t("Wem soll ich schreiben?", "Whom shall I write to?")} {onclose}>
-  <form id="begin" class="form" onsubmit={(e) => (e.preventDefault(), ready && void write())}>
-    <Whom bind:to bind:whom mail label={t("Name oder Mailadresse", "Name or mail address")} picked={() => field?.focus()} away={(at) => (say.trim() && unsent.put(`note/${at}`, { text: say }), end())}
-      belongs={{ ask: t("Gehört es dazu?", "Does it belong to that?"), go: t("Dann dort schreiben", "Then write there") }}
-      none={t("Den Namen kenne ich noch nicht. Mit einer Mailadresse geht es trotzdem.", "I do not know that name yet. With a mail address it works all the same.")} />
-    {#if !to && address}<label class="field"><span>{t("Wie heißt der Mensch dort?", "What is their name?")}</span><input bind:value={name} autocomplete="off" placeholder={t("Für die Anrede, wenn du es weißt", "For the greeting, if you know it")} /></label>{/if}
-    <label class="field"><span>{t("Was soll darin stehen?", "What should it say?")}</span><textarea bind:this={field} bind:value={say} onkeydown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready && (e.preventDefault(), void write())} placeholder={t("Das Rad ist fertig, abholen geht heute bis 18 Uhr. Die Bremsen haben wir auch gemacht, zusammen 89 Euro.", "The bike is ready, to be picked up today until 6 pm. We did the brakes too, 89 euros in all.")}></textarea></label>
+<Sheet title={t("Wem soll ich was schreiben?", "Whom shall I write to, and what?")} {onclose}>
+  <form id="begin" class="form" novalidate onsubmit={(e) => (e.preventDefault(), void write(e.currentTarget))}>
+    <Say {said} label={t("Wem soll ich was schreiben?", "Whom shall I write to, and what?")} hint={t("Sag Uwe Kolb, sein Rad ist fertig, abholen geht heute bis 18 Uhr, 89 Euro.", "Tell Uwe Kolb his bike is ready, to be picked up today until 6 pm, 89 euros.")} />
+    <div class="fields">
+      <Whom bind:to={f.to} bind:whom={f.name} {said} label={t("Name", "Name")} address={(a) => (f.email = a)} />
+      <label class="field"><span>{t("Mailadresse", "Mail address")}</span>{#if f.to?.email}<input type="email" value={email} readonly />{:else}<input type="email" bind:value={f.email} autocomplete="off" aria-invalid={asked && !email} />{/if}</label>
+    </div>
+    <div class="more"><Belongs to={f.to} ask={t("Gehört es dazu?", "Does it belong to that?")} go={t("Dann dort schreiben", "Then write there")} away={(open) => (said.words.trim() && unsent.put(`note/${open}`, { text: said.words }), end())} /></div>
     {#if doing.fault}<Fault fault={doing.fault} small />{/if}
   </form>
-  {#snippet foot()}<button class="b p l" form="begin" disabled={!ready || doing.now}>{t("Schreib die Nachricht", "Write the message")}</button>{#if some}<button class="b l" onclick={end}>{t("Verwerfen", "Drop it")}</button>{:else}<button class="b l" onclick={onclose}>{t("Abbrechen", "Cancel")}</button>{/if}{/snippet}
+  {#snippet foot()}
+    <Then {missing}>
+      {email ? t(`Ich schreibe die Mail an ${who} und lege sie dir vor. Raus geht sie erst mit deinem Ja.`, `I write the mail to ${who} and lay it before you. It leaves only with your yes.`) : t("Ich schreibe die Mail und lege sie dir vor. Raus geht sie erst mit deinem Ja.", "I write the mail and lay it before you. It leaves only with your yes.")}
+    </Then>
+    <button class="b p l" form="begin" disabled={doing.now}>{t("Schreib die Nachricht", "Write the message")}</button>{#if some}<button class="b l" onclick={end}>{t("Verwerfen", "Drop it")}</button>{:else}<button class="b l" onclick={onclose}>{t("Abbrechen", "Cancel")}</button>{/if}
+  {/snippet}
 </Sheet>
 
 <style>
   .form {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
+    gap: 14px;
+  }
+  /* What may come while they type has its room, so the button below stays where it is. */
+  .more {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    min-height: 44px;
   }
 </style>

@@ -362,6 +362,8 @@ type NewRequest struct {
 	Due   op.Day  `json:"due,omitempty" jsonschema:"by which day someone calls back or does it. Left out: the day the text names for it"`
 	// Answered on the spot (S-105).
 	Settled bool `json:"settled,omitempty" jsonschema:"they have their answer already and nothing is left to do: it is only kept, nobody calls back and no answer is written"`
+	// The form shows what its sentence said (S-119): what a person emptied there stays empty.
+	Read bool `json:"read,omitempty" jsonschema:"owner, due and settled say all there is: nothing of it is read from text again. For a form that has shown them"`
 	// Who is known already is not written down a second time.
 	Customer Whom `json:"customer,omitempty" named:"-" jsonschema:"instead of name and address: their number, name or mail address; somebody only the CRM or the ERP knows comes along with their address"`
 }
@@ -395,8 +397,11 @@ func (s *Service) createRequest(ctx context.Context, in NewRequest) (Request, er
 		if err != nil {
 			return Request{}, err
 		}
-		if c.settled = in.Settled || c.owner+c.due+why == "" && in.Urgent == 0 && s.settledNote(in.Text); c.settled {
+		if c.settled = in.Settled || !in.Read && c.owner+c.due+why == "" && in.Urgent == 0 && s.settledNote(in.Text); c.settled {
 			owner, on, why, c.due = "", "", "", ""
+		}
+		if in.Read {
+			owner, on = "", ""
 		}
 		c.owner, c.due = orElse(c.owner, owner), orElse(c.due, on)
 		if c.dueWhy = why; why == "" && c.due != "" {

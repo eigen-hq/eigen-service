@@ -8,15 +8,20 @@ const note = async (page: Page) => (await page.goto("/requests"), await page.get
 
 test("T36 a call is noted with who calls back, then made: nobody there, and later what was agreed", async ({ page }) => {
   const sheet = await note(page);
-  // From the name on with Tab: nobody is picked, and the next field is what it is about.
+  // From the name on with Tab: nobody is picked.
   await sheet.getByRole("combobox", { name: "Name" }).fill("Rolf");
   await expect(sheet.getByRole("option", { name: /Rolf Pabst/ })).toBeVisible();
   await page.keyboard.press("Tab");
-  await expect(words(sheet)).toBeFocused();
-  await sheet.getByRole("combobox", { name: "Name" }).fill("Herr Wolters");
-  await words(sheet).fill("Was kostet eine Durchsicht für sein Rennrad? Tom soll nachmittags zurückrufen.");
-  await sheet.getByRole("textbox", { name: "Telefon" }).fill("0171 5557788");
-  await sheet.getByRole("button", { name: "Notieren", exact: true }).click();
+  await expect(sheet.getByRole("textbox", { name: "Telefon" })).toBeFocused();
+  await sheet.getByRole("combobox", { name: "Name" }).fill("");
+  // One sentence is the whole form, and it says what the button does.
+  await words(sheet).fill("Herr Wolters, 0171 5557788. Was kostet eine Durchsicht für sein Rennrad? Tom soll nachmittags zurückrufen.");
+  await expect(sheet.getByRole("combobox", { name: "Name" })).toHaveValue("Herr Wolters");
+  await expect(sheet.getByRole("textbox", { name: "Telefon" })).toHaveValue("0171 5557788");
+  await expect(sheet).toContainText("Danach ruft Tom Herrn Wolters heute zurück.");
+  await words(sheet).press("Enter");
+  await expect(sheet.getByRole("button", { name: "Notieren", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(said(page)).toContainText("Notiert. Tom ruft heute zurück.");
   await expect(page.getByText("Anruf, notiert von Jana Lindner")).toBeVisible();
   const card = page.getByRole("article");

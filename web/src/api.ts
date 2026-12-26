@@ -24,6 +24,9 @@ export const live = ["request", "message", "proposal", "topic", "customer", "box
 /** What we call them in a sentence: Lena, but Herr Wolters. */
 export const first = (name: string) => (/^(herrn?|frau|familie|firma|mrs?|ms|dr|prof)\b/i.test(name.trim()) ? name.trim() : word(name));
 
+/** The same where something is done to them: "ruf Herrn Wolters an". */
+export const them = (name: string) => first(name).replace(/^Herr\b/, "Herrn");
+
 /** A language as people call it, and where a text comes from: "Englisch", "Aus dem Englischen". */
 export const tongue = (code: string) => new Intl.DisplayNames([lang], { type: "language" }).of(code) ?? code;
 export const fromTongue = (code: string) => (tongue(code).endsWith("isch") ? t(`Aus dem ${tongue(code)}en`, "") : t(`Aus ${tongue(code)}`, "")) || `From ${tongue(code)}`;

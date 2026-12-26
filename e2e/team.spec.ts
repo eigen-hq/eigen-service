@@ -249,13 +249,23 @@ test("T14 a customer who did not ask hears something: one sentence is enough", a
   await page.getByRole("button", { name: "Nachricht schreiben" }).click();
   const sheet = page.getByRole("dialog");
   // Someone we know, with something still open: it says so.
-  await sheet.getByRole("combobox", { name: "Name oder Mailadresse" }).fill("Hartmann");
-  await sheet.getByRole("option", { name: /Paul Hartmann/ }).click();
+  const say = sheet.getByRole("textbox", { name: "Wem soll ich was schreiben?" }), name = sheet.getByRole("combobox", { name: "Name" });
+  await say.fill("Sag Paul Hartmann, sein Rad ist fertig.");
   await expect(sheet.getByText(/Mit Paul ist noch etwas offen/)).toBeVisible();
+  await expect(sheet.getByRole("textbox", { name: "Mailadresse" })).toHaveValue(/paul\.hartmann@/);
   await sheet.getByRole("button", { name: "Jemand anderes" }).click();
-  await sheet.getByRole("combobox", { name: "Name oder Mailadresse" }).fill("mara.klein@mail.example");
-  await sheet.getByRole("textbox", { name: "Wie heißt der Mensch dort?" }).fill("Mara Klein");
-  await sheet.getByRole("textbox", { name: "Was soll darin stehen?" }).fill("Dein Rad ist fertig, abholen geht heute bis 18 Uhr.");
+  await name.fill("Hart");
+  await sheet.getByRole("option", { name: /Paul Hartmann/ }).click();
+  await sheet.getByRole("button", { name: "Jemand anderes" }).click();
+  // By hand it goes, too: what is missing is said, and an address typed into the name finds its field.
+  await name.fill("");
+  await say.fill("Dein Rad ist fertig, abholen geht heute bis 18 Uhr.");
+  await sheet.getByRole("button", { name: "Schreib die Nachricht" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("Eine Mailadresse fehlt noch.");
+  await name.fill("mara.klein@mail.example");
+  await page.keyboard.press("Tab");
+  await expect(sheet.getByRole("textbox", { name: "Mailadresse" })).toHaveValue("mara.klein@mail.example");
+  await name.fill("Mara Klein");
   await sheet.getByRole("button", { name: "Schreib die Nachricht" }).click();
   await expect(page).toHaveURL(/requests\/\d+/);
   const card = page.getByRole("article", { name: /Nachricht an Mara Klein/ });

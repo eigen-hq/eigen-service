@@ -1,12 +1,13 @@
 <script lang="ts">
   // What customers ask and what of it the agent may do alone. First what
   // wants a yes; the length is how many asked, the light in it what it did itself.
-  import { data, Doing, go, num, t } from "@cell/app";
+  import { data, num, t } from "@cell/app";
   import Empty from "@cell/app/Empty.svelte";
   import Fault from "@cell/app/Fault.svelte";
   import Sheet from "@cell/app/Sheet.svelte";
   import Icon from "@cell/ui/Icon.svelte";
   import { api, live, type Topic } from "../api.ts";
+  import Learn from "../Learn.svelte";
   import Notices from "../Notices.svelte";
   import Papers from "../Papers.svelte";
   import Reading from "../Reading.svelte";
@@ -34,15 +35,7 @@
     return me + us ? Math.round((100 * me) / (me + us)) : 0;
   });
   const share = (x: Topic) => (x.byAgent + x.byUs ? (100 * x.byAgent) / (x.byAgent + x.byUs) : 0);
-  let giving = $state(false), adding = $state(false), title = $state(""), tell = $state("");
-  const doing = new Doing();
-  const add = () =>
-    doing.do(async () => {
-      const x = await api.changeTopic({ title: title.trim(), tell: tell.trim(), released: !!tell.trim() || undefined });
-      adding = false;
-      title = tell = "";
-      go(`/topics/${x.id}`);
-    }, true);
+  let giving = $state(false), adding = $state(false);
 </script>
 
 {#snippet teach()}<button class="b l" onclick={() => (giving = true)}><Icon name="clip" size={14} />{t("Aus einer Datei", "From a file")}</button><button class="b l" onclick={() => (adding = true)}><Icon name="plus" size={14} />{t("Neues Thema", "New topic")}</button>{/snippet}
@@ -97,17 +90,7 @@
 {#if giving}
   <Sheet title={t("Woraus soll ich lernen?", "What shall I learn from?")} onclose={() => (giving = false)}><Papers list done={() => (giving = false)} /></Sheet>
 {/if}
-{#if adding}
-  <Sheet title={t("Was soll ich wissen?", "What should I know?")} onclose={() => (adding = false)}>
-    <form id="topic" class="form" onsubmit={(e) => (e.preventDefault(), void add())}>
-      <label class="field"><span>{t("Wonach fragen Kunden?", "What do customers ask about?")}</span><!-- svelte-ignore a11y_autofocus --><input autofocus bind:value={title} placeholder={t("Gutscheine", "Vouchers")} /></label>
-      <label class="field"><span>{t("Was darf ich ihnen sagen?", "What may I tell them?")}</span><textarea bind:value={tell} placeholder={t("Gutscheine gibt es im Laden und per Mail, ab 10 Euro. Sie gelten drei Jahre.", "Vouchers are sold in the shop and by mail, from 10 euros. They are valid for three years.")}></textarea></label>
-      <p class="small t2">{t("Schreib einfach auf, was stimmt. Den Ton treffe ich selbst.", "Just write down what is true. I find the tone myself.")}</p>
-      {#if doing.fault}<Fault fault={doing.fault} small />{/if}
-    </form>
-    {#snippet foot()}<button class="b p l" form="topic" disabled={!title.trim() || doing.now}>{t("Merken", "Keep it")}</button><button class="b l" onclick={() => (adding = false)}>{t("Abbrechen", "Cancel")}</button>{/snippet}
-  </Sheet>
-{/if}
+{#if adding}<Learn topics={all} onclose={() => (adding = false)} />{/if}
 
 <style>
   .side {
@@ -235,10 +218,6 @@
   }
   .us {
     background: color-mix(in oklch, var(--ink) 22%, transparent);
-  }
-  .form {
-    display: grid;
-    gap: 16px;
   }
   @media (prefers-reduced-motion: no-preference) {
     :global(:root[data-lv]) .bar {

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./hands.ts";
+import { expect, test, type Locator, type Page } from "./hands.ts";
 
 const said = (page: Page) => page.locator(".toasts");
 
@@ -219,16 +219,17 @@ test("T58 what I say yes to is on the screen when I get to it, on a small laptop
   }
 });
 
-test("T59 nothing moves while I type, and what is known of a customer is changed where it stands", async ({ page }) => {
-  /** Where every field and button stands, by what it is called. */
-  const places = () => page.locator("body").evaluate((b) => [...b.querySelectorAll<HTMLElement>("main :is(input, textarea, select), [role=dialog] :is(input, textarea, select, footer button)")].filter((e) => e.offsetParent).map((e) => `${e.getAttribute("aria-label") || (e as HTMLInputElement).labels?.[0]?.textContent?.trim().slice(0, 30)} ${Math.round(e.getBoundingClientRect().top + scrollY)}`));
+test("T59 one sentence fills a form, nothing moves while I type, and what is known of a customer is changed where it stands", async ({ page }) => {
+  /** Where the name of every field and every button of a form stands. Only of this one: others change the settings meanwhile. */
+  const places = (field: Locator) => field.evaluate((f) => [...f.closest("[role=dialog], section, main")!.querySelectorAll<HTMLElement>(".field > :first-child, .foot button")].map((e) => `${e.textContent!.trim().replace(/(Schon bekannt\?|\s*angenommen.*|Verwerfen|Abbrechen)$/, "")} ${Math.round(e.getBoundingClientRect().top + scrollY)}`));
   const typed = async (name: string | RegExp, text: string) => {
     const field = page.getByRole("textbox", { name }).first();
     await field.fill("Kurz.");
-    const was = await places();
+    const was = await places(field);
+    expect(was.length).toBeGreaterThan(0);
     await field.fill(text);
     await page.waitForTimeout(1500);
-    expect(await places()).toEqual(was);
+    expect(await places(field)).toEqual(was);
   };
   await page.goto("/settings");
   await expect(page.getByRole("textbox", { name: "Was macht ihr?" })).toHaveValue(/Radwerk/);
@@ -242,6 +243,29 @@ test("T59 nothing moves while I type, and what is known of a customer is changed
   const a = await post("changeTopic", { title: "Klingel", tell: "Eine Klingel kostet 12 €.", released: true });
   await page.goto(`/topics/${a.id}`);
   await typed("Das sage ich Kunden", "Das ist vieleicht so.");
+  // A sentence fills the form, and every field and button stays where it was.
+  await page.goto("/");
+  await page.getByRole("button", { name: "Anruf notieren" }).click();
+  await typed(/worum geht es/i, "Sabine Krüger, ihre Bremse quietscht. Tom soll morgen zurückrufen, es eilt.");
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("group", { name: /^Name/ })).toContainText("Sabine Krüger");
+  await expect(sheet.getByRole("combobox", { name: "Wer kümmert sich?" })).toHaveValue(/tom/);
+  await expect(sheet.getByRole("checkbox", { name: "Eilt" })).toBeChecked();
+  await expect(sheet).toContainText("Danach ruft Tom Sabine morgen zurück.");
+  await sheet.getByRole("combobox", { name: "Wer kümmert sich?" }).selectOption({ label: "Ich" });
+  await sheet.getByRole("textbox", { name: /worum geht es/i }).fill("Sabine Krüger, ihre Bremse quietscht sehr. Tom soll heute zurückrufen.");
+  await expect(sheet).toContainText("Danach rufst du Sabine heute zurück."); // what one set by hand stays
+  await sheet.getByRole("button", { name: "Verwerfen" }).click();
+  await page.getByRole("button", { name: "Urlaub oder Verzögerung" }).click();
+  await typed("So lesen es Kunden", "Vom 24. Januar bis 2. Februar haben wir zu.");
+  await expect(sheet).toContainText("Es gilt vom 24. Januar bis 2. Februar.");
+  await page.keyboard.press("Escape");
+  await page.goto("/topics");
+  await page.getByRole("button", { name: "Neues Thema" }).first().click();
+  await typed("Was darf ich Kunden sagen?", "Eine Klingel mit Gravur kostet 20 €.");
+  await expect(sheet).toContainText("„Klingel“ gibt es schon.");
+  await sheet.getByRole("button", { name: "Merken" }).click();
+  await expect(page.getByRole("textbox", { name: "Das sage ich Kunden" })).toHaveValue("Eine Klingel kostet 12 €.\nEine Klingel mit Gravur kostet 20 €.");
   const { id } = await post("createRequest", { text: "Habt ihr Klingeln?", name: "Karla Brnd", email: "karla@mail.example" });
   await page.goto(`/requests/${id}`);
   await page.getByRole("button", { name: "Name ändern" }).click();

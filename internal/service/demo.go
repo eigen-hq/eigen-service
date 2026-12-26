@@ -785,6 +785,8 @@ func demoThink(q thought) (string, any, string) {
 		return "answer", out, ""
 	case "turn":
 		return "answer", turned{}, ""
+	case "form":
+		return "answer", map[string]any{"fields": []string{}}, "" // the rules read the example's sentences
 	case "gather":
 		return "answer", demoFound(q.text), ""
 	case "translate":
