@@ -2,6 +2,7 @@ package gate
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -146,6 +147,22 @@ func TestRights(t *testing.T) {
 		if e, a := Rights(text); e != want[0] || a != want[1] {
 			t.Errorf("%q: %v %v", text, e, a)
 		}
+	}
+}
+
+// The page asks every few seconds about all that was written: only the first time costs something.
+func TestSignsAreReadOnce(t *testing.T) {
+	text := strings.Repeat("Und was noch? ", 4000) + "Ich verklage euch."
+	first := Signs(text)
+	first[0] = Press // what one does with it is theirs
+	at := time.Now()
+	for range 100 {
+		if got := Signs(text); !slices.Equal(got, []Kind{Law}) {
+			t.Fatalf("%v", got)
+		}
+	}
+	if d := time.Since(at); d > 5*time.Second {
+		t.Errorf("the same text a hundred times took %s", d)
 	}
 }
 

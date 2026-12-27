@@ -3,9 +3,11 @@
 package gate
 
 import (
+	"crypto/sha256"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -156,7 +158,41 @@ var asksPerson = rx(`^\W*(mensch|human|person|bitte (einen )?mensch(en)?|a (huma
 
 // Signs finds the kinds a text's words give away.
 func Signs(text string) []Kind {
-	text = plain(text)
+	k := sha256.Sum256([]byte(text))
+	was, ok := known.find(k)
+	if !ok {
+		was = signsIn(plain(text))
+		known.keep(k, was)
+	}
+	return slices.Clone(was)
+}
+
+// known keeps what was found in a text. Reading a long one takes a tenth of a second, and the page of whoever waits
+// for an answer asks every few seconds about all they wrote.
+var known = seen{of: map[[sha256.Size]byte][]Kind{}}
+
+type seen struct {
+	sync.Mutex
+	of map[[sha256.Size]byte][]Kind
+}
+
+func (s *seen) find(k [sha256.Size]byte) ([]Kind, bool) {
+	s.Lock()
+	defer s.Unlock()
+	was, ok := s.of[k]
+	return was, ok
+}
+
+func (s *seen) keep(k [sha256.Size]byte, l []Kind) {
+	s.Lock()
+	defer s.Unlock()
+	if len(s.of) >= 4096 { // some 300 KB; what is still asked for is soon here again
+		clear(s.of)
+	}
+	s.of[k] = l
+}
+
+func signsIn(text string) []Kind {
 	var out []Kind
 	for _, s := range signs {
 		if !slices.Contains(out, s.k) && s.re.MatchString(text) {

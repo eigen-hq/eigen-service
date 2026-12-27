@@ -281,11 +281,11 @@ func (s *Service) asked(ctx context.Context, r Request) (Asked, error) {
 			out.Turns, out.Missed = append(out.Turns, Spoken{By: first1(m.ByName), AI: m.Author == "agent", Mailed: true, At: m.At}), ""
 		}
 	}
-	said := ""        // what they wrote here
+	var said []string // what they wrote here
 	var tell *Message // the answer somebody has ready to tell them on the phone
 	for _, m := range ms {
 		if m.Dir == "in" {
-			said, tell = said+m.Text+"\n", nil
+			said, tell = append(said, m.Text), nil
 			here = here && !(private && r.Email != "" && m.ID >= from)
 			// From the first mail on, what we answer speaks of what stood in it: that is for its sender, not for who has this link.
 			if m.Via != string(ByPage) {
@@ -369,13 +369,16 @@ var harm = regexp.MustCompile(`(?i)suicid|suizid|selbstmord|umbringen|leben nehm
 
 // tone is how the page has to sound: nobody smiles at someone who fell off their bike. By the words alone, so it is
 // right from the first moment; what the agent read adds to it.
-func tone(said string, kinds []gate.Kind) string {
-	kinds = append(gate.Signs(said), kinds...)
+func tone(said []string, kinds []gate.Kind) string {
+	kinds = slices.Clone(kinds)
+	for _, m := range said { // one by one: what they wrote before has been read
+		kinds = append(kinds, gate.Signs(m)...)
+	}
 	has := func(l ...gate.Kind) bool {
 		return slices.ContainsFunc(l, func(k gate.Kind) bool { return slices.Contains(kinds, k) })
 	}
 	switch {
-	case has(gate.Danger) && !harm.MatchString(said):
+	case has(gate.Danger) && !slices.ContainsFunc(said, harm.MatchString):
 		return "unsafe"
 	case has(gate.Danger, gate.Angry, gate.Staff):
 		return "sorry"
