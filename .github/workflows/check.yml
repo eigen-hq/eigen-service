@@ -20,6 +20,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: "**/go.sum"
+      - run: sh kit/unchanged.sh
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: test -z "$(gofmt -l main.go internal)" && go vet ./... && go test ./...
