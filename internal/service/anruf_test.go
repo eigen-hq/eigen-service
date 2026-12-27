@@ -76,6 +76,25 @@ func TestNobodyWaitsForTheModel(t *testing.T) {
 	}
 }
 
+// Whoever says "am Dienstag" on a Tuesday means the next one: read as today, what was agreed on never came back.
+func TestAWeekdaySaidOnThatDay(t *testing.T) {
+	tuesday := time.Date(2026, 12, 29, 21, 0, 0, 0, time.UTC)
+	for text, want := range map[string]string{
+		"Alles gut, er bringt es am Dienstag vorbei.":         "2027-01-05",
+		"Er bringt es am Dienstagabend vorbei.":               "2027-01-05",
+		"Er bringt es Donnerstag morgen vorbei.":              "2026-12-31",
+		"We will call you on Tuesday.":                        "2027-01-05",
+		"Er bringt es am Mittwoch vorbei.":                    "2026-12-30",
+		"Er kommt am Dienstag oder am Donnerstag.":            "2026-12-31",
+		"Er bringt es am Dienstag, den 29. Dezember, vorbei.": "",
+		"Er bringt es heute vorbei.":                          "",
+	} {
+		if got := coming(text, tuesday); got != want {
+			t.Errorf("%q on a Tuesday: %q, want %q", text, got, want)
+		}
+	}
+}
+
 func TestACallIsACall(t *testing.T) {
 	l, goes := silent(t)
 	// Monday morning, so "tomorrow" and Tuesday are the same day and people are here.

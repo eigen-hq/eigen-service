@@ -35,7 +35,7 @@ test("T36 a call is noted with who calls back, then made: nobody there, and late
   await card.getByRole("button", { name: "Gesprochen" }).click();
   await types(page, "Alles gut, er bringt es am Dienstag vorbei.");
   await page.keyboard.press("Enter");
-  await expect(said(page)).toContainText(/Kommt (am Dienstag|morgen) wieder\./); // on a Monday it is tomorrow
+  await expect(said(page)).toContainText(/Notiert\. Kommt (am .+|morgen) wieder\./); // on a Monday it is tomorrow, on a Tuesday a date
   await expect(page.getByText("Jana Lindner hat angerufen", { exact: true })).toBeVisible();
   await expect(card).toHaveCount(0);
 });
@@ -119,8 +119,8 @@ test("T40 one's own words: the slips go, the agent changes the rest, and the tex
   await expect(card).toContainText("das geht vielleicht.");
   await card.getByRole("button", { name: "Wie vorher" }).click();
   await expect(card).toContainText("das geht vieleicht.");
-  await card.getByRole("button", { name: /^(Am Dienstag|Morgen) erinnern$/ }).click();
-  await expect(card).toContainText(/Ich erinnere dich (am Dienstag|morgen)\./);
+  await card.getByRole("button", { name: /^(Am .+|Morgen) erinnern$/ }).click();
+  await expect(card).toContainText(/Ich erinnere dich (am .+|morgen)\./);
   await card.getByRole("button", { name: "Sag, was anders soll" }).click();
   await types(page, "Etwas netter, bitte.");
   await page.keyboard.press("Enter");
