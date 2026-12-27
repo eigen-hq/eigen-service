@@ -223,7 +223,7 @@ func (d *demoWorld) holidays() error {
 	}
 	for i := range 60 {
 		x := today.AddDate(0, 0, i)
-		if f, ok := feasted(x); ok && !f.eve {
+		if f, ok := feasted(x); ok && (how == "usual" || !f.eve) {
 			if _, err := d.s.DB.Insert(d.jana, "holiday", store.Set{"day": f.key(x), "by_name": "Jana Lindner", "at": ago(0)}); err != nil {
 				return err
 			}

@@ -705,6 +705,11 @@ they called from stays with the request, also when two contacts or two requests 
 theirs, too. A yes that it is them never sends answers to an address unasked: the form says which one holds from then on, and everyone else puts it
 in first (`changeAddress`). `recognizeCustomer` says the rule to everyone who asks.
 
+**S-126 A weekday said on that very day is the next one.** Whoever notes on a Tuesday "he brings it round on Tuesday" means the coming one: for today people
+say "today". It was read as today, so the request counted as settled and never came back, and an answer that promised it had no reminder. The same
+holds for "Tuesday evening" in one German word on any day. It applies to what is still to come (a note after a call, who calls back when, a promise in an
+answer); in a notice for customers "on Tuesday" may be today.
+
 ## What people see
 
 | Page | Answers | Picture |

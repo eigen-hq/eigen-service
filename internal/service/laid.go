@@ -175,7 +175,7 @@ func (s *Service) unkept(ctx context.Context, a Answer) string {
 		if !ours.MatchString(x) || shut.MatchString(x) || open.MatchString(x) {
 			continue
 		}
-		for _, d := range proof.Named(x, now().In(s.Config.Zone)) {
+		for _, d := range ahead(x, now().In(s.Config.Zone)) {
 			if day(d) <= s.today0() {
 				continue
 			}

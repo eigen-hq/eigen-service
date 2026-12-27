@@ -359,8 +359,6 @@ func (s *Service) comes(ctx context.Context) (bool, error) {
 func (s *Service) askHolidays(ctx context.Context) error {
 	today := now().In(s.Config.Zone)
 	l := nextFeasts(today)
-	first := feastsOf(l[0])[0]
-	soon := day(first) <= day(today.AddDate(0, 0, askAhead)) || s.Demo && os.Getenv("HOLIDAYS") == "ask"
 	said, err := s.saidHolidays(ctx)
 	if err != nil {
 		return err
@@ -369,12 +367,18 @@ func (s *Service) askHolidays(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	f, _ := feasted(l[0])
-	open := slices.DeleteFunc(slices.Clone(l), func(d time.Time) bool {
+	open := func(d time.Time) bool {
 		f, _ := feasted(d)
-		return f.eve || d.Weekday() == time.Sunday || said[f.key(d)] || said[day(d)] || slices.ContainsFunc(ns, func(n Notice) bool { return s.speaks(n, d) })
-	})
-	if len(open) == 0 { // somebody has said it, in whatever way
+		return !f.eve && d.Weekday() != time.Sunday && !said[f.key(d)] && !said[day(d)] && !slices.ContainsFunc(ns, func(n Notice) bool { return s.speaks(n, d) })
+	}
+	soon := day(feastsOf(l[0])[0]) <= day(today.AddDate(0, 0, askAhead))
+	if s.Demo && os.Getenv("HOLIDAYS") == "ask" { // whatever day it is, of the next ones there is something to ask about
+		for soon = true; !slices.ContainsFunc(l, open); {
+			l = nextFeasts(l[len(l)-1].AddDate(0, 0, 1))
+		}
+	}
+	f, _ := feasted(l[0])
+	if !slices.ContainsFunc(l, open) { // somebody has said it, in whatever way
 		return s.Desk.Drop(ctx, l.ref(), "")
 	}
 	asked, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM proposal WHERE ref=?`, l.ref())

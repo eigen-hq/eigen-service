@@ -245,10 +245,8 @@ func (s *Service) callBack(ctx context.Context, text, customer string) (owner, o
 		if x := theDayOf.ReplaceAllString(part, ""); germanPart.MatchString(x) {
 			part = strings.TrimSuffix(strings.ToLower(x), "s") + "s"
 		}
-		for _, d := range proof.Named(line, local) {
-			if x := day(d); on == "" && x >= day(local) {
-				on = x
-			}
+		if l := ahead(line, local); len(l) > 0 {
+			on = day(l[0])
 		}
 		if on == "" && part != "" {
 			on = day(local)
@@ -289,9 +287,31 @@ func (s *Service) named(ctx context.Context, line, customer string) (sub string,
 	return found[0], nil
 }
 
+// partOf is a part of a day in one word with it: "Dienstagabend", and "Dienstag morgen", which is not tomorrow.
+var partOf = regexp.MustCompile(`(?i)(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag) ?(morgen|früh|vormittag|mittag|nachmittag|abend|nacht)([^\pL]|$)`)
+
+// ahead are the days from today on that a text about what is still to come names, the earliest first. Who says "am
+// Dienstag" on a Tuesday means the next one: today is "heute".
+func ahead(text string, local time.Time) []time.Time {
+	var out []time.Time
+	for _, x := range proof.Spans(partOf.ReplaceAllString(text, "$1$3"), local) {
+		if x.Weekday && x.From.Equal(x.To) && day(x.From) == day(local) {
+			x.From = x.From.AddDate(0, 0, 7)
+			x.To = x.From
+		}
+		for _, d := range []time.Time{x.From, x.To} {
+			if day(d) >= day(local) {
+				out = append(out, d)
+			}
+		}
+	}
+	slices.SortFunc(out, time.Time.Compare)
+	return out
+}
+
 // coming is the first day after today a text names; empty: none.
 func coming(text string, local time.Time) string {
-	for _, d := range proof.Named(text, local) {
+	for _, d := range ahead(text, local) {
 		if x := day(d); x > day(local) && d.Before(local.AddDate(0, 3, 0)) {
 			return x
 		}
