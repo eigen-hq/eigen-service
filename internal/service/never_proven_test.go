@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"sync"
@@ -275,6 +276,30 @@ func TestWhatWasTakenBackDidNotLeave(t *testing.T) {
 	l.idle()
 	if n == 200 && len(l.post.all()) > 0 {
 		t.Errorf("\"taken back\" (%d %s), and she has it: %s", n, first(string(b), 120), l.post.all()[0].Text)
+	}
+}
+
+// The app ends while the mail server is at it, as with every update: the answer is noted as sent, or it goes out twice.
+func TestWhatLeavesWhileWeEndLeavesOnce(t *testing.T) {
+	l := newLab(t)
+	l.brain = obeys(func() int64 { return 0 }, func(attack.Question) string { return "Hallo" })
+	l.mail("From: Lena <lena@kunde.example>\nTo: contact@firm.test\nSubject: Preise\nMessage-ID: <1@kunde.example>\n\nHabt ihr eine Preisliste?\n")
+	l.post.at, l.post.hold = make(chan struct{}, 4), make(chan struct{})
+	l.ben.Must("sendAnswer", map[string]any{"request": l.one(`SELECT max(id) FROM request`), "text": "Hallo Lena, die Liste liegt bei."}, nil)
+	id := l.one(`SELECT max(id) FROM message WHERE dir='out'`)
+	ctx, end := context.WithCancel(l.rule())
+	done := make(chan error, 1)
+	go func() { done <- l.s.deliver(ctx, sendJob{id}) }()
+	select {
+	case <-l.post.at:
+	case <-time.After(10 * time.Second):
+		t.Fatal("nothing left")
+	}
+	end()
+	close(l.post.hold)
+	l.ok(<-done)
+	if n := l.one(`SELECT count(*) FROM message WHERE id=? AND state='sent'`, id); n != 1 || len(l.post.all()) != 1 {
+		t.Errorf("she has it %d times, and it is noted as sent %d times", len(l.post.all()), n)
 	}
 }
 

@@ -240,11 +240,14 @@ func (s *Service) unsay(ctx context.Context, r Request, m Message, left error) (
 		if _, err := s.Jobs.Drop(ctx, "send", itoa(m.ID)); err != nil {
 			return err
 		}
-		heard, _ := store.One[string](ctx, s.DB, `SELECT max(at) FROM message WHERE request=? AND dir='between'`, r.ID)
+		heard, err := store.One[string](ctx, s.DB, `SELECT coalesce(max(at),'') FROM message WHERE request=? AND dir='between'`, r.ID)
+		if err != nil {
+			return err
+		}
 		if err := s.DB.Update(ctx, "request", r.ID, store.Set{"heard_at": heard}); err != nil {
 			return err
 		}
-		_, _, err := s.DB.Exec(ctx, `UPDATE proposal SET input=json_set(input,'$.meanwhile',?,'$.meanwhileOurs',?) WHERE ref=? AND op IN ('tellAgent','askOutside') AND state IN ('open','later','timed','failed')`, m.Text, m.Ours, ref(r.ID))
+		_, _, err = s.DB.Exec(ctx, `UPDATE proposal SET input=json_set(input,'$.meanwhile',?,'$.meanwhileOurs',?) WHERE ref=? AND op IN ('tellAgent','askOutside') AND state IN ('open','later','timed','failed')`, m.Text, m.Ours, ref(r.ID))
 		return err
 	})
 	if err != nil {

@@ -205,7 +205,10 @@ func (s *Service) sources(ctx context.Context, r Request, ms []Message, topics [
 	}
 	house := h.Website + "\n" + h.About + "\n" + s.Company(ctx)
 	if r.Box != 0 {
-		a, _ := store.One[string](ctx, s.DB, `SELECT address FROM box WHERE id=?`, r.Box)
+		a, err := store.Maybe[string](ctx, s.DB, `SELECT address FROM box WHERE id=?`, r.Box)
+		if err != nil {
+			return nil, err
+		}
 		house += "\n" + a
 	}
 	if r.ID != 0 { // its number, as our mails name it
@@ -1143,12 +1146,17 @@ func (s *Service) takeBack(ctx context.Context, r Request, m Message) (store.Set
 			return nil, err
 		}
 	}
-	since, _ := store.One[string](ctx, s.DB, `SELECT at FROM message WHERE request=? AND dir='in' AND id>coalesce((SELECT max(id) FROM message WHERE request=? AND dir='out'),0) ORDER BY id LIMIT 1`, r.ID, r.ID)
+	since, err := store.Maybe[string](ctx, s.DB, `SELECT at FROM message WHERE request=? AND dir='in' AND id>coalesce((SELECT max(id) FROM message WHERE request=? AND dir='out'),0) ORDER BY id LIMIT 1`, r.ID, r.ID)
+	if err != nil {
+		return nil, err
+	}
 	set := store.Set{"waits_since": since}
 	if !lawful(r) && r.Asks == "" { // the law's day stays
 		set["due_at"], set["due_why"] = "", ""
 	}
-	if n, _ := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request=? AND dir='out'`, r.ID); n == 0 {
+	if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request=? AND dir='out'`, r.ID); err != nil {
+		return nil, err
+	} else if n == 0 {
 		set["answered_at"] = ""
 	}
 	return set, nil
@@ -1206,7 +1214,9 @@ func (s *Service) deliver(ctx context.Context, in sendJob) error {
 	if err != nil {
 		return s.stuck(ctx, r, m, b.Address, err)
 	}
-	// From here on it cannot be taken back: the mail server has it before we hear of it.
+	// From here on it cannot be taken back: the mail server has it before we hear of it. It is sent and noted,
+	// also while the program ends.
+	ctx = context.WithoutCancel(ctx)
 	if _, n, err := s.DB.Exec(ctx, `UPDATE message SET send_at='' WHERE id=? AND state='leaving'`, m.ID); err != nil || n == 0 {
 		return err
 	}
