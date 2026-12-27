@@ -367,7 +367,7 @@ look says what was passed over or promised; the closed days and the open tasks a
 **S-68 Joining settles nothing.** What was still to be done, asked or agreed for two requests stays when they become one, and
 when they are parted again. A task ends when somebody says it is done, not when a new mail comes.
 
-**S-69 One answer reaches only those it settles.** Many requests in one topic are not one cause: "delivery is late" and "do you
+**S-69 One answer reaches only those it settles.** *Refined by S-129.* Many requests in one topic are not one cause: "delivery is late" and "do you
 deliver to Austria" are both about shipping. The cause names whom it is about, only they stand on the card for all, and
 the others are answered one by one. With fewer than two waiting there is no such card.
 
@@ -713,12 +713,20 @@ answer); in a notice for customers "on Tuesday" may be today.
 **S-127 "Next week" is a day, too.** "He brings it round next week", "in three days", "mid-January", "in two weeks": what was noted like that had no day, so
 after seven days without a word the request was closed, and he had not come yet. Now it comes back on the first of the days somebody named, as it does
 with "on Tuesday or Thursday". A promise in an answer and who calls back when read the same words. How it always goes ("as a rule we deliver in three
-days") is no promise.
+days") is no promise. What names no day at all is read as the first on which it may be: "in the next few days" and "in a few days" are three days, "in 2
+or 3 days" are two, working days pass over a weekend, and "at the weekend" is Saturday.
 
 **S-128 What a person decided stays, whatever a model does later.** Nobody waits for a model: while it thinks, someone answers the request by hand or
 closes it. When the model then failed, the request came back to the desk as if nobody had answered; when it took it for no request at all, it was set
 aside, and what is set aside goes for good after 30 days. Now it looks once more at the end, in the same breath as it writes: only a request that is
 still open is handed over, set aside, closed or joined with another.
+The same holds for a topic. Whoever answers by hand often writes down right after it what customers may know, and just then the agent learns from that
+answer: its sentence replaced theirs, and nobody had confirmed it any more. Now it reads what they wrote first, and thinks again.
+
+**S-129 A message to many goes to whom its card shows, all at once.** Whoever took one back, answered one of the seven themselves and then wrote to the
+others sent that one a second mail: the card showed six, the yes went to seven. Now one rule says whom it is for, on the card and at the yes. It leaves in
+one go, so nobody sees half of it on the page, and what breaks off has reached nobody. Who cannot get it is named with the reason; where nobody can, the card
+stays and says why.
 
 ## What people see
 

@@ -147,33 +147,28 @@ func (s *Service) today(ctx context.Context) (Today, error) {
 	along := map[int64]bool{}
 	same := map[int64][]Request{}
 	for _, c := range cards {
-		if c.Kind == "others" { // whom the same mistake was told, as far as they have not written since
-			var in ManyIn
-			_ = json.Unmarshal(c.Input, &in)
-			if same[c.ID], err = s.list(ctx, `WHERE r.id IN (`+numbers(in.Requests)+`) AND r.waits_since='' ORDER BY r.id`); err != nil {
-				return out, err
-			}
-			if len(same[c.ID]) == 0 {
-				along[-c.ID] = true
-			}
-		}
-		if c.Kind != "sudden" {
+		if c.Kind != "sudden" && c.Kind != "others" {
 			continue
 		}
 		var in ManyIn
 		_ = json.Unmarshal(c.Input, &in)
-		if _, id := split(c.Ref); in.Topic == 0 {
+		if _, id := split(c.Ref); c.Kind == "sudden" && in.Topic == 0 {
 			in.Topic, in.Since = id, op.When(store.Time(store.Parse(c.At).Add(-3*time.Hour)))
 		}
-		if len(in.Requests) > 0 { // recalled: it is still for those
-			l, _ := json.Marshal(in.Requests)
-			if same[c.ID], err = s.list(ctx, `WHERE r.id IN (SELECT value FROM json_each(?)) AND r.waits_since<>'' ORDER BY r.id`, string(l)); err != nil {
-				return out, err
-			}
-		} else if same[c.ID], err = s.list(ctx, `WHERE r.topic=? AND r.waits_since<>'' AND r.at>=? AND r.kinds='[]' AND r.wave>=? ORDER BY r.id`, in.Topic, in.Since, in.Wave); err != nil {
+		ids, err := s.many(ctx, in)
+		if err != nil {
 			return out, err
 		}
-		if len(same[c.ID]) < crowd { // one alone is answered like anyone
+		if same[c.ID], err = s.list(ctx, `WHERE r.id IN (`+numbers(ids)+`) ORDER BY r.id`); err != nil {
+			return out, err
+		}
+		if c.Kind == "others" { // whom the same mistake was told, as far as they have not written since
+			if len(ids) == 0 {
+				along[-c.ID] = true
+			}
+			continue
+		}
+		if len(ids) < crowd { // one alone is answered like anyone
 			delete(same, c.ID)
 		}
 		for _, r := range same[c.ID] {

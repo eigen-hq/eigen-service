@@ -1,10 +1,12 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -291,10 +293,22 @@ func (s *Service) named(ctx context.Context, line, customer string) (sub string,
 // partOf is a part of a day in one word with it: "Dienstagabend", and "Dienstag morgen", which is not tomorrow.
 var partOf = regexp.MustCompile(`(?i)(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag) ?(morgen|früh|vormittag|mittag|nachmittag|abend|nacht)([^\pL]|$)`)
 
+// short is a weekday as people note it, "bis Fr" or "Di 14 Uhr". With nothing beside it, it may be another word: "So machen wir das".
+var (
+	short     = regexp.MustCompile(`(^|[^\pL])((?:[Aa]m|[Bb]is|[Aa]b|[Nn]ächsten|[Kk]ommenden) )?(Mo|Di|Mi|Do|Fr|Sa|So)\.?( (?:\d{1,2}(?::\d\d)? ?Uhr|früh|vormittags?|mittags?|nachmittags?|abends?))?([^\pL]|$)`)
+	weekdayOf = map[string]string{"Mo": "Montag", "Di": "Dienstag", "Mi": "Mittwoch", "Do": "Donnerstag", "Fr": "Freitag", "Sa": "Samstag", "So": "Sonntag"}
+)
+
 // ahead are the days from today on that a text about what is still to come names, the earliest first. Who says "am
 // Dienstag" on a Tuesday means the next one: today is "heute".
 func ahead(text string, local time.Time) []time.Time {
 	var out []time.Time
+	text = short.ReplaceAllStringFunc(text, func(x string) string {
+		if m := short.FindStringSubmatch(x); m[2]+m[4] != "" {
+			return m[1] + m[2] + weekdayOf[m[3]] + m[4] + m[5]
+		}
+		return x
+	})
 	for _, x := range proof.Spans(partOf.ReplaceAllString(text, "$1$3"), local) {
 		if x.Weekday && x.From.Equal(x.To) && day(x.From) == day(local) {
 			x.From = x.From.AddDate(0, 0, 7)
@@ -318,7 +332,50 @@ func ahead(text string, local time.Time) []time.Time {
 			}
 		}
 	}
+	if len(out) == 0 {
+		out = loose(text, local)
+	}
 	slices.SortFunc(out, time.Time.Compare)
+	return out
+}
+
+var (
+	// loosely is a time to come that names no day: "in 2 bis 3 Tagen", "in den nächsten Tagen", "within 48 hours".
+	loosely = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:in|innerhalb(?: von)?|binnen|within)(?: den| der| the)?( nächsten| kommenden| next)?(?: (\d{1,3}|zwei|drei|vier|fünf|two|three|four|five|(?:ein )?paar|einigen|wenigen|(?:a )?few|a couple of))?(?: ?(?:-|–|bis(?: zu)?|oder|to|or) ?(?:\d{1,3}|\pL+))? (stunden|hours|(?:werk|arbeits|working |business )?(?:tagen?|days)|wochen|weeks)(?:[^\pL]|$)`)
+	weekend = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:am|übers|dieses|nächstes|kommendes|(?:at|on|over) the|this|next) (?:wochenende|weekend)(?:[^\pL]|$)`)
+	howMany = map[string]int{"zwei": 2, "two": 2, "drei": 3, "three": 3, "vier": 4, "four": 4, "fünf": 5, "five": 5}
+)
+
+// loose are the first days on which something may be that nobody named a day for (S-127).
+func loose(text string, local time.Time) (out []time.Time) {
+	for _, m := range loosely.FindAllStringSubmatch(text, -1) {
+		n, err := strconv.Atoi(m[2])
+		if n = cmp.Or(n, howMany[strings.ToLower(m[2])]); n == 0 && (err == nil || m[1]+m[2] == "") {
+			continue // "in Tagen" says nothing
+		}
+		d := local
+		switch strings.ToLower(m[3]) {
+		case "stunden", "hours":
+			if n < 24 {
+				continue // that is today
+			}
+			d = d.AddDate(0, 0, n/24)
+		case "tage", "tagen", "days":
+			d = d.AddDate(0, 0, cmp.Or(n, 3))
+		case "wochen", "weeks":
+			d = d.AddDate(0, 0, 7*cmp.Or(n, 2))
+		default: // working days
+			for n = cmp.Or(n, 3); n > 0; {
+				if d = d.AddDate(0, 0, 1); works(d) {
+					n--
+				}
+			}
+		}
+		out = append(out, d)
+	}
+	if weekend.MatchString(text) {
+		out = append(out, local.AddDate(0, 0, cmp.Or((6-int(local.Weekday())+7)%7, 7)))
+	}
 	return out
 }
 
