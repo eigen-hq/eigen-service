@@ -29,5 +29,6 @@ export default defineConfig({
     { name: "assist", testMatch: "assist.spec.ts", use: { baseURL: `http://localhost:${port + 7}` } },
     { name: "leitung", testMatch: "leitung.spec.ts", use: { baseURL: `http://localhost:${port + 8}` } },
   ],
+  // `npm run e2e` builds the program first, and its PDF reader as the image does: the first paper would wait five seconds for it.
   webServer: shops.filter(([, of]) => !picked.length || of.some((p) => picked.includes(p))).map(([i, , flag = "", env = { HOLIDAYS: "usual" }]) => ({ command: `./eigen-service demo ${flag} -port ${port + i}`, url: `http://localhost:${port + i}/ask`, env, reuseExistingServer: false, timeout: 120_000 })),
 });

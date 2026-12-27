@@ -153,7 +153,7 @@ func (s *Service) catchUp(ctx context.Context) error {
 // workOn does the agent's part of one request: read it, then answer, ask or hand over.
 func (s *Service) workOn(ctx context.Context, in workJob) error {
 	r, err := s.request(ctx, in.Request)
-	if err != nil || r.State != Working && r.State != You {
+	if err != nil || !r.open() {
 		return nil // closed or answered since
 	}
 	if s.AI.Ready() {
@@ -171,9 +171,14 @@ func (s *Service) workOn(ctx context.Context, in workJob) error {
 	if errors.Is(err, errLearning) {
 		return s.Jobs.Add(ctx, "work", itoa(r.ID), workJob{Request: r.ID, Asked: true}, now().Add(3*time.Second))
 	}
-	if r.State == Working {
-		// Nobody waits for a model: a person can answer it by hand meanwhile.
-		if e := s.act(ctx, "handOver", words.T{De: "Ohne KI weitergegeben", En: "Passed on without AI"}, func(ctx context.Context) error {
+	// Nobody waits for a model: a person can answer it by hand meanwhile, and has perhaps while this one failed (S-128).
+	faster := false
+	if e := s.act(ctx, "handOver", words.T{De: "Ohne KI weitergegeben", En: "Passed on without AI"}, func(ctx context.Context) error {
+		return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+			fresh, err := s.itself(ctx, r.ID)
+			if faster = err != nil || !fresh.open(); faster || fresh.State != Working {
+				return nil
+			}
 			note(ctx, r)
 			set := store.Set{"state": You}
 			if ms, err := s.messages(ctx, r.ID); err == nil { // that something burns, its words say without a model
@@ -183,9 +188,9 @@ func (s *Service) workOn(ctx context.Context, in workJob) error {
 				return err
 			}
 			return s.DB.Update(ctx, "request", r.ID, set)
-		}); e != nil {
-			return e
-		}
+		})
+	}); e != nil || faster {
+		return e
 	}
 	if !s.AI.Ready() {
 		return nil // catchUp comes back to it
@@ -223,8 +228,8 @@ func (s *Service) workWith(ctx context.Context, r Request, asked bool) error {
 		if err != nil || !goOn {
 			return err
 		}
-		if r, err = s.request(ctx, r.ID); err != nil {
-			return err
+		if r, err = s.request(ctx, r.ID); err != nil || !r.open() {
+			return err // a person was faster
 		}
 	}
 	// With nothing written down yet it could only ask: then it need not even think about it before that is learned.
@@ -592,10 +597,11 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 			if !slices.ContainsFunc(others, func(o Request) bool { return o.ID == x.Same }) {
 				x.Same = r.Maybe // both name the same order, whatever a model makes of it
 			}
-			if i := slices.IndexFunc(others, func(o Request) bool { return o.ID == x.Same }); i >= 0 && !answered && len(ms) == 1 {
+			if i := slices.IndexFunc(others, func(o Request) bool { return o.ID == x.Same }); i >= 0 && !answered && len(ms) == 1 && fresh.open() {
 				same = &others[i]
 			}
 			switch {
+			case !fresh.open(): // a person has answered or closed it while it was read: that stays (S-128)
 			case same != nil && !newest(ms).claimed() && same.Channel != ByPage:
 				return s.moveTo(ctx, r, x.Same, set)
 			case x.news != nil && strings.TrimSpace(x.news.Text) != "" && !answered && len(kinds) == 0:
@@ -841,6 +847,9 @@ func (s *Service) write(ctx context.Context, r Request, ms []Message) error {
 	if err != nil || done {
 		return err
 	}
+	if moved, err := s.moved(ctx, r); moved {
+		return err
+	}
 	// It came to no end: a person takes over, with the conversation in front of them.
 	return s.hand(ctx, r, words.T{De: "Bitte selbst antworten", En: "Please answer this yourself"}.Both(), words.T{De: "Ich habe keine gute Antwort gefunden.", En: "I found no good answer."}.Both())
 }
@@ -1027,11 +1036,17 @@ func (s *Service) compose(ctx context.Context, r Request, ms []Message, step fun
 	return false, nil
 }
 
+// moved: the world may have moved while the model thought. What moved it has lined up a new look, or nobody waits for
+// one any more.
+func (s *Service) moved(ctx context.Context, r Request) (bool, error) {
+	x, err := s.itself(ctx, r.ID)
+	return err != nil || x.LastAt != r.LastAt || !x.open(), err
+}
+
 func (s *Service) step(at, ctx context.Context, r Request, c ai.Call) (say string, end bool, err error) {
 	bad := func(err error) error { return fault.Bad("", "That does not fit the form.").With(err) }
-	// The world may have moved while the model thought.
-	if x, err := s.itself(ctx, r.ID); err != nil || x.LastAt != r.LastAt || x.State != Working && x.State != You {
-		return "", true, err // what moved it has lined up a new look
+	if moved, err := s.moved(ctx, r); moved {
+		return "", true, err
 	}
 	switch c.Name {
 	case "write":
