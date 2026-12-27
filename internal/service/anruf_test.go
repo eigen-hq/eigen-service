@@ -95,6 +95,40 @@ func TestAWeekdaySaidOnThatDay(t *testing.T) {
 	}
 }
 
+// "Nächste Woche" and "in drei Tagen" are days, too: without one the request was closed after a week in which nothing came.
+func TestDaysSaidByTheWeek(t *testing.T) {
+	l, _ := silent(t)
+	was := now
+	defer func() { now = was }()
+	tuesday := time.Date(2026, 12, 29, 12, 0, 0, 0, l.s.Config.Zone)
+	now = func() time.Time { return tuesday }
+	for text, want := range map[string]string{
+		"Er bringt es nächste Woche vorbei.":                   "2027-01-04",
+		"Er bringt es in drei Tagen vorbei.":                   "2027-01-01",
+		"Er kommt noch diese Woche.":                           "2027-01-01",
+		"Er meldet sich Mitte Januar.":                         "2027-01-11",
+		"He brings it in two weeks.":                           "2027-01-12",
+		"Er bringt es nächste Woche Mittwoch vorbei.":          "2027-01-06",
+		"Er kommt am 15. Januar oder in vier Wochen.":          "2027-01-15",
+		"Er hat am 24. Dezember angerufen, alles ist gut.":     "", // not Christmas in a year
+		"Er hat letzte Woche schon mal angerufen.":             "",
+		"So machen wir das, sie hat vor zwei Wochen bestellt.": "",
+	} {
+		if got := coming(text, tuesday); got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+	if n := l.s.promises("Danke! Wir schicken dir den Ersatz nächste Woche."); n == nil || n.Day != "2027-01-04" {
+		t.Errorf("a promise for next week: %+v", n)
+	}
+	if n := l.s.promises("Wir liefern in der Regel in drei Tagen."); n != nil {
+		t.Errorf("how it always goes is no promise: %+v", n)
+	}
+	if _, on, _, _ := l.s.callBack(t.Context(), "Bitte zurückrufen, am liebsten in einer Woche.", ""); on != "2027-01-05" {
+		t.Errorf("to be called back in a week: %q", on)
+	}
+}
+
 func TestACallIsACall(t *testing.T) {
 	l, goes := silent(t)
 	// Monday morning, so "tomorrow" and Tuesday are the same day and people are here.
