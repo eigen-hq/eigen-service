@@ -115,7 +115,6 @@ func TestTheSentencesForThePhone(t *testing.T) {
 // what was offered stay. A text of their own goes before it.
 func TestARewriteHasTheAnswerBeforeIt(t *testing.T) {
 	w := start(t)
-	w.on(2026, 10, 14)
 	text, read := "Hallo Lena,\n\ndas tut mir leid. Wir holen das Rad ab.", ""
 	w.think = func(q thought) (string, any, string) {
 		if q.what == "write" {

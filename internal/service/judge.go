@@ -70,7 +70,7 @@ func (s *Service) judge(ctx context.Context, in judgeIn) (Request, error) {
 	if !in.Right {
 		verdict = -1
 	}
-	if err := s.DB.Update(ctx, "message", m.ID, store.Set{"seen": verdict, "seen_by": me.Name, "seen_at": store.Now()}); err != nil || in.Right {
+	if err := s.DB.Update(ctx, "message", m.ID, store.Set{"seen": verdict, "seen_by": me.Name, "seen_at": stamp()}); err != nil || in.Right {
 		return r, err
 	}
 	if err := s.askAgain(ctx, m.Topic, r.ID, words.T{De: "Die in #" + itoa(r.ID) + " stimmte nicht.", En: "The one in #" + itoa(r.ID) + " was not right."}); err != nil {

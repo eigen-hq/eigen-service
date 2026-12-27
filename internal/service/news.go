@@ -29,7 +29,7 @@ type Heard struct {
 
 // news keeps it as no request, and asks whether customers may hear it: with a last day, and with who waits for just that.
 func (s *Service) news(ctx context.Context, r Request, n Heard, set store.Set) error {
-	set["state"], set["why"], set["waits_since"], set["done_at"] = Aside, words.T{De: "Keine Frage, sondern eine Neuigkeit", En: "No question, but news"}.Both(), "", store.Now()
+	set["state"], set["why"], set["waits_since"], set["done_at"] = Aside, words.T{De: "Keine Frage, sondern eine Neuigkeit", En: "No question, but news"}.Both(), "", stamp()
 	if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
 		return err
 	}

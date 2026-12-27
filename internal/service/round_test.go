@@ -48,7 +48,7 @@ func TestAnotherLanguage(t *testing.T) {
 		return "write", a, ""
 	}
 	m := mail.Mail{ID: mail.NewID("x@kunde.example"), From: mail.Who{Name: "Lena Vogt", Address: "lena@kunde.example"}, To: []mail.Who{{Address: w.box.Address}, {Address: "paul@kunde.example"}},
-		Cc: []mail.Who{{Name: "Büro", Address: "Buero@kunde.example"}, {Address: "LENA@kunde.example"}}, At: time.Now(), Subject: "Livraison", Text: "Bonjour, combien coûte la livraison ?", Header: map[string][]string{}}
+		Cc: []mail.Who{{Name: "Büro", Address: "Buero@kunde.example"}, {Address: "LENA@kunde.example"}}, At: now(), Subject: "Livraison", Text: "Bonjour, combien coûte la livraison ?", Header: map[string][]string{}}
 	w.ok(w.s.mailCame(who.With(w.ctx, who.App(who.Rule, "de")), w.box, m, false))
 	w.idle()
 	x := w.only()

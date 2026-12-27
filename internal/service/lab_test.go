@@ -401,7 +401,7 @@ func (l *lab) mail(raw string) {
 	m, err := mail.Parse([]byte(strings.ReplaceAll(raw, "\n", "\r\n")))
 	l.ok(err)
 	if m.At.IsZero() {
-		m.At = time.Now()
+		m.At = now()
 	}
 	l.ok(l.s.mailCame(l.rule(), l.box, m, false))
 	l.idle()

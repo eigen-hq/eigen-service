@@ -74,7 +74,7 @@ func (s *Service) putBy(ctx context.Context, r Request) error {
 	if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='later', until=? WHERE ref=? AND op='sendAnswer' AND state IN ('open','later','timed','failed')`, store.Time(now().Add(back)), ref(r.ID)); err != nil {
 		return err
 	}
-	_, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='gone', decided_at=? WHERE ref=? AND op<>'sendAnswer' AND state IN ('open','later','timed','failed')`, store.Now(), ref(r.ID))
+	_, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='gone', decided_at=? WHERE ref=? AND op<>'sendAnswer' AND state IN ('open','later','timed','failed')`, stamp(), ref(r.ID))
 	return err
 }
 
@@ -146,7 +146,7 @@ func (s *Service) catchUp(ctx context.Context) error {
 		}
 	}
 	// Old mail and the website are read on from where that ended.
-	_, _, err = s.DB.Exec(ctx, `UPDATE OR REPLACE kit_job SET state='waiting', run_at=? WHERE state='failed' AND kind IN ('learnMail','learnSite','learnFile') AND run_at<? AND at>?`, store.Now(), store.Time(now().Add(-time.Hour)), since)
+	_, _, err = s.DB.Exec(ctx, `UPDATE OR REPLACE kit_job SET state='waiting', run_at=? WHERE state='failed' AND kind IN ('learnMail','learnSite','learnFile') AND run_at<? AND at>?`, stamp(), store.Time(now().Add(-time.Hour)), since)
 	return err
 }
 
@@ -601,10 +601,10 @@ func (s *Service) sorted(ctx context.Context, r Request, ms []Message, files []a
 			case x.news != nil && strings.TrimSpace(x.news.Text) != "" && !answered && len(kinds) == 0:
 				return s.news(ctx, r, *x.news, set)
 			case !x.Request && !answered && len(kinds) == 0:
-				set["state"], set["why"], set["waits_since"], set["done_at"] = Aside, orElse(x.What, words.T{De: "Keine Anfrage", En: "No request"}.Both()), "", store.Now()
+				set["state"], set["why"], set["waits_since"], set["done_at"] = Aside, orElse(x.What, words.T{De: "Keine Anfrage", En: "No request"}.Both()), "", stamp()
 				return s.DB.Update(ctx, "request", r.ID, set)
 			case x.Thanks && len(kinds) == 0:
-				set["state"], set["why"], set["waits_since"], set["done_at"] = Done, words.T{De: "Haben sich bedankt", En: "Said thanks"}.Both(), "", store.Now()
+				set["state"], set["why"], set["waits_since"], set["done_at"] = Done, words.T{De: "Haben sich bedankt", En: "Said thanks"}.Both(), "", stamp()
 				if answered {
 					set["happy"] = 1
 				}
@@ -733,11 +733,11 @@ func (s *Service) askAgain(ctx context.Context, topic, request int64, why words.
 		return nil
 	}
 	store.Note(ctx, topicRef(t.ID), t.Title)
-	if err := s.DB.Update(ctx, "topic", t.ID, store.Set{"alone": false, "asked_at": store.Now()}); err != nil {
+	if err := s.DB.Update(ctx, "topic", t.ID, store.Set{"alone": false, "asked_at": stamp()}); err != nil {
 		return err
 	}
 	what := words.T{De: "Bei „" + t.Title + "“ zeige ich dir wieder jede Antwort vorher. " + why.De, En: "On “" + t.Title + "” I show you each answer first again. " + why.En}
-	_, err = s.DB.Insert(ctx, "lesson", store.Set{"topic": t.ID, "request": request, "at": store.Now(), "what": what.Both()})
+	_, err = s.DB.Insert(ctx, "lesson", store.Set{"topic": t.ID, "request": request, "at": stamp(), "what": what.Both()})
 	return err
 }
 
@@ -810,7 +810,7 @@ How an answer reads:
 
 // write has the agent answer, ask or hand over.
 func (s *Service) write(ctx context.Context, r Request, ms []Message) error {
-	asks, began := false, store.Now()
+	asks, began := false, stamp()
 	// Before a colleague is asked: has one said it just now? Then it goes over it once more.
 	step := func(at context.Context, c ai.Call) (string, bool, error) {
 		if c.Name == "ask" {
@@ -1232,7 +1232,7 @@ func (s *Service) decided(ctx context.Context, p desk.Proposal) error {
 		if err := json.Unmarshal(p.Input, &in); err != nil {
 			return err
 		}
-		return s.DB.Update(ctx, "topic", in.Topic, store.Set{"asked_at": store.Now()})
+		return s.DB.Update(ctx, "topic", in.Topic, store.Set{"asked_at": stamp()})
 	}
 	return nil
 }

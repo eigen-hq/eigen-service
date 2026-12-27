@@ -114,7 +114,7 @@ func TestAMailServerSaysNo(t *testing.T) {
 	w.s.AI.URL = ""
 	p := &post{from: func() error { return nil }}
 	p.listen(w)
-	r, err := w.s.open(w.ctx, came{who: mail.Who{Name: "Lena", Address: "lena@gmial.com"}, channel: ByPage, text: "Ab wann ist der Versand umsonst?", at: time.Now()})
+	r, err := w.s.open(w.ctx, came{who: mail.Who{Name: "Lena", Address: "lena@gmial.com"}, channel: ByPage, text: "Ab wann ist der Versand umsonst?", at: now()})
 	w.ok(err)
 	see := func() Asked {
 		w.Helper()

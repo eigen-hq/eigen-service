@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/eigen-hq/eigen-kit/form"
 	"github.com/eigen-hq/eigen-kit/mail"
@@ -144,7 +143,7 @@ func TestTheSameNameFromAnotherNumber(t *testing.T) {
 		t.Errorf("a letter to another address: %+v", b)
 	}
 	// On the page anyone types anyone's name and number.
-	p, err := l.s.open(l.rule(), came{who: mail.Who{Name: "Herr Bremer"}, phone: "030 5559876", channel: ByPage, text: "Wann ist mein Rad fertig?", at: time.Now()})
+	p, err := l.s.open(l.rule(), came{who: mail.Who{Name: "Herr Bremer"}, phone: "030 5559876", channel: ByPage, text: "Wann ist mein Rad fertig?", at: now()})
 	if l.ok(err); p.Customer == known.Customer {
 		t.Errorf("the page: %+v", p)
 	}

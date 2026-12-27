@@ -139,3 +139,6 @@ func (s *Service) auto(ctx context.Context) context.Context {
 
 // now is a variable so the example can live through days.
 var now = time.Now
+
+// stamp is now as the database keeps it: what is stored goes by the same clock as what reads it later.
+func stamp() string { return store.Time(now()) }

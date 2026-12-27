@@ -226,7 +226,7 @@ func (s *Service) connectCellBox(ctx context.Context, in cellBoxIn) (Box, error)
 			return Box{}, err
 		}
 	}
-	return s.keepBox(ctx, store.Set{"address": address, "name": orElse(in.Name, s.Company(ctx)), "place": "cell", "at": store.Now()})
+	return s.keepBox(ctx, store.Set{"address": address, "name": orElse(in.Name, s.Company(ctx)), "place": "cell", "at": stamp()})
 }
 
 func noCell() *fault.Fault {
@@ -276,7 +276,7 @@ func (s *Service) connectBox(ctx context.Context, in struct {
 	if err != nil {
 		return Box{}, err
 	}
-	return s.keepBox(ctx, store.Set{"address": a, "name": orElse(in.Name, s.Company(ctx)), "place": "own", "imap": b.IMAP, "smtp": b.SMTP, "login": b.User, "password": sealed, "at": store.Now()})
+	return s.keepBox(ctx, store.Set{"address": a, "name": orElse(in.Name, s.Company(ctx)), "place": "own", "imap": b.IMAP, "smtp": b.SMTP, "login": b.User, "password": sealed, "at": stamp()})
 }
 
 func (s *Service) keepBox(ctx context.Context, set store.Set) (Box, error) {
@@ -421,7 +421,7 @@ func (s *Service) watch(ctx context.Context, b Box, stay bool) {
 		said = string(raw)
 		_, _, err = s.DB.Exec(keep, `INSERT INTO x_box (box,fault) SELECT id, ? FROM box WHERE id=? AND at=? ON CONFLICT(box) DO UPDATE SET fault=excluded.fault`, said, b.ID, b.At)
 	} else {
-		_, _, err = s.DB.Exec(keep, `INSERT INTO x_box (box,read_at) SELECT id, ? FROM box WHERE id=? AND at=? ON CONFLICT(box) DO UPDATE SET read_at=excluded.read_at, fault=''`, store.Now(), b.ID, b.At)
+		_, _, err = s.DB.Exec(keep, `INSERT INTO x_box (box,read_at) SELECT id, ? FROM box WHERE id=? AND at=? ON CONFLICT(box) DO UPDATE SET read_at=excluded.read_at, fault=''`, stamp(), b.ID, b.At)
 	}
 	if err != nil {
 		s.Log.Error("mailbox", "error", err)

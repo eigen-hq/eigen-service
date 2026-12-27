@@ -58,7 +58,7 @@ func (s *Service) unlearn(ctx context.Context, request int64) error {
 		if json.Unmarshal(p.Input, &c) != nil || !slices.ContainsFunc(c.Learned, func(n News) bool { return n.Request == request }) || slices.ContainsFunc(c.Learned, func(n News) bool { return n.Request == 0 }) {
 			continue // what a document says stands in it, too: the next words go on top of it
 		}
-		if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='gone', decided_at=? WHERE id=?`, store.Now(), p.ID); err != nil {
+		if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='gone', decided_at=? WHERE id=?`, stamp(), p.ID); err != nil {
 			return err
 		}
 		for _, n := range c.Learned { // others said something for the same card: they are read once more
@@ -319,7 +319,7 @@ func (s *Service) learnMail(ctx context.Context, in boxJob) error {
 	if err != nil {
 		return err
 	}
-	l := Learned{State: "reading", Of: len(pairs), At: store.Now()}
+	l := Learned{State: "reading", Of: len(pairs), At: stamp()}
 	if len(pairs) < 3 {
 		l.State = "none"
 		return s.learned(ctx, b.ID, l)

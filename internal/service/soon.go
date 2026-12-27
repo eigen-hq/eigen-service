@@ -134,7 +134,7 @@ func (s *Service) sayOnIt(ctx context.Context, r Request) error {
 	}
 	// Whoever writes ten times hears it once a day. So does someone whose address another one keeps typing.
 	if n, err := s.wroteTo(ctx, r.Email, "rule"); err != nil || n > 0 {
-		return errors.Join(err, s.DB.Update(ctx, "request", r.ID, store.Set{"heard_at": store.Now()}))
+		return errors.Join(err, s.DB.Update(ctx, "request", r.ID, store.Set{"heard_at": stamp()}))
 	}
 	text, err := s.receipt(ctx, r)
 	if err != nil {
@@ -167,7 +167,7 @@ func (s *Service) word(ctx context.Context, r Request, set store.Set, leaves tim
 	}
 	unread := set["author"] != "person"
 	maps.Copy(set, store.Set{"request": r.ID, "dir": between, "via": "mail", "mail_id": mail.NewID(box.Address), "topic": 0,
-		"state": "leaving", "send_at": store.Time(leaves), "at": store.Now(), "subject": s.subject(ctx, r, Message{}, unread)})
+		"state": "leaving", "send_at": store.Time(leaves), "at": stamp(), "subject": s.subject(ctx, r, Message{}, unread)})
 	if len(ms) > 0 && set["author"] == "rule" { // it is no answer yet, and does not look like one
 		set["subject"] = letter.Begins(words.T{De: "Nachricht an " + s.Company(ctx), En: "Your message to " + s.Company(ctx)}.In(orElse(r.Lang, s.Lang())), r.ID)
 	}
@@ -182,7 +182,7 @@ func (s *Service) word(ctx context.Context, r Request, set store.Set, leaves tim
 		if err != nil {
 			return err
 		}
-		if err := s.DB.Update(ctx, "request", r.ID, store.Set{"heard_at": store.Now()}); err != nil {
+		if err := s.DB.Update(ctx, "request", r.ID, store.Set{"heard_at": stamp()}); err != nil {
 			return err
 		}
 		return s.Jobs.Add(ctx, "send", itoa(id), sendJob{id}, leaves)

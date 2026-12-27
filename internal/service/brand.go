@@ -70,7 +70,7 @@ func (s *Service) logo(ctx context.Context, h House) (picture, error) {
 }
 
 func (s *Service) keepLogo(ctx context.Context, src, mime string, data []byte) (picture, error) {
-	x := picture{Src: src, Mime: mime, There: len(data) > 0, At: store.Now()}
+	x := picture{Src: src, Mime: mime, There: len(data) > 0, At: stamp()}
 	if x.There {
 		of := tint.Of(data)
 		x.Color, x.Pale = of.Color, of.Pale

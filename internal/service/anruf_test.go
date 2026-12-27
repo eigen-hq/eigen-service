@@ -341,7 +341,7 @@ func TestAnotherNameOnAKnownNumber(t *testing.T) {
 	call(map[string]any{"text": "Fragt nach einem Schloss.", "phone": "0171 5554444"})
 	typed := map[string]int64{}
 	for _, name := range []string{"Herr Zander", "Frau Quandt"} {
-		r, err := l.s.open(l.rule(), came{who: mail.Who{Name: name}, phone: "0171 5554444", channel: ByPage, text: "Wie lange dauert es?", at: time.Now()})
+		r, err := l.s.open(l.rule(), came{who: mail.Who{Name: name}, phone: "0171 5554444", channel: ByPage, text: "Wie lange dauert es?", at: now()})
 		if l.ok(err); r.Name != name {
 			t.Errorf("%s is %+v", name, r)
 		}

@@ -60,7 +60,7 @@ func (s *Service) noteCall(ctx context.Context, in CallIn) (out CallNoted, err e
 	note(ctx, r)
 	in.Text = strings.TrimSpace(in.Text)
 	me, local := who.From(ctx), now().In(s.Config.Zone)
-	row := store.Set{"request": r.ID, "dir": rang, "author": "person", "by_sub": me.Sub, "by_name": me.Name, "via": missed, "text": in.Text, "topic": r.Topic, "at": store.Now()}
+	row := store.Set{"request": r.ID, "dir": rang, "author": "person", "by_sub": me.Sub, "by_name": me.Name, "via": missed, "text": in.Text, "topic": r.Topic, "at": stamp()}
 	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
 		if !in.Reached {
 			back := s.tryAgain(local)
@@ -79,9 +79,9 @@ func (s *Service) noteCall(ctx context.Context, in CallIn) (out CallNoted, err e
 		if out.Message, err = s.DB.Insert(ctx, "message", row); err != nil {
 			return err
 		}
-		set := store.Set{"last_at": store.Now(), "waits_since": "", "why": "", "kinds": spoken(r.Kinds)}
+		set := store.Set{"last_at": stamp(), "waits_since": "", "why": "", "kinds": spoken(r.Kinds)}
 		if r.AnsweredAt == "" && r.Channel != ByUs {
-			set["answered_at"] = store.Now()
+			set["answered_at"] = stamp()
 		}
 		if r.State != Done && r.State != Aside {
 			set["state"] = Waiting
@@ -103,7 +103,7 @@ func (s *Service) noteCall(ctx context.Context, in CallIn) (out CallNoted, err e
 		}
 		if in.Write {
 			set["state"], set["done_at"] = Working, ""
-			if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "at": store.Now(),
+			if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "at": stamp(),
 				"text": words.T{De: "Schreib kurz, was wir am Telefon besprochen haben.", En: "Write briefly what we said on the phone."}.In(s.Lang())}); err != nil {
 				return err
 			}
@@ -166,7 +166,7 @@ func (s *Service) callLater(ctx context.Context, r Request, back time.Time) erro
 			return err
 		}
 	}
-	set := store.Set{"last_at": store.Now(), "done_at": "", "why": ""}
+	set := store.Set{"last_at": stamp(), "done_at": "", "why": ""}
 	if r.State != Working { // else the agent is still writing what to say
 		set["state"] = You
 	}
@@ -175,7 +175,7 @@ func (s *Service) callLater(ctx context.Context, r Request, back time.Time) erro
 
 // holdOff keeps what the agent has just laid ready away until the next call, where nobody answered the last one.
 func (s *Service) holdOff(ctx context.Context, r Request) error {
-	back, err := store.One[string](ctx, s.DB, `SELECT send_at FROM message WHERE request=?1 AND dir=?2 AND via=?3 AND send_at>?4 AND id>(SELECT coalesce(max(id),0) FROM message WHERE request=?1 AND (dir IN ('in','out') OR dir=?2 AND via=?5)) ORDER BY id DESC LIMIT 1`, r.ID, rang, missed, store.Now(), reached)
+	back, err := store.One[string](ctx, s.DB, `SELECT send_at FROM message WHERE request=?1 AND dir=?2 AND via=?3 AND send_at>?4 AND id>(SELECT coalesce(max(id),0) FROM message WHERE request=?1 AND (dir IN ('in','out') OR dir=?2 AND via=?5)) ORDER BY id DESC LIMIT 1`, r.ID, rang, missed, stamp(), reached)
 	if err != nil {
 		return nil //nolint:nilerr // nobody missed them
 	}

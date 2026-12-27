@@ -165,7 +165,7 @@ func (s *Service) topicOps() {
 				return t, err
 			}
 			// One yes, one change: whether it also stands on the page for customers is a switch of its own.
-			set := store.Set{"alone": true, "alone_at": store.Now(), "changed_at": store.Now()}
+			set := store.Set{"alone": true, "alone_at": stamp(), "changed_at": stamp()}
 			if !t.Released { // whoever lets it answer alone has said that what it tells is right
 				set["released"], set["released_by"] = true, who.From(ctx).Name
 			}
@@ -202,7 +202,7 @@ func (s *Service) topicOps() {
 				return t, err
 			}
 			// That is a "not yet": it takes a longer streak until it asks again, and never asks right back.
-			return s.settleTopic(ctx, t, store.Set{"alone": false, "asked_at": store.Now(), "changed_at": store.Now()})
+			return s.settleTopic(ctx, t, store.Set{"alone": false, "asked_at": stamp(), "changed_at": stamp()})
 		})
 	op.Add(s.R, op.Op{Name: "showTopic", Kind: op.Reach, Counter: "hideTopic", Does: words.T{De: "Auf die Kundenseite stellen", En: "Put on the customers' page"}, Title: words.T{De: "Auf die Kundenseite gestellt", En: "Put on the customers' page"},
 		About: "Shows what a topic tells customers on the page where they ask, so they find the answer without writing. The person's yes also confirms that its text is right."},
@@ -214,7 +214,7 @@ func (s *Service) topicOps() {
 			if err := mayShow(t); err != nil {
 				return t, err
 			}
-			set := store.Set{"shown": true, "changed_at": store.Now()}
+			set := store.Set{"shown": true, "changed_at": stamp()}
 			if !t.Released { // whoever puts it before customers has read it, and says that it is right
 				set["released"], set["released_by"] = true, who.From(ctx).Name
 			}
@@ -246,7 +246,7 @@ func (s *Service) topicOps() {
 			if err != nil {
 				return t, err
 			}
-			return s.settleTopic(ctx, t, store.Set{"shown": false, "changed_at": store.Now()})
+			return s.settleTopic(ctx, t, store.Set{"shown": false, "changed_at": stamp()})
 		})
 	op.Add(s.R, op.Op{Name: "mergeTopics", Kind: op.Write, Rare: true, Does: words.T{De: "Themen zusammenlegen", En: "Merge topics"}, Title: words.T{De: "Themen zusammengelegt", En: "Merged topics"},
 		About: "Puts one topic into another when they are about the same: requests move along. Afterwards change the texts and files of the one that stays, if something of the other is missing there."},
@@ -337,7 +337,7 @@ func (s *Service) dropTopic(ctx context.Context, t Topic) error {
 
 func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error) {
 	me := who.From(ctx)
-	set := store.Set{"changed_at": store.Now()}
+	set := store.Set{"changed_at": stamp()}
 	var t Topic
 	if in.Topic != 0 {
 		var err error
@@ -396,7 +396,7 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 		set["released_by"] = me.Name
 	}
 	if in.Topic == 0 {
-		set["at"], set["origin"] = store.Now(), origin(ctx)
+		set["at"], set["origin"] = stamp(), origin(ctx)
 		store.Note(ctx, "", t.Title)
 		if t.ID, err = s.DB.Insert(ctx, "topic", set); err != nil {
 			return t, err
@@ -411,7 +411,7 @@ func (s *Service) changeTopic(ctx context.Context, in TopicChange) (Topic, error
 		return t, err
 	}
 	for _, n := range in.Learned {
-		if _, _, err := s.DB.Exec(ctx, `INSERT INTO lesson (topic,request,file,what,by_name,at,act) VALUES (?,(SELECT coalesce(max(id),0) FROM request WHERE id=?),?,?,?,?,(SELECT act FROM kit_now))`, t.ID, n.Request, n.File, first(n.What, 300), orElse(n.By, me.Name), store.Now()); err != nil {
+		if _, _, err := s.DB.Exec(ctx, `INSERT INTO lesson (topic,request,file,what,by_name,at,act) VALUES (?,(SELECT coalesce(max(id),0) FROM request WHERE id=?),?,?,?,?,(SELECT act FROM kit_now))`, t.ID, n.Request, n.File, first(n.What, 300), orElse(n.By, me.Name), stamp()); err != nil {
 			return t, err
 		}
 	}

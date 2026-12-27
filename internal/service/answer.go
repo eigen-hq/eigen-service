@@ -749,7 +749,7 @@ func (s *Service) prepareAnswer(ctx context.Context, w Written) (Prepared, error
 	if err = s.clear(ctx, ref(r.ID), "sendAnswer"); err != nil {
 		return out, err
 	}
-	set := store.Set{"state": You, "last_at": store.Now()}
+	set := store.Set{"state": You, "last_at": stamp()}
 	if a.Subject != "" && begins(r, ms) {
 		r.Gist = a.Subject
 		set["subject"], set["gist"] = a.Subject, a.Subject
@@ -872,7 +872,7 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		a.Ours = "" // it says what stood there before
 	}
 	set := store.Set{"request": r.ID, "dir": "out", "author": author, "ours": a.Ours, "by_sub": me.Sub, "by_name": name, "text": a.Text, "signature": s.ending(ctx, r, me, byItself, a.Text), "draft": a.Draft, "topic": r.Topic, "topics": orNone(a.Topics), "files": orNone(a.Files),
-		"subject": subject, "state": "leaving", "send_at": store.Time(at), "at": store.Now()}
+		"subject": subject, "state": "leaving", "send_at": store.Time(at), "at": stamp()}
 	out := Sent{LeavesAt: store.Time(at)}
 	var box Box
 	switch {
@@ -919,9 +919,9 @@ func (s *Service) send(ctx context.Context, a Answer, byItself bool) (Sent, erro
 		if out.Message, err = s.DB.Insert(ctx, "message", set); err != nil {
 			return err
 		}
-		q := store.Set{"state": Waiting, "waits_since": "", "last_at": store.Now(), "done_at": ""}
+		q := store.Set{"state": Waiting, "waits_since": "", "last_at": stamp(), "done_at": ""}
 		if r.AnsweredAt == "" {
-			q["answered_at"] = store.Now()
+			q["answered_at"] = stamp()
 		}
 		if opening {
 			q["subject"], q["gist"] = a.Subject, a.Subject
@@ -1229,12 +1229,12 @@ func (s *Service) deliver(ctx context.Context, in sendJob) error {
 	}
 	if err != nil {
 		// It is still here, so it can be taken back while it waits for the next try.
-		if e := s.DB.Update(ctx, "message", m.ID, store.Set{"send_at": orElse(m.SendAt, store.Now())}); e != nil {
+		if e := s.DB.Update(ctx, "message", m.ID, store.Set{"send_at": orElse(m.SendAt, stamp())}); e != nil {
 			return e
 		}
 		return s.notTaken(ctx, r, m, b, err)
 	}
-	set := store.Set{"state": "sent", "at": store.Now()}
+	set := store.Set{"state": "sent", "at": stamp()}
 	if alone {
 		set["cc"] = out.Cc
 		if err := s.noCopy(ctx, r, m); err != nil {
@@ -1256,7 +1256,7 @@ func (s *Service) noCopy(ctx context.Context, r Request, m Message) error {
 	for _, c := range m.Cc {
 		to = append(to, c.Address)
 	}
-	_, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "agent", "via": "mail", "at": store.Now(),
+	_, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "agent", "via": "mail", "at": stamp(),
 		"text": words.T{De: "Die Antwort ist bei " + r.Name + ", aber nicht als Kopie bei " + strings.Join(to, ", ") + ". Eine der Adressen nimmt keine Mail an.",
 			En: "The answer went to " + r.Name + ", but not as a copy to " + strings.Join(to, ", ") + ". One of the addresses takes no mail."}.In(s.Lang())})
 	return err
@@ -1361,7 +1361,7 @@ func (s *Service) tellAgent(ctx context.Context, in TellIn) (Request, error) {
 	if err := s.putBy(ctx, r); err != nil {
 		return r, err
 	}
-	set := store.Set{"state": Working, "why": "", "done_at": "", "last_at": store.Now()}
+	set := store.Set{"state": Working, "why": "", "done_at": "", "last_at": stamp()}
 	// What it answered by itself and is not out yet was written without knowing this.
 	if m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE request=? AND dir='out' AND author='agent' AND state='leaving'`, r.ID); err == nil {
 		back, err := s.takeBack(ctx, r, m)
@@ -1390,7 +1390,7 @@ func (s *Service) heard(ctx context.Context, r Request, text string, files []int
 	if me.Via != who.Page {
 		via = relayed
 	}
-	id, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "via": via, "text": text, "draft": draft, "files": orNone(files), "topic": r.Topic, "at": store.Now()})
+	id, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "person", "by_sub": me.Sub, "by_name": me.Name, "via": via, "text": text, "draft": draft, "files": orNone(files), "topic": r.Topic, "at": stamp()})
 	if err != nil {
 		return err
 	}
@@ -1482,7 +1482,7 @@ func (s *Service) answerMany(ctx context.Context, in ManyIn) (ManyOut, error) {
 		}
 		out.Sent, out.Messages = out.Sent+1, append(out.Messages, x.Message)
 		if in.Done || r.State == Done { // what was settled stays so: nobody waits for an answer to this
-			if err := s.DB.Update(ctx, "request", id, store.Set{"state": Done, "done_at": store.Now()}); err != nil {
+			if err := s.DB.Update(ctx, "request", id, store.Set{"state": Done, "done_at": stamp()}); err != nil {
 				return out, err
 			}
 		}

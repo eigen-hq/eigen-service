@@ -109,7 +109,7 @@ func (s *Service) keepOpen(ctx context.Context, r Request) error {
 }
 
 func (s *Service) stillOpen(ctx context.Context, request int64, what string) error {
-	_, err := s.DB.Insert(ctx, "message", store.Set{"request": request, "dir": "note", "author": "agent", "via": undone, "text": what, "at": store.Now()})
+	_, err := s.DB.Insert(ctx, "message", store.Set{"request": request, "dir": "note", "author": "agent", "via": undone, "text": what, "at": stamp()})
 	return err
 }
 
@@ -188,7 +188,7 @@ func (s *Service) join(ctx context.Context, r, into Request) error {
 	if r, err = s.itself(ctx, r.ID); err != nil {
 		return err
 	}
-	if err := s.DB.Update(ctx, "request", r.ID, store.Set{"joined": into.ID, "maybe": 0, "state": Aside, "no_by": "", "waits_since": "", "done_at": store.Now(),
+	if err := s.DB.Update(ctx, "request", r.ID, store.Set{"joined": into.ID, "maybe": 0, "state": Aside, "no_by": "", "waits_since": "", "done_at": stamp(),
 		"why": words.T{De: "Gehört zu #" + itoa(into.ID), En: "Belongs to #" + itoa(into.ID)}.Both()}); err != nil {
 		return err
 	}

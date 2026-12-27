@@ -74,7 +74,7 @@ func (s *Service) returned(ctx context.Context, m mail.Mail) error {
 		return err // once is enough
 	}
 	return s.act(ctx, "bounced", words.T{De: "Meldung über eine Antwort", En: "A report about an answer"}, func(ctx context.Context) error {
-		_, err := s.DB.Insert(ctx, "message", store.Set{"request": x.Request, "dir": "note", "author": "agent", "via": "mail", "text": said, "at": store.Now()})
+		_, err := s.DB.Insert(ctx, "message", store.Set{"request": x.Request, "dir": "note", "author": "agent", "via": "mail", "text": said, "at": stamp()})
 		return err
 	})
 }
@@ -282,7 +282,7 @@ func (s *Service) lost(ctx context.Context, r Request, m Message, b Back) error 
 		if r.State == You || r.State == Working {
 			return nil // they wrote again: the next answer is on its way, and says that this one did not arrive
 		}
-		if err := s.DB.Update(ctx, "request", r.ID, store.Set{"state": You, "waits_since": store.Now(), "done_at": "", "why": ""}); err != nil {
+		if err := s.DB.Update(ctx, "request", r.ID, store.Set{"state": You, "waits_since": stamp(), "done_at": "", "why": ""}); err != nil {
 			return err
 		}
 		weight := 30
@@ -351,7 +351,7 @@ func (s *Service) again(ctx context.Context, in sendJob) error {
 	ctx = store.Begin(ctx, &store.Act{Op: "sendAgain", Title: words.T{De: "Noch einmal gesendet", En: "Sent once more"}, Counter: "recallAnswer"})
 	note(ctx, r)
 	return s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
-		if err := s.DB.Update(ctx, "message", m.ID, store.Set{"state": "leaving", "send_at": store.Now(), "back": "", "tries": m.Tries + 1, "mail_id": mail.NewID(box.Address)}); err != nil {
+		if err := s.DB.Update(ctx, "message", m.ID, store.Set{"state": "leaving", "send_at": stamp(), "back": "", "tries": m.Tries + 1, "mail_id": mail.NewID(box.Address)}); err != nil {
 			return err
 		}
 		if waited {
@@ -447,7 +447,7 @@ func (s *Service) elsewhere(ctx context.Context, r Request, a string) error {
 				return err
 			}
 			note(ctx, r)
-			if err := s.DB.Update(ctx, "request", r.ID, store.Set{"customer": p.ID, "state": Waiting, "waits_since": "", "last_at": store.Now()}); err != nil {
+			if err := s.DB.Update(ctx, "request", r.ID, store.Set{"customer": p.ID, "state": Waiting, "waits_since": "", "last_at": stamp()}); err != nil {
 				return err
 			}
 			if err := s.Desk.Drop(ctx, ref(r.ID), ""); err != nil {

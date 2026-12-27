@@ -615,7 +615,7 @@ func (s *Service) once(ctx context.Context, key string, take func(ctx context.Co
 			if err != nil || len(key) < 16 || len(key) > 80 {
 				return err
 			}
-			_, _, err = s.DB.Exec(ctx, `INSERT INTO x_asked (key,request,at) VALUES (?,?,?)`, key, x, store.Now())
+			_, _, err = s.DB.Exec(ctx, `INSERT INTO x_asked (key,request,at) VALUES (?,?,?)`, key, x, stamp())
 			return err
 		})
 	})
