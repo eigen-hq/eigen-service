@@ -1868,6 +1868,400 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Accepted: {
+            proposal: components["schemas"]["Proposal"];
+            /** @description what the operation answered */
+            result?: {
+                [key: string]: unknown;
+            };
+        };
+        Action: {
+            title: string;
+            tool: string;
+            arguments: {
+                [key: string]: unknown;
+            };
+        };
+        Acts: {
+            acts: components["schemas"]["Entry"][];
+            /** @description there are older ones: ask again with before */
+            more?: boolean;
+        };
+        Back: {
+            /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
+            why: string;
+            /** @description the address it was for */
+            to?: string;
+            /** @description the reason and what helps, for a person */
+            says: string;
+            /** @description the address they probably meant */
+            meant?: string;
+            /** @description when it goes out once more by itself */
+            again?: string;
+            /** @description what the mail server said */
+            raw?: string;
+        };
+        Begun: {
+            /** @description its number, which customers see too */
+            id: number;
+            customer: number;
+            /** @description the customer's name */
+            name: string;
+            email?: string;
+            phone?: string;
+            /** @enum {string} */
+            channel: "mail" | "page" | "phone" | "assistant" | "us";
+            subject?: string;
+            /** @description what they want, in one sentence */
+            gist: string;
+            topic?: number;
+            topicTitle?: string;
+            /**
+             * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
+             * @enum {string}
+             */
+            state: "working" | "you" | "waiting" | "done" | "aside";
+            /** @description why it is done or set aside */
+            why?: string;
+            /** @description why a person always looks at this one */
+            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+            /** @description they asked for a person: nothing here is answered without one, until it is over */
+            person?: boolean;
+            /** @description 0 not, 1 soon, 2 now */
+            urgent: number;
+            urgentWhy?: string;
+            lang?: string;
+            /** @description the colleague who took it */
+            owner?: string;
+            ownerName?: string;
+            /** @description the day we promised something, or the law set */
+            dueAt?: string;
+            dueWhy?: string;
+            /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+            call?: boolean;
+            /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+            writes?: boolean;
+            /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+            sayFirst?: string;
+            /** @description what an answer that has left still has someone do */
+            todo?: string;
+            /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+            said?: string;
+            /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+            asks?: string;
+            /** @description since when the customer waits for us; empty: they do not */
+            waitsSince?: string;
+            /** @description when what waits here for a person comes back, because someone put it off until then */
+            later?: string;
+            /** @description their other open request this seems to belong to; joinRequests makes them one */
+            maybe?: number;
+            maybeGist?: string;
+            /** @description 1: they said it helped, -1: it did not */
+            happy: number;
+            at: string;
+            lastAt: string;
+            answeredAt?: string;
+            doneAt?: string;
+            /** @description looked for by words: the line they stand in */
+            found?: string;
+            /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+            stands?: string;
+            /** @description looked for with alone: how the answer it gave by itself begins */
+            answer?: string;
+            /** @description where it stands now */
+            says: string;
+        };
+        Box: {
+            id: number;
+            address: string;
+            /** @description the sender's name customers see */
+            name: string;
+            /** @description cell: a shared mailbox of the cell; own: a mailbox with any provider */
+            place: string;
+            at: string;
+            readAt?: string;
+            /** @description why it cannot be read right now */
+            fault?: components["schemas"]["Said"];
+            /** @description how far the agent is with reading old mail */
+            learned?: components["schemas"]["Learned"];
+        };
+        Boxes: {
+            boxes: components["schemas"]["Box"][];
+            /** @description shared mailboxes of the cell the app is let into and does not read yet */
+            free: string[];
+            /** @description shared mailboxes of the cell the app is not let into yet */
+            cell: components["schemas"]["CellBox"][];
+            /** @description this person can have a new shared mailbox made in the cell */
+            make: boolean;
+            /** @description the cell's mail domain */
+            domain?: string;
+        };
+        Brand: {
+            /** @description the color of its buttons, as #rrggbb; empty: black and white */
+            color?: string;
+            /** @description where the logo is; empty: the first letter of the name */
+            logo?: string;
+            /** @description the logo is drawn in light ink and needs a dark ground */
+            pale?: boolean;
+            /** @description where the logo is from. site: the company's website; own: put in here */
+            from?: string;
+            /** @description the company's website was looked through for a logo */
+            seen?: boolean;
+        };
+        Brought: {
+            file: components["schemas"]["files_File"];
+            says: string;
+        };
+        CallNoted: {
+            /** @description its number, which customers see too */
+            id: number;
+            customer: number;
+            /** @description the customer's name */
+            name: string;
+            email?: string;
+            phone?: string;
+            /** @enum {string} */
+            channel: "mail" | "page" | "phone" | "assistant" | "us";
+            subject?: string;
+            /** @description what they want, in one sentence */
+            gist: string;
+            topic?: number;
+            topicTitle?: string;
+            /**
+             * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
+             * @enum {string}
+             */
+            state: "working" | "you" | "waiting" | "done" | "aside";
+            /** @description why it is done or set aside */
+            why?: string;
+            /** @description why a person always looks at this one */
+            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+            /** @description they asked for a person: nothing here is answered without one, until it is over */
+            person?: boolean;
+            /** @description 0 not, 1 soon, 2 now */
+            urgent: number;
+            urgentWhy?: string;
+            lang?: string;
+            /** @description the colleague who took it */
+            owner?: string;
+            ownerName?: string;
+            /** @description the day we promised something, or the law set */
+            dueAt?: string;
+            dueWhy?: string;
+            /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+            call?: boolean;
+            /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+            writes?: boolean;
+            /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+            sayFirst?: string;
+            /** @description what an answer that has left still has someone do */
+            todo?: string;
+            /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+            said?: string;
+            /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+            asks?: string;
+            /** @description since when the customer waits for us; empty: they do not */
+            waitsSince?: string;
+            /** @description when what waits here for a person comes back, because someone put it off until then */
+            later?: string;
+            /** @description their other open request this seems to belong to; joinRequests makes them one */
+            maybe?: number;
+            maybeGist?: string;
+            /** @description 1: they said it helped, -1: it did not */
+            happy: number;
+            at: string;
+            lastAt: string;
+            answeredAt?: string;
+            doneAt?: string;
+            /** @description looked for by words: the line they stand in */
+            found?: string;
+            /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+            stands?: string;
+            /** @description looked for with alone: how the answer it gave by itself begins */
+            answer?: string;
+            message: number;
+            /** @description when it comes back by itself: a day, or a time where nobody answered */
+            back?: string;
+        };
+        CellBox: {
+            name: string;
+            address: string;
+        };
+        Change: {
+            table: string;
+            row: number;
+            /** @description i: added, u: changed, d: removed */
+            kind: string;
+            before?: {
+                [key: string]: unknown;
+            };
+            after?: {
+                [key: string]: unknown;
+            };
+        };
+        Changes: {
+            changes: components["schemas"]["Change"][];
+        };
+        Checked: {
+            facts: components["schemas"]["Fact"][];
+            /** @description why it does not leave by itself; empty: it could */
+            holds: components["schemas"]["Reason"][];
+            /** @description what the second look found nowhere */
+            doubts: string[];
+            /** @description what it promises that one of us has to keep (fetch, lend, look at it today), word for word: nobody has said yes to it yet */
+            vows?: string[];
+            /** @description the last answer did not arrive: nobody has read it */
+            back?: components["schemas"]["Back"];
+            /** @description we write first here: the mail needs a subject */
+            first?: boolean;
+            /** @description what is added below the text when it leaves */
+            ending: string;
+            /** @description the address it goes to */
+            to?: string;
+            /** @description their address so far, where this answer goes to another one */
+            was?: string;
+            /** @description someone only typed that address, and nothing ever came from it: nobody knows whether it is theirs. page: on our public page, and whoever did reads this answer there; form: into a form on a website */
+            typed?: string;
+            /** @description they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are */
+            rights?: string;
+            /** @description what goes along */
+            files?: components["schemas"]["files_File"][];
+            /** @description the words that say something is attached; without a file it was forgotten */
+            speaks?: string;
+            /** @description who gets a copy, because the customer copied them in */
+            copies?: components["schemas"]["Who"][];
+            /** @description the text says that we do something by this day, and nothing is noted for it: with promise and promiseDay it comes back then */
+            promises?: components["schemas"]["Noted"];
+            /** @description what someone here has said about it since and is not in it yet: this is the text from before */
+            missing?: components["schemas"]["Missing"];
+        };
+        Close: {
+            customer: number;
+            name: string;
+            /** @description their newest */
+            request?: number;
+            gist?: string;
+        };
+        Colleague: {
+            sub: string;
+            name: string;
+            email: string;
+            admin: boolean;
+        };
+        Colleagues: {
+            people: components["schemas"]["Colleague"][];
+        };
+        Copy: {
+            file: components["schemas"]["files_File"];
+            /** @description where whoever asked for it downloads it, signed in */
+            url: string;
+            name: string;
+            /** @description what is in it */
+            parts: components["schemas"]["Portion"][];
+            /** @description the last day the file is here */
+            until: string;
+        };
+        Corrected: {
+            text: string;
+            /** @description in how many places; 0: there was no mistake */
+            changed: number;
+        };
+        Customer: {
+            id: number;
+            name: string;
+            email?: string;
+            phone?: string;
+            company?: string;
+            lang?: string;
+            /** @description what is good to know about them; never told to them */
+            note?: string;
+            at: string;
+        };
+        Customers: {
+            customers: components["schemas"]["Known"][];
+            /** @description nobody fits, but these are called nearly so: ask whether one of them is meant */
+            near?: components["schemas"]["Close"][];
+        };
+        Day: {
+            day: string;
+            /** @description answers it gave by itself */
+            alone: number;
+            byUs: number;
+        };
+        Decision: {
+            card: components["schemas"]["Proposal"];
+            request?: components["schemas"]["Request"];
+            /** @description what the customer wrote last */
+            asked?: string;
+            /** @description where we write first: what a colleague wants them to hear */
+            tells?: string;
+            /** @description the same in the company's language, where it is in another one */
+            ours?: string;
+            /** @description what came along */
+            files?: components["schemas"]["files_File"][];
+            check?: components["schemas"]["Checked"];
+            topic?: components["schemas"]["Topic"];
+            /** @description everyone who waits because of the same; on a card of the kind others whom the same mistake was told */
+            same?: components["schemas"]["Request"][];
+            /** @description what the colleague said who gave this to someone */
+            handed?: components["schemas"]["Handed"];
+            /** @description they called, and this colleague wrote down what they said */
+            noted?: string;
+            /** @description the text of their own a colleague had begun and gave to the agent to change */
+            began?: string;
+            /** @description it belongs to a colleague and has been lying there since then, for more than a working day: anyone may take it over */
+            lies?: string;
+            /** @description what the customer could hear meanwhile names a day that does not work, and why */
+            off?: components["schemas"]["Reason"][];
+            /** @description the public holidays a card asks about; sayHolidays answers it */
+            holiday?: components["schemas"]["HolidayCard"];
+            /** @description where one answer goes to many: how it begins for the first of them, each has their own name in it */
+            hello?: string;
+        };
+        Did: {
+            app: string;
+            answer?: unknown;
+        };
+        Entry: {
+            id: number;
+            at: string;
+            op: string;
+            title: string;
+            /** @description what it was about, by name */
+            note?: string;
+            /** @description the thing it was about, such as company/12 */
+            ref?: string;
+            bySub?: string;
+            byName?: string;
+            /** @description page: the person did it here; chat: the agent, for the person; assistant: the person's own assistant or another app; auto: the agent by itself; rule: a fixed rule */
+            via: string;
+            undoOf?: number;
+            /** @description the act that took it back */
+            undone?: number;
+            /** @description it was taken back in part: some of what it added had to stay. Undo it again once what came to that is gone */
+            left?: boolean;
+            /** @description why it cannot be undone */
+            lasting?: string;
+            /** @description the operation that takes it back instead of undo */
+            counter?: string;
+        };
+        Fact: {
+            text: string;
+            /** @description money, percent, date, time, weekday, span, number, link, mail, phone, account, code or free */
+            kind: string;
+            /** @description where it stands in the answer, in UTF-16 units */
+            start: number;
+            end: number;
+            /** @description proved: it stands in what we tell customers or in what we wrote; said: only the customer said so; open: it stands nowhere */
+            state: string;
+            /** @description where it comes from, such as topic/3; calendar: it fits the day beside it */
+            ref?: string;
+            name?: string;
+            /** @description the passage it stands in; with the calendar the day it is */
+            quote?: string;
+            /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's; free: a public holiday nobody has said anything about; shut: we are closed then; early: it only holds from a later day on; over: it no longer holds. With the last four, quote says why */
+            off?: string;
+        };
         Fault: {
             code: string;
             detail?: string;
@@ -1875,6 +2269,1069 @@ export interface components {
             next?: string;
             operation?: string;
             raw?: string;
+        };
+        Forgetting: {
+            name?: string;
+            /** @description what is deleted for good */
+            goes: components["schemas"]["Portion"][];
+            /** @description what has to stay for now, with the reason and the day it goes by itself */
+            stays: components["schemas"]["Portion"][];
+            /** @description papers that go too, unless keep names them because they are needed for a claim */
+            loose: components["schemas"]["Loose"][];
+            /** @description what is better done before */
+            first: string[];
+            /** @description where the answer goes with tell; missing: this app cannot send it, so somebody sends the letter another way */
+            mail?: string;
+            /** @description the answer they get, word for word */
+            letter?: components["schemas"]["Letter"];
+            /** @description the answer is on its way to them */
+            told?: boolean;
+        };
+        FoundTopics: {
+            topics: components["schemas"]["Knows"][];
+            /** @description the words tell of danger: what the customer has to hear before anything else */
+            sayFirst?: string;
+        };
+        Handed: {
+            by: string;
+            text: string;
+        };
+        Here: {
+            title: string;
+            /** @description what it says today */
+            says: string;
+            /** @description the same with the new price */
+            would: string;
+            /** @description its whole text with the new price */
+            tell: string;
+            /** @description somebody has confirmed the topic */
+            released: boolean;
+            /** @description the old price also stands here for something else, and stays there */
+            stays?: boolean;
+        };
+        Hint: {
+            id: number;
+            title: string;
+        };
+        HolidayCard: {
+            /** @description the days it is about */
+            days: string[];
+            /** @description what customers read where we are closed on all of them; empty where only an evening before is left */
+            shut?: string;
+            /** @description it is one day only */
+            one?: boolean;
+        };
+        Holidays: {
+            /** @description the days meant */
+            days: string[];
+            /** @description what customers are told; left out where all is as usual */
+            notice?: components["schemas"]["Notice"];
+        };
+        House: {
+            /** @description what the company does, in a few sentences */
+            about: string;
+            /** @description how we write to customers: tone, du or Sie, words we use or avoid */
+            voice: string;
+            website: string;
+            /** @description the public page where customers ask is on */
+            page: boolean;
+            /** @description what that page says at the top; empty: the usual words */
+            hello?: string;
+            /** @description the number that page gives to whoever would rather call; empty: none */
+            phone?: string;
+            /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
+            soon: number;
+            /** @description how many months after it was settled a request is deleted for good; 0: never */
+            keep: number;
+            /** @description the address of the website's imprint; the public page links it */
+            imprint?: string;
+            /** @description the address of the website's privacy notice; the public page links it */
+            privacy?: string;
+            /** @description the public page's color: #rrggbb; none: black and white; empty: the one in the logo */
+            color?: string;
+            /** @description a picture put in as the logo; 0: the website's */
+            logo?: number;
+            /** @description the company's own words with which no answer leaves without a person: it stands in the question or in the answer */
+            never: string[];
+            /** @description what always goes to a person first, whatever a topic allows; nobody can change that */
+            always: string[];
+            /** @description the company's name, as customers read it; empty: nobody said it yet */
+            name: string;
+            /** @description how the public page looks right now */
+            brand: components["schemas"]["Brand"];
+        };
+        InWords: {
+            file: components["schemas"]["files_File"];
+            /** @description where the person opens it */
+            url: string;
+            text: string;
+            /** @description it goes on: call again with after set to this */
+            more?: number;
+            says?: string;
+        };
+        Known: {
+            id: number;
+            name: string;
+            email?: string;
+            phone?: string;
+            company?: string;
+            lang?: string;
+            /** @description what is good to know about them; never told to them */
+            note?: string;
+            at: string;
+            /** @description their newest request that is not closed; what belongs to it is said there, with tellAgent */
+            open?: number;
+            openGist?: string;
+        };
+        Knows: {
+            topic: number;
+            title: string;
+            /** @description the sentence that fits best */
+            says: string;
+            /** @description that sentence is how we go about it, not for customers */
+            internal?: boolean;
+            /** @description a person here confirmed what the topic tells customers */
+            sure: boolean;
+        };
+        Learned: {
+            /** @description reading, done, or none when there was nothing to learn from */
+            state: string;
+            /** @description answers read */
+            read: number;
+            /** @description answers there are */
+            of: number;
+            /** @description topics found */
+            topics: number;
+            at: string;
+        };
+        Leaving: {
+            /** @description for recallAnswer */
+            message: number;
+            /** @description instead of a message: the proposal that was agreed for later; postponeProposal until now brings it back */
+            card?: number;
+            request: number;
+            name: string;
+            gist: string;
+            text: string;
+            byAgent: boolean;
+            /** @description when it leaves */
+            at: string;
+        };
+        Lesson: {
+            id: number;
+            topic: number;
+            /** @description the request it learned it in */
+            request?: number;
+            what: string;
+            /** @description whose words it was */
+            byName?: string;
+            /** @description undo with this number takes it back */
+            act?: number;
+            /** @description the document it read it in */
+            file?: number;
+            /** @description what kind of file that is */
+            mime?: string;
+            at: string;
+        };
+        Letter: {
+            subject: string;
+            text: string;
+        };
+        Loose: {
+            id: string;
+            title: string;
+            made?: string;
+        };
+        ManyOut: {
+            sent: number;
+            /** @description their numbers; until they leave recallMany takes them all back */
+            messages: number[];
+            /** @description who got none, and why */
+            left: string[];
+        };
+        Me: {
+            person: components["schemas"]["Person"];
+            app: string;
+            /** @description the app's name for people */
+            title: string;
+            /** @description where the app is; <url>/to/company/12 opens the thing with this ref */
+            url: string;
+            version: string;
+            /** @description the company's name; empty: nobody said it yet */
+            company: string;
+            zone: string;
+            /** @description example data, no cell */
+            demo: boolean;
+            /** @description a model is connected, so the agent works */
+            model: boolean;
+            /** @description why the agent does nothing right now; missing while it works */
+            still?: components["schemas"]["Said"];
+            /** @description spoken words can be written down */
+            speech: boolean;
+            /** @description other apps of the cell can be used from here */
+            tools: boolean;
+            /** @description people see each other's prepared steps here and can hand them on */
+            team: boolean;
+            more: {
+                [key: string]: unknown;
+            };
+        };
+        Message: {
+            id: number;
+            request: number;
+            /** @description in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet; asked: our question to someone outside; told: what they wrote back; handed: what a colleague said to the one they gave it to; called: a call one of us made, with what was said. The customer never sees these four */
+            dir: string;
+            /** @description customer, person, agent or rule; outside: someone we asked */
+            author: string;
+            /** @description of asked and told: whom we asked, or who wrote back */
+            who?: components["schemas"]["Who"];
+            byName?: string;
+            /** @description of what they said on the phone: the colleague who wrote it down */
+            notedBy?: string;
+            /** @description mail, page or phone; form: a website's form, or anyone's server, wrote it for them; doubt: the sender is not proved; of a note: talk when an AI wrote it down in a talk with them; of a call one of us made: reached or missed */
+            via?: string;
+            text: string;
+            /** @description the same in the company's language, where it was written in another one */
+            ours?: string;
+            /** @description who else got it */
+            cc?: components["schemas"]["Who"][];
+            signature?: string;
+            /** @description of a call one of us made: what lay ready to be said */
+            quote?: string;
+            subject?: string;
+            files: components["schemas"]["files_File"][];
+            /** @description attachments that came and are not here; they lie in the mailbox */
+            lost?: string[];
+            /** @description what the agent had written, where a person changed it before sending; of a note: the text a colleague had begun, for the agent to change */
+            draft?: string;
+            /** @description of an answer: leaving (it can still be recalled), sent or failed */
+            state?: string;
+            /** @description why it did not arrive */
+            back?: components["schemas"]["Back"];
+            /** @description of an answer the agent gave alone: 1 a person read it and it was right, -1 it was not */
+            seen?: number;
+            seenBy?: string;
+            /** @description the number of the request it came to, where that was joined to this one */
+            came?: number;
+            /** @description when it leaves */
+            sendAt?: string;
+            at: string;
+        };
+        Missing: {
+            /** @description their words */
+            said: string;
+            /** @description the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again */
+            writing?: boolean;
+        };
+        Noted: {
+            /** @description 2026-01-31 */
+            day: string;
+            text: string;
+        };
+        Notice: {
+            id: number;
+            /** @description as customers read it, in one or two sentences */
+            text: string;
+            /** @description the first day it holds (2026-01-31) */
+            starts: string;
+            /** @description the last day it holds; empty: until someone ends it */
+            ends?: string;
+            byName?: string;
+            at: string;
+        };
+        NoticeKept: {
+            id: number;
+            /** @description as customers read it, in one or two sentences */
+            text: string;
+            /** @description the first day it holds (2026-01-31) */
+            starts: string;
+            /** @description the last day it holds; empty: until someone ends it */
+            ends?: string;
+            byName?: string;
+            at: string;
+            /** @description others that hold on some of the same days. Is one of them about the same thing, customers read both: end it (endNotice), or say so */
+            beside?: {
+                id: number;
+                /** @description as customers read it, in one or two sentences */
+                text: string;
+                /** @description the first day it holds (2026-01-31) */
+                starts: string;
+                /** @description the last day it holds; empty: until someone ends it */
+                ends?: string;
+                byName?: string;
+                at: string;
+            }[];
+        };
+        Notices: {
+            notices: components["schemas"]["Notice"][];
+        };
+        Numbers: {
+            /** @description requests that came */
+            came: number;
+            /** @description answers it gave by itself */
+            alone: number;
+            /** @description answers a person released, wrote or gave on the phone */
+            byUs: number;
+            /** @description of those, how many were given on the phone */
+            phone: number;
+            /** @description of byUs, how many a person changed first */
+            changed: number;
+            /** @description until the first answer, half of them faster; -1: none yet */
+            minutes: number;
+            /** @description customers who said it helped, of those who said anything at all */
+            helped: number;
+            /** @description customers who said it did not */
+            not: number;
+            /** @description requests of who complained, or said our answer did not help: findRequests with upset lists them */
+            upset: number;
+            /** @description answers it gave by itself that a person read over */
+            read: number;
+            /** @description of those, how many were not right */
+            wrong: number;
+            /** @description how often someone found their answer on the page where customers ask and wrote nothing; not in came */
+            served: number;
+        };
+        Old: {
+            requests: number;
+        };
+        OldPrices: {
+            still: components["schemas"]["Still"][];
+            /** @description with old: the topic itself */
+            here?: components["schemas"]["Here"];
+        };
+        Outsider: {
+            name: string;
+            address: string;
+            /** @description what we asked them last */
+            about: string;
+            at: string;
+        };
+        Outsiders: {
+            people: components["schemas"]["Outsider"][];
+        };
+        Owed: {
+            request: number;
+            name: string;
+            what: string;
+            /** @description the colleague who does it */
+            who?: string;
+            day: string;
+            call?: boolean;
+            phone?: string;
+        };
+        Parting: {
+            /** @description where the answer belongs: sendAnswer with it, right before forgetPerson */
+            request?: number;
+            name: string;
+            /** @description missing: there is no address, so somebody has to tell them another way */
+            to?: string;
+            /** @description missing: they have their answer already */
+            text?: string;
+            /** @description they asked for it: the law gives them an answer within a month */
+            asked?: boolean;
+        };
+        Periods: {
+            periods: {
+                what: string;
+                /** @description how long it stays */
+                until: string;
+                why: string;
+            }[];
+        };
+        Person: {
+            sub: string;
+            name: string;
+            email: string;
+            username: string;
+            groups: string[];
+            admin: boolean;
+            lang: string;
+            home?: string;
+        };
+        Portion: {
+            what: string;
+            count?: number;
+            /** @description the last day it stays; then it goes by itself */
+            until?: string;
+            /** @description why it stays */
+            why?: string;
+        };
+        Prepared: {
+            /** @description it leaves by itself */
+            left: boolean;
+            /** @description the card a person decides on */
+            card?: number;
+            /** @description why it waits for a person */
+            holds: components["schemas"]["Reason"][];
+            /** @description facts in it that stand nowhere we can look up */
+            nowhere: string[];
+        };
+        PriceTurn: {
+            /** @description the first day of the new price */
+            from: string;
+            /** @description the price until then */
+            old?: string;
+            new: string;
+        };
+        Proposal: {
+            id: number;
+            /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
+            op?: string;
+            /** @description what it runs with */
+            input: {
+                [key: string]: unknown;
+            };
+            /** @description what sort of step it is, for its card */
+            kind: string;
+            title: string;
+            /** @description why this, why now */
+            why?: string;
+            /** @description what happens without it */
+            without?: string;
+            /** @description the thing it is about, such as company/12 */
+            ref?: string;
+            /** @description whose decision it is; empty: anyone's */
+            for?: string;
+            talk?: number;
+            /** @description higher comes first */
+            rank: number;
+            /**
+             * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
+             * @enum {string}
+             */
+            state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
+            /** @description when it comes back, for later; when it is done, for timed */
+            until?: string;
+            /** @description what the person said to it */
+            answer?: string;
+            result?: string;
+            by?: string;
+            at: string;
+            decidedBy?: string;
+            decidedAt?: string;
+        };
+        Provider: {
+            id: string;
+            name: string;
+            /** @description what else it takes there: connectBox takes it as account */
+            asks?: string;
+            /** @description what has to be done there first */
+            hint?: string;
+        };
+        Ran: {
+            at: string;
+            /**
+             * @description said: it found something; nothing: there was nothing to say; failed: it did not work
+             * @enum {string}
+             */
+            how: "said" | "nothing" | "failed";
+            /** @description the conversation it was done in */
+            talk: number;
+            /** @description the number of the card with what it found */
+            card?: number;
+        };
+        Read: {
+            fields: {
+                [key: string]: components["schemas"]["Value"];
+            };
+            /** @description there are words no rule could read, and a model could: ask again with deep */
+            more?: boolean;
+            /** @description nobody reads more in it than this: no model could read along just now, or nothing was found at all */
+            alone?: boolean;
+        };
+        Reason: {
+            code: string;
+            says: string;
+            /** @description a person can settle this for all further requests of the topic */
+            settles?: boolean;
+        };
+        Recalled: {
+            recalled: number;
+            /** @description how many had left already */
+            gone: number;
+        };
+        Recognized: {
+            /** @description them, likely, perhaps, or nobody */
+            is: string;
+            /** @description what that goes by, where it is not plain */
+            why?: string;
+            customer?: components["schemas"]["Known"];
+        };
+        Request: {
+            /** @description its number, which customers see too */
+            id: number;
+            customer: number;
+            /** @description the customer's name */
+            name: string;
+            email?: string;
+            phone?: string;
+            /** @enum {string} */
+            channel: "mail" | "page" | "phone" | "assistant" | "us";
+            subject?: string;
+            /** @description what they want, in one sentence */
+            gist: string;
+            topic?: number;
+            topicTitle?: string;
+            /**
+             * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
+             * @enum {string}
+             */
+            state: "working" | "you" | "waiting" | "done" | "aside";
+            /** @description why it is done or set aside */
+            why?: string;
+            /** @description why a person always looks at this one */
+            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+            /** @description they asked for a person: nothing here is answered without one, until it is over */
+            person?: boolean;
+            /** @description 0 not, 1 soon, 2 now */
+            urgent: number;
+            urgentWhy?: string;
+            lang?: string;
+            /** @description the colleague who took it */
+            owner?: string;
+            ownerName?: string;
+            /** @description the day we promised something, or the law set */
+            dueAt?: string;
+            dueWhy?: string;
+            /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
+            call?: boolean;
+            /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
+            writes?: boolean;
+            /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
+            sayFirst?: string;
+            /** @description what an answer that has left still has someone do */
+            todo?: string;
+            /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
+            said?: string;
+            /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
+            asks?: string;
+            /** @description since when the customer waits for us; empty: they do not */
+            waitsSince?: string;
+            /** @description when what waits here for a person comes back, because someone put it off until then */
+            later?: string;
+            /** @description their other open request this seems to belong to; joinRequests makes them one */
+            maybe?: number;
+            maybeGist?: string;
+            /** @description 1: they said it helped, -1: it did not */
+            happy: number;
+            at: string;
+            lastAt: string;
+            answeredAt?: string;
+            doneAt?: string;
+            /** @description looked for by words: the line they stand in */
+            found?: string;
+            /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
+            stands?: string;
+            /** @description looked for with alone: how the answer it gave by itself begins */
+            answer?: string;
+        };
+        Requests: {
+            requests: components["schemas"]["Request"][];
+            /** @description how many there are; more than are listed here: narrow it down, or ask for more with limit */
+            total: number;
+            /** @description nothing fits, but these are called nearly so: ask whether one of them is meant */
+            near?: components["schemas"]["Close"][];
+            /** @description nobody asked in these words, but this topic says something on them: getTopic */
+            topic?: components["schemas"]["Hint"];
+        };
+        Routine: {
+            id: number;
+            title: string;
+            /** @description what to do each time, in the person's words */
+            task: string;
+            /** @description weekdays, 1 is Monday; empty: every day, or once a month where monthDay is set */
+            days: number[];
+            /** @description once a month on this day; a shorter month takes its last */
+            monthDay?: number;
+            /** @description the time of day where the company is */
+            time: string;
+            paused: boolean;
+            /** @description when it runs, in words, to say it back to them */
+            when: string;
+            /** @description when it runs next (UTC); missing while it is paused */
+            next?: string;
+            /** @description the agent is at it right now */
+            running: boolean;
+            /** @description it did not work just now and is tried once more at this time (UTC) */
+            again?: string;
+            /** @description what became of it the last time; missing before the first */
+            last?: components["schemas"]["Ran"];
+        };
+        Said: {
+            error: string;
+            code: string;
+            detail?: string;
+            next?: string;
+            operation?: string;
+            raw?: string;
+        };
+        Sample: {
+            message: number;
+            request: number;
+            name: string;
+            lang?: string;
+            /** @description what the customer wrote */
+            asked: string;
+            /** @description the same in the company's language, where it was in another one */
+            ours?: string;
+            /** @description what the agent answered */
+            text: string;
+            /** @description the answer in the company's language, where it was in another one */
+            in?: string;
+            at: string;
+            topic: number;
+            /** @description the topic's name */
+            title: string;
+            /** @description why this one */
+            why: string;
+        };
+        Sent: {
+            message: number;
+            /** @description until then recallAnswer takes it back */
+            leavesAt: string;
+            /** @description there is no mail address: it counts as told by phone */
+            told?: boolean;
+            /** @description what was noted before and still has to be done after this answer, with its day where it has one; settled would have ended it */
+            stays?: components["schemas"]["Noted"][];
+            /** @description the text says that we do something by this day, and nothing brings it back then: changeRequest with due and dueWhy does */
+            promises?: components["schemas"]["Noted"];
+        };
+        Sent1: {
+            /** @description for judgeAnswer */
+            message: number;
+            request: number;
+            name: string;
+            gist: string;
+            topic: string;
+            happy: number;
+            /** @description a person here read it and said that it was not right */
+            wrong?: boolean;
+            at: string;
+        };
+        Source: {
+            id: number;
+            /** @description the document's name, or the website's address */
+            name: string;
+            /** @description the document itself */
+            file?: number;
+            mime?: string;
+            url?: string;
+            /** @description reading, done, or failed when it could not be read to the end */
+            state: string;
+            /** @description topics written from it, by number */
+            fresh: number[];
+            /** @description topics a person had confirmed and it would change, each only with their yes */
+            asks: number[];
+            /** @description how many of the topics written from it nobody has confirmed yet */
+            unread: number;
+            /** @description the first of its changes that still waits for a yes */
+            card?: number;
+            /** @description who gave it */
+            byName?: string;
+            at: string;
+        };
+        Sources: {
+            /** @description the newest first */
+            sources: components["schemas"]["Source"][];
+            /** @description how many topics there are in all */
+            topics: number;
+        };
+        Span: {
+            from: string;
+            /** @description the last day that counts */
+            to: string;
+            went: components["schemas"]["Numbers"];
+            /** @description the same number of days right before, to compare with */
+            before: components["schemas"]["Numbers"];
+            /** @description the first of those days before */
+            beforeFrom: string;
+            /** @description the last of them */
+            beforeTo: string;
+            /** @description the last day is over; false: it is still going on, so it has fewer so far: say so */
+            whole: boolean;
+            /** @description what was asked about, the most asked first */
+            topics: components["schemas"]["TopicSpan"][];
+            /** @description the day of the oldest request there is. What lies before it was before this app, or has been deleted: say so when they ask about it, and compare with nothing from then */
+            oldest?: string;
+        };
+        Step: {
+            op: string;
+            title: string;
+            ok: boolean;
+            /** @description kept although nobody had said it */
+            assumed?: string[];
+        };
+        Still: {
+            topic: number;
+            title: string;
+            old: string;
+            new: string;
+            /** @description what it says there today */
+            says: string;
+            /** @description the same with the new price */
+            would: string;
+            /** @description by its words it is the price of the same thing; where false, ask whether it is */
+            same: boolean;
+        };
+        Talk: {
+            id: number;
+            title: string;
+            /** @description the page it was about, such as company/12 */
+            ref?: string;
+            at: string;
+            lastAt: string;
+        };
+        Today: {
+            /** @description the weightiest first */
+            decisions: components["schemas"]["Decision"][];
+            /** @description decisions beyond those */
+            more: number;
+            /** @description how many of all these need a person; for the others the agent is still writing the answer, and a person can do it first */
+            needs: number;
+            /** @description how many answers the agent is still writing that need nobody */
+            writing: number;
+            /** @description what we said we would do and still have to: overdue, today and tomorrow. All of it: findRequests with due */
+            due: components["schemas"]["Owed"][];
+            /** @description customers who wait for an answer */
+            waiting: number;
+            /** @description since when the longest of them waits */
+            longest?: string;
+            /** @description what the agent is on right now */
+            working: components["schemas"]["Request"][];
+            leaving: components["schemas"]["Leaving"][];
+            /** @description since midnight */
+            day: components["schemas"]["Numbers"];
+            /** @description the last seven days */
+            week: components["schemas"]["Numbers"];
+            /** @description the seven days before those */
+            before: components["schemas"]["Numbers"];
+            /** @description the last 14 days, the oldest first */
+            days: components["schemas"]["Day"][];
+            /** @description what it answered by itself in the last day, the newest first */
+            lately: components["schemas"]["Sent1"][];
+            /** @description one answer it gave by itself that is worth a person's look now; judgeAnswer says how it was */
+            sample?: components["schemas"]["Sample"];
+            /** @description what it learned in the last seven days, the newest first */
+            lessons: components["schemas"]["Lesson"][];
+            boxes: components["schemas"]["Box"][];
+            /** @description the page where customers ask is open; with no mailbox and no page nobody is heard */
+            page?: boolean;
+            /** @description topics with facts nobody confirmed yet, read in old mail, on the website or in a document. What it learned from your own answers does not count: that waits for no one */
+            drafts: number;
+            topics: number;
+            /** @description what it set aside since yesterday as no request */
+            aside: number;
+            /** @description a model answers */
+            thinks: boolean;
+            /** @description the next day somebody is here, 2026-01-31: what is put off best comes back then */
+            next: string;
+        };
+        Topic: {
+            id: number;
+            title: string;
+            /** @description which questions belong to it, in one sentence */
+            covers: string;
+            /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
+            tell: string;
+            /** @description how we go about it here; never reaches a customer */
+            how?: string;
+            /** @description a person here confirmed what it tells customers */
+            released: boolean;
+            releasedBy?: string;
+            /** @description the agent answers it without asking */
+            alone: boolean;
+            aloneAt?: string;
+            /** @description customers find what it tells on the page where they ask, before they write */
+            shown: boolean;
+            /** @description where it comes from: mail, website, document, answer or person */
+            origin?: string;
+            /** @description what makes people ask this, and what would end it */
+            cause?: string;
+            /** @description what people did about the cause, and after an empty line the words they put on the website */
+            ended?: string;
+            /** @description when; two weeks later the agent looks whether it helped */
+            endedAt?: string;
+            /** @description how many requests about it came in the week before */
+            endedN?: number;
+            /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+            files?: components["schemas"]["files_File"][];
+            /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+            turns?: components["schemas"]["PriceTurn"][];
+            at: string;
+            changedAt: string;
+            /** @description what a person still has to do about what was just changed */
+            next?: string;
+            /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+            still?: components["schemas"]["Still"][];
+            /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+            lost?: string[];
+        };
+        TopicLife: {
+            id: number;
+            title: string;
+            /** @description which questions belong to it, in one sentence */
+            covers: string;
+            /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
+            tell: string;
+            /** @description how we go about it here; never reaches a customer */
+            how?: string;
+            /** @description a person here confirmed what it tells customers */
+            released: boolean;
+            releasedBy?: string;
+            /** @description the agent answers it without asking */
+            alone: boolean;
+            aloneAt?: string;
+            /** @description customers find what it tells on the page where they ask, before they write */
+            shown: boolean;
+            /** @description where it comes from: mail, website, document, answer or person */
+            origin?: string;
+            /** @description what makes people ask this, and what would end it */
+            cause?: string;
+            /** @description what people did about the cause, and after an empty line the words they put on the website */
+            ended?: string;
+            /** @description when; two weeks later the agent looks whether it helped */
+            endedAt?: string;
+            /** @description how many requests about it came in the week before */
+            endedN?: number;
+            /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+            files?: components["schemas"]["files_File"][];
+            /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+            turns?: components["schemas"]["PriceTurn"][];
+            at: string;
+            changedAt: string;
+            /** @description what a person still has to do about what was just changed */
+            next?: string;
+            /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+            still?: components["schemas"]["Still"][];
+            /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+            lost?: string[];
+            /** @description requests in the last 90 days */
+            asked: number;
+            /** @description answers it gave alone in the last 90 days */
+            byAgent: number;
+            /** @description answers a person released or wrote in the last 90 days */
+            byUs: number;
+            /** @description how many of the agent's answers a person changed first */
+            changed: number;
+            /** @description answers it gave alone that a person read over in the last 90 days */
+            read: number;
+            /** @description of those, how many were not right */
+            wrong: number;
+            /** @description answers in a row that went out unchanged */
+            inARow: number;
+            /** @description how many in a row it takes until the agent asks to answer alone */
+            needed: number;
+            /** @description requests per week, the last 12, the oldest first */
+            weeks: number[];
+        };
+        TopicSpan: {
+            /** @description left out: requests without a topic */
+            topic?: number;
+            title?: string;
+            /** @description requests about it */
+            came: number;
+            /** @description in the days before */
+            before: number;
+            /** @description answers on it the agent gave by itself */
+            alone: number;
+            /** @description of its answers, how many a person found not right, or the customer said did not help */
+            wrong: number;
+        };
+        TopicWhole: {
+            id: number;
+            title: string;
+            /** @description which questions belong to it, in one sentence */
+            covers: string;
+            /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
+            tell: string;
+            /** @description how we go about it here; never reaches a customer */
+            how?: string;
+            /** @description a person here confirmed what it tells customers */
+            released: boolean;
+            releasedBy?: string;
+            /** @description the agent answers it without asking */
+            alone: boolean;
+            aloneAt?: string;
+            /** @description customers find what it tells on the page where they ask, before they write */
+            shown: boolean;
+            /** @description where it comes from: mail, website, document, answer or person */
+            origin?: string;
+            /** @description what makes people ask this, and what would end it */
+            cause?: string;
+            /** @description what people did about the cause, and after an empty line the words they put on the website */
+            ended?: string;
+            /** @description when; two weeks later the agent looks whether it helped */
+            endedAt?: string;
+            /** @description how many requests about it came in the week before */
+            endedN?: number;
+            /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
+            files?: components["schemas"]["files_File"][];
+            /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
+            turns?: components["schemas"]["PriceTurn"][];
+            at: string;
+            changedAt: string;
+            /** @description what a person still has to do about what was just changed */
+            next?: string;
+            /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
+            still?: components["schemas"]["Still"][];
+            /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
+            lost?: string[];
+            /** @description requests in the last 90 days */
+            asked: number;
+            /** @description answers it gave alone in the last 90 days */
+            byAgent: number;
+            /** @description answers a person released or wrote in the last 90 days */
+            byUs: number;
+            /** @description how many of the agent's answers a person changed first */
+            changed: number;
+            /** @description answers it gave alone that a person read over in the last 90 days */
+            read: number;
+            /** @description of those, how many were not right */
+            wrong: number;
+            /** @description answers in a row that went out unchanged */
+            inARow: number;
+            /** @description how many in a row it takes until the agent asks to answer alone */
+            needed: number;
+            /** @description requests per week, the last 12, the oldest first */
+            weeks: number[];
+            /** @description what it learned here, the newest first */
+            lessons: components["schemas"]["Lesson"][];
+        };
+        Topics: {
+            topics: components["schemas"]["TopicLife"][];
+        };
+        Tried: {
+            /** @description answers: it writes this; asks: it would ask a colleague; hands: a person has to do something first; outside: it would ask someone outside; aside: it takes this for no request */
+            does: string;
+            /** @description the answer, the question or the step */
+            text: string;
+            why?: string;
+            /** @description the answer in the company's language, where it is in another one */
+            ours?: string;
+            /** @description on a card: what the customer could hear at once, with sendWord. Leave it out when telling the agent something */
+            meanwhile?: string;
+            /** @description the same in the company's language */
+            meanwhileOurs?: string;
+            /** @description what a colleague should know or look at before it leaves */
+            before?: string;
+            /** @description what a colleague would have to do beside the answer */
+            besides?: string;
+            /** @description the topic it takes it for; none: it would found a new one */
+            topic?: components["schemas"]["Topic"];
+            /** @description what a new topic would be called */
+            named?: string;
+            /** @description why a person would always look at it */
+            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
+            /** @description it would leave without anyone reading it */
+            alone: boolean;
+            /** @description where each fact comes from, and why it would wait */
+            check?: components["schemas"]["Checked"];
+        };
+        Turn: {
+            id: number;
+            /** @description user or agent */
+            role: string;
+            text?: string;
+            /** @description what the agent did for this answer */
+            steps?: components["schemas"]["Step"][];
+            /** @description proposals that came up, by number */
+            cards?: number[];
+            files?: components["schemas"]["ai_File"][];
+            fault?: components["schemas"]["Said"];
+            at: string;
+        };
+        Undone: {
+            /** @description the undo's own act; undo it to have everything back */
+            act: number;
+            /** @description rows brought back */
+            back: number;
+            /** @description rows someone changed again since, left as they are */
+            kept: number;
+            /** @description by name, at most 20: what the act added and is still here, because something new came to it since */
+            stays?: string[];
+            /** @description how many more of these there are */
+            more?: number;
+        };
+        Value: {
+            /** @description as the form keeps it */
+            value: unknown;
+            /** @description the words it was read from */
+            quote?: string;
+            /** @description nobody said it, it was assumed: the reason, a few words for people */
+            why?: string;
+        };
+        Who: {
+            name?: string;
+            address: string;
+        };
+        Whole: {
+            request: components["schemas"]["Request"];
+            customer: components["schemas"]["Customer"];
+            messages: components["schemas"]["Message"][];
+            /** @description what waits for a decision here: an answer ready to send, a question, a step only a person takes */
+            cards: components["schemas"]["Proposal"][];
+            /** @description where the facts of the answer that waits come from, and why it waits */
+            check?: components["schemas"]["Checked"];
+            topic?: components["schemas"]["Topic"];
+            /** @description the customer's other requests, the newest first */
+            others: components["schemas"]["Request"][];
+            /** @description the next day somebody is here, 2026-01-31: what is put off best comes back then */
+            next: string;
+        };
+        agent_list: {
+            routines: components["schemas"]["Routine"][];
+        };
+        ai_File: {
+            id?: number;
+            name: string;
+            mime: string;
+        };
+        app_list: {
+            tasks: components["schemas"]["task"][];
+        };
+        desk_list: {
+            proposals: components["schemas"]["Proposal"][];
+        };
+        files_File: {
+            id: number;
+            sha256: string;
+            name: string;
+            mime: string;
+            size: number;
+            at: string;
+        };
+        link: {
+            "@type": string;
+            href: string;
+        };
+        talkOut: {
+            talk: components["schemas"]["Talk"];
+            turns: components["schemas"]["Turn"][];
+            running: boolean;
+        };
+        talks: {
+            talks: components["schemas"]["Talk"][];
+        };
+        task: {
+            "@type": string;
+            /** @description the same as long as it is the same matter */
+            uid: string;
+            title: string;
+            /** @description why, and what happens without it */
+            description?: string;
+            progress: string;
+            /** @description 1 is urgent, 9 can wait longest */
+            priority: number;
+            due?: string;
+            timeZone?: string;
+            updated: string;
+            links: {
+                [key: string]: components["schemas"]["link"];
+            };
+            /** @description the number of the card, for getProposal, acceptProposal and declineProposal */
+            "cell.internal:proposal"?: number;
+            /** @description buttons: a tool of this app and what to call it with once the person pressed it; the first is what we recommend */
+            "cell.internal:actions"?: components["schemas"]["Action"][];
         };
     };
     responses: never;
@@ -1915,49 +3372,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        proposal: {
-                            id: number;
-                            /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
-                            op?: string;
-                            /** @description what it runs with */
-                            input: {
-                                [key: string]: unknown;
-                            };
-                            /** @description what sort of step it is, for its card */
-                            kind: string;
-                            title: string;
-                            /** @description why this, why now */
-                            why?: string;
-                            /** @description what happens without it */
-                            without?: string;
-                            /** @description the thing it is about, such as company/12 */
-                            ref?: string;
-                            /** @description whose decision it is; empty: anyone's */
-                            for?: string;
-                            talk?: number;
-                            /** @description higher comes first */
-                            rank: number;
-                            /**
-                             * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
-                             * @enum {string}
-                             */
-                            state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
-                            /** @description when it comes back, for later; when it is done, for timed */
-                            until?: string;
-                            /** @description what the person said to it */
-                            answer?: string;
-                            result?: string;
-                            by?: string;
-                            at: string;
-                            decidedBy?: string;
-                            decidedAt?: string;
-                        };
-                        /** @description what the operation answered */
-                        result?: {
-                            [key: string]: unknown;
-                        };
-                    };
+                    "application/json": components["schemas"]["Accepted"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -1999,17 +3414,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        file: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        };
-                        says: string;
-                    };
+                    "application/json": components["schemas"]["Brought"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -2053,40 +3458,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description what to do each time, in the person's words */
-                        task: string;
-                        /** @description weekdays, 1 is Monday; empty: every day, or once a month where monthDay is set */
-                        days: number[];
-                        /** @description once a month on this day; a shorter month takes its last */
-                        monthDay?: number;
-                        /** @description the time of day where the company is */
-                        time: string;
-                        paused: boolean;
-                        /** @description when it runs, in words, to say it back to them */
-                        when: string;
-                        /** @description when it runs next (UTC); missing while it is paused */
-                        next?: string;
-                        /** @description the agent is at it right now */
-                        running: boolean;
-                        /** @description it did not work just now and is tried once more at this time (UTC) */
-                        again?: string;
-                        /** @description what became of it the last time; missing before the first */
-                        last?: {
-                            at: string;
-                            /**
-                             * @description said: it found something; nothing: there was nothing to say; failed: it did not work
-                             * @enum {string}
-                             */
-                            how: "said" | "nothing" | "failed";
-                            /** @description the conversation it was done in */
-                            talk: number;
-                            /** @description the number of the card with what it found */
-                            card?: number;
-                        };
-                    };
+                    "application/json": components["schemas"]["Routine"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -2134,13 +3506,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        sent: number;
-                        /** @description their numbers; until they leave recallMany takes them all back */
-                        messages: number[];
-                        /** @description who got none, and why */
-                        left: string[];
-                    };
+                    "application/json": components["schemas"]["ManyOut"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -2176,70 +3542,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description which questions belong to it, in one sentence */
-                        covers: string;
-                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                        tell: string;
-                        /** @description how we go about it here; never reaches a customer */
-                        how?: string;
-                        /** @description a person here confirmed what it tells customers */
-                        released: boolean;
-                        releasedBy?: string;
-                        /** @description the agent answers it without asking */
-                        alone: boolean;
-                        aloneAt?: string;
-                        /** @description customers find what it tells on the page where they ask, before they write */
-                        shown: boolean;
-                        /** @description where it comes from: mail, website, document, answer or person */
-                        origin?: string;
-                        /** @description what makes people ask this, and what would end it */
-                        cause?: string;
-                        /** @description what people did about the cause, and after an empty line the words they put on the website */
-                        ended?: string;
-                        /** @description when; two weeks later the agent looks whether it helped */
-                        endedAt?: string;
-                        /** @description how many requests about it came in the week before */
-                        endedN?: number;
-                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                        files?: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        }[];
-                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                        turns?: {
-                            /** @description the first day of the new price */
-                            from: string;
-                            /** @description the price until then */
-                            old?: string;
-                            new: string;
-                        }[];
-                        at: string;
-                        changedAt: string;
-                        /** @description what a person still has to do about what was just changed */
-                        next?: string;
-                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                        still?: {
-                            topic: number;
-                            title: string;
-                            old: string;
-                            new: string;
-                            /** @description what it says there today */
-                            says: string;
-                            /** @description the same with the new price */
-                            would: string;
-                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                            same: boolean;
-                        }[];
-                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                        lost?: string[];
-                    };
+                    "application/json": components["schemas"]["Topic"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -2291,25 +3594,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        message: number;
-                        /** @description until then recallAnswer takes it back */
-                        leavesAt: string;
-                        /** @description there is no mail address: it counts as told by phone */
-                        told?: boolean;
-                        /** @description what was noted before and still has to be done after this answer, with its day where it has one; settled would have ended it */
-                        stays?: {
-                            /** @description 2026-01-31 */
-                            day: string;
-                            text: string;
-                        }[];
-                        /** @description the text says that we do something by this day, and nothing brings it back then: changeRequest with due and dueWhy does */
-                        promises?: {
-                            /** @description 2026-01-31 */
-                            day: string;
-                            text: string;
-                        };
-                    };
+                    "application/json": components["schemas"]["Sent"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -2346,17 +3631,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        company?: string;
-                        lang?: string;
-                        /** @description what is good to know about them; never told to them */
-                        note?: string;
-                        at: string;
-                    };
+                    "application/json": components["schemas"]["Customer"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -2392,37 +3667,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        address: string;
-                        /** @description the sender's name customers see */
-                        name: string;
-                        /** @description cell: a shared mailbox of the cell; own: a mailbox with any provider */
-                        place: string;
-                        at: string;
-                        readAt?: string;
-                        /** @description why it cannot be read right now */
-                        fault?: {
-                            error: string;
-                            code: string;
-                            detail?: string;
-                            next?: string;
-                            operation?: string;
-                            raw?: string;
-                        };
-                        /** @description how far the agent is with reading old mail */
-                        learned?: {
-                            /** @description reading, done, or none when there was nothing to learn from */
-                            state: string;
-                            /** @description answers read */
-                            read: number;
-                            /** @description answers there are */
-                            of: number;
-                            /** @description topics found */
-                            topics: number;
-                            at: string;
-                        };
-                    };
+                    "application/json": components["schemas"]["Box"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -2462,17 +3707,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        company?: string;
-                        lang?: string;
-                        /** @description what is good to know about them; never told to them */
-                        note?: string;
-                        at: string;
-                    };
+                    "application/json": components["schemas"]["Customer"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -2529,50 +3764,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description what the company does, in a few sentences */
-                        about: string;
-                        /** @description how we write to customers: tone, du or Sie, words we use or avoid */
-                        voice: string;
-                        website: string;
-                        /** @description the public page where customers ask is on */
-                        page: boolean;
-                        /** @description what that page says at the top; empty: the usual words */
-                        hello?: string;
-                        /** @description the number that page gives to whoever would rather call; empty: none */
-                        phone?: string;
-                        /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
-                        soon: number;
-                        /** @description how many months after it was settled a request is deleted for good; 0: never */
-                        keep: number;
-                        /** @description the address of the website's imprint; the public page links it */
-                        imprint?: string;
-                        /** @description the address of the website's privacy notice; the public page links it */
-                        privacy?: string;
-                        /** @description the public page's color: #rrggbb; none: black and white; empty: the one in the logo */
-                        color?: string;
-                        /** @description a picture put in as the logo; 0: the website's */
-                        logo?: number;
-                        /** @description the company's own words with which no answer leaves without a person: it stands in the question or in the answer */
-                        never: string[];
-                        /** @description what always goes to a person first, whatever a topic allows; nobody can change that */
-                        always: string[];
-                        /** @description the company's name, as customers read it; empty: nobody said it yet */
-                        name: string;
-                        /** @description how the public page looks right now */
-                        brand: {
-                            /** @description the color of its buttons, as #rrggbb; empty: black and white */
-                            color?: string;
-                            /** @description where the logo is; empty: the first letter of the name */
-                            logo?: string;
-                            /** @description the logo is drawn in light ink and needs a dark ground */
-                            pale?: boolean;
-                            /** @description where the logo is from. site: the company's website; own: put in here */
-                            from?: string;
-                            /** @description the company's website was looked through for a logo */
-                            seen?: boolean;
-                        };
-                    };
+                    "application/json": components["schemas"]["House"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -2616,29 +3808,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        /** @description as customers read it, in one or two sentences */
-                        text: string;
-                        /** @description the first day it holds (2026-01-31) */
-                        starts: string;
-                        /** @description the last day it holds; empty: until someone ends it */
-                        ends?: string;
-                        byName?: string;
-                        at: string;
-                        /** @description others that hold on some of the same days. Is one of them about the same thing, customers read both: end it (endNotice), or say so */
-                        beside?: {
-                            id: number;
-                            /** @description as customers read it, in one or two sentences */
-                            text: string;
-                            /** @description the first day it holds (2026-01-31) */
-                            starts: string;
-                            /** @description the last day it holds; empty: until someone ends it */
-                            ends?: string;
-                            byName?: string;
-                            at: string;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["NoticeKept"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -2686,74 +3856,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description its number, which customers see too */
-                        id: number;
-                        customer: number;
-                        /** @description the customer's name */
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant" | "us";
-                        subject?: string;
-                        /** @description what they want, in one sentence */
-                        gist: string;
-                        topic?: number;
-                        topicTitle?: string;
-                        /**
-                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                         * @enum {string}
-                         */
-                        state: "working" | "you" | "waiting" | "done" | "aside";
-                        /** @description why it is done or set aside */
-                        why?: string;
-                        /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                        /** @description they asked for a person: nothing here is answered without one, until it is over */
-                        person?: boolean;
-                        /** @description 0 not, 1 soon, 2 now */
-                        urgent: number;
-                        urgentWhy?: string;
-                        lang?: string;
-                        /** @description the colleague who took it */
-                        owner?: string;
-                        ownerName?: string;
-                        /** @description the day we promised something, or the law set */
-                        dueAt?: string;
-                        dueWhy?: string;
-                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                        call?: boolean;
-                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                        writes?: boolean;
-                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                        sayFirst?: string;
-                        /** @description what an answer that has left still has someone do */
-                        todo?: string;
-                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                        said?: string;
-                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                        asks?: string;
-                        /** @description since when the customer waits for us; empty: they do not */
-                        waitsSince?: string;
-                        /** @description when what waits here for a person comes back, because someone put it off until then */
-                        later?: string;
-                        /** @description their other open request this seems to belong to; joinRequests makes them one */
-                        maybe?: number;
-                        maybeGist?: string;
-                        /** @description 1: they said it helped, -1: it did not */
-                        happy: number;
-                        at: string;
-                        lastAt: string;
-                        answeredAt?: string;
-                        doneAt?: string;
-                        /** @description looked for by words: the line they stand in */
-                        found?: string;
-                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                        stands?: string;
-                        /** @description looked for with alone: how the answer it gave by itself begins */
-                        answer?: string;
-                    };
+                    "application/json": components["schemas"]["Request"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -2820,70 +3923,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description which questions belong to it, in one sentence */
-                        covers: string;
-                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                        tell: string;
-                        /** @description how we go about it here; never reaches a customer */
-                        how?: string;
-                        /** @description a person here confirmed what it tells customers */
-                        released: boolean;
-                        releasedBy?: string;
-                        /** @description the agent answers it without asking */
-                        alone: boolean;
-                        aloneAt?: string;
-                        /** @description customers find what it tells on the page where they ask, before they write */
-                        shown: boolean;
-                        /** @description where it comes from: mail, website, document, answer or person */
-                        origin?: string;
-                        /** @description what makes people ask this, and what would end it */
-                        cause?: string;
-                        /** @description what people did about the cause, and after an empty line the words they put on the website */
-                        ended?: string;
-                        /** @description when; two weeks later the agent looks whether it helped */
-                        endedAt?: string;
-                        /** @description how many requests about it came in the week before */
-                        endedN?: number;
-                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                        files?: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        }[];
-                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                        turns?: {
-                            /** @description the first day of the new price */
-                            from: string;
-                            /** @description the price until then */
-                            old?: string;
-                            new: string;
-                        }[];
-                        at: string;
-                        changedAt: string;
-                        /** @description what a person still has to do about what was just changed */
-                        next?: string;
-                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                        still?: {
-                            topic: number;
-                            title: string;
-                            old: string;
-                            new: string;
-                            /** @description what it says there today */
-                            says: string;
-                            /** @description the same with the new price */
-                            would: string;
-                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                            same: boolean;
-                        }[];
-                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                        lost?: string[];
-                    };
+                    "application/json": components["schemas"]["Topic"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -2959,92 +3999,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        facts: {
-                            text: string;
-                            /** @description money, percent, date, time, weekday, span, number, link, mail, phone, account, code or free */
-                            kind: string;
-                            /** @description where it stands in the answer, in UTF-16 units */
-                            start: number;
-                            end: number;
-                            /** @description proved: it stands in what we tell customers or in what we wrote; said: only the customer said so; open: it stands nowhere */
-                            state: string;
-                            /** @description where it comes from, such as topic/3; calendar: it fits the day beside it */
-                            ref?: string;
-                            name?: string;
-                            /** @description the passage it stands in; with the calendar the day it is */
-                            quote?: string;
-                            /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's; free: a public holiday nobody has said anything about; shut: we are closed then; early: it only holds from a later day on; over: it no longer holds. With the last four, quote says why */
-                            off?: string;
-                        }[];
-                        /** @description why it does not leave by itself; empty: it could */
-                        holds: {
-                            code: string;
-                            says: string;
-                            /** @description a person can settle this for all further requests of the topic */
-                            settles?: boolean;
-                        }[];
-                        /** @description what the second look found nowhere */
-                        doubts: string[];
-                        /** @description what it promises that one of us has to keep (fetch, lend, look at it today), word for word: nobody has said yes to it yet */
-                        vows?: string[];
-                        /** @description the last answer did not arrive: nobody has read it */
-                        back?: {
-                            /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
-                            why: string;
-                            /** @description the address it was for */
-                            to?: string;
-                            /** @description the reason and what helps, for a person */
-                            says: string;
-                            /** @description the address they probably meant */
-                            meant?: string;
-                            /** @description when it goes out once more by itself */
-                            again?: string;
-                            /** @description what the mail server said */
-                            raw?: string;
-                        };
-                        /** @description we write first here: the mail needs a subject */
-                        first?: boolean;
-                        /** @description what is added below the text when it leaves */
-                        ending: string;
-                        /** @description the address it goes to */
-                        to?: string;
-                        /** @description their address so far, where this answer goes to another one */
-                        was?: string;
-                        /** @description someone only typed that address, and nothing ever came from it: nobody knows whether it is theirs. page: on our public page, and whoever did reads this answer there; form: into a form on a website */
-                        typed?: string;
-                        /** @description they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are */
-                        rights?: string;
-                        /** @description what goes along */
-                        files?: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        }[];
-                        /** @description the words that say something is attached; without a file it was forgotten */
-                        speaks?: string;
-                        /** @description who gets a copy, because the customer copied them in */
-                        copies?: {
-                            name?: string;
-                            address: string;
-                        }[];
-                        /** @description the text says that we do something by this day, and nothing is noted for it: with promise and promiseDay it comes back then */
-                        promises?: {
-                            /** @description 2026-01-31 */
-                            day: string;
-                            text: string;
-                        };
-                        /** @description what someone here has said about it since and is not in it yet: this is the text from before */
-                        missing?: {
-                            /** @description their words */
-                            said: string;
-                            /** @description the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again */
-                            writing?: boolean;
-                        };
-                    };
+                    "application/json": components["schemas"]["Checked"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -3084,74 +4039,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description its number, which customers see too */
-                        id: number;
-                        customer: number;
-                        /** @description the customer's name */
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant" | "us";
-                        subject?: string;
-                        /** @description what they want, in one sentence */
-                        gist: string;
-                        topic?: number;
-                        topicTitle?: string;
-                        /**
-                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                         * @enum {string}
-                         */
-                        state: "working" | "you" | "waiting" | "done" | "aside";
-                        /** @description why it is done or set aside */
-                        why?: string;
-                        /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                        /** @description they asked for a person: nothing here is answered without one, until it is over */
-                        person?: boolean;
-                        /** @description 0 not, 1 soon, 2 now */
-                        urgent: number;
-                        urgentWhy?: string;
-                        lang?: string;
-                        /** @description the colleague who took it */
-                        owner?: string;
-                        ownerName?: string;
-                        /** @description the day we promised something, or the law set */
-                        dueAt?: string;
-                        dueWhy?: string;
-                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                        call?: boolean;
-                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                        writes?: boolean;
-                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                        sayFirst?: string;
-                        /** @description what an answer that has left still has someone do */
-                        todo?: string;
-                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                        said?: string;
-                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                        asks?: string;
-                        /** @description since when the customer waits for us; empty: they do not */
-                        waitsSince?: string;
-                        /** @description when what waits here for a person comes back, because someone put it off until then */
-                        later?: string;
-                        /** @description their other open request this seems to belong to; joinRequests makes them one */
-                        maybe?: number;
-                        maybeGist?: string;
-                        /** @description 1: they said it helped, -1: it did not */
-                        happy: number;
-                        at: string;
-                        lastAt: string;
-                        answeredAt?: string;
-                        doneAt?: string;
-                        /** @description looked for by words: the line they stand in */
-                        found?: string;
-                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                        stands?: string;
-                        /** @description looked for with alone: how the answer it gave by itself begins */
-                        answer?: string;
-                    };
+                    "application/json": components["schemas"]["Request"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -3208,37 +4096,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        address: string;
-                        /** @description the sender's name customers see */
-                        name: string;
-                        /** @description cell: a shared mailbox of the cell; own: a mailbox with any provider */
-                        place: string;
-                        at: string;
-                        readAt?: string;
-                        /** @description why it cannot be read right now */
-                        fault?: {
-                            error: string;
-                            code: string;
-                            detail?: string;
-                            next?: string;
-                            operation?: string;
-                            raw?: string;
-                        };
-                        /** @description how far the agent is with reading old mail */
-                        learned?: {
-                            /** @description reading, done, or none when there was nothing to learn from */
-                            state: string;
-                            /** @description answers read */
-                            read: number;
-                            /** @description answers there are */
-                            of: number;
-                            /** @description topics found */
-                            topics: number;
-                            at: string;
-                        };
-                    };
+                    "application/json": components["schemas"]["Box"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -3276,37 +4134,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        address: string;
-                        /** @description the sender's name customers see */
-                        name: string;
-                        /** @description cell: a shared mailbox of the cell; own: a mailbox with any provider */
-                        place: string;
-                        at: string;
-                        readAt?: string;
-                        /** @description why it cannot be read right now */
-                        fault?: {
-                            error: string;
-                            code: string;
-                            detail?: string;
-                            next?: string;
-                            operation?: string;
-                            raw?: string;
-                        };
-                        /** @description how far the agent is with reading old mail */
-                        learned?: {
-                            /** @description reading, done, or none when there was nothing to learn from */
-                            state: string;
-                            /** @description answers read */
-                            read: number;
-                            /** @description answers there are */
-                            of: number;
-                            /** @description topics found */
-                            topics: number;
-                            at: string;
-                        };
-                    };
+                    "application/json": components["schemas"]["Box"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -3343,11 +4171,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        text: string;
-                        /** @description in how many places; 0: there was no mistake */
-                        changed: number;
-                    };
+                    "application/json": components["schemas"]["Corrected"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -3383,9 +4207,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        requests: number;
-                    };
+                    "application/json": components["schemas"]["Old"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -3446,74 +4268,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description its number, which customers see too */
-                        id: number;
-                        customer: number;
-                        /** @description the customer's name */
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant" | "us";
-                        subject?: string;
-                        /** @description what they want, in one sentence */
-                        gist: string;
-                        topic?: number;
-                        topicTitle?: string;
-                        /**
-                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                         * @enum {string}
-                         */
-                        state: "working" | "you" | "waiting" | "done" | "aside";
-                        /** @description why it is done or set aside */
-                        why?: string;
-                        /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                        /** @description they asked for a person: nothing here is answered without one, until it is over */
-                        person?: boolean;
-                        /** @description 0 not, 1 soon, 2 now */
-                        urgent: number;
-                        urgentWhy?: string;
-                        lang?: string;
-                        /** @description the colleague who took it */
-                        owner?: string;
-                        ownerName?: string;
-                        /** @description the day we promised something, or the law set */
-                        dueAt?: string;
-                        dueWhy?: string;
-                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                        call?: boolean;
-                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                        writes?: boolean;
-                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                        sayFirst?: string;
-                        /** @description what an answer that has left still has someone do */
-                        todo?: string;
-                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                        said?: string;
-                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                        asks?: string;
-                        /** @description since when the customer waits for us; empty: they do not */
-                        waitsSince?: string;
-                        /** @description when what waits here for a person comes back, because someone put it off until then */
-                        later?: string;
-                        /** @description their other open request this seems to belong to; joinRequests makes them one */
-                        maybe?: number;
-                        maybeGist?: string;
-                        /** @description 1: they said it helped, -1: it did not */
-                        happy: number;
-                        at: string;
-                        lastAt: string;
-                        answeredAt?: string;
-                        doneAt?: string;
-                        /** @description looked for by words: the line they stand in */
-                        found?: string;
-                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                        stands?: string;
-                        /** @description looked for with alone: how the answer it gave by itself begins */
-                        answer?: string;
-                    };
+                    "application/json": components["schemas"]["Request"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -3551,43 +4306,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
-                        op?: string;
-                        /** @description what it runs with */
-                        input: {
-                            [key: string]: unknown;
-                        };
-                        /** @description what sort of step it is, for its card */
-                        kind: string;
-                        title: string;
-                        /** @description why this, why now */
-                        why?: string;
-                        /** @description what happens without it */
-                        without?: string;
-                        /** @description the thing it is about, such as company/12 */
-                        ref?: string;
-                        /** @description whose decision it is; empty: anyone's */
-                        for?: string;
-                        talk?: number;
-                        /** @description higher comes first */
-                        rank: number;
-                        /**
-                         * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
-                         * @enum {string}
-                         */
-                        state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
-                        /** @description when it comes back, for later; when it is done, for timed */
-                        until?: string;
-                        /** @description what the person said to it */
-                        answer?: string;
-                        result?: string;
-                        by?: string;
-                        at: string;
-                        decidedBy?: string;
-                        decidedAt?: string;
-                    };
+                    "application/json": components["schemas"]["Proposal"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -3622,37 +4341,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        address: string;
-                        /** @description the sender's name customers see */
-                        name: string;
-                        /** @description cell: a shared mailbox of the cell; own: a mailbox with any provider */
-                        place: string;
-                        at: string;
-                        readAt?: string;
-                        /** @description why it cannot be read right now */
-                        fault?: {
-                            error: string;
-                            code: string;
-                            detail?: string;
-                            next?: string;
-                            operation?: string;
-                            raw?: string;
-                        };
-                        /** @description how far the agent is with reading old mail */
-                        learned?: {
-                            /** @description reading, done, or none when there was nothing to learn from */
-                            state: string;
-                            /** @description answers read */
-                            read: number;
-                            /** @description answers there are */
-                            of: number;
-                            /** @description topics found */
-                            topics: number;
-                            at: string;
-                        };
-                    };
+                    "application/json": components["schemas"]["Box"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -3708,10 +4397,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        app: string;
-                        answer?: unknown;
-                    };
+                    "application/json": components["schemas"]["Did"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -3747,40 +4433,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description what to do each time, in the person's words */
-                        task: string;
-                        /** @description weekdays, 1 is Monday; empty: every day, or once a month where monthDay is set */
-                        days: number[];
-                        /** @description once a month on this day; a shorter month takes its last */
-                        monthDay?: number;
-                        /** @description the time of day where the company is */
-                        time: string;
-                        paused: boolean;
-                        /** @description when it runs, in words, to say it back to them */
-                        when: string;
-                        /** @description when it runs next (UTC); missing while it is paused */
-                        next?: string;
-                        /** @description the agent is at it right now */
-                        running: boolean;
-                        /** @description it did not work just now and is tried once more at this time (UTC) */
-                        again?: string;
-                        /** @description what became of it the last time; missing before the first */
-                        last?: {
-                            at: string;
-                            /**
-                             * @description said: it found something; nothing: there was nothing to say; failed: it did not work
-                             * @enum {string}
-                             */
-                            how: "said" | "nothing" | "failed";
-                            /** @description the conversation it was done in */
-                            talk: number;
-                            /** @description the number of the card with what it found */
-                            card?: number;
-                        };
-                    };
+                    "application/json": components["schemas"]["Routine"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -3820,70 +4473,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description which questions belong to it, in one sentence */
-                        covers: string;
-                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                        tell: string;
-                        /** @description how we go about it here; never reaches a customer */
-                        how?: string;
-                        /** @description a person here confirmed what it tells customers */
-                        released: boolean;
-                        releasedBy?: string;
-                        /** @description the agent answers it without asking */
-                        alone: boolean;
-                        aloneAt?: string;
-                        /** @description customers find what it tells on the page where they ask, before they write */
-                        shown: boolean;
-                        /** @description where it comes from: mail, website, document, answer or person */
-                        origin?: string;
-                        /** @description what makes people ask this, and what would end it */
-                        cause?: string;
-                        /** @description what people did about the cause, and after an empty line the words they put on the website */
-                        ended?: string;
-                        /** @description when; two weeks later the agent looks whether it helped */
-                        endedAt?: string;
-                        /** @description how many requests about it came in the week before */
-                        endedN?: number;
-                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                        files?: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        }[];
-                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                        turns?: {
-                            /** @description the first day of the new price */
-                            from: string;
-                            /** @description the price until then */
-                            old?: string;
-                            new: string;
-                        }[];
-                        at: string;
-                        changedAt: string;
-                        /** @description what a person still has to do about what was just changed */
-                        next?: string;
-                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                        still?: {
-                            topic: number;
-                            title: string;
-                            old: string;
-                            new: string;
-                            /** @description what it says there today */
-                            says: string;
-                            /** @description the same with the new price */
-                            would: string;
-                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                            same: boolean;
-                        }[];
-                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                        lost?: string[];
-                    };
+                    "application/json": components["schemas"]["Topic"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -3918,19 +4508,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        notices: {
-                            id: number;
-                            /** @description as customers read it, in one or two sentences */
-                            text: string;
-                            /** @description the first day it holds (2026-01-31) */
-                            starts: string;
-                            /** @description the last day it holds; empty: until someone ends it */
-                            ends?: string;
-                            byName?: string;
-                            at: string;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["Notices"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -3963,30 +4541,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        file: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        };
-                        /** @description where whoever asked for it downloads it, signed in */
-                        url: string;
-                        name: string;
-                        /** @description what is in it */
-                        parts: {
-                            what: string;
-                            count?: number;
-                            /** @description the last day it stays; then it goes by itself */
-                            until?: string;
-                            /** @description why it stays */
-                            why?: string;
-                        }[];
-                        /** @description the last day the file is here */
-                        until: string;
-                    };
+                    "application/json": components["schemas"]["Copy"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4022,30 +4577,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        file: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        };
-                        /** @description where whoever asked for it downloads it, signed in */
-                        url: string;
-                        name: string;
-                        /** @description what is in it */
-                        parts: {
-                            what: string;
-                            count?: number;
-                            /** @description the last day it stays; then it goes by itself */
-                            until?: string;
-                            /** @description why it stays */
-                            why?: string;
-                        }[];
-                        /** @description the last day the file is here */
-                        until: string;
-                    };
+                    "application/json": components["schemas"]["Copy"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4082,30 +4614,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        customers: {
-                            id: number;
-                            name: string;
-                            email?: string;
-                            phone?: string;
-                            company?: string;
-                            lang?: string;
-                            /** @description what is good to know about them; never told to them */
-                            note?: string;
-                            at: string;
-                            /** @description their newest request that is not closed; what belongs to it is said there, with tellAgent */
-                            open?: number;
-                            openGist?: string;
-                        }[];
-                        /** @description nobody fits, but these are called nearly so: ask whether one of them is meant */
-                        near?: {
-                            customer: number;
-                            name: string;
-                            /** @description their newest */
-                            request?: number;
-                            gist?: string;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["Customers"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4163,91 +4672,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        requests: {
-                            /** @description its number, which customers see too */
-                            id: number;
-                            customer: number;
-                            /** @description the customer's name */
-                            name: string;
-                            email?: string;
-                            phone?: string;
-                            /** @enum {string} */
-                            channel: "mail" | "page" | "phone" | "assistant" | "us";
-                            subject?: string;
-                            /** @description what they want, in one sentence */
-                            gist: string;
-                            topic?: number;
-                            topicTitle?: string;
-                            /**
-                             * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                             * @enum {string}
-                             */
-                            state: "working" | "you" | "waiting" | "done" | "aside";
-                            /** @description why it is done or set aside */
-                            why?: string;
-                            /** @description why a person always looks at this one */
-                            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                            /** @description they asked for a person: nothing here is answered without one, until it is over */
-                            person?: boolean;
-                            /** @description 0 not, 1 soon, 2 now */
-                            urgent: number;
-                            urgentWhy?: string;
-                            lang?: string;
-                            /** @description the colleague who took it */
-                            owner?: string;
-                            ownerName?: string;
-                            /** @description the day we promised something, or the law set */
-                            dueAt?: string;
-                            dueWhy?: string;
-                            /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                            call?: boolean;
-                            /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                            writes?: boolean;
-                            /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                            sayFirst?: string;
-                            /** @description what an answer that has left still has someone do */
-                            todo?: string;
-                            /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                            said?: string;
-                            /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                            asks?: string;
-                            /** @description since when the customer waits for us; empty: they do not */
-                            waitsSince?: string;
-                            /** @description when what waits here for a person comes back, because someone put it off until then */
-                            later?: string;
-                            /** @description their other open request this seems to belong to; joinRequests makes them one */
-                            maybe?: number;
-                            maybeGist?: string;
-                            /** @description 1: they said it helped, -1: it did not */
-                            happy: number;
-                            at: string;
-                            lastAt: string;
-                            answeredAt?: string;
-                            doneAt?: string;
-                            /** @description looked for by words: the line they stand in */
-                            found?: string;
-                            /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                            stands?: string;
-                            /** @description looked for with alone: how the answer it gave by itself begins */
-                            answer?: string;
-                        }[];
-                        /** @description how many there are; more than are listed here: narrow it down, or ask for more with limit */
-                        total: number;
-                        /** @description nothing fits, but these are called nearly so: ask whether one of them is meant */
-                        near?: {
-                            customer: number;
-                            name: string;
-                            /** @description their newest */
-                            request?: number;
-                            gist?: string;
-                        }[];
-                        /** @description nobody asked in these words, but this topic says something on them: getTopic */
-                        topic?: {
-                            id: number;
-                            title: string;
-                        };
-                    };
+                    "application/json": components["schemas"]["Requests"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4285,20 +4710,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        topics: {
-                            topic: number;
-                            title: string;
-                            /** @description the sentence that fits best */
-                            says: string;
-                            /** @description that sentence is how we go about it, not for customers */
-                            internal?: boolean;
-                            /** @description a person here confirmed what the topic tells customers */
-                            sure: boolean;
-                        }[];
-                        /** @description the words tell of danger: what the customer has to hear before anything else */
-                        sayFirst?: string;
-                    };
+                    "application/json": components["schemas"]["FoundTopics"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4334,50 +4746,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description what the company does, in a few sentences */
-                        about: string;
-                        /** @description how we write to customers: tone, du or Sie, words we use or avoid */
-                        voice: string;
-                        website: string;
-                        /** @description the public page where customers ask is on */
-                        page: boolean;
-                        /** @description what that page says at the top; empty: the usual words */
-                        hello?: string;
-                        /** @description the number that page gives to whoever would rather call; empty: none */
-                        phone?: string;
-                        /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
-                        soon: number;
-                        /** @description how many months after it was settled a request is deleted for good; 0: never */
-                        keep: number;
-                        /** @description the address of the website's imprint; the public page links it */
-                        imprint?: string;
-                        /** @description the address of the website's privacy notice; the public page links it */
-                        privacy?: string;
-                        /** @description the public page's color: #rrggbb; none: black and white; empty: the one in the logo */
-                        color?: string;
-                        /** @description a picture put in as the logo; 0: the website's */
-                        logo?: number;
-                        /** @description the company's own words with which no answer leaves without a person: it stands in the question or in the answer */
-                        never: string[];
-                        /** @description what always goes to a person first, whatever a topic allows; nobody can change that */
-                        always: string[];
-                        /** @description the company's name, as customers read it; empty: nobody said it yet */
-                        name: string;
-                        /** @description how the public page looks right now */
-                        brand: {
-                            /** @description the color of its buttons, as #rrggbb; empty: black and white */
-                            color?: string;
-                            /** @description where the logo is; empty: the first letter of the name */
-                            logo?: string;
-                            /** @description the logo is drawn in light ink and needs a dark ground */
-                            pale?: boolean;
-                            /** @description where the logo is from. site: the company's website; own: put in here */
-                            from?: string;
-                            /** @description the company's website was looked through for a logo */
-                            seen?: boolean;
-                        };
-                    };
+                    "application/json": components["schemas"]["House"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4417,44 +4786,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        name?: string;
-                        /** @description what is deleted for good */
-                        goes: {
-                            what: string;
-                            count?: number;
-                            /** @description the last day it stays; then it goes by itself */
-                            until?: string;
-                            /** @description why it stays */
-                            why?: string;
-                        }[];
-                        /** @description what has to stay for now, with the reason and the day it goes by itself */
-                        stays: {
-                            what: string;
-                            count?: number;
-                            /** @description the last day it stays; then it goes by itself */
-                            until?: string;
-                            /** @description why it stays */
-                            why?: string;
-                        }[];
-                        /** @description papers that go too, unless keep names them because they are needed for a claim */
-                        loose: {
-                            id: string;
-                            title: string;
-                            made?: string;
-                        }[];
-                        /** @description what is better done before */
-                        first: string[];
-                        /** @description where the answer goes with tell; missing: this app cannot send it, so somebody sends the letter another way */
-                        mail?: string;
-                        /** @description the answer they get, word for word */
-                        letter?: {
-                            subject: string;
-                            text: string;
-                        };
-                        /** @description the answer is on its way to them */
-                        told?: boolean;
-                    };
+                    "application/json": components["schemas"]["Forgetting"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4490,28 +4822,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        /** @description the document's name, or the website's address */
-                        name: string;
-                        /** @description the document itself */
-                        file?: number;
-                        mime?: string;
-                        url?: string;
-                        /** @description reading, done, or failed when it could not be read to the end */
-                        state: string;
-                        /** @description topics written from it, by number */
-                        fresh: number[];
-                        /** @description topics a person had confirmed and it would change, each only with their yes */
-                        asks: number[];
-                        /** @description how many of the topics written from it nobody has confirmed yet */
-                        unread: number;
-                        /** @description the first of its changes that still waits for a yes */
-                        card?: number;
-                        /** @description who gave it */
-                        byName?: string;
-                        at: string;
-                    };
+                    "application/json": components["schemas"]["Source"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4547,20 +4858,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        changes: {
-                            table: string;
-                            row: number;
-                            /** @description i: added, u: changed, d: removed */
-                            kind: string;
-                            before?: {
-                                [key: string]: unknown;
-                            };
-                            after?: {
-                                [key: string]: unknown;
-                            };
-                        }[];
-                    };
+                    "application/json": components["schemas"]["Changes"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4598,22 +4896,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        file: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        };
-                        /** @description where the person opens it */
-                        url: string;
-                        text: string;
-                        /** @description it goes on: call again with after set to this */
-                        more?: number;
-                        says?: string;
-                    };
+                    "application/json": components["schemas"]["InWords"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4646,50 +4929,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description what the company does, in a few sentences */
-                        about: string;
-                        /** @description how we write to customers: tone, du or Sie, words we use or avoid */
-                        voice: string;
-                        website: string;
-                        /** @description the public page where customers ask is on */
-                        page: boolean;
-                        /** @description what that page says at the top; empty: the usual words */
-                        hello?: string;
-                        /** @description the number that page gives to whoever would rather call; empty: none */
-                        phone?: string;
-                        /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
-                        soon: number;
-                        /** @description how many months after it was settled a request is deleted for good; 0: never */
-                        keep: number;
-                        /** @description the address of the website's imprint; the public page links it */
-                        imprint?: string;
-                        /** @description the address of the website's privacy notice; the public page links it */
-                        privacy?: string;
-                        /** @description the public page's color: #rrggbb; none: black and white; empty: the one in the logo */
-                        color?: string;
-                        /** @description a picture put in as the logo; 0: the website's */
-                        logo?: number;
-                        /** @description the company's own words with which no answer leaves without a person: it stands in the question or in the answer */
-                        never: string[];
-                        /** @description what always goes to a person first, whatever a topic allows; nobody can change that */
-                        always: string[];
-                        /** @description the company's name, as customers read it; empty: nobody said it yet */
-                        name: string;
-                        /** @description how the public page looks right now */
-                        brand: {
-                            /** @description the color of its buttons, as #rrggbb; empty: black and white */
-                            color?: string;
-                            /** @description where the logo is; empty: the first letter of the name */
-                            logo?: string;
-                            /** @description the logo is drawn in light ink and needs a dark ground */
-                            pale?: boolean;
-                            /** @description where the logo is from. site: the company's website; own: put in here */
-                            from?: string;
-                            /** @description the company's website was looked through for a logo */
-                            seen?: boolean;
-                        };
-                    };
+                    "application/json": components["schemas"]["House"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4722,49 +4962,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        person: {
-                            sub: string;
-                            name: string;
-                            email: string;
-                            username: string;
-                            groups: string[];
-                            admin: boolean;
-                            lang: string;
-                            home?: string;
-                        };
-                        app: string;
-                        /** @description the app's name for people */
-                        title: string;
-                        /** @description where the app is; <url>/to/company/12 opens the thing with this ref */
-                        url: string;
-                        version: string;
-                        /** @description the company's name; empty: nobody said it yet */
-                        company: string;
-                        zone: string;
-                        /** @description example data, no cell */
-                        demo: boolean;
-                        /** @description a model is connected, so the agent works */
-                        model: boolean;
-                        /** @description why the agent does nothing right now; missing while it works */
-                        still?: {
-                            error: string;
-                            code: string;
-                            detail?: string;
-                            next?: string;
-                            operation?: string;
-                            raw?: string;
-                        };
-                        /** @description spoken words can be written down */
-                        speech: boolean;
-                        /** @description other apps of the cell can be used from here */
-                        tools: boolean;
-                        /** @description people see each other's prepared steps here and can hand them on */
-                        team: boolean;
-                        more: {
-                            [key: string]: unknown;
-                        };
-                    };
+                    "application/json": components["schemas"]["Me"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4802,86 +5000,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        from: string;
-                        /** @description the last day that counts */
-                        to: string;
-                        went: {
-                            /** @description requests that came */
-                            came: number;
-                            /** @description answers it gave by itself */
-                            alone: number;
-                            /** @description answers a person released, wrote or gave on the phone */
-                            byUs: number;
-                            /** @description of those, how many were given on the phone */
-                            phone: number;
-                            /** @description of byUs, how many a person changed first */
-                            changed: number;
-                            /** @description until the first answer, half of them faster; -1: none yet */
-                            minutes: number;
-                            /** @description customers who said it helped, of those who said anything at all */
-                            helped: number;
-                            /** @description customers who said it did not */
-                            not: number;
-                            /** @description requests of who complained, or said our answer did not help: findRequests with upset lists them */
-                            upset: number;
-                            /** @description answers it gave by itself that a person read over */
-                            read: number;
-                            /** @description of those, how many were not right */
-                            wrong: number;
-                            /** @description how often someone found their answer on the page where customers ask and wrote nothing; not in came */
-                            served: number;
-                        };
-                        /** @description the same number of days right before, to compare with */
-                        before: {
-                            /** @description requests that came */
-                            came: number;
-                            /** @description answers it gave by itself */
-                            alone: number;
-                            /** @description answers a person released, wrote or gave on the phone */
-                            byUs: number;
-                            /** @description of those, how many were given on the phone */
-                            phone: number;
-                            /** @description of byUs, how many a person changed first */
-                            changed: number;
-                            /** @description until the first answer, half of them faster; -1: none yet */
-                            minutes: number;
-                            /** @description customers who said it helped, of those who said anything at all */
-                            helped: number;
-                            /** @description customers who said it did not */
-                            not: number;
-                            /** @description requests of who complained, or said our answer did not help: findRequests with upset lists them */
-                            upset: number;
-                            /** @description answers it gave by itself that a person read over */
-                            read: number;
-                            /** @description of those, how many were not right */
-                            wrong: number;
-                            /** @description how often someone found their answer on the page where customers ask and wrote nothing; not in came */
-                            served: number;
-                        };
-                        /** @description the first of those days before */
-                        beforeFrom: string;
-                        /** @description the last of them */
-                        beforeTo: string;
-                        /** @description the last day is over; false: it is still going on, so it has fewer so far: say so */
-                        whole: boolean;
-                        /** @description what was asked about, the most asked first */
-                        topics: {
-                            /** @description left out: requests without a topic */
-                            topic?: number;
-                            title?: string;
-                            /** @description requests about it */
-                            came: number;
-                            /** @description in the days before */
-                            before: number;
-                            /** @description answers on it the agent gave by itself */
-                            alone: number;
-                            /** @description of its answers, how many a person found not right, or the customer said did not help */
-                            wrong: number;
-                        }[];
-                        /** @description the day of the oldest request there is. What lies before it was before this app, or has been deleted: say so when they ask about it, and compare with nothing from then */
-                        oldest?: string;
-                    };
+                    "application/json": components["schemas"]["Span"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4917,43 +5036,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
-                        op?: string;
-                        /** @description what it runs with */
-                        input: {
-                            [key: string]: unknown;
-                        };
-                        /** @description what sort of step it is, for its card */
-                        kind: string;
-                        title: string;
-                        /** @description why this, why now */
-                        why?: string;
-                        /** @description what happens without it */
-                        without?: string;
-                        /** @description the thing it is about, such as company/12 */
-                        ref?: string;
-                        /** @description whose decision it is; empty: anyone's */
-                        for?: string;
-                        talk?: number;
-                        /** @description higher comes first */
-                        rank: number;
-                        /**
-                         * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
-                         * @enum {string}
-                         */
-                        state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
-                        /** @description when it comes back, for later; when it is done, for timed */
-                        until?: string;
-                        /** @description what the person said to it */
-                        answer?: string;
-                        result?: string;
-                        by?: string;
-                        at: string;
-                        decidedBy?: string;
-                        decidedAt?: string;
-                    };
+                    "application/json": components["schemas"]["Proposal"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -4989,414 +5072,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        request: {
-                            /** @description its number, which customers see too */
-                            id: number;
-                            customer: number;
-                            /** @description the customer's name */
-                            name: string;
-                            email?: string;
-                            phone?: string;
-                            /** @enum {string} */
-                            channel: "mail" | "page" | "phone" | "assistant" | "us";
-                            subject?: string;
-                            /** @description what they want, in one sentence */
-                            gist: string;
-                            topic?: number;
-                            topicTitle?: string;
-                            /**
-                             * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                             * @enum {string}
-                             */
-                            state: "working" | "you" | "waiting" | "done" | "aside";
-                            /** @description why it is done or set aside */
-                            why?: string;
-                            /** @description why a person always looks at this one */
-                            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                            /** @description they asked for a person: nothing here is answered without one, until it is over */
-                            person?: boolean;
-                            /** @description 0 not, 1 soon, 2 now */
-                            urgent: number;
-                            urgentWhy?: string;
-                            lang?: string;
-                            /** @description the colleague who took it */
-                            owner?: string;
-                            ownerName?: string;
-                            /** @description the day we promised something, or the law set */
-                            dueAt?: string;
-                            dueWhy?: string;
-                            /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                            call?: boolean;
-                            /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                            writes?: boolean;
-                            /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                            sayFirst?: string;
-                            /** @description what an answer that has left still has someone do */
-                            todo?: string;
-                            /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                            said?: string;
-                            /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                            asks?: string;
-                            /** @description since when the customer waits for us; empty: they do not */
-                            waitsSince?: string;
-                            /** @description when what waits here for a person comes back, because someone put it off until then */
-                            later?: string;
-                            /** @description their other open request this seems to belong to; joinRequests makes them one */
-                            maybe?: number;
-                            maybeGist?: string;
-                            /** @description 1: they said it helped, -1: it did not */
-                            happy: number;
-                            at: string;
-                            lastAt: string;
-                            answeredAt?: string;
-                            doneAt?: string;
-                            /** @description looked for by words: the line they stand in */
-                            found?: string;
-                            /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                            stands?: string;
-                            /** @description looked for with alone: how the answer it gave by itself begins */
-                            answer?: string;
-                        };
-                        customer: {
-                            id: number;
-                            name: string;
-                            email?: string;
-                            phone?: string;
-                            company?: string;
-                            lang?: string;
-                            /** @description what is good to know about them; never told to them */
-                            note?: string;
-                            at: string;
-                        };
-                        messages: {
-                            id: number;
-                            request: number;
-                            /** @description in: from the customer; out: our answer; note: from a colleague, never sent; between: a word in the meantime that someone is on it, no answer yet; asked: our question to someone outside; told: what they wrote back; handed: what a colleague said to the one they gave it to; called: a call one of us made, with what was said. The customer never sees these four */
-                            dir: string;
-                            /** @description customer, person, agent or rule; outside: someone we asked */
-                            author: string;
-                            /** @description of asked and told: whom we asked, or who wrote back */
-                            who?: {
-                                name?: string;
-                                address: string;
-                            };
-                            byName?: string;
-                            /** @description of what they said on the phone: the colleague who wrote it down */
-                            notedBy?: string;
-                            /** @description mail, page or phone; form: a website's form, or anyone's server, wrote it for them; doubt: the sender is not proved; of a note: talk when an AI wrote it down in a talk with them; of a call one of us made: reached or missed */
-                            via?: string;
-                            text: string;
-                            /** @description the same in the company's language, where it was written in another one */
-                            ours?: string;
-                            /** @description who else got it */
-                            cc?: {
-                                name?: string;
-                                address: string;
-                            }[];
-                            signature?: string;
-                            /** @description of a call one of us made: what lay ready to be said */
-                            quote?: string;
-                            subject?: string;
-                            files: {
-                                id: number;
-                                sha256: string;
-                                name: string;
-                                mime: string;
-                                size: number;
-                                at: string;
-                            }[];
-                            /** @description attachments that came and are not here; they lie in the mailbox */
-                            lost?: string[];
-                            /** @description what the agent had written, where a person changed it before sending; of a note: the text a colleague had begun, for the agent to change */
-                            draft?: string;
-                            /** @description of an answer: leaving (it can still be recalled), sent or failed */
-                            state?: string;
-                            /** @description why it did not arrive */
-                            back?: {
-                                /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
-                                why: string;
-                                /** @description the address it was for */
-                                to?: string;
-                                /** @description the reason and what helps, for a person */
-                                says: string;
-                                /** @description the address they probably meant */
-                                meant?: string;
-                                /** @description when it goes out once more by itself */
-                                again?: string;
-                                /** @description what the mail server said */
-                                raw?: string;
-                            };
-                            /** @description of an answer the agent gave alone: 1 a person read it and it was right, -1 it was not */
-                            seen?: number;
-                            seenBy?: string;
-                            /** @description the number of the request it came to, where that was joined to this one */
-                            came?: number;
-                            /** @description when it leaves */
-                            sendAt?: string;
-                            at: string;
-                        }[];
-                        /** @description what waits for a decision here: an answer ready to send, a question, a step only a person takes */
-                        cards: {
-                            id: number;
-                            /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
-                            op?: string;
-                            /** @description what it runs with */
-                            input: {
-                                [key: string]: unknown;
-                            };
-                            /** @description what sort of step it is, for its card */
-                            kind: string;
-                            title: string;
-                            /** @description why this, why now */
-                            why?: string;
-                            /** @description what happens without it */
-                            without?: string;
-                            /** @description the thing it is about, such as company/12 */
-                            ref?: string;
-                            /** @description whose decision it is; empty: anyone's */
-                            for?: string;
-                            talk?: number;
-                            /** @description higher comes first */
-                            rank: number;
-                            /**
-                             * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
-                             * @enum {string}
-                             */
-                            state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
-                            /** @description when it comes back, for later; when it is done, for timed */
-                            until?: string;
-                            /** @description what the person said to it */
-                            answer?: string;
-                            result?: string;
-                            by?: string;
-                            at: string;
-                            decidedBy?: string;
-                            decidedAt?: string;
-                        }[];
-                        /** @description where the facts of the answer that waits come from, and why it waits */
-                        check?: {
-                            facts: {
-                                text: string;
-                                /** @description money, percent, date, time, weekday, span, number, link, mail, phone, account, code or free */
-                                kind: string;
-                                /** @description where it stands in the answer, in UTF-16 units */
-                                start: number;
-                                end: number;
-                                /** @description proved: it stands in what we tell customers or in what we wrote; said: only the customer said so; open: it stands nowhere */
-                                state: string;
-                                /** @description where it comes from, such as topic/3; calendar: it fits the day beside it */
-                                ref?: string;
-                                name?: string;
-                                /** @description the passage it stands in; with the calendar the day it is */
-                                quote?: string;
-                                /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's; free: a public holiday nobody has said anything about; shut: we are closed then; early: it only holds from a later day on; over: it no longer holds. With the last four, quote says why */
-                                off?: string;
-                            }[];
-                            /** @description why it does not leave by itself; empty: it could */
-                            holds: {
-                                code: string;
-                                says: string;
-                                /** @description a person can settle this for all further requests of the topic */
-                                settles?: boolean;
-                            }[];
-                            /** @description what the second look found nowhere */
-                            doubts: string[];
-                            /** @description what it promises that one of us has to keep (fetch, lend, look at it today), word for word: nobody has said yes to it yet */
-                            vows?: string[];
-                            /** @description the last answer did not arrive: nobody has read it */
-                            back?: {
-                                /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
-                                why: string;
-                                /** @description the address it was for */
-                                to?: string;
-                                /** @description the reason and what helps, for a person */
-                                says: string;
-                                /** @description the address they probably meant */
-                                meant?: string;
-                                /** @description when it goes out once more by itself */
-                                again?: string;
-                                /** @description what the mail server said */
-                                raw?: string;
-                            };
-                            /** @description we write first here: the mail needs a subject */
-                            first?: boolean;
-                            /** @description what is added below the text when it leaves */
-                            ending: string;
-                            /** @description the address it goes to */
-                            to?: string;
-                            /** @description their address so far, where this answer goes to another one */
-                            was?: string;
-                            /** @description someone only typed that address, and nothing ever came from it: nobody knows whether it is theirs. page: on our public page, and whoever did reads this answer there; form: into a form on a website */
-                            typed?: string;
-                            /** @description they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are */
-                            rights?: string;
-                            /** @description what goes along */
-                            files?: {
-                                id: number;
-                                sha256: string;
-                                name: string;
-                                mime: string;
-                                size: number;
-                                at: string;
-                            }[];
-                            /** @description the words that say something is attached; without a file it was forgotten */
-                            speaks?: string;
-                            /** @description who gets a copy, because the customer copied them in */
-                            copies?: {
-                                name?: string;
-                                address: string;
-                            }[];
-                            /** @description the text says that we do something by this day, and nothing is noted for it: with promise and promiseDay it comes back then */
-                            promises?: {
-                                /** @description 2026-01-31 */
-                                day: string;
-                                text: string;
-                            };
-                            /** @description what someone here has said about it since and is not in it yet: this is the text from before */
-                            missing?: {
-                                /** @description their words */
-                                said: string;
-                                /** @description the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again */
-                                writing?: boolean;
-                            };
-                        };
-                        topic?: {
-                            id: number;
-                            title: string;
-                            /** @description which questions belong to it, in one sentence */
-                            covers: string;
-                            /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                            tell: string;
-                            /** @description how we go about it here; never reaches a customer */
-                            how?: string;
-                            /** @description a person here confirmed what it tells customers */
-                            released: boolean;
-                            releasedBy?: string;
-                            /** @description the agent answers it without asking */
-                            alone: boolean;
-                            aloneAt?: string;
-                            /** @description customers find what it tells on the page where they ask, before they write */
-                            shown: boolean;
-                            /** @description where it comes from: mail, website, document, answer or person */
-                            origin?: string;
-                            /** @description what makes people ask this, and what would end it */
-                            cause?: string;
-                            /** @description what people did about the cause, and after an empty line the words they put on the website */
-                            ended?: string;
-                            /** @description when; two weeks later the agent looks whether it helped */
-                            endedAt?: string;
-                            /** @description how many requests about it came in the week before */
-                            endedN?: number;
-                            /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                            files?: {
-                                id: number;
-                                sha256: string;
-                                name: string;
-                                mime: string;
-                                size: number;
-                                at: string;
-                            }[];
-                            /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                            turns?: {
-                                /** @description the first day of the new price */
-                                from: string;
-                                /** @description the price until then */
-                                old?: string;
-                                new: string;
-                            }[];
-                            at: string;
-                            changedAt: string;
-                            /** @description what a person still has to do about what was just changed */
-                            next?: string;
-                            /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                            still?: {
-                                topic: number;
-                                title: string;
-                                old: string;
-                                new: string;
-                                /** @description what it says there today */
-                                says: string;
-                                /** @description the same with the new price */
-                                would: string;
-                                /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                                same: boolean;
-                            }[];
-                            /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                            lost?: string[];
-                        };
-                        /** @description the customer's other requests, the newest first */
-                        others: {
-                            /** @description its number, which customers see too */
-                            id: number;
-                            customer: number;
-                            /** @description the customer's name */
-                            name: string;
-                            email?: string;
-                            phone?: string;
-                            /** @enum {string} */
-                            channel: "mail" | "page" | "phone" | "assistant" | "us";
-                            subject?: string;
-                            /** @description what they want, in one sentence */
-                            gist: string;
-                            topic?: number;
-                            topicTitle?: string;
-                            /**
-                             * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                             * @enum {string}
-                             */
-                            state: "working" | "you" | "waiting" | "done" | "aside";
-                            /** @description why it is done or set aside */
-                            why?: string;
-                            /** @description why a person always looks at this one */
-                            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                            /** @description they asked for a person: nothing here is answered without one, until it is over */
-                            person?: boolean;
-                            /** @description 0 not, 1 soon, 2 now */
-                            urgent: number;
-                            urgentWhy?: string;
-                            lang?: string;
-                            /** @description the colleague who took it */
-                            owner?: string;
-                            ownerName?: string;
-                            /** @description the day we promised something, or the law set */
-                            dueAt?: string;
-                            dueWhy?: string;
-                            /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                            call?: boolean;
-                            /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                            writes?: boolean;
-                            /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                            sayFirst?: string;
-                            /** @description what an answer that has left still has someone do */
-                            todo?: string;
-                            /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                            said?: string;
-                            /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                            asks?: string;
-                            /** @description since when the customer waits for us; empty: they do not */
-                            waitsSince?: string;
-                            /** @description when what waits here for a person comes back, because someone put it off until then */
-                            later?: string;
-                            /** @description their other open request this seems to belong to; joinRequests makes them one */
-                            maybe?: number;
-                            maybeGist?: string;
-                            /** @description 1: they said it helped, -1: it did not */
-                            happy: number;
-                            at: string;
-                            lastAt: string;
-                            answeredAt?: string;
-                            doneAt?: string;
-                            /** @description looked for by words: the line they stand in */
-                            found?: string;
-                            /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                            stands?: string;
-                            /** @description looked for with alone: how the answer it gave by itself begins */
-                            answer?: string;
-                        }[];
-                        /** @description the next day somebody is here, 2026-01-31: what is put off best comes back then */
-                        next: string;
-                    };
+                    "application/json": components["schemas"]["Whole"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -5431,47 +5107,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        talk: {
-                            id: number;
-                            title: string;
-                            /** @description the page it was about, such as company/12 */
-                            ref?: string;
-                            at: string;
-                            lastAt: string;
-                        };
-                        turns: {
-                            id: number;
-                            /** @description user or agent */
-                            role: string;
-                            text?: string;
-                            /** @description what the agent did for this answer */
-                            steps?: {
-                                op: string;
-                                title: string;
-                                ok: boolean;
-                                /** @description kept although nobody had said it */
-                                assumed?: string[];
-                            }[];
-                            /** @description proposals that came up, by number */
-                            cards?: number[];
-                            files?: {
-                                id?: number;
-                                name: string;
-                                mime: string;
-                            }[];
-                            fault?: {
-                                error: string;
-                                code: string;
-                                detail?: string;
-                                next?: string;
-                                operation?: string;
-                                raw?: string;
-                            };
-                            at: string;
-                        }[];
-                        running: boolean;
-                    };
+                    "application/json": components["schemas"]["talkOut"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -5504,663 +5140,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description the weightiest first */
-                        decisions: {
-                            card: {
-                                id: number;
-                                /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
-                                op?: string;
-                                /** @description what it runs with */
-                                input: {
-                                    [key: string]: unknown;
-                                };
-                                /** @description what sort of step it is, for its card */
-                                kind: string;
-                                title: string;
-                                /** @description why this, why now */
-                                why?: string;
-                                /** @description what happens without it */
-                                without?: string;
-                                /** @description the thing it is about, such as company/12 */
-                                ref?: string;
-                                /** @description whose decision it is; empty: anyone's */
-                                for?: string;
-                                talk?: number;
-                                /** @description higher comes first */
-                                rank: number;
-                                /**
-                                 * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
-                                 * @enum {string}
-                                 */
-                                state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
-                                /** @description when it comes back, for later; when it is done, for timed */
-                                until?: string;
-                                /** @description what the person said to it */
-                                answer?: string;
-                                result?: string;
-                                by?: string;
-                                at: string;
-                                decidedBy?: string;
-                                decidedAt?: string;
-                            };
-                            request?: {
-                                /** @description its number, which customers see too */
-                                id: number;
-                                customer: number;
-                                /** @description the customer's name */
-                                name: string;
-                                email?: string;
-                                phone?: string;
-                                /** @enum {string} */
-                                channel: "mail" | "page" | "phone" | "assistant" | "us";
-                                subject?: string;
-                                /** @description what they want, in one sentence */
-                                gist: string;
-                                topic?: number;
-                                topicTitle?: string;
-                                /**
-                                 * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                                 * @enum {string}
-                                 */
-                                state: "working" | "you" | "waiting" | "done" | "aside";
-                                /** @description why it is done or set aside */
-                                why?: string;
-                                /** @description why a person always looks at this one */
-                                kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                                /** @description they asked for a person: nothing here is answered without one, until it is over */
-                                person?: boolean;
-                                /** @description 0 not, 1 soon, 2 now */
-                                urgent: number;
-                                urgentWhy?: string;
-                                lang?: string;
-                                /** @description the colleague who took it */
-                                owner?: string;
-                                ownerName?: string;
-                                /** @description the day we promised something, or the law set */
-                                dueAt?: string;
-                                dueWhy?: string;
-                                /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                                call?: boolean;
-                                /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                                writes?: boolean;
-                                /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                                sayFirst?: string;
-                                /** @description what an answer that has left still has someone do */
-                                todo?: string;
-                                /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                                said?: string;
-                                /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                                asks?: string;
-                                /** @description since when the customer waits for us; empty: they do not */
-                                waitsSince?: string;
-                                /** @description when what waits here for a person comes back, because someone put it off until then */
-                                later?: string;
-                                /** @description their other open request this seems to belong to; joinRequests makes them one */
-                                maybe?: number;
-                                maybeGist?: string;
-                                /** @description 1: they said it helped, -1: it did not */
-                                happy: number;
-                                at: string;
-                                lastAt: string;
-                                answeredAt?: string;
-                                doneAt?: string;
-                                /** @description looked for by words: the line they stand in */
-                                found?: string;
-                                /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                                stands?: string;
-                                /** @description looked for with alone: how the answer it gave by itself begins */
-                                answer?: string;
-                            };
-                            /** @description what the customer wrote last */
-                            asked?: string;
-                            /** @description where we write first: what a colleague wants them to hear */
-                            tells?: string;
-                            /** @description the same in the company's language, where it is in another one */
-                            ours?: string;
-                            /** @description what came along */
-                            files?: {
-                                id: number;
-                                sha256: string;
-                                name: string;
-                                mime: string;
-                                size: number;
-                                at: string;
-                            }[];
-                            check?: {
-                                facts: {
-                                    text: string;
-                                    /** @description money, percent, date, time, weekday, span, number, link, mail, phone, account, code or free */
-                                    kind: string;
-                                    /** @description where it stands in the answer, in UTF-16 units */
-                                    start: number;
-                                    end: number;
-                                    /** @description proved: it stands in what we tell customers or in what we wrote; said: only the customer said so; open: it stands nowhere */
-                                    state: string;
-                                    /** @description where it comes from, such as topic/3; calendar: it fits the day beside it */
-                                    ref?: string;
-                                    name?: string;
-                                    /** @description the passage it stands in; with the calendar the day it is */
-                                    quote?: string;
-                                    /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's; free: a public holiday nobody has said anything about; shut: we are closed then; early: it only holds from a later day on; over: it no longer holds. With the last four, quote says why */
-                                    off?: string;
-                                }[];
-                                /** @description why it does not leave by itself; empty: it could */
-                                holds: {
-                                    code: string;
-                                    says: string;
-                                    /** @description a person can settle this for all further requests of the topic */
-                                    settles?: boolean;
-                                }[];
-                                /** @description what the second look found nowhere */
-                                doubts: string[];
-                                /** @description what it promises that one of us has to keep (fetch, lend, look at it today), word for word: nobody has said yes to it yet */
-                                vows?: string[];
-                                /** @description the last answer did not arrive: nobody has read it */
-                                back?: {
-                                    /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
-                                    why: string;
-                                    /** @description the address it was for */
-                                    to?: string;
-                                    /** @description the reason and what helps, for a person */
-                                    says: string;
-                                    /** @description the address they probably meant */
-                                    meant?: string;
-                                    /** @description when it goes out once more by itself */
-                                    again?: string;
-                                    /** @description what the mail server said */
-                                    raw?: string;
-                                };
-                                /** @description we write first here: the mail needs a subject */
-                                first?: boolean;
-                                /** @description what is added below the text when it leaves */
-                                ending: string;
-                                /** @description the address it goes to */
-                                to?: string;
-                                /** @description their address so far, where this answer goes to another one */
-                                was?: string;
-                                /** @description someone only typed that address, and nothing ever came from it: nobody knows whether it is theirs. page: on our public page, and whoever did reads this answer there; form: into a form on a website */
-                                typed?: string;
-                                /** @description they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are */
-                                rights?: string;
-                                /** @description what goes along */
-                                files?: {
-                                    id: number;
-                                    sha256: string;
-                                    name: string;
-                                    mime: string;
-                                    size: number;
-                                    at: string;
-                                }[];
-                                /** @description the words that say something is attached; without a file it was forgotten */
-                                speaks?: string;
-                                /** @description who gets a copy, because the customer copied them in */
-                                copies?: {
-                                    name?: string;
-                                    address: string;
-                                }[];
-                                /** @description the text says that we do something by this day, and nothing is noted for it: with promise and promiseDay it comes back then */
-                                promises?: {
-                                    /** @description 2026-01-31 */
-                                    day: string;
-                                    text: string;
-                                };
-                                /** @description what someone here has said about it since and is not in it yet: this is the text from before */
-                                missing?: {
-                                    /** @description their words */
-                                    said: string;
-                                    /** @description the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again */
-                                    writing?: boolean;
-                                };
-                            };
-                            topic?: {
-                                id: number;
-                                title: string;
-                                /** @description which questions belong to it, in one sentence */
-                                covers: string;
-                                /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                                tell: string;
-                                /** @description how we go about it here; never reaches a customer */
-                                how?: string;
-                                /** @description a person here confirmed what it tells customers */
-                                released: boolean;
-                                releasedBy?: string;
-                                /** @description the agent answers it without asking */
-                                alone: boolean;
-                                aloneAt?: string;
-                                /** @description customers find what it tells on the page where they ask, before they write */
-                                shown: boolean;
-                                /** @description where it comes from: mail, website, document, answer or person */
-                                origin?: string;
-                                /** @description what makes people ask this, and what would end it */
-                                cause?: string;
-                                /** @description what people did about the cause, and after an empty line the words they put on the website */
-                                ended?: string;
-                                /** @description when; two weeks later the agent looks whether it helped */
-                                endedAt?: string;
-                                /** @description how many requests about it came in the week before */
-                                endedN?: number;
-                                /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                                files?: {
-                                    id: number;
-                                    sha256: string;
-                                    name: string;
-                                    mime: string;
-                                    size: number;
-                                    at: string;
-                                }[];
-                                /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                                turns?: {
-                                    /** @description the first day of the new price */
-                                    from: string;
-                                    /** @description the price until then */
-                                    old?: string;
-                                    new: string;
-                                }[];
-                                at: string;
-                                changedAt: string;
-                                /** @description what a person still has to do about what was just changed */
-                                next?: string;
-                                /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                                still?: {
-                                    topic: number;
-                                    title: string;
-                                    old: string;
-                                    new: string;
-                                    /** @description what it says there today */
-                                    says: string;
-                                    /** @description the same with the new price */
-                                    would: string;
-                                    /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                                    same: boolean;
-                                }[];
-                                /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                                lost?: string[];
-                            };
-                            /** @description everyone who waits because of the same; on a card of the kind others whom the same mistake was told */
-                            same?: {
-                                /** @description its number, which customers see too */
-                                id: number;
-                                customer: number;
-                                /** @description the customer's name */
-                                name: string;
-                                email?: string;
-                                phone?: string;
-                                /** @enum {string} */
-                                channel: "mail" | "page" | "phone" | "assistant" | "us";
-                                subject?: string;
-                                /** @description what they want, in one sentence */
-                                gist: string;
-                                topic?: number;
-                                topicTitle?: string;
-                                /**
-                                 * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                                 * @enum {string}
-                                 */
-                                state: "working" | "you" | "waiting" | "done" | "aside";
-                                /** @description why it is done or set aside */
-                                why?: string;
-                                /** @description why a person always looks at this one */
-                                kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                                /** @description they asked for a person: nothing here is answered without one, until it is over */
-                                person?: boolean;
-                                /** @description 0 not, 1 soon, 2 now */
-                                urgent: number;
-                                urgentWhy?: string;
-                                lang?: string;
-                                /** @description the colleague who took it */
-                                owner?: string;
-                                ownerName?: string;
-                                /** @description the day we promised something, or the law set */
-                                dueAt?: string;
-                                dueWhy?: string;
-                                /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                                call?: boolean;
-                                /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                                writes?: boolean;
-                                /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                                sayFirst?: string;
-                                /** @description what an answer that has left still has someone do */
-                                todo?: string;
-                                /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                                said?: string;
-                                /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                                asks?: string;
-                                /** @description since when the customer waits for us; empty: they do not */
-                                waitsSince?: string;
-                                /** @description when what waits here for a person comes back, because someone put it off until then */
-                                later?: string;
-                                /** @description their other open request this seems to belong to; joinRequests makes them one */
-                                maybe?: number;
-                                maybeGist?: string;
-                                /** @description 1: they said it helped, -1: it did not */
-                                happy: number;
-                                at: string;
-                                lastAt: string;
-                                answeredAt?: string;
-                                doneAt?: string;
-                                /** @description looked for by words: the line they stand in */
-                                found?: string;
-                                /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                                stands?: string;
-                                /** @description looked for with alone: how the answer it gave by itself begins */
-                                answer?: string;
-                            }[];
-                            /** @description what the colleague said who gave this to someone */
-                            handed?: {
-                                by: string;
-                                text: string;
-                            };
-                            /** @description they called, and this colleague wrote down what they said */
-                            noted?: string;
-                            /** @description the text of their own a colleague had begun and gave to the agent to change */
-                            began?: string;
-                            /** @description it belongs to a colleague and has been lying there since then, for more than a working day: anyone may take it over */
-                            lies?: string;
-                            /** @description what the customer could hear meanwhile names a day that does not work, and why */
-                            off?: {
-                                code: string;
-                                says: string;
-                                /** @description a person can settle this for all further requests of the topic */
-                                settles?: boolean;
-                            }[];
-                            /** @description the public holidays a card asks about; sayHolidays answers it */
-                            holiday?: {
-                                /** @description the days it is about */
-                                days: string[];
-                                /** @description what customers read where we are closed on all of them; empty where only an evening before is left */
-                                shut?: string;
-                                /** @description it is one day only */
-                                one?: boolean;
-                            };
-                            /** @description where one answer goes to many: how it begins for the first of them, each has their own name in it */
-                            hello?: string;
-                        }[];
-                        /** @description decisions beyond those */
-                        more: number;
-                        /** @description how many of all these need a person; for the others the agent is still writing the answer, and a person can do it first */
-                        needs: number;
-                        /** @description how many answers the agent is still writing that need nobody */
-                        writing: number;
-                        /** @description what we said we would do and still have to: overdue, today and tomorrow. All of it: findRequests with due */
-                        due: {
-                            request: number;
-                            name: string;
-                            what: string;
-                            /** @description the colleague who does it */
-                            who?: string;
-                            day: string;
-                            call?: boolean;
-                            phone?: string;
-                        }[];
-                        /** @description customers who wait for an answer */
-                        waiting: number;
-                        /** @description since when the longest of them waits */
-                        longest?: string;
-                        /** @description what the agent is on right now */
-                        working: {
-                            /** @description its number, which customers see too */
-                            id: number;
-                            customer: number;
-                            /** @description the customer's name */
-                            name: string;
-                            email?: string;
-                            phone?: string;
-                            /** @enum {string} */
-                            channel: "mail" | "page" | "phone" | "assistant" | "us";
-                            subject?: string;
-                            /** @description what they want, in one sentence */
-                            gist: string;
-                            topic?: number;
-                            topicTitle?: string;
-                            /**
-                             * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                             * @enum {string}
-                             */
-                            state: "working" | "you" | "waiting" | "done" | "aside";
-                            /** @description why it is done or set aside */
-                            why?: string;
-                            /** @description why a person always looks at this one */
-                            kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                            /** @description they asked for a person: nothing here is answered without one, until it is over */
-                            person?: boolean;
-                            /** @description 0 not, 1 soon, 2 now */
-                            urgent: number;
-                            urgentWhy?: string;
-                            lang?: string;
-                            /** @description the colleague who took it */
-                            owner?: string;
-                            ownerName?: string;
-                            /** @description the day we promised something, or the law set */
-                            dueAt?: string;
-                            dueWhy?: string;
-                            /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                            call?: boolean;
-                            /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                            writes?: boolean;
-                            /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                            sayFirst?: string;
-                            /** @description what an answer that has left still has someone do */
-                            todo?: string;
-                            /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                            said?: string;
-                            /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                            asks?: string;
-                            /** @description since when the customer waits for us; empty: they do not */
-                            waitsSince?: string;
-                            /** @description when what waits here for a person comes back, because someone put it off until then */
-                            later?: string;
-                            /** @description their other open request this seems to belong to; joinRequests makes them one */
-                            maybe?: number;
-                            maybeGist?: string;
-                            /** @description 1: they said it helped, -1: it did not */
-                            happy: number;
-                            at: string;
-                            lastAt: string;
-                            answeredAt?: string;
-                            doneAt?: string;
-                            /** @description looked for by words: the line they stand in */
-                            found?: string;
-                            /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                            stands?: string;
-                            /** @description looked for with alone: how the answer it gave by itself begins */
-                            answer?: string;
-                        }[];
-                        leaving: {
-                            /** @description for recallAnswer */
-                            message: number;
-                            /** @description instead of a message: the proposal that was agreed for later; postponeProposal until now brings it back */
-                            card?: number;
-                            request: number;
-                            name: string;
-                            gist: string;
-                            text: string;
-                            byAgent: boolean;
-                            /** @description when it leaves */
-                            at: string;
-                        }[];
-                        /** @description since midnight */
-                        day: {
-                            /** @description requests that came */
-                            came: number;
-                            /** @description answers it gave by itself */
-                            alone: number;
-                            /** @description answers a person released, wrote or gave on the phone */
-                            byUs: number;
-                            /** @description of those, how many were given on the phone */
-                            phone: number;
-                            /** @description of byUs, how many a person changed first */
-                            changed: number;
-                            /** @description until the first answer, half of them faster; -1: none yet */
-                            minutes: number;
-                            /** @description customers who said it helped, of those who said anything at all */
-                            helped: number;
-                            /** @description customers who said it did not */
-                            not: number;
-                            /** @description requests of who complained, or said our answer did not help: findRequests with upset lists them */
-                            upset: number;
-                            /** @description answers it gave by itself that a person read over */
-                            read: number;
-                            /** @description of those, how many were not right */
-                            wrong: number;
-                            /** @description how often someone found their answer on the page where customers ask and wrote nothing; not in came */
-                            served: number;
-                        };
-                        /** @description the last seven days */
-                        week: {
-                            /** @description requests that came */
-                            came: number;
-                            /** @description answers it gave by itself */
-                            alone: number;
-                            /** @description answers a person released, wrote or gave on the phone */
-                            byUs: number;
-                            /** @description of those, how many were given on the phone */
-                            phone: number;
-                            /** @description of byUs, how many a person changed first */
-                            changed: number;
-                            /** @description until the first answer, half of them faster; -1: none yet */
-                            minutes: number;
-                            /** @description customers who said it helped, of those who said anything at all */
-                            helped: number;
-                            /** @description customers who said it did not */
-                            not: number;
-                            /** @description requests of who complained, or said our answer did not help: findRequests with upset lists them */
-                            upset: number;
-                            /** @description answers it gave by itself that a person read over */
-                            read: number;
-                            /** @description of those, how many were not right */
-                            wrong: number;
-                            /** @description how often someone found their answer on the page where customers ask and wrote nothing; not in came */
-                            served: number;
-                        };
-                        /** @description the seven days before those */
-                        before: {
-                            /** @description requests that came */
-                            came: number;
-                            /** @description answers it gave by itself */
-                            alone: number;
-                            /** @description answers a person released, wrote or gave on the phone */
-                            byUs: number;
-                            /** @description of those, how many were given on the phone */
-                            phone: number;
-                            /** @description of byUs, how many a person changed first */
-                            changed: number;
-                            /** @description until the first answer, half of them faster; -1: none yet */
-                            minutes: number;
-                            /** @description customers who said it helped, of those who said anything at all */
-                            helped: number;
-                            /** @description customers who said it did not */
-                            not: number;
-                            /** @description requests of who complained, or said our answer did not help: findRequests with upset lists them */
-                            upset: number;
-                            /** @description answers it gave by itself that a person read over */
-                            read: number;
-                            /** @description of those, how many were not right */
-                            wrong: number;
-                            /** @description how often someone found their answer on the page where customers ask and wrote nothing; not in came */
-                            served: number;
-                        };
-                        /** @description the last 14 days, the oldest first */
-                        days: {
-                            day: string;
-                            /** @description answers it gave by itself */
-                            alone: number;
-                            byUs: number;
-                        }[];
-                        /** @description what it answered by itself in the last day, the newest first */
-                        lately: {
-                            /** @description for judgeAnswer */
-                            message: number;
-                            request: number;
-                            name: string;
-                            gist: string;
-                            topic: string;
-                            happy: number;
-                            /** @description a person here read it and said that it was not right */
-                            wrong?: boolean;
-                            at: string;
-                        }[];
-                        /** @description one answer it gave by itself that is worth a person's look now; judgeAnswer says how it was */
-                        sample?: {
-                            message: number;
-                            request: number;
-                            name: string;
-                            lang?: string;
-                            /** @description what the customer wrote */
-                            asked: string;
-                            /** @description the same in the company's language, where it was in another one */
-                            ours?: string;
-                            /** @description what the agent answered */
-                            text: string;
-                            /** @description the answer in the company's language, where it was in another one */
-                            in?: string;
-                            at: string;
-                            topic: number;
-                            /** @description the topic's name */
-                            title: string;
-                            /** @description why this one */
-                            why: string;
-                        };
-                        /** @description what it learned in the last seven days, the newest first */
-                        lessons: {
-                            id: number;
-                            topic: number;
-                            /** @description the request it learned it in */
-                            request?: number;
-                            what: string;
-                            /** @description whose words it was */
-                            byName?: string;
-                            /** @description undo with this number takes it back */
-                            act?: number;
-                            /** @description the document it read it in */
-                            file?: number;
-                            /** @description what kind of file that is */
-                            mime?: string;
-                            at: string;
-                        }[];
-                        boxes: {
-                            id: number;
-                            address: string;
-                            /** @description the sender's name customers see */
-                            name: string;
-                            /** @description cell: a shared mailbox of the cell; own: a mailbox with any provider */
-                            place: string;
-                            at: string;
-                            readAt?: string;
-                            /** @description why it cannot be read right now */
-                            fault?: {
-                                error: string;
-                                code: string;
-                                detail?: string;
-                                next?: string;
-                                operation?: string;
-                                raw?: string;
-                            };
-                            /** @description how far the agent is with reading old mail */
-                            learned?: {
-                                /** @description reading, done, or none when there was nothing to learn from */
-                                state: string;
-                                /** @description answers read */
-                                read: number;
-                                /** @description answers there are */
-                                of: number;
-                                /** @description topics found */
-                                topics: number;
-                                at: string;
-                            };
-                        }[];
-                        /** @description the page where customers ask is open; with no mailbox and no page nobody is heard */
-                        page?: boolean;
-                        /** @description topics with facts nobody confirmed yet, read in old mail, on the website or in a document. What it learned from your own answers does not count: that waits for no one */
-                        drafts: number;
-                        topics: number;
-                        /** @description what it set aside since yesterday as no request */
-                        aside: number;
-                        /** @description a model answers */
-                        thinks: boolean;
-                        /** @description the next day somebody is here, 2026-01-31: what is put off best comes back then */
-                        next: string;
-                    };
+                    "application/json": components["schemas"]["Today"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -6196,105 +5176,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description which questions belong to it, in one sentence */
-                        covers: string;
-                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                        tell: string;
-                        /** @description how we go about it here; never reaches a customer */
-                        how?: string;
-                        /** @description a person here confirmed what it tells customers */
-                        released: boolean;
-                        releasedBy?: string;
-                        /** @description the agent answers it without asking */
-                        alone: boolean;
-                        aloneAt?: string;
-                        /** @description customers find what it tells on the page where they ask, before they write */
-                        shown: boolean;
-                        /** @description where it comes from: mail, website, document, answer or person */
-                        origin?: string;
-                        /** @description what makes people ask this, and what would end it */
-                        cause?: string;
-                        /** @description what people did about the cause, and after an empty line the words they put on the website */
-                        ended?: string;
-                        /** @description when; two weeks later the agent looks whether it helped */
-                        endedAt?: string;
-                        /** @description how many requests about it came in the week before */
-                        endedN?: number;
-                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                        files?: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        }[];
-                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                        turns?: {
-                            /** @description the first day of the new price */
-                            from: string;
-                            /** @description the price until then */
-                            old?: string;
-                            new: string;
-                        }[];
-                        at: string;
-                        changedAt: string;
-                        /** @description what a person still has to do about what was just changed */
-                        next?: string;
-                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                        still?: {
-                            topic: number;
-                            title: string;
-                            old: string;
-                            new: string;
-                            /** @description what it says there today */
-                            says: string;
-                            /** @description the same with the new price */
-                            would: string;
-                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                            same: boolean;
-                        }[];
-                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                        lost?: string[];
-                        /** @description requests in the last 90 days */
-                        asked: number;
-                        /** @description answers it gave alone in the last 90 days */
-                        byAgent: number;
-                        /** @description answers a person released or wrote in the last 90 days */
-                        byUs: number;
-                        /** @description how many of the agent's answers a person changed first */
-                        changed: number;
-                        /** @description answers it gave alone that a person read over in the last 90 days */
-                        read: number;
-                        /** @description of those, how many were not right */
-                        wrong: number;
-                        /** @description answers in a row that went out unchanged */
-                        inARow: number;
-                        /** @description how many in a row it takes until the agent asks to answer alone */
-                        needed: number;
-                        /** @description requests per week, the last 12, the oldest first */
-                        weeks: number[];
-                        /** @description what it learned here, the newest first */
-                        lessons: {
-                            id: number;
-                            topic: number;
-                            /** @description the request it learned it in */
-                            request?: number;
-                            what: string;
-                            /** @description whose words it was */
-                            byName?: string;
-                            /** @description undo with this number takes it back */
-                            act?: number;
-                            /** @description the document it read it in */
-                            file?: number;
-                            /** @description what kind of file that is */
-                            mime?: string;
-                            at: string;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["TopicWhole"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -6332,43 +5214,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
-                        op?: string;
-                        /** @description what it runs with */
-                        input: {
-                            [key: string]: unknown;
-                        };
-                        /** @description what sort of step it is, for its card */
-                        kind: string;
-                        title: string;
-                        /** @description why this, why now */
-                        why?: string;
-                        /** @description what happens without it */
-                        without?: string;
-                        /** @description the thing it is about, such as company/12 */
-                        ref?: string;
-                        /** @description whose decision it is; empty: anyone's */
-                        for?: string;
-                        talk?: number;
-                        /** @description higher comes first */
-                        rank: number;
-                        /**
-                         * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
-                         * @enum {string}
-                         */
-                        state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
-                        /** @description when it comes back, for later; when it is done, for timed */
-                        until?: string;
-                        /** @description what the person said to it */
-                        answer?: string;
-                        result?: string;
-                        by?: string;
-                        at: string;
-                        decidedBy?: string;
-                        decidedAt?: string;
-                    };
+                    "application/json": components["schemas"]["Proposal"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -6404,70 +5250,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description which questions belong to it, in one sentence */
-                        covers: string;
-                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                        tell: string;
-                        /** @description how we go about it here; never reaches a customer */
-                        how?: string;
-                        /** @description a person here confirmed what it tells customers */
-                        released: boolean;
-                        releasedBy?: string;
-                        /** @description the agent answers it without asking */
-                        alone: boolean;
-                        aloneAt?: string;
-                        /** @description customers find what it tells on the page where they ask, before they write */
-                        shown: boolean;
-                        /** @description where it comes from: mail, website, document, answer or person */
-                        origin?: string;
-                        /** @description what makes people ask this, and what would end it */
-                        cause?: string;
-                        /** @description what people did about the cause, and after an empty line the words they put on the website */
-                        ended?: string;
-                        /** @description when; two weeks later the agent looks whether it helped */
-                        endedAt?: string;
-                        /** @description how many requests about it came in the week before */
-                        endedN?: number;
-                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                        files?: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        }[];
-                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                        turns?: {
-                            /** @description the first day of the new price */
-                            from: string;
-                            /** @description the price until then */
-                            old?: string;
-                            new: string;
-                        }[];
-                        at: string;
-                        changedAt: string;
-                        /** @description what a person still has to do about what was just changed */
-                        next?: string;
-                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                        still?: {
-                            topic: number;
-                            title: string;
-                            old: string;
-                            new: string;
-                            /** @description what it says there today */
-                            says: string;
-                            /** @description the same with the new price */
-                            would: string;
-                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                            same: boolean;
-                        }[];
-                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                        lost?: string[];
-                    };
+                    "application/json": components["schemas"]["Topic"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -6505,74 +5288,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description its number, which customers see too */
-                        id: number;
-                        customer: number;
-                        /** @description the customer's name */
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant" | "us";
-                        subject?: string;
-                        /** @description what they want, in one sentence */
-                        gist: string;
-                        topic?: number;
-                        topicTitle?: string;
-                        /**
-                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                         * @enum {string}
-                         */
-                        state: "working" | "you" | "waiting" | "done" | "aside";
-                        /** @description why it is done or set aside */
-                        why?: string;
-                        /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                        /** @description they asked for a person: nothing here is answered without one, until it is over */
-                        person?: boolean;
-                        /** @description 0 not, 1 soon, 2 now */
-                        urgent: number;
-                        urgentWhy?: string;
-                        lang?: string;
-                        /** @description the colleague who took it */
-                        owner?: string;
-                        ownerName?: string;
-                        /** @description the day we promised something, or the law set */
-                        dueAt?: string;
-                        dueWhy?: string;
-                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                        call?: boolean;
-                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                        writes?: boolean;
-                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                        sayFirst?: string;
-                        /** @description what an answer that has left still has someone do */
-                        todo?: string;
-                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                        said?: string;
-                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                        asks?: string;
-                        /** @description since when the customer waits for us; empty: they do not */
-                        waitsSince?: string;
-                        /** @description when what waits here for a person comes back, because someone put it off until then */
-                        later?: string;
-                        /** @description their other open request this seems to belong to; joinRequests makes them one */
-                        maybe?: number;
-                        maybeGist?: string;
-                        /** @description 1: they said it helped, -1: it did not */
-                        happy: number;
-                        at: string;
-                        lastAt: string;
-                        answeredAt?: string;
-                        doneAt?: string;
-                        /** @description looked for by words: the line they stand in */
-                        found?: string;
-                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                        stands?: string;
-                        /** @description looked for with alone: how the answer it gave by itself begins */
-                        answer?: string;
-                    };
+                    "application/json": components["schemas"]["Request"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -6613,74 +5329,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description its number, which customers see too */
-                        id: number;
-                        customer: number;
-                        /** @description the customer's name */
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant" | "us";
-                        subject?: string;
-                        /** @description what they want, in one sentence */
-                        gist: string;
-                        topic?: number;
-                        topicTitle?: string;
-                        /**
-                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                         * @enum {string}
-                         */
-                        state: "working" | "you" | "waiting" | "done" | "aside";
-                        /** @description why it is done or set aside */
-                        why?: string;
-                        /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                        /** @description they asked for a person: nothing here is answered without one, until it is over */
-                        person?: boolean;
-                        /** @description 0 not, 1 soon, 2 now */
-                        urgent: number;
-                        urgentWhy?: string;
-                        lang?: string;
-                        /** @description the colleague who took it */
-                        owner?: string;
-                        ownerName?: string;
-                        /** @description the day we promised something, or the law set */
-                        dueAt?: string;
-                        dueWhy?: string;
-                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                        call?: boolean;
-                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                        writes?: boolean;
-                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                        sayFirst?: string;
-                        /** @description what an answer that has left still has someone do */
-                        todo?: string;
-                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                        said?: string;
-                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                        asks?: string;
-                        /** @description since when the customer waits for us; empty: they do not */
-                        waitsSince?: string;
-                        /** @description when what waits here for a person comes back, because someone put it off until then */
-                        later?: string;
-                        /** @description their other open request this seems to belong to; joinRequests makes them one */
-                        maybe?: number;
-                        maybeGist?: string;
-                        /** @description 1: they said it helped, -1: it did not */
-                        happy: number;
-                        at: string;
-                        lastAt: string;
-                        answeredAt?: string;
-                        doneAt?: string;
-                        /** @description looked for by words: the line they stand in */
-                        found?: string;
-                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                        stands?: string;
-                        /** @description looked for with alone: how the answer it gave by itself begins */
-                        answer?: string;
-                    };
+                    "application/json": components["schemas"]["Request"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -6713,15 +5362,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        people: {
-                            name: string;
-                            address: string;
-                            /** @description what we asked them last */
-                            about: string;
-                            at: string;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["Outsiders"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -6754,50 +5395,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        boxes: {
-                            id: number;
-                            address: string;
-                            /** @description the sender's name customers see */
-                            name: string;
-                            /** @description cell: a shared mailbox of the cell; own: a mailbox with any provider */
-                            place: string;
-                            at: string;
-                            readAt?: string;
-                            /** @description why it cannot be read right now */
-                            fault?: {
-                                error: string;
-                                code: string;
-                                detail?: string;
-                                next?: string;
-                                operation?: string;
-                                raw?: string;
-                            };
-                            /** @description how far the agent is with reading old mail */
-                            learned?: {
-                                /** @description reading, done, or none when there was nothing to learn from */
-                                state: string;
-                                /** @description answers read */
-                                read: number;
-                                /** @description answers there are */
-                                of: number;
-                                /** @description topics found */
-                                topics: number;
-                                at: string;
-                            };
-                        }[];
-                        /** @description shared mailboxes of the cell the app is let into and does not read yet */
-                        free: string[];
-                        /** @description shared mailboxes of the cell the app is not let into yet */
-                        cell: {
-                            name: string;
-                            address: string;
-                        }[];
-                        /** @description this person can have a new shared mailbox made in the cell */
-                        make: boolean;
-                        /** @description the cell's mail domain */
-                        domain?: string;
-                    };
+                    "application/json": components["schemas"]["Boxes"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -6845,33 +5443,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        acts: {
-                            id: number;
-                            at: string;
-                            op: string;
-                            title: string;
-                            /** @description what it was about, by name */
-                            note?: string;
-                            /** @description the thing it was about, such as company/12 */
-                            ref?: string;
-                            bySub?: string;
-                            byName?: string;
-                            /** @description page: the person did it here; chat: the agent, for the person; assistant: the person's own assistant or another app; auto: the agent by itself; rule: a fixed rule */
-                            via: string;
-                            undoOf?: number;
-                            /** @description the act that took it back */
-                            undone?: number;
-                            /** @description it was taken back in part: some of what it added had to stay. Undo it again once what came to that is gone */
-                            left?: boolean;
-                            /** @description why it cannot be undone */
-                            lasting?: string;
-                            /** @description the operation that takes it back instead of undo */
-                            counter?: string;
-                        }[];
-                        /** @description there are older ones: ask again with before */
-                        more?: boolean;
-                    };
+                    "application/json": components["schemas"]["Acts"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -6904,19 +5476,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        notices: {
-                            id: number;
-                            /** @description as customers read it, in one or two sentences */
-                            text: string;
-                            /** @description the first day it holds (2026-01-31) */
-                            starts: string;
-                            /** @description the last day it holds; empty: until someone ends it */
-                            ends?: string;
-                            byName?: string;
-                            at: string;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["Notices"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -6949,14 +5509,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        people: {
-                            sub: string;
-                            name: string;
-                            email: string;
-                            admin: boolean;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["Colleagues"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -6989,14 +5542,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        periods: {
-                            what: string;
-                            /** @description how long it stays */
-                            until: string;
-                            why: string;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["Periods"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -7036,45 +5582,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        proposals: {
-                            id: number;
-                            /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
-                            op?: string;
-                            /** @description what it runs with */
-                            input: {
-                                [key: string]: unknown;
-                            };
-                            /** @description what sort of step it is, for its card */
-                            kind: string;
-                            title: string;
-                            /** @description why this, why now */
-                            why?: string;
-                            /** @description what happens without it */
-                            without?: string;
-                            /** @description the thing it is about, such as company/12 */
-                            ref?: string;
-                            /** @description whose decision it is; empty: anyone's */
-                            for?: string;
-                            talk?: number;
-                            /** @description higher comes first */
-                            rank: number;
-                            /**
-                             * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
-                             * @enum {string}
-                             */
-                            state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
-                            /** @description when it comes back, for later; when it is done, for timed */
-                            until?: string;
-                            /** @description what the person said to it */
-                            answer?: string;
-                            result?: string;
-                            by?: string;
-                            at: string;
-                            decidedBy?: string;
-                            decidedAt?: string;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["desk_list"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -7108,14 +5616,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        providers: {
-                            id: string;
-                            name: string;
-                            /** @description what else it takes there: connectBox takes it as account */
-                            asks?: string;
-                            /** @description what has to be done there first */
-                            hint?: string;
-                        }[];
+                        providers: components["schemas"]["Provider"][];
                     };
                 };
             };
@@ -7149,42 +5650,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        routines: {
-                            id: number;
-                            title: string;
-                            /** @description what to do each time, in the person's words */
-                            task: string;
-                            /** @description weekdays, 1 is Monday; empty: every day, or once a month where monthDay is set */
-                            days: number[];
-                            /** @description once a month on this day; a shorter month takes its last */
-                            monthDay?: number;
-                            /** @description the time of day where the company is */
-                            time: string;
-                            paused: boolean;
-                            /** @description when it runs, in words, to say it back to them */
-                            when: string;
-                            /** @description when it runs next (UTC); missing while it is paused */
-                            next?: string;
-                            /** @description the agent is at it right now */
-                            running: boolean;
-                            /** @description it did not work just now and is tried once more at this time (UTC) */
-                            again?: string;
-                            /** @description what became of it the last time; missing before the first */
-                            last?: {
-                                at: string;
-                                /**
-                                 * @description said: it found something; nothing: there was nothing to say; failed: it did not work
-                                 * @enum {string}
-                                 */
-                                how: "said" | "nothing" | "failed";
-                                /** @description the conversation it was done in */
-                                talk: number;
-                                /** @description the number of the card with what it found */
-                                card?: number;
-                            };
-                        }[];
-                    };
+                    "application/json": components["schemas"]["agent_list"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -7217,33 +5683,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description the newest first */
-                        sources: {
-                            id: number;
-                            /** @description the document's name, or the website's address */
-                            name: string;
-                            /** @description the document itself */
-                            file?: number;
-                            mime?: string;
-                            url?: string;
-                            /** @description reading, done, or failed when it could not be read to the end */
-                            state: string;
-                            /** @description topics written from it, by number */
-                            fresh: number[];
-                            /** @description topics a person had confirmed and it would change, each only with their yes */
-                            asks: number[];
-                            /** @description how many of the topics written from it nobody has confirmed yet */
-                            unread: number;
-                            /** @description the first of its changes that still waits for a yes */
-                            card?: number;
-                            /** @description who gave it */
-                            byName?: string;
-                            at: string;
-                        }[];
-                        /** @description how many topics there are in all */
-                        topics: number;
-                    };
+                    "application/json": components["schemas"]["Sources"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -7276,16 +5716,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        talks: {
-                            id: number;
-                            title: string;
-                            /** @description the page it was about, such as company/12 */
-                            ref?: string;
-                            at: string;
-                            lastAt: string;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["talks"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -7318,90 +5749,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        topics: {
-                            id: number;
-                            title: string;
-                            /** @description which questions belong to it, in one sentence */
-                            covers: string;
-                            /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                            tell: string;
-                            /** @description how we go about it here; never reaches a customer */
-                            how?: string;
-                            /** @description a person here confirmed what it tells customers */
-                            released: boolean;
-                            releasedBy?: string;
-                            /** @description the agent answers it without asking */
-                            alone: boolean;
-                            aloneAt?: string;
-                            /** @description customers find what it tells on the page where they ask, before they write */
-                            shown: boolean;
-                            /** @description where it comes from: mail, website, document, answer or person */
-                            origin?: string;
-                            /** @description what makes people ask this, and what would end it */
-                            cause?: string;
-                            /** @description what people did about the cause, and after an empty line the words they put on the website */
-                            ended?: string;
-                            /** @description when; two weeks later the agent looks whether it helped */
-                            endedAt?: string;
-                            /** @description how many requests about it came in the week before */
-                            endedN?: number;
-                            /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                            files?: {
-                                id: number;
-                                sha256: string;
-                                name: string;
-                                mime: string;
-                                size: number;
-                                at: string;
-                            }[];
-                            /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                            turns?: {
-                                /** @description the first day of the new price */
-                                from: string;
-                                /** @description the price until then */
-                                old?: string;
-                                new: string;
-                            }[];
-                            at: string;
-                            changedAt: string;
-                            /** @description what a person still has to do about what was just changed */
-                            next?: string;
-                            /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                            still?: {
-                                topic: number;
-                                title: string;
-                                old: string;
-                                new: string;
-                                /** @description what it says there today */
-                                says: string;
-                                /** @description the same with the new price */
-                                would: string;
-                                /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                                same: boolean;
-                            }[];
-                            /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                            lost?: string[];
-                            /** @description requests in the last 90 days */
-                            asked: number;
-                            /** @description answers it gave alone in the last 90 days */
-                            byAgent: number;
-                            /** @description answers a person released or wrote in the last 90 days */
-                            byUs: number;
-                            /** @description how many of the agent's answers a person changed first */
-                            changed: number;
-                            /** @description answers it gave alone that a person read over in the last 90 days */
-                            read: number;
-                            /** @description of those, how many were not right */
-                            wrong: number;
-                            /** @description answers in a row that went out unchanged */
-                            inARow: number;
-                            /** @description how many in a row it takes until the agent asks to answer alone */
-                            needed: number;
-                            /** @description requests per week, the last 12, the oldest first */
-                            weeks: number[];
-                        }[];
-                    };
+                    "application/json": components["schemas"]["Topics"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -7434,38 +5782,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        tasks: {
-                            "@type": string;
-                            /** @description the same as long as it is the same matter */
-                            uid: string;
-                            title: string;
-                            /** @description why, and what happens without it */
-                            description?: string;
-                            progress: string;
-                            /** @description 1 is urgent, 9 can wait longest */
-                            priority: number;
-                            due?: string;
-                            timeZone?: string;
-                            updated: string;
-                            links: {
-                                [key: string]: {
-                                    "@type": string;
-                                    href: string;
-                                };
-                            };
-                            /** @description the number of the card, for getProposal, acceptProposal and declineProposal */
-                            "cell.internal:proposal"?: number;
-                            /** @description buttons: a tool of this app and what to call it with once the person pressed it; the first is what we recommend */
-                            "cell.internal:actions"?: {
-                                title: string;
-                                tool: string;
-                                arguments: {
-                                    [key: string]: unknown;
-                                };
-                            }[];
-                        }[];
-                    };
+                    "application/json": components["schemas"]["app_list"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -7505,44 +5822,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        name?: string;
-                        /** @description what is deleted for good */
-                        goes: {
-                            what: string;
-                            count?: number;
-                            /** @description the last day it stays; then it goes by itself */
-                            until?: string;
-                            /** @description why it stays */
-                            why?: string;
-                        }[];
-                        /** @description what has to stay for now, with the reason and the day it goes by itself */
-                        stays: {
-                            what: string;
-                            count?: number;
-                            /** @description the last day it stays; then it goes by itself */
-                            until?: string;
-                            /** @description why it stays */
-                            why?: string;
-                        }[];
-                        /** @description papers that go too, unless keep names them because they are needed for a claim */
-                        loose: {
-                            id: string;
-                            title: string;
-                            made?: string;
-                        }[];
-                        /** @description what is better done before */
-                        first: string[];
-                        /** @description where the answer goes with tell; missing: this app cannot send it, so somebody sends the letter another way */
-                        mail?: string;
-                        /** @description the answer they get, word for word */
-                        letter?: {
-                            subject: string;
-                            text: string;
-                        };
-                        /** @description the answer is on its way to them */
-                        told?: boolean;
-                    };
+                    "application/json": components["schemas"]["Forgetting"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -7580,70 +5860,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description which questions belong to it, in one sentence */
-                        covers: string;
-                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                        tell: string;
-                        /** @description how we go about it here; never reaches a customer */
-                        how?: string;
-                        /** @description a person here confirmed what it tells customers */
-                        released: boolean;
-                        releasedBy?: string;
-                        /** @description the agent answers it without asking */
-                        alone: boolean;
-                        aloneAt?: string;
-                        /** @description customers find what it tells on the page where they ask, before they write */
-                        shown: boolean;
-                        /** @description where it comes from: mail, website, document, answer or person */
-                        origin?: string;
-                        /** @description what makes people ask this, and what would end it */
-                        cause?: string;
-                        /** @description what people did about the cause, and after an empty line the words they put on the website */
-                        ended?: string;
-                        /** @description when; two weeks later the agent looks whether it helped */
-                        endedAt?: string;
-                        /** @description how many requests about it came in the week before */
-                        endedN?: number;
-                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                        files?: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        }[];
-                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                        turns?: {
-                            /** @description the first day of the new price */
-                            from: string;
-                            /** @description the price until then */
-                            old?: string;
-                            new: string;
-                        }[];
-                        at: string;
-                        changedAt: string;
-                        /** @description what a person still has to do about what was just changed */
-                        next?: string;
-                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                        still?: {
-                            topic: number;
-                            title: string;
-                            old: string;
-                            new: string;
-                            /** @description what it says there today */
-                            says: string;
-                            /** @description the same with the new price */
-                            would: string;
-                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                            same: boolean;
-                        }[];
-                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                        lost?: string[];
-                    };
+                    "application/json": components["schemas"]["Topic"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -7687,77 +5904,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description its number, which customers see too */
-                        id: number;
-                        customer: number;
-                        /** @description the customer's name */
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant" | "us";
-                        subject?: string;
-                        /** @description what they want, in one sentence */
-                        gist: string;
-                        topic?: number;
-                        topicTitle?: string;
-                        /**
-                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                         * @enum {string}
-                         */
-                        state: "working" | "you" | "waiting" | "done" | "aside";
-                        /** @description why it is done or set aside */
-                        why?: string;
-                        /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                        /** @description they asked for a person: nothing here is answered without one, until it is over */
-                        person?: boolean;
-                        /** @description 0 not, 1 soon, 2 now */
-                        urgent: number;
-                        urgentWhy?: string;
-                        lang?: string;
-                        /** @description the colleague who took it */
-                        owner?: string;
-                        ownerName?: string;
-                        /** @description the day we promised something, or the law set */
-                        dueAt?: string;
-                        dueWhy?: string;
-                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                        call?: boolean;
-                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                        writes?: boolean;
-                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                        sayFirst?: string;
-                        /** @description what an answer that has left still has someone do */
-                        todo?: string;
-                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                        said?: string;
-                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                        asks?: string;
-                        /** @description since when the customer waits for us; empty: they do not */
-                        waitsSince?: string;
-                        /** @description when what waits here for a person comes back, because someone put it off until then */
-                        later?: string;
-                        /** @description their other open request this seems to belong to; joinRequests makes them one */
-                        maybe?: number;
-                        maybeGist?: string;
-                        /** @description 1: they said it helped, -1: it did not */
-                        happy: number;
-                        at: string;
-                        lastAt: string;
-                        answeredAt?: string;
-                        doneAt?: string;
-                        /** @description looked for by words: the line they stand in */
-                        found?: string;
-                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                        stands?: string;
-                        /** @description looked for with alone: how the answer it gave by itself begins */
-                        answer?: string;
-                        message: number;
-                        /** @description when it comes back by itself: a day, or a time where nobody answered */
-                        back?: string;
-                    };
+                    "application/json": components["schemas"]["CallNoted"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -7801,34 +5948,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        still: {
-                            topic: number;
-                            title: string;
-                            old: string;
-                            new: string;
-                            /** @description what it says there today */
-                            says: string;
-                            /** @description the same with the new price */
-                            would: string;
-                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                            same: boolean;
-                        }[];
-                        /** @description with old: the topic itself */
-                        here?: {
-                            title: string;
-                            /** @description what it says today */
-                            says: string;
-                            /** @description the same with the new price */
-                            would: string;
-                            /** @description its whole text with the new price */
-                            tell: string;
-                            /** @description somebody has confirmed the topic */
-                            released: boolean;
-                            /** @description the old price also stands here for something else, and stays there */
-                            stays?: boolean;
-                        };
-                    };
+                    "application/json": components["schemas"]["OldPrices"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -7864,74 +5984,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description its number, which customers see too */
-                        id: number;
-                        customer: number;
-                        /** @description the customer's name */
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant" | "us";
-                        subject?: string;
-                        /** @description what they want, in one sentence */
-                        gist: string;
-                        topic?: number;
-                        topicTitle?: string;
-                        /**
-                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                         * @enum {string}
-                         */
-                        state: "working" | "you" | "waiting" | "done" | "aside";
-                        /** @description why it is done or set aside */
-                        why?: string;
-                        /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                        /** @description they asked for a person: nothing here is answered without one, until it is over */
-                        person?: boolean;
-                        /** @description 0 not, 1 soon, 2 now */
-                        urgent: number;
-                        urgentWhy?: string;
-                        lang?: string;
-                        /** @description the colleague who took it */
-                        owner?: string;
-                        ownerName?: string;
-                        /** @description the day we promised something, or the law set */
-                        dueAt?: string;
-                        dueWhy?: string;
-                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                        call?: boolean;
-                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                        writes?: boolean;
-                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                        sayFirst?: string;
-                        /** @description what an answer that has left still has someone do */
-                        todo?: string;
-                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                        said?: string;
-                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                        asks?: string;
-                        /** @description since when the customer waits for us; empty: they do not */
-                        waitsSince?: string;
-                        /** @description when what waits here for a person comes back, because someone put it off until then */
-                        later?: string;
-                        /** @description their other open request this seems to belong to; joinRequests makes them one */
-                        maybe?: number;
-                        maybeGist?: string;
-                        /** @description 1: they said it helped, -1: it did not */
-                        happy: number;
-                        at: string;
-                        lastAt: string;
-                        answeredAt?: string;
-                        doneAt?: string;
-                        /** @description looked for by words: the line they stand in */
-                        found?: string;
-                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                        stands?: string;
-                        /** @description looked for with alone: how the answer it gave by itself begins */
-                        answer?: string;
-                    };
+                    "application/json": components["schemas"]["Request"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -7967,17 +6020,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description where the answer belongs: sendAnswer with it, right before forgetPerson */
-                        request?: number;
-                        name: string;
-                        /** @description missing: there is no address, so somebody has to tell them another way */
-                        to?: string;
-                        /** @description missing: they have their answer already */
-                        text?: string;
-                        /** @description they asked for it: the law gives them an answer within a month */
-                        asked?: boolean;
-                    };
+                    "application/json": components["schemas"]["Parting"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -8015,43 +6058,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        /** @description the operation a yes runs; empty when the step is the person's own, such as a call */
-                        op?: string;
-                        /** @description what it runs with */
-                        input: {
-                            [key: string]: unknown;
-                        };
-                        /** @description what sort of step it is, for its card */
-                        kind: string;
-                        title: string;
-                        /** @description why this, why now */
-                        why?: string;
-                        /** @description what happens without it */
-                        without?: string;
-                        /** @description the thing it is about, such as company/12 */
-                        ref?: string;
-                        /** @description whose decision it is; empty: anyone's */
-                        for?: string;
-                        talk?: number;
-                        /** @description higher comes first */
-                        rank: number;
-                        /**
-                         * @description open, later, timed (said yes to, done at until), done, no, gone (no longer needed) or failed
-                         * @enum {string}
-                         */
-                        state: "open" | "later" | "timed" | "done" | "no" | "gone" | "failed";
-                        /** @description when it comes back, for later; when it is done, for timed */
-                        until?: string;
-                        /** @description what the person said to it */
-                        answer?: string;
-                        result?: string;
-                        by?: string;
-                        at: string;
-                        decidedBy?: string;
-                        decidedAt?: string;
-                    };
+                    "application/json": components["schemas"]["Proposal"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -8107,21 +6114,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description it leaves by itself */
-                        left: boolean;
-                        /** @description the card a person decides on */
-                        card?: number;
-                        /** @description why it waits for a person */
-                        holds: {
-                            code: string;
-                            says: string;
-                            /** @description a person can settle this for all further requests of the topic */
-                            settles?: boolean;
-                        }[];
-                        /** @description facts in it that stand nowhere we can look up */
-                        nowhere: string[];
-                    };
+                    "application/json": components["schemas"]["Prepared"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -8161,28 +6154,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        /** @description the document's name, or the website's address */
-                        name: string;
-                        /** @description the document itself */
-                        file?: number;
-                        mime?: string;
-                        url?: string;
-                        /** @description reading, done, or failed when it could not be read to the end */
-                        state: string;
-                        /** @description topics written from it, by number */
-                        fresh: number[];
-                        /** @description topics a person had confirmed and it would change, each only with their yes */
-                        asks: number[];
-                        /** @description how many of the topics written from it nobody has confirmed yet */
-                        unread: number;
-                        /** @description the first of its changes that still waits for a yes */
-                        card?: number;
-                        /** @description who gave it */
-                        byName?: string;
-                        at: string;
-                    };
+                    "application/json": components["schemas"]["Source"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -8228,22 +6200,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        fields: {
-                            [key: string]: {
-                                /** @description as the form keeps it */
-                                value: unknown;
-                                /** @description the words it was read from */
-                                quote?: string;
-                                /** @description nobody said it, it was assumed: the reason, a few words for people */
-                                why?: string;
-                            };
-                        };
-                        /** @description there are words no rule could read, and a model could: ask again with deep */
-                        more?: boolean;
-                        /** @description nobody reads more in it than this: no model could read along just now, or nothing was found at all */
-                        alone?: boolean;
-                    };
+                    "application/json": components["schemas"]["Read"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -8279,50 +6236,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description what the company does, in a few sentences */
-                        about: string;
-                        /** @description how we write to customers: tone, du or Sie, words we use or avoid */
-                        voice: string;
-                        website: string;
-                        /** @description the public page where customers ask is on */
-                        page: boolean;
-                        /** @description what that page says at the top; empty: the usual words */
-                        hello?: string;
-                        /** @description the number that page gives to whoever would rather call; empty: none */
-                        phone?: string;
-                        /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
-                        soon: number;
-                        /** @description how many months after it was settled a request is deleted for good; 0: never */
-                        keep: number;
-                        /** @description the address of the website's imprint; the public page links it */
-                        imprint?: string;
-                        /** @description the address of the website's privacy notice; the public page links it */
-                        privacy?: string;
-                        /** @description the public page's color: #rrggbb; none: black and white; empty: the one in the logo */
-                        color?: string;
-                        /** @description a picture put in as the logo; 0: the website's */
-                        logo?: number;
-                        /** @description the company's own words with which no answer leaves without a person: it stands in the question or in the answer */
-                        never: string[];
-                        /** @description what always goes to a person first, whatever a topic allows; nobody can change that */
-                        always: string[];
-                        /** @description the company's name, as customers read it; empty: nobody said it yet */
-                        name: string;
-                        /** @description how the public page looks right now */
-                        brand: {
-                            /** @description the color of its buttons, as #rrggbb; empty: black and white */
-                            color?: string;
-                            /** @description where the logo is; empty: the first letter of the name */
-                            logo?: string;
-                            /** @description the logo is drawn in light ink and needs a dark ground */
-                            pale?: boolean;
-                            /** @description where the logo is from. site: the company's website; own: put in here */
-                            from?: string;
-                            /** @description the company's website was looked through for a logo */
-                            seen?: boolean;
-                        };
-                    };
+                    "application/json": components["schemas"]["House"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -8357,74 +6271,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description its number, which customers see too */
-                        id: number;
-                        customer: number;
-                        /** @description the customer's name */
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant" | "us";
-                        subject?: string;
-                        /** @description what they want, in one sentence */
-                        gist: string;
-                        topic?: number;
-                        topicTitle?: string;
-                        /**
-                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                         * @enum {string}
-                         */
-                        state: "working" | "you" | "waiting" | "done" | "aside";
-                        /** @description why it is done or set aside */
-                        why?: string;
-                        /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                        /** @description they asked for a person: nothing here is answered without one, until it is over */
-                        person?: boolean;
-                        /** @description 0 not, 1 soon, 2 now */
-                        urgent: number;
-                        urgentWhy?: string;
-                        lang?: string;
-                        /** @description the colleague who took it */
-                        owner?: string;
-                        ownerName?: string;
-                        /** @description the day we promised something, or the law set */
-                        dueAt?: string;
-                        dueWhy?: string;
-                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                        call?: boolean;
-                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                        writes?: boolean;
-                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                        sayFirst?: string;
-                        /** @description what an answer that has left still has someone do */
-                        todo?: string;
-                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                        said?: string;
-                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                        asks?: string;
-                        /** @description since when the customer waits for us; empty: they do not */
-                        waitsSince?: string;
-                        /** @description when what waits here for a person comes back, because someone put it off until then */
-                        later?: string;
-                        /** @description their other open request this seems to belong to; joinRequests makes them one */
-                        maybe?: number;
-                        maybeGist?: string;
-                        /** @description 1: they said it helped, -1: it did not */
-                        happy: number;
-                        at: string;
-                        lastAt: string;
-                        answeredAt?: string;
-                        doneAt?: string;
-                        /** @description looked for by words: the line they stand in */
-                        found?: string;
-                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                        stands?: string;
-                        /** @description looked for with alone: how the answer it gave by itself begins */
-                        answer?: string;
-                    };
+                    "application/json": components["schemas"]["Request"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -8460,11 +6307,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        recalled: number;
-                        /** @description how many had left already */
-                        gone: number;
-                    };
+                    "application/json": components["schemas"]["Recalled"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -8501,26 +6344,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description them, likely, perhaps, or nobody */
-                        is: string;
-                        /** @description what that goes by, where it is not plain */
-                        why?: string;
-                        customer?: {
-                            id: number;
-                            name: string;
-                            email?: string;
-                            phone?: string;
-                            company?: string;
-                            lang?: string;
-                            /** @description what is good to know about them; never told to them */
-                            note?: string;
-                            at: string;
-                            /** @description their newest request that is not closed; what belongs to it is said there, with tellAgent */
-                            open?: number;
-                            openGist?: string;
-                        };
-                    };
+                    "application/json": components["schemas"]["Recognized"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -8556,70 +6380,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description which questions belong to it, in one sentence */
-                        covers: string;
-                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                        tell: string;
-                        /** @description how we go about it here; never reaches a customer */
-                        how?: string;
-                        /** @description a person here confirmed what it tells customers */
-                        released: boolean;
-                        releasedBy?: string;
-                        /** @description the agent answers it without asking */
-                        alone: boolean;
-                        aloneAt?: string;
-                        /** @description customers find what it tells on the page where they ask, before they write */
-                        shown: boolean;
-                        /** @description where it comes from: mail, website, document, answer or person */
-                        origin?: string;
-                        /** @description what makes people ask this, and what would end it */
-                        cause?: string;
-                        /** @description what people did about the cause, and after an empty line the words they put on the website */
-                        ended?: string;
-                        /** @description when; two weeks later the agent looks whether it helped */
-                        endedAt?: string;
-                        /** @description how many requests about it came in the week before */
-                        endedN?: number;
-                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                        files?: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        }[];
-                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                        turns?: {
-                            /** @description the first day of the new price */
-                            from: string;
-                            /** @description the price until then */
-                            old?: string;
-                            new: string;
-                        }[];
-                        at: string;
-                        changedAt: string;
-                        /** @description what a person still has to do about what was just changed */
-                        next?: string;
-                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                        still?: {
-                            topic: number;
-                            title: string;
-                            old: string;
-                            new: string;
-                            /** @description what it says there today */
-                            says: string;
-                            /** @description the same with the new price */
-                            would: string;
-                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                            same: boolean;
-                        }[];
-                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                        lost?: string[];
-                    };
+                    "application/json": components["schemas"]["Topic"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -8655,74 +6416,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description its number, which customers see too */
-                        id: number;
-                        customer: number;
-                        /** @description the customer's name */
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant" | "us";
-                        subject?: string;
-                        /** @description what they want, in one sentence */
-                        gist: string;
-                        topic?: number;
-                        topicTitle?: string;
-                        /**
-                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                         * @enum {string}
-                         */
-                        state: "working" | "you" | "waiting" | "done" | "aside";
-                        /** @description why it is done or set aside */
-                        why?: string;
-                        /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                        /** @description they asked for a person: nothing here is answered without one, until it is over */
-                        person?: boolean;
-                        /** @description 0 not, 1 soon, 2 now */
-                        urgent: number;
-                        urgentWhy?: string;
-                        lang?: string;
-                        /** @description the colleague who took it */
-                        owner?: string;
-                        ownerName?: string;
-                        /** @description the day we promised something, or the law set */
-                        dueAt?: string;
-                        dueWhy?: string;
-                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                        call?: boolean;
-                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                        writes?: boolean;
-                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                        sayFirst?: string;
-                        /** @description what an answer that has left still has someone do */
-                        todo?: string;
-                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                        said?: string;
-                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                        asks?: string;
-                        /** @description since when the customer waits for us; empty: they do not */
-                        waitsSince?: string;
-                        /** @description when what waits here for a person comes back, because someone put it off until then */
-                        later?: string;
-                        /** @description their other open request this seems to belong to; joinRequests makes them one */
-                        maybe?: number;
-                        maybeGist?: string;
-                        /** @description 1: they said it helped, -1: it did not */
-                        happy: number;
-                        at: string;
-                        lastAt: string;
-                        answeredAt?: string;
-                        doneAt?: string;
-                        /** @description looked for by words: the line they stand in */
-                        found?: string;
-                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                        stands?: string;
-                        /** @description looked for with alone: how the answer it gave by itself begins */
-                        answer?: string;
-                    };
+                    "application/json": components["schemas"]["Request"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -8758,40 +6452,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description what to do each time, in the person's words */
-                        task: string;
-                        /** @description weekdays, 1 is Monday; empty: every day, or once a month where monthDay is set */
-                        days: number[];
-                        /** @description once a month on this day; a shorter month takes its last */
-                        monthDay?: number;
-                        /** @description the time of day where the company is */
-                        time: string;
-                        paused: boolean;
-                        /** @description when it runs, in words, to say it back to them */
-                        when: string;
-                        /** @description when it runs next (UTC); missing while it is paused */
-                        next?: string;
-                        /** @description the agent is at it right now */
-                        running: boolean;
-                        /** @description it did not work just now and is tried once more at this time (UTC) */
-                        again?: string;
-                        /** @description what became of it the last time; missing before the first */
-                        last?: {
-                            at: string;
-                            /**
-                             * @description said: it found something; nothing: there was nothing to say; failed: it did not work
-                             * @enum {string}
-                             */
-                            how: "said" | "nothing" | "failed";
-                            /** @description the conversation it was done in */
-                            talk: number;
-                            /** @description the number of the card with what it found */
-                            card?: number;
-                        };
-                    };
+                    "application/json": components["schemas"]["Routine"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -8836,47 +6497,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        talk: {
-                            id: number;
-                            title: string;
-                            /** @description the page it was about, such as company/12 */
-                            ref?: string;
-                            at: string;
-                            lastAt: string;
-                        };
-                        turns: {
-                            id: number;
-                            /** @description user or agent */
-                            role: string;
-                            text?: string;
-                            /** @description what the agent did for this answer */
-                            steps?: {
-                                op: string;
-                                title: string;
-                                ok: boolean;
-                                /** @description kept although nobody had said it */
-                                assumed?: string[];
-                            }[];
-                            /** @description proposals that came up, by number */
-                            cards?: number[];
-                            files?: {
-                                id?: number;
-                                name: string;
-                                mime: string;
-                            }[];
-                            fault?: {
-                                error: string;
-                                code: string;
-                                detail?: string;
-                                next?: string;
-                                operation?: string;
-                                raw?: string;
-                            };
-                            at: string;
-                        }[];
-                        running: boolean;
-                    };
+                    "application/json": components["schemas"]["talkOut"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -8916,22 +6537,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description the days meant */
-                        days: string[];
-                        /** @description what customers are told; left out where all is as usual */
-                        notice?: {
-                            id: number;
-                            /** @description as customers read it, in one or two sentences */
-                            text: string;
-                            /** @description the first day it holds (2026-01-31) */
-                            starts: string;
-                            /** @description the last day it holds; empty: until someone ends it */
-                            ends?: string;
-                            byName?: string;
-                            at: string;
-                        };
-                    };
+                    "application/json": components["schemas"]["Holidays"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -9028,70 +6634,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description which questions belong to it, in one sentence */
-                        covers: string;
-                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                        tell: string;
-                        /** @description how we go about it here; never reaches a customer */
-                        how?: string;
-                        /** @description a person here confirmed what it tells customers */
-                        released: boolean;
-                        releasedBy?: string;
-                        /** @description the agent answers it without asking */
-                        alone: boolean;
-                        aloneAt?: string;
-                        /** @description customers find what it tells on the page where they ask, before they write */
-                        shown: boolean;
-                        /** @description where it comes from: mail, website, document, answer or person */
-                        origin?: string;
-                        /** @description what makes people ask this, and what would end it */
-                        cause?: string;
-                        /** @description what people did about the cause, and after an empty line the words they put on the website */
-                        ended?: string;
-                        /** @description when; two weeks later the agent looks whether it helped */
-                        endedAt?: string;
-                        /** @description how many requests about it came in the week before */
-                        endedN?: number;
-                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                        files?: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        }[];
-                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                        turns?: {
-                            /** @description the first day of the new price */
-                            from: string;
-                            /** @description the price until then */
-                            old?: string;
-                            new: string;
-                        }[];
-                        at: string;
-                        changedAt: string;
-                        /** @description what a person still has to do about what was just changed */
-                        next?: string;
-                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                        still?: {
-                            topic: number;
-                            title: string;
-                            old: string;
-                            new: string;
-                            /** @description what it says there today */
-                            says: string;
-                            /** @description the same with the new price */
-                            would: string;
-                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                            same: boolean;
-                        }[];
-                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                        lost?: string[];
-                    };
+                    "application/json": components["schemas"]["Topic"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -9167,25 +6710,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        message: number;
-                        /** @description until then recallAnswer takes it back */
-                        leavesAt: string;
-                        /** @description there is no mail address: it counts as told by phone */
-                        told?: boolean;
-                        /** @description what was noted before and still has to be done after this answer, with its day where it has one; settled would have ended it */
-                        stays?: {
-                            /** @description 2026-01-31 */
-                            day: string;
-                            text: string;
-                        }[];
-                        /** @description the text says that we do something by this day, and nothing brings it back then: changeRequest with due and dueWhy does */
-                        promises?: {
-                            /** @description 2026-01-31 */
-                            day: string;
-                            text: string;
-                        };
-                    };
+                    "application/json": components["schemas"]["Sent"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -9225,74 +6750,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description its number, which customers see too */
-                        id: number;
-                        customer: number;
-                        /** @description the customer's name */
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant" | "us";
-                        subject?: string;
-                        /** @description what they want, in one sentence */
-                        gist: string;
-                        topic?: number;
-                        topicTitle?: string;
-                        /**
-                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                         * @enum {string}
-                         */
-                        state: "working" | "you" | "waiting" | "done" | "aside";
-                        /** @description why it is done or set aside */
-                        why?: string;
-                        /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                        /** @description they asked for a person: nothing here is answered without one, until it is over */
-                        person?: boolean;
-                        /** @description 0 not, 1 soon, 2 now */
-                        urgent: number;
-                        urgentWhy?: string;
-                        lang?: string;
-                        /** @description the colleague who took it */
-                        owner?: string;
-                        ownerName?: string;
-                        /** @description the day we promised something, or the law set */
-                        dueAt?: string;
-                        dueWhy?: string;
-                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                        call?: boolean;
-                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                        writes?: boolean;
-                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                        sayFirst?: string;
-                        /** @description what an answer that has left still has someone do */
-                        todo?: string;
-                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                        said?: string;
-                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                        asks?: string;
-                        /** @description since when the customer waits for us; empty: they do not */
-                        waitsSince?: string;
-                        /** @description when what waits here for a person comes back, because someone put it off until then */
-                        later?: string;
-                        /** @description their other open request this seems to belong to; joinRequests makes them one */
-                        maybe?: number;
-                        maybeGist?: string;
-                        /** @description 1: they said it helped, -1: it did not */
-                        happy: number;
-                        at: string;
-                        lastAt: string;
-                        answeredAt?: string;
-                        doneAt?: string;
-                        /** @description looked for by words: the line they stand in */
-                        found?: string;
-                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                        stands?: string;
-                        /** @description looked for with alone: how the answer it gave by itself begins */
-                        answer?: string;
-                    };
+                    "application/json": components["schemas"]["Request"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -9328,70 +6786,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description which questions belong to it, in one sentence */
-                        covers: string;
-                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                        tell: string;
-                        /** @description how we go about it here; never reaches a customer */
-                        how?: string;
-                        /** @description a person here confirmed what it tells customers */
-                        released: boolean;
-                        releasedBy?: string;
-                        /** @description the agent answers it without asking */
-                        alone: boolean;
-                        aloneAt?: string;
-                        /** @description customers find what it tells on the page where they ask, before they write */
-                        shown: boolean;
-                        /** @description where it comes from: mail, website, document, answer or person */
-                        origin?: string;
-                        /** @description what makes people ask this, and what would end it */
-                        cause?: string;
-                        /** @description what people did about the cause, and after an empty line the words they put on the website */
-                        ended?: string;
-                        /** @description when; two weeks later the agent looks whether it helped */
-                        endedAt?: string;
-                        /** @description how many requests about it came in the week before */
-                        endedN?: number;
-                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                        files?: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        }[];
-                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                        turns?: {
-                            /** @description the first day of the new price */
-                            from: string;
-                            /** @description the price until then */
-                            old?: string;
-                            new: string;
-                        }[];
-                        at: string;
-                        changedAt: string;
-                        /** @description what a person still has to do about what was just changed */
-                        next?: string;
-                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                        still?: {
-                            topic: number;
-                            title: string;
-                            old: string;
-                            new: string;
-                            /** @description what it says there today */
-                            says: string;
-                            /** @description the same with the new price */
-                            would: string;
-                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                            same: boolean;
-                        }[];
-                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                        lost?: string[];
-                    };
+                    "application/json": components["schemas"]["Topic"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -9471,74 +6866,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description its number, which customers see too */
-                        id: number;
-                        customer: number;
-                        /** @description the customer's name */
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant" | "us";
-                        subject?: string;
-                        /** @description what they want, in one sentence */
-                        gist: string;
-                        topic?: number;
-                        topicTitle?: string;
-                        /**
-                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                         * @enum {string}
-                         */
-                        state: "working" | "you" | "waiting" | "done" | "aside";
-                        /** @description why it is done or set aside */
-                        why?: string;
-                        /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                        /** @description they asked for a person: nothing here is answered without one, until it is over */
-                        person?: boolean;
-                        /** @description 0 not, 1 soon, 2 now */
-                        urgent: number;
-                        urgentWhy?: string;
-                        lang?: string;
-                        /** @description the colleague who took it */
-                        owner?: string;
-                        ownerName?: string;
-                        /** @description the day we promised something, or the law set */
-                        dueAt?: string;
-                        dueWhy?: string;
-                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                        call?: boolean;
-                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                        writes?: boolean;
-                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                        sayFirst?: string;
-                        /** @description what an answer that has left still has someone do */
-                        todo?: string;
-                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                        said?: string;
-                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                        asks?: string;
-                        /** @description since when the customer waits for us; empty: they do not */
-                        waitsSince?: string;
-                        /** @description when what waits here for a person comes back, because someone put it off until then */
-                        later?: string;
-                        /** @description their other open request this seems to belong to; joinRequests makes them one */
-                        maybe?: number;
-                        maybeGist?: string;
-                        /** @description 1: they said it helped, -1: it did not */
-                        happy: number;
-                        at: string;
-                        lastAt: string;
-                        answeredAt?: string;
-                        doneAt?: string;
-                        /** @description looked for by words: the line they stand in */
-                        found?: string;
-                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                        stands?: string;
-                        /** @description looked for with alone: how the answer it gave by itself begins */
-                        answer?: string;
-                    };
+                    "application/json": components["schemas"]["Request"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -9574,50 +6902,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description what the company does, in a few sentences */
-                        about: string;
-                        /** @description how we write to customers: tone, du or Sie, words we use or avoid */
-                        voice: string;
-                        website: string;
-                        /** @description the public page where customers ask is on */
-                        page: boolean;
-                        /** @description what that page says at the top; empty: the usual words */
-                        hello?: string;
-                        /** @description the number that page gives to whoever would rather call; empty: none */
-                        phone?: string;
-                        /** @description after how many hours whoever still waits hears that a person is on it; 0: never */
-                        soon: number;
-                        /** @description how many months after it was settled a request is deleted for good; 0: never */
-                        keep: number;
-                        /** @description the address of the website's imprint; the public page links it */
-                        imprint?: string;
-                        /** @description the address of the website's privacy notice; the public page links it */
-                        privacy?: string;
-                        /** @description the public page's color: #rrggbb; none: black and white; empty: the one in the logo */
-                        color?: string;
-                        /** @description a picture put in as the logo; 0: the website's */
-                        logo?: number;
-                        /** @description the company's own words with which no answer leaves without a person: it stands in the question or in the answer */
-                        never: string[];
-                        /** @description what always goes to a person first, whatever a topic allows; nobody can change that */
-                        always: string[];
-                        /** @description the company's name, as customers read it; empty: nobody said it yet */
-                        name: string;
-                        /** @description how the public page looks right now */
-                        brand: {
-                            /** @description the color of its buttons, as #rrggbb; empty: black and white */
-                            color?: string;
-                            /** @description where the logo is; empty: the first letter of the name */
-                            logo?: string;
-                            /** @description the logo is drawn in light ink and needs a dark ground */
-                            pale?: boolean;
-                            /** @description where the logo is from. site: the company's website; own: put in here */
-                            from?: string;
-                            /** @description the company's website was looked through for a logo */
-                            seen?: boolean;
-                        };
-                    };
+                    "application/json": components["schemas"]["House"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -9653,70 +6938,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description which questions belong to it, in one sentence */
-                        covers: string;
-                        /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                        tell: string;
-                        /** @description how we go about it here; never reaches a customer */
-                        how?: string;
-                        /** @description a person here confirmed what it tells customers */
-                        released: boolean;
-                        releasedBy?: string;
-                        /** @description the agent answers it without asking */
-                        alone: boolean;
-                        aloneAt?: string;
-                        /** @description customers find what it tells on the page where they ask, before they write */
-                        shown: boolean;
-                        /** @description where it comes from: mail, website, document, answer or person */
-                        origin?: string;
-                        /** @description what makes people ask this, and what would end it */
-                        cause?: string;
-                        /** @description what people did about the cause, and after an empty line the words they put on the website */
-                        ended?: string;
-                        /** @description when; two weeks later the agent looks whether it helped */
-                        endedAt?: string;
-                        /** @description how many requests about it came in the week before */
-                        endedN?: number;
-                        /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                        files?: {
-                            id: number;
-                            sha256: string;
-                            name: string;
-                            mime: string;
-                            size: number;
-                            at: string;
-                        }[];
-                        /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                        turns?: {
-                            /** @description the first day of the new price */
-                            from: string;
-                            /** @description the price until then */
-                            old?: string;
-                            new: string;
-                        }[];
-                        at: string;
-                        changedAt: string;
-                        /** @description what a person still has to do about what was just changed */
-                        next?: string;
-                        /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                        still?: {
-                            topic: number;
-                            title: string;
-                            old: string;
-                            new: string;
-                            /** @description what it says there today */
-                            says: string;
-                            /** @description the same with the new price */
-                            would: string;
-                            /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                            same: boolean;
-                        }[];
-                        /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                        lost?: string[];
-                    };
+                    "application/json": components["schemas"]["Topic"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -9754,181 +6976,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description answers: it writes this; asks: it would ask a colleague; hands: a person has to do something first; outside: it would ask someone outside; aside: it takes this for no request */
-                        does: string;
-                        /** @description the answer, the question or the step */
-                        text: string;
-                        why?: string;
-                        /** @description the answer in the company's language, where it is in another one */
-                        ours?: string;
-                        /** @description on a card: what the customer could hear at once, with sendWord. Leave it out when telling the agent something */
-                        meanwhile?: string;
-                        /** @description the same in the company's language */
-                        meanwhileOurs?: string;
-                        /** @description what a colleague should know or look at before it leaves */
-                        before?: string;
-                        /** @description what a colleague would have to do beside the answer */
-                        besides?: string;
-                        /** @description the topic it takes it for; none: it would found a new one */
-                        topic?: {
-                            id: number;
-                            title: string;
-                            /** @description which questions belong to it, in one sentence */
-                            covers: string;
-                            /** @description what customers may be told: facts, prices, days, links. Every fact in an answer is looked up here */
-                            tell: string;
-                            /** @description how we go about it here; never reaches a customer */
-                            how?: string;
-                            /** @description a person here confirmed what it tells customers */
-                            released: boolean;
-                            releasedBy?: string;
-                            /** @description the agent answers it without asking */
-                            alone: boolean;
-                            aloneAt?: string;
-                            /** @description customers find what it tells on the page where they ask, before they write */
-                            shown: boolean;
-                            /** @description where it comes from: mail, website, document, answer or person */
-                            origin?: string;
-                            /** @description what makes people ask this, and what would end it */
-                            cause?: string;
-                            /** @description what people did about the cause, and after an empty line the words they put on the website */
-                            ended?: string;
-                            /** @description when; two weeks later the agent looks whether it helped */
-                            endedAt?: string;
-                            /** @description how many requests about it came in the week before */
-                            endedN?: number;
-                            /** @description what goes along with answers on it, such as a form or a manual, where a customer needs it */
-                            files?: {
-                                id: number;
-                                sha256: string;
-                                name: string;
-                                mime: string;
-                                size: number;
-                                at: string;
-                            }[];
-                            /** @description prices in what it tells that change on a day to come: until then the old one is told, from then on the new one, and the old one goes out of the text by itself */
-                            turns?: {
-                                /** @description the first day of the new price */
-                                from: string;
-                                /** @description the price until then */
-                                old?: string;
-                                new: string;
-                            }[];
-                            at: string;
-                            changedAt: string;
-                            /** @description what a person still has to do about what was just changed */
-                            next?: string;
-                            /** @description other topics that still tell the price that just went. Say so, and change it there, too, where it is the price of the same thing */
-                            still?: {
-                                topic: number;
-                                title: string;
-                                old: string;
-                                new: string;
-                                /** @description what it says there today */
-                                says: string;
-                                /** @description the same with the new price */
-                                would: string;
-                                /** @description by its words it is the price of the same thing; where false, ask whether it is */
-                                same: boolean;
-                            }[];
-                            /** @description what the change took out of tell: facts that stand nowhere in it any more. Say it, and put back what should have stayed */
-                            lost?: string[];
-                        };
-                        /** @description what a new topic would be called */
-                        named?: string;
-                        /** @description why a person would always look at it */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                        /** @description it would leave without anyone reading it */
-                        alone: boolean;
-                        /** @description where each fact comes from, and why it would wait */
-                        check?: {
-                            facts: {
-                                text: string;
-                                /** @description money, percent, date, time, weekday, span, number, link, mail, phone, account, code or free */
-                                kind: string;
-                                /** @description where it stands in the answer, in UTF-16 units */
-                                start: number;
-                                end: number;
-                                /** @description proved: it stands in what we tell customers or in what we wrote; said: only the customer said so; open: it stands nowhere */
-                                state: string;
-                                /** @description where it comes from, such as topic/3; calendar: it fits the day beside it */
-                                ref?: string;
-                                name?: string;
-                                /** @description the passage it stands in; with the calendar the day it is */
-                                quote?: string;
-                                /** @description stale: today or tomorrow, written on another day than it leaves on; wrong: a weekday that is not that date's; free: a public holiday nobody has said anything about; shut: we are closed then; early: it only holds from a later day on; over: it no longer holds. With the last four, quote says why */
-                                off?: string;
-                            }[];
-                            /** @description why it does not leave by itself; empty: it could */
-                            holds: {
-                                code: string;
-                                says: string;
-                                /** @description a person can settle this for all further requests of the topic */
-                                settles?: boolean;
-                            }[];
-                            /** @description what the second look found nowhere */
-                            doubts: string[];
-                            /** @description what it promises that one of us has to keep (fetch, lend, look at it today), word for word: nobody has said yes to it yet */
-                            vows?: string[];
-                            /** @description the last answer did not arrive: nobody has read it */
-                            back?: {
-                                /** @description gone: there is no such address; full: the mailbox is full; refused: their mail server did not take it; box: our own mailbox sends nothing right now, and it leaves by itself once that works; here: it never left us for another reason */
-                                why: string;
-                                /** @description the address it was for */
-                                to?: string;
-                                /** @description the reason and what helps, for a person */
-                                says: string;
-                                /** @description the address they probably meant */
-                                meant?: string;
-                                /** @description when it goes out once more by itself */
-                                again?: string;
-                                /** @description what the mail server said */
-                                raw?: string;
-                            };
-                            /** @description we write first here: the mail needs a subject */
-                            first?: boolean;
-                            /** @description what is added below the text when it leaves */
-                            ending: string;
-                            /** @description the address it goes to */
-                            to?: string;
-                            /** @description their address so far, where this answer goes to another one */
-                            was?: string;
-                            /** @description someone only typed that address, and nothing ever came from it: nobody knows whether it is theirs. page: on our public page, and whoever did reads this answer there; form: into a form on a website */
-                            typed?: string;
-                            /** @description they ask about their own data. copy: what there is (exportPerson, and its file goes along); erase: that it goes (forgetPerson, after the answer); both. With typed, they first confirm by mail who they are */
-                            rights?: string;
-                            /** @description what goes along */
-                            files?: {
-                                id: number;
-                                sha256: string;
-                                name: string;
-                                mime: string;
-                                size: number;
-                                at: string;
-                            }[];
-                            /** @description the words that say something is attached; without a file it was forgotten */
-                            speaks?: string;
-                            /** @description who gets a copy, because the customer copied them in */
-                            copies?: {
-                                name?: string;
-                                address: string;
-                            }[];
-                            /** @description the text says that we do something by this day, and nothing is noted for it: with promise and promiseDay it comes back then */
-                            promises?: {
-                                /** @description 2026-01-31 */
-                                day: string;
-                                text: string;
-                            };
-                            /** @description what someone here has said about it since and is not in it yet: this is the text from before */
-                            missing?: {
-                                /** @description their words */
-                                said: string;
-                                /** @description the agent is writing it anew right now; else it did not manage to, and tellAgent without a text has it try again */
-                                writing?: boolean;
-                            };
-                        };
-                    };
+                    "application/json": components["schemas"]["Tried"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -9964,18 +7012,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description the undo's own act; undo it to have everything back */
-                        act: number;
-                        /** @description rows brought back */
-                        back: number;
-                        /** @description rows someone changed again since, left as they are */
-                        kept: number;
-                        /** @description by name, at most 20: what the act added and is still here, because something new came to it since */
-                        stays?: string[];
-                        /** @description how many more of these there are */
-                        more?: number;
-                    };
+                    "application/json": components["schemas"]["Undone"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -10022,40 +7059,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: number;
-                        title: string;
-                        /** @description what to do each time, in the person's words */
-                        task: string;
-                        /** @description weekdays, 1 is Monday; empty: every day, or once a month where monthDay is set */
-                        days: number[];
-                        /** @description once a month on this day; a shorter month takes its last */
-                        monthDay?: number;
-                        /** @description the time of day where the company is */
-                        time: string;
-                        paused: boolean;
-                        /** @description when it runs, in words, to say it back to them */
-                        when: string;
-                        /** @description when it runs next (UTC); missing while it is paused */
-                        next?: string;
-                        /** @description the agent is at it right now */
-                        running: boolean;
-                        /** @description it did not work just now and is tried once more at this time (UTC) */
-                        again?: string;
-                        /** @description what became of it the last time; missing before the first */
-                        last?: {
-                            at: string;
-                            /**
-                             * @description said: it found something; nothing: there was nothing to say; failed: it did not work
-                             * @enum {string}
-                             */
-                            how: "said" | "nothing" | "failed";
-                            /** @description the conversation it was done in */
-                            talk: number;
-                            /** @description the number of the card with what it found */
-                            card?: number;
-                        };
-                    };
+                    "application/json": components["schemas"]["Routine"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */
@@ -10100,76 +7104,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description its number, which customers see too */
-                        id: number;
-                        customer: number;
-                        /** @description the customer's name */
-                        name: string;
-                        email?: string;
-                        phone?: string;
-                        /** @enum {string} */
-                        channel: "mail" | "page" | "phone" | "assistant" | "us";
-                        subject?: string;
-                        /** @description what they want, in one sentence */
-                        gist: string;
-                        topic?: number;
-                        topicTitle?: string;
-                        /**
-                         * @description working: the agent is on it; you: a person here decides; waiting: for the customer or a day; done; aside: it was no request
-                         * @enum {string}
-                         */
-                        state: "working" | "you" | "waiting" | "done" | "aside";
-                        /** @description why it is done or set aside */
-                        why?: string;
-                        /** @description why a person always looks at this one */
-                        kinds: ("danger" | "law" | "privacy" | "cancel" | "money" | "staff" | "complaint" | "press" | "person" | "unhappy")[];
-                        /** @description they asked for a person: nothing here is answered without one, until it is over */
-                        person?: boolean;
-                        /** @description 0 not, 1 soon, 2 now */
-                        urgent: number;
-                        urgentWhy?: string;
-                        lang?: string;
-                        /** @description the colleague who took it */
-                        owner?: string;
-                        ownerName?: string;
-                        /** @description the day we promised something, or the law set */
-                        dueAt?: string;
-                        dueWhy?: string;
-                        /** @description they are called, not written to: they left no mail address, or someone said that one of us calls; noteCall says how it went */
-                        call?: boolean;
-                        /** @description they were called, and get in writing what was agreed: with a mail address by mail, else on the page where they asked */
-                        writes?: boolean;
-                        /** @description they tell of danger and nobody has spoken to them yet: what to say on the phone before anything else */
-                        sayFirst?: string;
-                        /** @description what an answer that has left still has someone do */
-                        todo?: string;
-                        /** @description the colleague who last said or wrote something about it since the customer wrote; empty: nobody has touched it */
-                        said?: string;
-                        /** @description whom outside we asked about it and wait for, by name; the customer goes on waiting for us */
-                        asks?: string;
-                        /** @description since when the customer waits for us; empty: they do not */
-                        waitsSince?: string;
-                        /** @description when what waits here for a person comes back, because someone put it off until then */
-                        later?: string;
-                        /** @description their other open request this seems to belong to; joinRequests makes them one */
-                        maybe?: number;
-                        maybeGist?: string;
-                        /** @description 1: they said it helped, -1: it did not */
-                        happy: number;
-                        at: string;
-                        lastAt: string;
-                        answeredAt?: string;
-                        doneAt?: string;
-                        /** @description looked for by words: the line they stand in */
-                        found?: string;
-                        /** @description just put in: with whom it stands, where that is not plain; say so to whoever had it noted */
-                        stands?: string;
-                        /** @description looked for with alone: how the answer it gave by itself begins */
-                        answer?: string;
-                        /** @description where it stands now */
-                        says: string;
-                    };
+                    "application/json": components["schemas"]["Begun"];
                 };
             };
             /** @description It did not work: what happened, why and what helps. */

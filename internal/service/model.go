@@ -124,7 +124,7 @@ func (s *Service) list(ctx context.Context, where string, args ...any) ([]Reques
 	l, err := store.All[Request](ctx, s.DB, requests+where, args...)
 	for i, r := range l {
 		if l[i].Call = byPhone(r); l[i].Call && r.AnsweredAt == "" && slices.Contains(r.Kinds, gate.Danger) {
-			said, _ := store.One[string](ctx, s.DB, `SELECT group_concat(text, char(10)) FROM message WHERE request=? AND dir='in'`, r.ID)
+			said, _ := store.One[string](ctx, s.DB, `SELECT coalesce(group_concat(text, char(10)),'') FROM message WHERE request=? AND dir='in'`, r.ID)
 			l[i].SayFirst = sayFirst(said, r.Kinds).In(who.From(ctx).Lang)
 		}
 		if r.Name == "" {

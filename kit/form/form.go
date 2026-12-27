@@ -76,10 +76,13 @@ type Reading struct {
 	Today time.Time
 	got   map[string]Value
 	guess map[string]bool
+	// spent are the words of fields the person filled in themselves: read as well, so that no other field takes them.
+	spent []string
 }
 
 // Said puts in what the words say. quote are those words; without them nothing goes in.
 func (r *Reading) Said(field string, value any, quote string) {
+	r.spend(field, quote)
 	if quote != "" && r.free(field) {
 		r.got[field] = Value{Value: value, Quote: quote}
 		delete(r.guess, field)
@@ -89,8 +92,23 @@ func (r *Reading) Said(field string, value any, quote string) {
 // Guess is Said for what a rule only believes, such as that the first of two words is a name. It stands at
 // once; a model that reads along may know better.
 func (r *Reading) Guess(field string, value any, quote string) {
+	r.spend(field, quote)
 	if quote != "" && r.free(field) {
 		r.got[field], r.guess[field] = Value{Value: value, Quote: quote}, true
+	}
+}
+
+func (r *Reading) spend(field, quote string) {
+	if quote != "" && r.Own(field) {
+		r.spent = append(r.spent, quote)
+	}
+}
+
+// Means puts what a name stands for in its place, such as the whole name of a customer we know. For Rest, once
+// a model has read along: it only knows what they said. Its quote stays, and so does what the person put in.
+func (r *Reading) Means(field string, value any) {
+	if v := r.got[field]; v.Quote != "" {
+		r.got[field] = Value{Value: value, Quote: v.Quote}
 	}
 }
 
@@ -101,16 +119,20 @@ func (r *Reading) Assume(field string, value any, why words.T) {
 	}
 }
 
-func (r *Reading) free(field string) bool {
+// Own says whether the person filled a field in themselves.
+func (r *Reading) Own(field string) bool {
 	_, own := r.Has[field]
-	return !own && (r.got[field].Quote == "" || r.guess[field])
+	return own
+}
+
+func (r *Reading) free(field string) bool {
+	return !r.Own(field) && (r.got[field].Quote == "" || r.guess[field])
 }
 
 // Knows says whether a field has something, from the words or from the person's own hand.
 func (r *Reading) Knows(field string) bool {
-	_, own := r.Has[field]
 	_, ok := r.got[field]
-	return own || ok
+	return ok || r.Own(field)
 }
 
 // Get is what a field has so far.
@@ -128,6 +150,9 @@ func (r *Reading) Left() string {
 		if v.Quote != "" {
 			s = strings.Replace(s, v.Quote, " | ", 1)
 		}
+	}
+	for _, q := range r.spent {
+		s = strings.Replace(s, q, " | ", 1)
 	}
 	return s
 }
@@ -168,7 +193,7 @@ func (r *Reading) Texts() []string {
 var (
 	cuts  = regexp.MustCompile(`()[,;|\n]+|([.!?])\s+`)
 	ends  = regexp.MustCompile(`()\n+|([.!?]["“”»«)]?)\s+`)
-	short = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:\p{L}|\d+|dr|prof|hr|fr|mrs?|ms|st|str|nr|no|tel|mob|ca|inkl|exkl|bzw|evtl|ggf|dipl|ing)$`)
+	short = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:\p{L}|\d+|dr|prof|hr|fr|mrs?|ms|st|str|nr|no|tel|mob|ca|co|inkl|exkl|bzw|evtl|ggf|dipl|ing)$`)
 )
 
 // Longest is how much one may say to a form at once.
@@ -225,6 +250,23 @@ func (f Form) asks(r *Reading) (l []Field) {
 	return l
 }
 
+// own are the fields filled in by hand, with what they are for where the form says it. What is no name of a
+// field stays out: it comes from outside, and the model takes these lines at their word.
+func (f Form) own(r *Reading) (l []string) {
+	for _, n := range slices.Sorted(maps.Keys(r.Has)) {
+		if !aField.MatchString(n) {
+			continue
+		}
+		if i := slices.IndexFunc(f.Fields, func(x Field) bool { return x.Name == n }); i >= 0 {
+			n += ": " + f.Fields[i].About
+		}
+		l = append(l, n)
+	}
+	return l
+}
+
+var aField = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,40}$`)
+
 // open says whether there is anything left for a model to read.
 func open(r *Reading) bool {
 	if len(r.guess) > 0 {
@@ -262,6 +304,9 @@ Its fields:
 			fmt.Fprintf(&s, " (one of: %s)", strings.Join(x.Of, ", "))
 		}
 		s.WriteString("\n")
+	}
+	if l := f.own(r); len(l) > 0 {
+		fmt.Fprintf(&s, "\nFilled in by hand already, so what the sentence says about it goes into no other field:\n- %s\n", strings.Join(l, "\n- "))
 	}
 	s.WriteString(`
 - Only what they said. What nobody said is left out: do not guess and do not leave a remark, a rule takes care of it.

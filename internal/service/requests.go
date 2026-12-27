@@ -637,7 +637,9 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 		if r.Maybe == 0 && r.State == Working { // the same order in two mails: nobody has to think to see that
 			if o, err := s.sameMatter(ctx, r, c.subject+" "+c.text); err != nil {
 				return err
-			} else if n, _ := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request=?`, r.ID); o != 0 && n == 1 {
+			} else if n, err := store.One[int](ctx, s.DB, `SELECT count(*) FROM message WHERE request=?`, r.ID); err != nil {
+				return err
+			} else if o != 0 && n == 1 {
 				if err := s.DB.Update(ctx, "request", r.ID, store.Set{"maybe": o}); err != nil {
 					return err
 				}

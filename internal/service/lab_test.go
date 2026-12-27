@@ -229,7 +229,10 @@ func (m still) RoundTrip(r *http.Request) (*http.Response, error) {
 		return http.DefaultTransport.RoundTrip(r)
 	}
 	raw = nil
-	m.at <- struct{}{}
+	select {
+	case m.at <- struct{}{}:
+	default: // the test has heard enough
+	}
 	select {
 	case <-m.stay:
 	case <-r.Context().Done():

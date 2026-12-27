@@ -348,6 +348,9 @@ k.Fills(form.Form{Name: "person", About: "Somebody who works at a customer.",
 that is there already only what is surely meant goes in. A model's answer counts only with words that are
 really in the sentence, and a day or an amount is read from those words by the program (`Field.As`).
 `Pieces` and `Texts` are what is left after that, cut at commas and the ends of sentences.
+The words of a field in `r.Has` count as read too, as long as the rule calls `Said` or `Guess` for it all the
+same: do not skip it because `r.Knows` or `r.Own` says yes. `r.Means("who", "Weber Bau GmbH")` in `Rest` puts
+the whole name in the place of what somebody, or the model, called a thing the app knows.
 
 Values are in the units of the API: cents, minutes, `2026-01-31`. The page turns them into what its field
 takes (`show`). The readers: `Days` (`Past` where it was already), `Euros`, `Figures` (a bare number counts,

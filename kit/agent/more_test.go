@@ -70,7 +70,26 @@ func TestTalk(t *testing.T) {
 	}
 }
 
-// TestProof: what a rule can tell about the numbers in an answer.
+// TestTheirLanguage: a talk is in the language of who writes, the page's counts only where their words do not tell.
+// A task the program gives is in no language of theirs, so there the page's does.
+func TestTheirLanguage(t *testing.T) {
+	b := newBench(t)
+	me := who.With(t.Context(), who.Person{Sub: "ida", Via: who.Page, Lang: "en"})
+	talk, err := b.R.DB.Insert(me, "kit_talk", store.Set{"sub": "ida", "title": "x", "ref": "", "at": store.Now(), "last_at": store.Now()})
+	b.must(err)
+	b.must(b.keep(me, talk, body{Msg: ai.Msg{Role: "user", Text: "Was ist noch offen?"}}))
+	b.model.say = []any{"Nichts.", "Nothing."}
+	b.must(b.turn(me, talk, who.From(me), ""))
+	if got := b.model.got[0]; !strings.Contains(got, "Write in the language they write to you in.") || !strings.Contains(got, "write in English.") || strings.Contains(got, "{{") {
+		t.Errorf("a talk: %.900s", got)
+	}
+	_, err = b.Work(me, "tidy", "Look for what is open.", nil, 1)
+	b.must(err)
+	if got := b.model.got[1]; !strings.Contains(got, "Write in English.") || strings.Contains(got, "they write to you in") || strings.Contains(got, "{{") {
+		t.Errorf("a task: %.900s", got)
+	}
+}
+
 // TestTalkKnowsItsCards: a person says yes on the card itself, and what is said next is not that it still waits.
 func TestTalkKnowsItsCards(t *testing.T) {
 	b := newBench(t)
@@ -163,6 +182,7 @@ func TestInvented(t *testing.T) {
 	}
 }
 
+// TestProof: what a rule can tell about the numbers in an answer.
 func TestProof(t *testing.T) {
 	const good = "NL91 ABNA 0417 1643 00"
 	given := []ai.Msg{
