@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/form"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
@@ -305,6 +306,18 @@ func ahead(text string, local time.Time) []time.Time {
 			}
 		}
 	}
+	if len(out) == 0 { // Spans knows single days: "nächste Woche", "in drei Tagen" and "Mitte Januar" are read here (S-127)
+		for _, x := range form.Days(text, local) {
+			if len(proof.Spans(x.Quote, local)) > 0 { // read above, and over: "am 24. Dezember" is not the one in a year
+				continue
+			}
+			for _, d := range []string{x.First, x.Last} {
+				if t, err := time.ParseInLocation(time.DateOnly, d, local.Location()); err == nil && d >= day(local) {
+					out = append(out, t)
+				}
+			}
+		}
+	}
 	slices.SortFunc(out, time.Time.Compare)
 	return out
 }
@@ -356,13 +369,15 @@ var (
 	weSay = regexp.MustCompile(`(?i)(^|[^\pL])(wir|ich|we|i|we['’]ll|i['’]ll)([^\pL]|$)`)
 	weDo  = regexp.MustCompile(`(?i)(^|[^\pL])(meld|ruf|schick|send|liefer|bring|hol|schreib|bescheid|klär|prüf|kümmer|reparier|überweis|erstatt|zahl|bestell|tausch|komm|fertig|call|get back|let you know|deliver|ship|check|look into|write|finish|ready|repair|fix|refund|pay|transfer|order|exchange|come|get it)`)
 	weDid = regexp.MustCompile(`(?i)(^|[^\pL])(haben|habe|hatten|wurde|wurden|have|had|was|were|könnt|kannst|können sie|can you|could you)([^\pL]|$)`)
+	// asARule is how something always goes, and no promise: "Wir liefern in der Regel in drei Tagen".
+	asARule = regexp.MustCompile(`(?i)(^|[^\pL])(in der regel|normalerweise|gewöhnlich|üblicherweise|meist|meistens|usually|normally|typically|as a rule)([^\pL]|$)`)
 )
 
 // promises finds where an answer says that we do something by a day to come, so it can come back then.
 func (s *Service) promises(text string) *Noted {
 	local := now().In(s.Config.Zone)
 	for _, line := range sentence.FindAllString(text, -1) {
-		if strings.HasSuffix(line, "?") || !weSay.MatchString(line) || !weDo.MatchString(line) || weDid.MatchString(line) {
+		if strings.HasSuffix(line, "?") || !weSay.MatchString(line) || !weDo.MatchString(line) || weDid.MatchString(line) || asARule.MatchString(line) {
 			continue
 		}
 		if on := coming(line, local); on != "" {

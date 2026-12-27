@@ -710,6 +710,11 @@ say "today". It was read as today, so the request counted as settled and never c
 holds for "Tuesday evening" in one German word on any day. It applies to what is still to come (a note after a call, who calls back when, a promise in an
 answer); in a notice for customers "on Tuesday" may be today.
 
+**S-127 "Next week" is a day, too.** "He brings it round next week", "in three days", "mid-January", "in two weeks": what was noted like that had no day, so
+after seven days without a word the request was closed, and he had not come yet. Now it comes back on the first of the days somebody named, as it does
+with "on Tuesday or Thursday". A promise in an answer and who calls back when read the same words. How it always goes ("as a rule we deliver in three
+days") is no promise.
+
 ## What people see
 
 | Page | Answers | Picture |
