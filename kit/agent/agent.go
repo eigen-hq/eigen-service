@@ -393,7 +393,7 @@ func (a *Agent) turn(ctx context.Context, talk int64, me who.Person, ref string)
 	if err != nil {
 		return err
 	}
-	msgs := []ai.Msg{{Role: "system", Text: a.system(ctx, me)}}
+	msgs := []ai.Msg{{Role: "system", Text: a.system(ctx, me, theirs)}}
 	for i, k := range past {
 		m := k.Body.Msg
 		if k.Role == "note" {
@@ -529,7 +529,11 @@ func whole(msgs []ai.Msg) []ai.Msg {
 	return out
 }
 
-func (a *Agent) system(ctx context.Context, me who.Person) string {
+// theirs is the language of a talk: whoever asks in German is answered in German, also where their page or
+// their browser is in English. What the program says by itself, such as a card's title, stays in the page's.
+const theirs = `Write in the language they write to you in. Their own last words count, not the notes in square brackets, a text they pass on to you or what a tool answers. Where those words do not tell, such as a name or a number alone, write in {{lang}}.`
+
+func (a *Agent) system(ctx context.Context, me who.Person, write string) string {
 	lang := map[string]string{"de": "German"}[me.Lang]
 	if lang == "" {
 		lang = "English"
@@ -546,7 +550,8 @@ func (a *Agent) system(ctx context.Context, me who.Person) string {
 	if a.Company != nil && a.Company() != "" {
 		company = a.Company()
 	}
-	s := strings.NewReplacer("{{app}}", a.App, "{{company}}", company, "{{person}}", name, "{{now}}", time.Now().In(zone).Format("Monday, 2 January 2006, 15:04 MST"), "{{lang}}", lang).Replace(base)
+	s := strings.Replace(base, "{{write}}", write, 1)
+	s = strings.NewReplacer("{{app}}", a.App, "{{company}}", company, "{{person}}", name, "{{now}}", time.Now().In(zone).Format("Monday, 2 January 2006, 15:04 MST"), "{{lang}}", lang).Replace(s)
 	if a.Prompt != nil {
 		s += "\n" + a.Prompt(ctx)
 	}
@@ -689,7 +694,7 @@ func (a *Agent) loop(ctx context.Context, w work) error {
 func (a *Agent) Work(ctx context.Context, what, task string, tools []string, rounds int) (string, error) {
 	me := who.From(ctx)
 	last := ""
-	msgs := []ai.Msg{{Role: "system", Text: a.system(ctx, me)}, {Role: "user", Text: task}}
+	msgs := []ai.Msg{{Role: "system", Text: a.system(ctx, me, "Write in {{lang}}.")}, {Role: "user", Text: task}}
 	err := a.loop(ctx, work{what: what, msgs: msgs, tools: a.tools(ctx, tools), rounds: rounds, keep: func(b body) error {
 		if b.Role == "assistant" && b.Text != "" {
 			last = b.Text
