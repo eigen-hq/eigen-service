@@ -75,6 +75,7 @@ func start(t *testing.T) *world {
 	done := make(chan struct{})
 	go func() { _ = k.Jobs.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done; k.DB.Close() })
+	w.idle() // the clock's first look is over before the test changes anything
 	return w
 }
 
@@ -90,7 +91,6 @@ func (w *world) idle() {
 	w.Helper()
 	ctx, stop := context.WithTimeout(w.ctx, max(20*time.Second, w.patience))
 	defer stop()
-	time.Sleep(40 * time.Millisecond)
 	w.ok(w.s.Jobs.Idle(ctx))
 }
 
