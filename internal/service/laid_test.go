@@ -41,6 +41,37 @@ func TestAPersonIsFaster(t *testing.T) {
 	}
 }
 
+// Lea answers, and writes down in the topic what customers may know while the agent still learns from that answer. Her
+// words stay as they are, and it reads them before it says what is new (S-128).
+func TestItLearnsNothingOverAPerson(t *testing.T) {
+	const theirs = "Das Musterhaus ist samstags von 10 bis 14 Uhr offen, im Januar ist es zu."
+	w := start(t)
+	var topic int64
+	var heard []string
+	w.think = func(q thought) (string, any, string) {
+		switch q.what {
+		case "sort":
+			return "answer", Sorted{Request: true, Gist: "Will das Musterhaus ansehen", Lang: "de", NewTopic: "Musterhaus", NewCovers: "Wann man es ansehen kann"}, ""
+		case "learn":
+			if heard = append(heard, q.text); len(heard) > 1 {
+				return "answer", kept{}, ""
+			}
+			do[Topic](w, "changeTopic", map[string]any{"topic": topic, "tell": theirs})
+			return "answer", kept{Keep: true, What: "Samstags von 10 bis 14 Uhr", Tell: "Das Musterhaus ist jeden Samstag von 10 bis 14 Uhr offen."}, ""
+		}
+		return "ask", askIn{Question: "Wann ist das Musterhaus offen?"}, ""
+	}
+	id := w.came("lena@kunde.example", "Musterhaus", "Wann ist das Musterhaus offen?")
+	topic = w.only().Request.Topic
+	w.learned(do[Sent](w, "sendAnswer", Answer{Request: id, Text: "Guten Tag,\n\ndas Musterhaus ist samstags von 10 bis 14 Uhr offen."}).Message)
+	if x, err := w.s.topic(w.ctx, topic); err != nil || x.Tell != theirs || !x.Released {
+		t.Errorf("%q, confirmed: %v, %v", x.Tell, x.Released, err)
+	}
+	if len(heard) != 2 || !strings.Contains(heard[1], theirs) {
+		t.Errorf("%d times: %q", len(heard), heard)
+	}
+}
+
 // Somebody says what is wrong with an answer, and the model gives up. The answer from before is there again, but says
 // what is missing in it, warns as it did before, and nothing that was said gets lost (S-104).
 func TestWhatWasSaidIsNotLost(t *testing.T) {

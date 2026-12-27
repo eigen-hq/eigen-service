@@ -719,6 +719,8 @@ days") is no promise.
 closes it. When the model then failed, the request came back to the desk as if nobody had answered; when it took it for no request at all, it was set
 aside, and what is set aside goes for good after 30 days. Now it looks once more at the end, in the same breath as it writes: only a request that is
 still open is handed over, set aside, closed or joined with another.
+The same holds for a topic. Whoever answers by hand often writes down right after it what customers may know, and just then the agent learns from that
+answer: its sentence replaced theirs, and nobody had confirmed it any more. Now it reads what they wrote first, and thinks again.
 
 ## What people see
 

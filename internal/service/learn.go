@@ -165,6 +165,15 @@ func (s *Service) learn(ctx context.Context, in sendJob) error {
 			return nil
 		}
 	}
+	// Somebody may have written in it while the model thought. Their words count, so it reads them first.
+	if i := slices.IndexFunc(ts, func(x Topic) bool { return x.ID == t.ID }); i >= 0 {
+		if t, err = s.topic(ctx, t.ID); err != nil {
+			return nil
+		}
+		if t.Tell != ts[i].Tell || t.How != ts[i].How || t.Released != ts[i].Released {
+			return s.learn(ctx, in)
+		}
+	}
 	c := TopicChange{Topic: t.ID, Learned: []News{{What: k.What, Request: r.ID, By: m.ByName}}}
 	if t.ID == 0 {
 		if k.Title == "" {
