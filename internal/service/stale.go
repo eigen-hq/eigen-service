@@ -71,7 +71,7 @@ func (s *Service) freshen(ctx context.Context) error {
 	}
 	today := day(now().In(s.Config.Zone))
 	l, err := store.All[desk.Proposal](ctx, s.DB, `SELECT * FROM proposal p WHERE op='sendAnswer' AND (state='open' OR state='later' AND until<=?)
-		AND coalesce(json_extract(input,'$.written'),?)<? AND NOT EXISTS (SELECT 1 FROM kit_job j WHERE j.kind='work' AND 'request/'||j.key=p.ref AND j.state<>'done')`, store.Now(), today, today)
+		AND coalesce(json_extract(input,'$.written'),?)<? AND NOT EXISTS (SELECT 1 FROM kit_job j WHERE j.kind='work' AND 'request/'||j.key=p.ref AND j.state<>'done')`, stamp(), today, today)
 	if err != nil {
 		return err
 	}

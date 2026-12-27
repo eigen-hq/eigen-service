@@ -208,7 +208,7 @@ func (s *Service) readAnswer(ctx context.Context, a Answer) string {
 	// The one that lies ready is read with what was said of it since.
 	at, err := store.One[string](ctx, s.DB, `SELECT at FROM proposal WHERE ref=? AND op='sendAnswer' AND state IN ('open','later') AND json_extract(input,'$.text')=? ORDER BY id DESC LIMIT 1`, ref(a.Request), a.Text)
 	if err != nil {
-		at = store.Now()
+		at = stamp()
 	}
 	c, err := s.checkLaid(ctx, a, at)
 	if err != nil {

@@ -131,7 +131,7 @@ func (s *Service) readDocument(ctx context.Context, in documentIn) (Source, erro
 
 // reads notes what is being read and lines it up. The same website once more takes its old place.
 func (s *Service) reads(ctx context.Context, x Source, job string) (Source, error) {
-	id, _, err := s.DB.Exec(ctx, `INSERT INTO x_source (name,file,url,text,state,by_name,at) VALUES (?,?,?,?,'reading',?,?)`, x.Name, x.File, x.URL, x.Text, x.ByName, store.Now())
+	id, _, err := s.DB.Exec(ctx, `INSERT INTO x_source (name,file,url,text,state,by_name,at) VALUES (?,?,?,?,'reading',?,?)`, x.Name, x.File, x.URL, x.Text, x.ByName, stamp())
 	if err != nil {
 		return x, err
 	}
@@ -327,7 +327,7 @@ func (s *Service) askToChange(ctx context.Context, t Topic, c TopicChange, p des
 	}
 	p.Title = keeps(t, c).Both()
 	p.Op, p.Ref, p.Rank = "changeTopic", topicRef(t.ID), 5
-	if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='gone', decided_at=? WHERE ref=? AND op=? AND state='later'`, store.Now(), p.Ref, p.Op); err != nil {
+	if _, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='gone', decided_at=? WHERE ref=? AND op=? AND state='later'`, stamp(), p.Ref, p.Op); err != nil {
 		return err
 	}
 	_, err = s.Desk.Propose(ctx, p)
@@ -386,6 +386,6 @@ func (c suggestion) said(t Topic) Topic {
 
 // clear takes everything about a thing off the desk but the cards of one operation that a new one replaces.
 func (s *Service) clear(ctx context.Context, ref, but string) error {
-	_, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='gone', decided_at=? WHERE ref=? AND (state='later' OR state IN ('open','timed','failed') AND op<>?)`, store.Now(), ref, but)
+	_, _, err := s.DB.Exec(ctx, `UPDATE proposal SET state='gone', decided_at=? WHERE ref=? AND (state='later' OR state IN ('open','timed','failed') AND op<>?)`, stamp(), ref, but)
 	return err
 }

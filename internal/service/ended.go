@@ -40,7 +40,7 @@ func (s *Service) endedOps() {
 			}
 			store.Note(ctx, topicRef(t.ID), t.Title)
 			what := strings.TrimSpace(cmp.Or(strings.TrimSpace(in.What), t.Cause) + "\n\n" + strings.TrimSpace(in.Words))
-			if err := s.DB.Update(ctx, "topic", t.ID, store.Set{"ended": what, "ended_at": store.Now(), "ended_n": n}); err != nil {
+			if err := s.DB.Update(ctx, "topic", t.ID, store.Set{"ended": what, "ended_at": stamp(), "ended_n": n}); err != nil {
 				return t, err
 			}
 			if err := s.Desk.Drop(ctx, topicRef(t.ID), "growing"); err != nil {
@@ -95,7 +95,7 @@ func (s *Service) didThisHelp(ctx context.Context, t Topic) error {
 		if err := s.DB.Update(ctx, "topic", t.ID, set); err != nil {
 			return err
 		}
-		_, err := s.DB.Insert(ctx, "lesson", store.Set{"topic": t.ID, "at": store.Now(), "what": what.Both()})
+		_, err := s.DB.Insert(ctx, "lesson", store.Set{"topic": t.ID, "at": stamp(), "what": what.Both()})
 		return err
 	})
 }

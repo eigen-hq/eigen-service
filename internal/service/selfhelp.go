@@ -327,7 +327,7 @@ func (s *Service) takeFile(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		key := secret()
-		_, _, err = s.DB.Exec(ctx, `INSERT INTO x_upload (key,file,at) VALUES (?,?,?)`, key, x.ID, store.Now())
+		_, _, err = s.DB.Exec(ctx, `INSERT INTO x_upload (key,file,at) VALUES (?,?,?)`, key, x.ID, stamp())
 		return map[string]any{"key": key, "name": x.Name, "size": x.Size}, err
 	}()
 	w.Header().Set("Cache-Control", "no-store")

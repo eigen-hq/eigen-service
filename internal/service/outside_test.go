@@ -21,7 +21,7 @@ const wholesale = "teile@berg.example"
 func (w *world) outsideMail(m mail.Mail, sent bool) {
 	w.Helper()
 	if m.At.IsZero() {
-		m.At = time.Now()
+		m.At = now()
 	}
 	if m.Header == nil {
 		m.Header = map[string][]string{}
@@ -170,7 +170,7 @@ func TestTheyDoNotSeeWhomWeAsk(t *testing.T) {
 	var raw string
 	p := &post{from: func() error { return nil }, to: func(string) error { return nil }}
 	p.keep = func(b []byte) { raw = string(b) }
-	r, err := w.s.open(w.ctx, came{who: mail.Who{Name: "Lena", Address: "lena@kunde.example"}, channel: ByPage, text: "Wo ist mein Paket?", at: time.Now()})
+	r, err := w.s.open(w.ctx, came{who: mail.Who{Name: "Lena", Address: "lena@kunde.example"}, channel: ByPage, text: "Wo ist mein Paket?", at: now()})
 	w.ok(err)
 	do[Sent](w, "askOutside", Ask{Request: r.ID, To: "nachforschung@post.example", Text: "Wo ist Sendung 4711?"})
 	p.listen(w)
@@ -188,7 +188,7 @@ func TestTheyDoNotSeeWhomWeAsk(t *testing.T) {
 
 	// It does not arrive: the question lies there again, with the reason.
 	q := w.only().Messages[1]
-	w.ok(w.s.mailCame(w.ctx, w.box, mail.Mail{ID: mail.NewID("x@y.example"), At: time.Now(), Returned: &mail.Returned{Why: "gone", To: []string{"nachforschung@post.example"}, IDs: []string{q.mailID(w)}, Raw: "550 no such user"}}, false))
+	w.ok(w.s.mailCame(w.ctx, w.box, mail.Mail{ID: mail.NewID("x@y.example"), At: now(), Returned: &mail.Returned{Why: "gone", To: []string{"nachforschung@post.example"}, IDs: []string{q.mailID(w)}, Raw: "550 no such user"}}, false))
 	x := w.only()
 	if x.Request.State != You || x.Request.Asks != "" || len(x.Cards) != 1 || x.Cards[0].Kind != "askOutside" || !strings.Contains(x.Cards[0].Why, "gibt es nicht") || x.Messages[1].State != "failed" {
 		t.Fatalf("%+v %+v", x.Request, x.Cards)

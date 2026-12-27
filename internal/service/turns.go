@@ -146,7 +146,7 @@ func (s *Service) turnPrices(ctx context.Context) error {
 		if err := s.turnPrice(s.auto(ctx), t, due); err != nil {
 			return err
 		}
-		if _, _, err := s.DB.Exec(ctx, `INSERT INTO x_turn (topic,day,at) VALUES (?,?,?)`, t.ID, on, store.Now()); err != nil {
+		if _, _, err := s.DB.Exec(ctx, `INSERT INTO x_turn (topic,day,at) VALUES (?,?,?)`, t.ID, on, stamp()); err != nil {
 			return err
 		}
 	}
@@ -187,7 +187,7 @@ func (s *Service) turnPrice(ctx context.Context, t Topic, due []proof.Turn) erro
 			if err := s.index(ctx, "topic", t.ID, t.Title, t.Covers, tell); err != nil {
 				return err
 			}
-			_, _, err := s.DB.Exec(ctx, `INSERT INTO lesson (topic,what,at,act) VALUES (?,?,?,(SELECT act FROM kit_now))`, t.ID, words.T{De: what.De + " Den alten Preis habe ich aus dem Text genommen.", En: what.En + " I took the old price out of the text."}.Both(), store.Now())
+			_, _, err := s.DB.Exec(ctx, `INSERT INTO lesson (topic,what,at,act) VALUES (?,?,?,(SELECT act FROM kit_now))`, t.ID, words.T{De: what.De + " Den alten Preis habe ich aus dem Text genommen.", En: what.En + " I took the old price out of the text."}.Both(), stamp())
 			return err
 		})
 	}

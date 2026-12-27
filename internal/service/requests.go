@@ -215,7 +215,7 @@ func (s *Service) requestOps() {
 				return r, err
 			}
 			note(ctx, r)
-			set := store.Set{"state": Working, "why": "", "no_by": "", "done_at": "", "read_to": 0, "waits_since": store.Now(), "last_at": store.Now()}
+			set := store.Set{"state": Working, "why": "", "no_by": "", "done_at": "", "read_to": 0, "waits_since": stamp(), "last_at": stamp()}
 			if r.Channel == ByUs && r.AnsweredAt == "" {
 				set["waits_since"] = "" // it never left: nobody waits for it
 			}
@@ -510,7 +510,7 @@ func (s *Service) person(ctx context.Context, c came) (Customer, error) {
 		}
 		return s.customer(ctx, x.ID)
 	}
-	id, err = s.DB.Insert(ctx, "customer", store.Set{"name": c.who.Name, "email": a, "phone": c.phone, "company": c.company, "at": store.Now()})
+	id, err = s.DB.Insert(ctx, "customer", store.Set{"name": c.who.Name, "email": a, "phone": c.phone, "company": c.company, "at": stamp()})
 	if err != nil {
 		return x, err
 	}
@@ -547,7 +547,7 @@ func (s *Service) open(ctx context.Context, c came) (Request, error) {
 				set["phone"] = c.line // they are called back where they called from
 			}
 			if c.owner != "" {
-				set["owner"], set["owner_at"] = c.owner, store.Now()
+				set["owner"], set["owner_at"] = c.owner, stamp()
 			}
 			if c.due != "" {
 				set["due_at"], set["due_why"] = c.due, c.dueWhy
@@ -696,7 +696,7 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 	}
 	set, again := store.Set{}, false
 	if in.Owner != nil {
-		set["owner"], set["owner_at"] = string(*in.Owner), store.Now()
+		set["owner"], set["owner_at"] = string(*in.Owner), stamp()
 	}
 	if in.Topic != nil && *in.Topic != r.Topic {
 		if *in.Topic == 0 {
@@ -736,7 +736,7 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 		}
 		if w := strings.TrimSpace(in.Word); w != "" && o != "" {
 			me := who.From(ctx)
-			if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": handed, "author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": w, "at": store.Now()}); err != nil {
+			if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": handed, "author": "person", "by_sub": me.Sub, "by_name": me.Name, "text": w, "at": stamp()}); err != nil {
 				return r, err
 			}
 		}
@@ -751,7 +751,7 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 
 func (s *Service) close(ctx context.Context, r Request, state State, why string) (Request, error) {
 	note(ctx, r)
-	set := store.Set{"state": state, "why": why, "waits_since": "", "done_at": store.Now(), "asks": ""}
+	set := store.Set{"state": state, "why": why, "waits_since": "", "done_at": stamp(), "asks": ""}
 	switch state {
 	case Done:
 		set["due_at"], set["due_why"] = "", ""
@@ -788,12 +788,12 @@ func (s *Service) due(ctx context.Context) error {
 			note(ctx, r)
 			set := store.Set{"state": Working, "asks": ""}
 			if r.WaitsSince == "" { // else they have waited all along, while we asked someone else
-				set["waits_since"] = store.Now()
+				set["waits_since"] = stamp()
 			}
 			if err := s.DB.Update(ctx, "request", r.ID, set); err != nil {
 				return err
 			}
-			if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "agent", "text": words.Read(words.T{De: "Heute fällig: ", En: "Due today: "}.Both()+r.DueWhy, s.Lang()), "at": store.Now()}); err != nil {
+			if _, err := s.DB.Insert(ctx, "message", store.Set{"request": r.ID, "dir": "note", "author": "agent", "text": words.Read(words.T{De: "Heute fällig: ", En: "Due today: "}.Both()+r.DueWhy, s.Lang()), "at": stamp()}); err != nil {
 				return err
 			}
 			return s.look(ctx, r.ID)

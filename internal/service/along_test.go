@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/desk"
@@ -252,7 +251,7 @@ func TestAFileReachesOnlyWhomItMay(t *testing.T) {
 	// Without it, it does not, whatever they sent themselves.
 	send = nil
 	photo := w.file("Helm.txt", "ein Helm")
-	r, err := w.s.open(who.With(w.ctx, who.App(who.Rule, "de")), came{who: mail.Who{Address: "lena@kunde.example"}, channel: ByMail, text: "Wie gebe ich den Helm zurück?", files: []int64{photo}, at: time.Now()})
+	r, err := w.s.open(who.With(w.ctx, who.App(who.Rule, "de")), came{who: mail.Who{Address: "lena@kunde.example"}, channel: ByMail, text: "Wie gebe ich den Helm zurück?", files: []int64{photo}, at: now()})
 	w.ok(err)
 	w.idle()
 	if x := do[Whole](w, "getRequest", map[string]any{"request": r.ID}); len(x.Cards) != 1 || x.Check.Holds[0].Code != "nothing-attached" {

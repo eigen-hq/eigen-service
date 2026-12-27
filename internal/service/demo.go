@@ -119,10 +119,10 @@ func (s *Service) demo(ctx context.Context) error {
 		if _, err := s.keepLogo(ctx, "site/https://radwerk.example", "image/svg+xml", []byte(demoLogo)); err != nil {
 			return err
 		}
-		if _, err := s.DB.Insert(ctx, "box", store.Set{"address": "hallo@radwerk.example", "name": "Radwerk Lindner", "place": "cell", "at": store.Now()}); err != nil {
+		if _, err := s.DB.Insert(ctx, "box", store.Set{"address": "hallo@radwerk.example", "name": "Radwerk Lindner", "place": "cell", "at": stamp()}); err != nil {
 			return err
 		}
-		if _, _, err := s.DB.Exec(ctx, `INSERT INTO x_box (box,read_at,learned) VALUES (1,?,?)`, store.Now(), `{"state":"done","read":196,"of":196,"topics":8,"at":"`+store.Now()+`"}`); err != nil {
+		if _, _, err := s.DB.Exec(ctx, `INSERT INTO x_box (box,read_at,learned) VALUES (1,?,?)`, stamp(), `{"state":"done","read":196,"of":196,"topics":8,"at":"`+stamp()+`"}`); err != nil {
 			return err
 		}
 		for _, f := range []func() error{d.found, d.past, d.now} {

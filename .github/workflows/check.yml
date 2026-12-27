@@ -8,6 +8,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -15,20 +16,58 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-      # The runner's own Go fetches the version go.mod names.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: "**/go.sum"
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: test -z "$(gofmt -l main.go internal)" && go vet ./... && go test ./...
       # The types of the page come from the program: a changed operation without them stops here.
       - run: npm run gen && git diff --exit-code web/src/ops.d.ts
       - run: npm run check
-      # The stories of docs/stories.md, in a browser.
+
+  # The stories of docs/stories.md, in a browser, on two computers side by side.
+  e2e:
+    name: e2e ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: team
+            projects: --project team --project first --project assist --project leitung
+          - name: customers
+            projects: --project look --project customers --project kunde --project zeit --project anruf
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: "**/go.sum"
+      - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run e2e
+      - run: npm run build
+      - run: npm run e2e -- ${{ matrix.projects }}
+      # What the page showed when a step failed, to read afterwards.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: test-results-${{ matrix.name }}
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
   # A new version in package.json, on main, is a release: the image for amd64 and arm64, and a note
   # with its digest, which the platform's catalog pins.
   release:
-    needs: check
+    needs: [check, e2e]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:

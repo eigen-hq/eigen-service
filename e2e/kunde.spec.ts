@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "./hands.ts";
+import { day, expect, type Page, test } from "./hands.ts";
 
 // What customers do once their question is sent, on a phone (docs/stories.md, C14 to C18).
 test.beforeEach(({ context }, info) => context.setExtraHTTPHeaders({ "X-Forwarded-For": `10.6.${info.workerIndex}.${info.line % 250}` }));
@@ -176,7 +176,7 @@ test("C19 whoever wants their data gone is told to answer our mail, and C21 that
   await expect(page.getByRole("heading", { name: "Bitte einmal auf unsere Mail antworten." })).toBeVisible();
   await expect(page.getByRole("main").getByText(/Unsere Mail ging an .*@schule.example. Bitte einmal kurz darauf antworten/)).toBeVisible();
   await expect(page.getByText("Das steht in unserer Mail.").first()).toBeVisible();
-  now = { state: "people", reply: false, closed: true, opens: new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10), usually: undefined, late: false };
+  now = { state: "people", reply: false, closed: true, opens: day(3), usually: undefined, late: false };
   await page.reload();
   await expect(page.getByRole("main").getByText(/Heute ist zu, ab \p{L}+ ist wieder jemand da./u)).toBeVisible();
 });

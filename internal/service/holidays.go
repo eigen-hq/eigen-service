@@ -319,7 +319,7 @@ func (s *Service) sayHolidays(ctx context.Context, in HolidaysIn) (Holidays, err
 			if said[k] {
 				continue
 			}
-			if _, err := s.DB.Insert(ctx, "holiday", store.Set{"day": k, "by_name": who.From(ctx).Name, "at": store.Now()}); err != nil {
+			if _, err := s.DB.Insert(ctx, "holiday", store.Set{"day": k, "by_name": who.From(ctx).Name, "at": stamp()}); err != nil {
 				return err
 			}
 		}

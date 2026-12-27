@@ -160,7 +160,7 @@ func (s *Service) askOutside(ctx context.Context, a Ask) (Sent, error) {
 	}
 	me, at := who.From(ctx), now().Add(personWait)
 	set := store.Set{"request": r.ID, "dir": asked, "author": "person", "by_sub": me.Sub, "by_name": me.Name, "who": mail.Who{Name: first(a.Name, 80), Address: a.To}, "text": a.Text, "files": orNone(a.Files),
-		"signature": s.ending(ctx, Request{Lang: s.Lang()}, me, false, a.Text), "subject": letter.Begins(orElse(a.Subject, words.T{De: "Eine Frage von " + s.Company(ctx), En: "A question from " + s.Company(ctx)}.In(s.Lang())), r.ID), "via": "mail", "mail_id": mail.NewID(box.Address), "state": "leaving", "send_at": store.Time(at), "at": store.Now()}
+		"signature": s.ending(ctx, Request{Lang: s.Lang()}, me, false, a.Text), "subject": letter.Begins(orElse(a.Subject, words.T{De: "Eine Frage von " + s.Company(ctx), En: "A question from " + s.Company(ctx)}.In(s.Lang())), r.ID), "via": "mail", "mail_id": mail.NewID(box.Address), "state": "leaving", "send_at": store.Time(at), "at": stamp()}
 	for _, m := range ms {
 		if m.Who != nil && strings.EqualFold(m.Who.Address, a.To) && m.MailID != "" && m.State != "failed" { // it goes on where we were with them
 			set["refs"], set["subject"] = append(append([]string{}, m.Refs...), m.MailID), letter.WithNumber(m.Subject, r.ID)
@@ -172,7 +172,7 @@ func (s *Service) askOutside(ctx context.Context, a Ask) (Sent, error) {
 		if out.Message, err = s.DB.Insert(ctx, "message", set); err != nil {
 			return err
 		}
-		q := store.Set{"state": Waiting, "asks": a.called(), "last_at": store.Now(), "done_at": "", "why": ""}
+		q := store.Set{"state": Waiting, "asks": a.called(), "last_at": stamp(), "done_at": "", "why": ""}
 		if !lawful(r) {
 			maps.Copy(q, s.askedUntil(a.called(), a.Days))
 		}
@@ -461,9 +461,9 @@ func (s *Service) heardOutside(ctx context.Context, m mail.Mail, r Request, q Me
 				return err
 			}
 			now := unasked(r)
-			now["state"], now["last_at"], now["done_at"], now["why"] = Working, store.Now(), "", ""
+			now["state"], now["last_at"], now["done_at"], now["why"] = Working, stamp(), "", ""
 			if r.WaitsSince == "" && r.State == Waiting { // we said that we are on it: now there is something to say
-				now["waits_since"] = store.Now()
+				now["waits_since"] = stamp()
 			}
 			if err := s.DB.Update(ctx, "request", r.ID, now); err != nil {
 				return err

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "./hands.ts";
+import { expect, field, spoken, test, type Locator, type Page } from "./hands.ts";
 
 const said = (page: Page) => page.locator(".toasts");
 
@@ -264,8 +264,8 @@ test("T59 one sentence fills a form, nothing moves while I type, and what is kno
   await expect(sheet).toContainText("Danach rufst du Sabine heute zurück."); // what one set by hand stays
   await sheet.getByRole("button", { name: "Verwerfen", exact: true }).click();
   await page.getByRole("button", { name: "Urlaub oder Verzögerung" }).click();
-  await typed("So lesen es Kunden", "Vom 24. Januar bis 2. Februar haben wir zu.");
-  await expect(sheet).toContainText("Es gilt vom 24. Januar bis 2. Februar.");
+  await typed("So lesen es Kunden", `Vom ${spoken(28)} bis ${spoken(37)} haben wir zu.`);
+  await expect(sheet).toContainText(`Es gilt vom ${spoken(28)} bis ${spoken(37)}.`);
   await page.keyboard.press("Escape");
   await page.goto("/topics");
   await page.getByRole("button", { name: "Neues Thema" }).first().click();
@@ -276,6 +276,7 @@ test("T59 one sentence fills a form, nothing moves while I type, and what is kno
   const { id } = await post("createRequest", { text: "Habt ihr Klingeln?", name: "Karla Brnd", email: "karla@mail.example" });
   await page.goto(`/requests/${id}`);
   await page.getByRole("button", { name: "Name ändern" }).click();
+  await field(page);
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("Karla Brand");
   await page.keyboard.press("Enter");

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "./hands.ts";
+import { day, expect, type Locator, type Page, test, types } from "./hands.ts";
 
 // Calls, what was promised, and what goes on while no model answers (docs/stories.md, T36 to T41).
 const said = (page: Page) => page.locator(".toasts");
@@ -33,9 +33,9 @@ test("T36 a call is noted with who calls back, then made: nobody there, and late
   await card.getByRole("button", { name: "Nicht erreicht" }).click();
   await expect(said(page)).toContainText(/Kommt (heute|morgen|am \p{L}+) um [\d:]+ wieder/u);
   await card.getByRole("button", { name: "Gesprochen" }).click();
-  await page.keyboard.type("Alles gut, er bringt es am Dienstag vorbei.");
+  await types(page, "Alles gut, er bringt es am Dienstag vorbei.");
   await page.keyboard.press("Enter");
-  await expect(said(page)).toContainText("Kommt am Dienstag wieder.");
+  await expect(said(page)).toContainText(/Kommt (am Dienstag|morgen) wieder\./); // on a Monday it is tomorrow
   await expect(page.getByText("Jana Lindner hat angerufen", { exact: true })).toBeVisible();
   await expect(card).toHaveCount(0);
 });
@@ -46,7 +46,7 @@ test("T36 whoever just rang a customer says so with one sentence", async ({ page
   const card = page.getByRole("article");
   await card.getByRole("button", { name: "Mehr" }).click();
   await page.getByRole("menuitem", { name: "Ich habe angerufen" }).click();
-  await page.keyboard.type("Hat sich erledigt.");
+  await types(page, "Hat sich erledigt.");
   await page.keyboard.press("Enter");
   await expect(said(page)).toContainText("Notiert.");
   await expect(row(page, /Bremsbeläge/)).toHaveCount(0);
@@ -92,8 +92,7 @@ test("T37 danger is on Today before the model has said anything, and what one ty
 });
 
 test("T38 the evening: what we promised, by day, with who does it and the number to call", async ({ page }) => {
-  const day = new Date(Date.now() + 864e5).toLocaleDateString("sv", { timeZone: "Europe/Berlin" });
-  await page.request.post("/api/createRequest", { data: { text: "Ist der Kindersitz schon da?", name: "Ute Brand", phone: "0341 777 10", due: day } });
+  await page.request.post("/api/createRequest", { data: { text: "Ist der Kindersitz schon da?", name: "Ute Brand", phone: "0341 777 10", due: day(1) } });
   await page.goto("/");
   await page.getByRole("link", { name: /^Zugesagt: / }).click();
   await expect(page).toHaveURL(/show=due/);
@@ -120,10 +119,10 @@ test("T40 one's own words: the slips go, the agent changes the rest, and the tex
   await expect(card).toContainText("das geht vielleicht.");
   await card.getByRole("button", { name: "Wie vorher" }).click();
   await expect(card).toContainText("das geht vieleicht.");
-  await card.getByRole("button", { name: "Am Dienstag erinnern" }).click();
-  await expect(card).toContainText("Ich erinnere dich am Dienstag.");
+  await card.getByRole("button", { name: /^(Am Dienstag|Morgen) erinnern$/ }).click();
+  await expect(card).toContainText(/Ich erinnere dich (am Dienstag|morgen)\./);
   await card.getByRole("button", { name: "Sag, was anders soll" }).click();
-  await page.keyboard.type("Etwas netter, bitte.");
+  await types(page, "Etwas netter, bitte.");
   await page.keyboard.press("Enter");
   await expect(said(page)).toContainText("Ich schreibe Emily");
   // Whether anything proves the Tuesday hangs on the day the test runs.

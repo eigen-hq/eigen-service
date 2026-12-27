@@ -111,7 +111,7 @@ func do[O any](w *world, name string, in any) O {
 
 func (w *world) mail(from, subject, text string, more ...string) {
 	w.Helper()
-	m := mail.Mail{ID: mail.NewID("x@kunde.example"), From: mail.Who{Name: "Lena Vogt", Address: from}, To: []mail.Who{{Address: w.box.Address}}, At: time.Now(), Subject: subject, Text: text, Header: map[string][]string{}}
+	m := mail.Mail{ID: mail.NewID("x@kunde.example"), From: mail.Who{Name: "Lena Vogt", Address: from}, To: []mail.Who{{Address: w.box.Address}}, At: now(), Subject: subject, Text: text, Header: map[string][]string{}}
 	for _, r := range more {
 		m.InReplyTo = append(m.InReplyTo, r)
 	}
@@ -352,7 +352,7 @@ func TestATalkIsNotARelease(t *testing.T) {
 		t.Fatalf("%+v", x.Cards)
 	}
 	w.s.Desk.Spoke = func(context.Context, int64) desk.Said {
-		return desk.Said{Text: "Ja, ab 80 €.", At: time.Now().Add(time.Minute), Cards: []int64{x.Cards[0].ID}}
+		return desk.Said{Text: "Ja, ab 80 €.", At: now().Add(time.Minute), Cards: []int64{x.Cards[0].ID}}
 	}
 	w.ctx = chat
 	do[any](w, "acceptProposal", map[string]any{"id": x.Cards[0].ID, "changes": map[string]any{"text": "Ja, ab 80 €."}})
@@ -597,7 +597,7 @@ func (w *world) report(m Message, to, why string) {
 	if to != "" {
 		b.To = append(b.To, to)
 	}
-	w.ok(w.s.mailCame(who.With(w.ctx, who.App(who.Rule, "de")), w.box, mail.Mail{ID: mail.NewID("d@kunde.example"), From: mail.Who{Address: "mailer-daemon@kunde.example"}, At: time.Now(), Returned: b, Header: map[string][]string{}}, false))
+	w.ok(w.s.mailCame(who.With(w.ctx, who.App(who.Rule, "de")), w.box, mail.Mail{ID: mail.NewID("d@kunde.example"), From: mail.Who{Address: "mailer-daemon@kunde.example"}, At: now(), Returned: b, Header: map[string][]string{}}, false))
 	w.idle()
 }
 
@@ -686,7 +686,7 @@ func TestThePageAsksForTheRightAddress(t *testing.T) {
 	}
 	w.s.Demo = false
 	w.s.Demo = true
-	r, err := w.s.open(w.ctx, came{who: mail.Who{Name: "Lena", Address: "lena@kunde.exmaple"}, channel: ByPage, text: "Ab wann ist der Versand umsonst?", at: time.Now()})
+	r, err := w.s.open(w.ctx, came{who: mail.Who{Name: "Lena", Address: "lena@kunde.exmaple"}, channel: ByPage, text: "Ab wann ist der Versand umsonst?", at: now()})
 	w.ok(err)
 	w.idle()
 	w.report(w.sent(r.ID, "Ab 80 €.", ""), "lena@kunde.exmaple", "gone")

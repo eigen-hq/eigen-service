@@ -97,7 +97,7 @@ func (s *Service) tongues(ctx context.Context) error {
 		if err != nil {
 			return nil // no model right now: the next round goes on here
 		}
-		if _, _, err := s.DB.Exec(ctx, `INSERT OR REPLACE INTO x_tongue (hash,lang,title,text,at) VALUES (?,?,?,?,?)`, k, lang, out.Title, out.Translation, store.Now()); err != nil {
+		if _, _, err := s.DB.Exec(ctx, `INSERT OR REPLACE INTO x_tongue (hash,lang,title,text,at) VALUES (?,?,?,?,?)`, k, lang, out.Title, out.Translation, stamp()); err != nil {
 			return err
 		}
 	}

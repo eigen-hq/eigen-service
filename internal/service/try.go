@@ -9,7 +9,6 @@ import (
 	"github.com/eigen-hq/eigen-kit/ai"
 	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/op"
-	"github.com/eigen-hq/eigen-kit/store"
 	"github.com/eigen-hq/eigen-kit/who"
 	"github.com/eigen-hq/eigen-kit/words"
 	"github.com/eigen-hq/eigen-service/internal/gate"
@@ -56,8 +55,8 @@ func (s *Service) try(ctx context.Context, in tryIn) (Tried, error) {
 		return out, ai.None()
 	}
 	lang := who.From(ctx).Lang
-	r := Request{Name: orElse(in.Name, words.T{De: "Alex Beispiel", En: "Alex Example"}.In(s.Lang())), Email: "alex@example.com", Channel: ByPage, State: Working, Kinds: []gate.Kind{}, At: store.Now(), LastAt: store.Now()}
-	ms := []Message{{Dir: "in", Author: "customer", ByName: r.Name, Via: string(ByPage), Text: first2(in.Text, textMost), At: store.Now()}}
+	r := Request{Name: orElse(in.Name, words.T{De: "Alex Beispiel", En: "Alex Example"}.In(s.Lang())), Email: "alex@example.com", Channel: ByPage, State: Working, Kinds: []gate.Kind{}, At: stamp(), LastAt: stamp()}
+	ms := []Message{{Dir: "in", Author: "customer", ByName: r.Name, Via: string(ByPage), Text: first2(in.Text, textMost), At: stamp()}}
 	x, ts, err := s.reading(ctx, r, ms, nil, nil)
 	if err != nil {
 		return out, err

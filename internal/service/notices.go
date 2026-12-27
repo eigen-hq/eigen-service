@@ -281,7 +281,7 @@ func (s *Service) keepNotice(ctx context.Context, in noticeIn) (Notice, error) {
 			return Notice{}, err
 		}
 	} else {
-		set["at"] = store.Now()
+		set["at"] = stamp()
 		var err error
 		if id, err = s.DB.Insert(ctx, "notice", set); err != nil {
 			return Notice{}, err

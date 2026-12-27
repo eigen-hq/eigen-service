@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "./hands.ts";
+import { day, expect, field, type Locator, type Page, test } from "./hands.ts";
 
 // What the people of a shop do with it, one story each (docs/stories.md). The names are the example's.
 const said = (page: Page) => page.locator(".toasts");
@@ -66,7 +66,7 @@ test("T2 said what should be different, the answer comes back rewritten", async 
   await row(page, /Bremsbeläge/).click();
   await expect(page.getByRole("article", { name: "Antwort an Mehmet Aydın" })).toBeVisible();
   await page.getByRole("link", { name: "Themen", exact: true }).click();
-  await page.getByRole("link", { name: "Heute" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: /^Heute/ }).click();
   await row(page, /Lastenrad/).click();
   const half = page.getByRole("textbox", { name: "Was soll anders sein?" });
   await expect(half).toHaveValue("Samstag geht nur ");
@@ -211,7 +211,7 @@ test("T11 and T16 an answer is agreed for the morning and taken back after all; 
   await expect(page.getByRole("menuitem", { name: "An Tom geben" })).toBeVisible();
   await page.getByRole("menuitem", { name: "An einem anderen Tag wieder" }).click();
   await expect(task.getByLabel("Kommt wieder am")).toBeFocused();
-  await task.getByLabel("Kommt wieder am").fill(new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10));
+  await task.getByLabel("Kommt wieder am").fill(day(9));
   await task.getByLabel("Kommt wieder am").press("Enter");
   await expect(said(page)).toContainText(/Kommt am .+ um 7 wieder/);
   await expect(row(page, /Paul das Etikett|Kinderrad/)).toBeHidden();
@@ -424,6 +424,7 @@ test("T22 the open card stays: whoever comes in goes on top, a reload keeps the 
   await row(page, /mein Tandem/).click();
   const card = page.getByRole("article", { name: "Antwort an Ute Brand" });
   await card.getByRole("button", { name: "Selbst ändern" }).click();
+  await field(page);
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type(" Bis bald im Laden");
   // Somebody new: on top of the list and marked, while one goes on typing.
@@ -651,7 +652,7 @@ test("T31 whoever wants their data deleted hears it, and the deletion lies ready
   await request.post("/ask/api/new", { data: { text: "Welche Daten habt ihr über mich gespeichert?", name: "Udo Lenz", email: "udo@mail.example", sure: true } });
   await open(page, "Udo Lenz");
   const ask = page.getByRole("article", { name: "Antwort an Udo Lenz" });
-  await expect(ask).toContainText("Ob wirklich Udo fragt, weiß noch niemand");
+  await expect(ask).toContainText("Ob wirklich Udo fragt, weiß noch niemand", { timeout: 20_000 }); // the agent writes it first
   await expect(ask).toContainText("Antworte bitte einmal kurz auf diese Mail");
   await expect(ask.getByRole("button", { name: /zusammenstellen/ })).toHaveCount(0);
 });

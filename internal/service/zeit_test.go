@@ -16,9 +16,10 @@ import (
 	"github.com/eigen-hq/eigen-service/internal/proof"
 )
 
-// on lives through a day of our choice.
+// on lives through a day of our choice, from ten in the morning.
 func (w *world) on(y int, m time.Month, d int) {
-	now = func() time.Time { return time.Date(y, m, d, 10, 0, 0, 0, w.s.Config.Zone) }
+	ahead := time.Until(time.Date(y, m, d, 10, 0, 0, 0, w.s.Config.Zone))
+	now = func() time.Time { return time.Now().Add(ahead) }
 	w.Cleanup(func() { now = time.Now })
 }
 

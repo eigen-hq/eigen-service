@@ -118,7 +118,7 @@ func (s *Service) writeFirst(ctx context.Context, in BeginIn) (Begun, error) {
 		if _, err := s.boxFor(ctx, Request{}); err != nil {
 			return err // before someone waits for a mail that cannot leave
 		}
-		at := store.Now()
+		at := stamp()
 		id, err := s.DB.Insert(ctx, "request", store.Set{"customer": p.ID, "channel": ByUs, "gist": first(in.Say, 140), "state": Working, "token": secret(), "lang": orElse(p.Lang, s.Lang()), "at": at, "last_at": at})
 		if err != nil {
 			return err
