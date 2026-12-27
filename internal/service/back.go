@@ -279,7 +279,7 @@ func (s *Service) lost(ctx context.Context, r Request, m Message, b Back) error 
 		if err != nil || n > 0 || r.Happy > 0 {
 			return err // they have a later answer, or read this one on the page
 		}
-		if r.State == You || r.State == Working {
+		if r.open() {
 			return nil // they wrote again: the next answer is on its way, and says that this one did not arrive
 		}
 		if err := s.DB.Update(ctx, "request", r.ID, store.Set{"state": You, "waits_since": stamp(), "done_at": "", "why": ""}); err != nil {

@@ -263,7 +263,7 @@ func (s *Service) beforehand(ctx context.Context, c Customer, rs []Request) (out
 		if r.Joined != 0 {
 			continue
 		}
-		if (r.State == You || r.State == Working) && !lawful(r) {
+		if r.open() && !lawful(r) {
 			open = append(open, r)
 		}
 		ms, err := s.messages(ctx, r.ID)

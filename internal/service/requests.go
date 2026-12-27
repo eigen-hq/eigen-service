@@ -707,7 +707,7 @@ func (s *Service) changeRequest(ctx context.Context, in RequestChange) (Request,
 				return r, err
 			}
 			set["topic"] = t.ID
-			again = r.State == You || r.State == Working
+			again = r.open()
 		}
 	}
 	if in.Urgent != nil {

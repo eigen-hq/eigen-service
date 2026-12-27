@@ -9,6 +9,38 @@ import (
 	"github.com/eigen-hq/eigen-kit/store"
 )
 
+// Nobody waits for a model: while it thinks, a person closes a request or answers it by hand. That stays, whether the
+// model fails in the end or takes it for no request at all (S-128).
+func TestAPersonIsFaster(t *testing.T) {
+	for name, by := range map[string]struct {
+		op   string
+		in   map[string]any
+		says func() (string, any, string)
+		now  State
+	}{
+		"closed, and the model fails":         {"closeRequest", map[string]any{}, func() (string, any, string) { panic("the model hangs") }, Done},
+		"answered, and it sees no request":    {"sendAnswer", map[string]any{"text": "Hallo Lena, ab 80 €."}, func() (string, any, string) { return "answer", Sorted{Gist: "Fragt nach dem Versand", Lang: "de"}, "" }, Waiting},
+		"answered, and it would have written": {"sendAnswer", map[string]any{"text": "Hallo Lena, ab 80 €."}, func() (string, any, string) { return "answer", sorts(0), "" }, Waiting},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := start(t)
+			w.think = func(q thought) (string, any, string) {
+				if q.what != "sort" {
+					t.Errorf("no %s for what a person has answered", q.what)
+					return "", nil, "?"
+				}
+				by.in["request"] = int64(1001)
+				do[any](w, by.op, by.in)
+				return by.says()
+			}
+			w.mail("lena@kunde.example", "Versand", "Ab wann ist der Versand umsonst?")
+			if x := w.only(); x.Request.State != by.now || len(x.Cards) != 0 {
+				t.Errorf("%s, %d cards", x.Request.State, len(x.Cards))
+			}
+		})
+	}
+}
+
 // Somebody says what is wrong with an answer, and the model gives up. The answer from before is there again, but says
 // what is missing in it, warns as it did before, and nothing that was said gets lost (S-104).
 func TestWhatWasSaidIsNotLost(t *testing.T) {

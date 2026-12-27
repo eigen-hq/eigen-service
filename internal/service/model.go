@@ -61,6 +61,9 @@ func (c Customer) Called() string {
 	return nameless.Both()
 }
 
+// open: the agent or a person here is to do something about it.
+func (r Request) open() bool { return r.State == Working || r.State == You }
+
 // Request is one matter of one customer.
 type Request struct {
 	ID         int64       `json:"id" jsonschema:"its number, which customers see too"`

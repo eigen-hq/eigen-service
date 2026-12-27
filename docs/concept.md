@@ -715,6 +715,11 @@ after seven days without a word the request was closed, and he had not come yet.
 with "on Tuesday or Thursday". A promise in an answer and who calls back when read the same words. How it always goes ("as a rule we deliver in three
 days") is no promise.
 
+**S-128 What a person decided stays, whatever a model does later.** Nobody waits for a model: while it thinks, someone answers the request by hand or
+closes it. When the model then failed, the request came back to the desk as if nobody had answered; when it took it for no request at all, it was set
+aside, and what is set aside goes for good after 30 days. Now it looks once more at the end, in the same breath as it writes: only a request that is
+still open is handed over, set aside, closed or joined with another.
+
 ## What people see
 
 | Page | Answers | Picture |
