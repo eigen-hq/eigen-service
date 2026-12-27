@@ -103,16 +103,29 @@ func TestDaysSaidByTheWeek(t *testing.T) {
 	tuesday := time.Date(2026, 12, 29, 12, 0, 0, 0, l.s.Config.Zone)
 	now = func() time.Time { return tuesday }
 	for text, want := range map[string]string{
-		"Er bringt es nächste Woche vorbei.":                   "2027-01-04",
-		"Er bringt es in drei Tagen vorbei.":                   "2027-01-01",
-		"Er kommt noch diese Woche.":                           "2027-01-01",
-		"Er meldet sich Mitte Januar.":                         "2027-01-11",
-		"He brings it in two weeks.":                           "2027-01-12",
-		"Er bringt es nächste Woche Mittwoch vorbei.":          "2027-01-06",
-		"Er kommt am 15. Januar oder in vier Wochen.":          "2027-01-15",
-		"Er hat am 24. Dezember angerufen, alles ist gut.":     "", // not Christmas in a year
-		"Er hat letzte Woche schon mal angerufen.":             "",
-		"So machen wir das, sie hat vor zwei Wochen bestellt.": "",
+		"Er bringt es nächste Woche vorbei.":                             "2027-01-04",
+		"Er bringt es in drei Tagen vorbei.":                             "2027-01-01",
+		"Er kommt noch diese Woche.":                                     "2027-01-01",
+		"Er meldet sich Mitte Januar.":                                   "2027-01-11",
+		"He brings it in two weeks.":                                     "2027-01-12",
+		"Er bringt es nächste Woche Mittwoch vorbei.":                    "2027-01-06",
+		"Er kommt am 15. Januar oder in vier Wochen.":                    "2027-01-15",
+		"Er bringt es am Wochenende vorbei.":                             "2027-01-02",
+		"Er meldet sich in den nächsten Tagen.":                          "2027-01-01",
+		"Er meldet sich in ein paar Tagen.":                              "2027-01-01",
+		"Er bringt es in 2 bis 3 Tagen vorbei.":                          "2026-12-31",
+		"Sie hört innerhalb von 48 Stunden von uns.":                     "2026-12-31",
+		"It takes three working days, so in three working days we call.": "2027-01-04", // New Year's Day and a weekend are none
+		"He comes in the next few weeks.":                                "2027-01-12",
+		"Er bringt es bis Fr vorbei.":                                    "2027-01-01",
+		"Kommt Mi 14 Uhr.":                                               "2026-12-30",
+		"So machen wir das, er ist einverstanden.":                       "",
+		"Er ruft in zwei Stunden noch mal an.":                           "",
+		"Er war letztes Wochenende hier.":                                "",
+		"Das rechnen wir in Tagen ab.":                                   "",
+		"Er hat am 24. Dezember angerufen, alles ist gut.":               "", // not Christmas in a year
+		"Er hat letzte Woche schon mal angerufen.":                       "",
+		"So machen wir das, sie hat vor zwei Wochen bestellt.":           "",
 	} {
 		if got := coming(text, tuesday); got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
@@ -120,6 +133,9 @@ func TestDaysSaidByTheWeek(t *testing.T) {
 	}
 	if n := l.s.promises("Danke! Wir schicken dir den Ersatz nächste Woche."); n == nil || n.Day != "2027-01-04" {
 		t.Errorf("a promise for next week: %+v", n)
+	}
+	if n := l.s.promises("Danke für deine Geduld! Wir melden uns in den nächsten Tagen."); n == nil || n.Day != "2027-01-01" {
+		t.Errorf("a promise for the next days: %+v", n)
 	}
 	if n := l.s.promises("Wir liefern in der Regel in drei Tagen."); n != nil {
 		t.Errorf("how it always goes is no promise: %+v", n)

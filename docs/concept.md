@@ -713,7 +713,8 @@ answer); in a notice for customers "on Tuesday" may be today.
 **S-127 "Next week" is a day, too.** "He brings it round next week", "in three days", "mid-January", "in two weeks": what was noted like that had no day, so
 after seven days without a word the request was closed, and he had not come yet. Now it comes back on the first of the days somebody named, as it does
 with "on Tuesday or Thursday". A promise in an answer and who calls back when read the same words. How it always goes ("as a rule we deliver in three
-days") is no promise.
+days") is no promise. What names no day at all is read as the first on which it may be: "in the next few days" and "in a few days" are three days, "in 2
+or 3 days" are two, working days pass over a weekend, and "at the weekend" is Saturday.
 
 **S-128 What a person decided stays, whatever a model does later.** Nobody waits for a model: while it thinks, someone answers the request by hand or
 closes it. When the model then failed, the request came back to the desk as if nobody had answered; when it took it for no request at all, it was set
