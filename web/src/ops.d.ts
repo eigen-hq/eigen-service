@@ -3486,7 +3486,7 @@ export interface operations {
                 "application/json": {
                     /** @description the requests' numbers */
                     requests?: (number | string)[];
-                    /** @description in place of numbers: everyone who waits for an answer on this topic (or title) */
+                    /** @description in place of numbers: everyone who waits for an answer on this topic; with numbers: those of them who do (or title) */
                     topic?: number | string;
                     /** @description with topic: only those who wrote since then */
                     since?: string;

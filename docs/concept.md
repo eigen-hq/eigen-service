@@ -367,7 +367,7 @@ look says what was passed over or promised; the closed days and the open tasks a
 **S-68 Joining settles nothing.** What was still to be done, asked or agreed for two requests stays when they become one, and
 when they are parted again. A task ends when somebody says it is done, not when a new mail comes.
 
-**S-69 One answer reaches only those it settles.** Many requests in one topic are not one cause: "delivery is late" and "do you
+**S-69 One answer reaches only those it settles.** *Refined by S-129.* Many requests in one topic are not one cause: "delivery is late" and "do you
 deliver to Austria" are both about shipping. The cause names whom it is about, only they stand on the card for all, and
 the others are answered one by one. With fewer than two waiting there is no such card.
 
@@ -722,6 +722,11 @@ aside, and what is set aside goes for good after 30 days. Now it looks once more
 still open is handed over, set aside, closed or joined with another.
 The same holds for a topic. Whoever answers by hand often writes down right after it what customers may know, and just then the agent learns from that
 answer: its sentence replaced theirs, and nobody had confirmed it any more. Now it reads what they wrote first, and thinks again.
+
+**S-129 A message to many goes to whom its card shows, all at once.** Whoever took one back, answered one of the seven themselves and then wrote to the
+others sent that one a second mail: the card showed six, the yes went to seven. Now one rule says whom it is for, on the card and at the yes. It leaves in
+one go, so nobody sees half of it on the page, and what breaks off has reached nobody. Who cannot get it is named with the reason; where nobody can, the card
+stays and says why.
 
 ## What people see
 

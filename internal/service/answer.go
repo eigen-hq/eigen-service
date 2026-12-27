@@ -1093,7 +1093,7 @@ func (s *Service) recallMany(ctx context.Context, in struct {
 	if err != nil || p.Op != "answerMany" || json.Unmarshal([]byte(p.Result), &sent) != nil || json.Unmarshal(p.Input, &was) != nil {
 		return out, fault.Missing("Diese Nachricht an alle", "This message to all").With(err)
 	}
-	was.Requests, was.Topic, was.Since = nil, 0, ""
+	was.Requests = nil // it is for these again, as far as they still wait then
 	err = s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
 		for _, id := range sent.Messages {
 			m, err := store.One[Message](ctx, s.DB, `SELECT * FROM message WHERE id=?`, id)
@@ -1403,7 +1403,7 @@ func (s *Service) heard(ctx context.Context, r Request, text string, files []int
 // ManyIn is one answer for many.
 type ManyIn struct {
 	Requests []int64 `json:"requests,omitempty" jsonschema:"the requests' numbers"`
-	Topic    int64   `json:"topic,omitempty" also:"title" jsonschema:"in place of numbers: everyone who waits for an answer on this topic"`
+	Topic    int64   `json:"topic,omitempty" also:"title" jsonschema:"in place of numbers: everyone who waits for an answer on this topic; with numbers: those of them who do"`
 	Since    op.When `json:"since,omitempty" jsonschema:"with topic: only those who wrote since then"`
 	Wave     bool    `json:"wave,omitempty" jsonschema:"with topic: only those who write because of what makes many write right now"`
 	Text     string  `json:"text" jsonschema:"what everyone reads, after a greeting with their name, which is added"`
@@ -1444,7 +1444,7 @@ func (s *Service) greets(ctx context.Context, r Request) string {
 	return strings.TrimSpace(h+" "+name) + ","
 }
 
-// many are the requests one answer goes to.
+// many are the requests one answer goes to: whom its card shows, and whom a yes to it reaches.
 func (s *Service) many(ctx context.Context, in ManyIn) ([]int64, error) {
 	if in.Again {
 		return store.All[int64](ctx, s.DB, `SELECT id FROM request WHERE id IN (`+numbers(in.Requests)+`) AND waits_since='' ORDER BY id`)
@@ -1452,7 +1452,11 @@ func (s *Service) many(ctx context.Context, in ManyIn) ([]int64, error) {
 	if in.Topic == 0 {
 		return in.Requests, nil
 	}
-	return store.All[int64](ctx, s.DB, `SELECT id FROM request WHERE topic=? AND waits_since<>'' AND at>=? AND kinds='[]' AND wave>=? ORDER BY id`, in.Topic, in.Since, in.Wave)
+	of := ""
+	if len(in.Requests) > 0 {
+		of = ` AND id IN (` + numbers(in.Requests) + `)`
+	}
+	return store.All[int64](ctx, s.DB, `SELECT id FROM request WHERE topic=? AND waits_since<>'' AND at>=? AND kinds='[]' AND wave>=?`+of+` ORDER BY id`, in.Topic, in.Since, in.Wave)
 }
 
 // toMany are the requests the same goes to, or why it cannot.
@@ -1464,28 +1468,38 @@ func (s *Service) toMany(ctx context.Context, in ManyIn) ([]int64, error) {
 	return ids, err
 }
 
+// answerMany writes to all of them in one go: nobody sees half of it, and what breaks off has reached nobody.
 func (s *Service) answerMany(ctx context.Context, in ManyIn) (ManyOut, error) {
 	out := ManyOut{Messages: []int64{}}
-	ids, err := s.toMany(ctx, in)
-	if err != nil {
-		return out, err
-	}
-	for _, id := range ids {
-		r, err := s.request(ctx, id)
+	err := s.DB.Do(ctx, func(ctx context.Context, _ *store.Tx) error {
+		ids, err := s.toMany(ctx, in)
 		if err != nil {
-			return out, err
+			return err
 		}
-		x, err := s.send(ctx, Answer{Request: id, Text: s.greets(ctx, r) + "\n\n" + strings.TrimSpace(in.Text)}, false)
-		if err != nil {
-			out.Left = append(out.Left, r.Name+": "+fault.Of(err).Say(who.From(ctx).Lang).Error)
-			continue
-		}
-		out.Sent, out.Messages = out.Sent+1, append(out.Messages, x.Message)
-		if in.Done || r.State == Done { // what was settled stays so: nobody waits for an answer to this
-			if err := s.DB.Update(ctx, "request", id, store.Set{"state": Done, "done_at": stamp()}); err != nil {
-				return out, err
+		var why *fault.Fault
+		for _, id := range ids {
+			r, err := s.request(ctx, id)
+			if err != nil {
+				return err
+			}
+			x, err := s.send(ctx, Answer{Request: id, Text: s.greets(ctx, r) + "\n\n" + strings.TrimSpace(in.Text)}, false)
+			if errors.As(err, &why) { // this one cannot get it, the others can
+				out.Left = append(out.Left, r.Name+": "+why.Say(who.From(ctx).Lang).Error)
+				continue
+			} else if err != nil {
+				return err
+			}
+			out.Sent, out.Messages = out.Sent+1, append(out.Messages, x.Message)
+			if in.Done || r.State == Done { // what was settled stays so: nobody waits for an answer to this
+				if err := s.DB.Update(ctx, "request", id, store.Set{"state": Done, "done_at": stamp()}); err != nil {
+					return err
+				}
 			}
 		}
-	}
-	return out, nil
+		if out.Sent == 0 {
+			return why // the card stays
+		}
+		return nil
+	})
+	return out, err
 }

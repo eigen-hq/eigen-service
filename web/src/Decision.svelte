@@ -196,9 +196,10 @@
       const { id, ref } = card, all = those.length; // by the time it is recalled, another card lies here
       const changes = { ...(text !== input.text && { text }), ...(spared.length && { requests: those.map((x) => x.id) }) };
       const one = all === 1 ? first(those[0]!.name) : "";
-      await call("acceptProposal", { id, changes: Object.keys(changes).length ? changes : undefined });
+      const { result: went } = await call<{ result?: { sent: number; left?: string[] | null } }>("acceptProposal", { id, changes: Object.keys(changes).length ? changes : undefined });
+      const left = went?.left?.join(" "); // who could not get it, and why
       leave(true);
-      recallable(one ? t(`Geht an ${one} raus.`, `On its way to ${one}.`) : all ? t(`Geht an alle ${all} raus.`, `On its way to all ${all}.`) : t("Geht an alle raus.", "On its way to all of them."), async () => {
+      recallable(left ? t(`Geht an ${went!.sent} raus. ${left}`, `On its way to ${went!.sent}. ${left}`) : one ? t(`Geht an ${one} raus.`, `On its way to ${one}.`) : all ? t(`Geht an alle ${all} raus.`, `On its way to all ${all}.`) : t("Geht an alle raus.", "On its way to all of them."), async () => {
         want((x) => x.card.kind === kind && x.card.ref === ref);
         const x = await api.recallMany({ card: id });
         tell(x.gone ? t(`${x.recalled} zurückgeholt, ${x.gone} waren schon draußen.`, `${x.recalled} recalled, ${x.gone} had left already.`) : t("Alle zurückgeholt. Niemand hat etwas bekommen.", "Recalled them all. Nobody got anything."));

@@ -19,6 +19,7 @@ import (
 
 	"github.com/eigen-hq/eigen-kit/app"
 	"github.com/eigen-hq/eigen-kit/desk"
+	"github.com/eigen-hq/eigen-kit/fault"
 	"github.com/eigen-hq/eigen-kit/mail"
 	"github.com/eigen-hq/eigen-kit/op"
 	"github.com/eigen-hq/eigen-kit/store"
@@ -670,10 +671,45 @@ func TestAllOfThemBack(t *testing.T) {
 		t.Error("recalled twice")
 	}
 
+	// One of them gets an answer of their own after all. The card shows the others, and only they hear the rest of it.
+	w.sent(ids[0], "Hallo Lena, bei dir lag es am Limit.", "")
+	d = do[Today](w, "getToday", nil)
+	if len(d.Decisions) != 1 || len(d.Decisions[0].Same) != 2 || !strings.Contains(w.s.yes(w.ctx, d.Decisions[0].Card).De, "2 Menschen") {
+		t.Fatalf("%+v", d.Decisions)
+	}
+	half := 0 // of them on their way while the rest still wait
+	w.s.DB.OnChange(func(store.Changed) {
+		if n, _ := store.One[int](w.ctx, w.s.DB, `SELECT count(*) FROM message WHERE state='leaving'`); n == 1 {
+			half++
+		}
+	})
+	do[any](w, "acceptProposal", map[string]any{"id": d.Decisions[0].Card.ID})
+	d = do[Today](w, "getToday", nil)
+	if len(d.Leaving) != 2 || slices.ContainsFunc(d.Leaving, func(l Leaving) bool { return l.Request == ids[0] }) || len(d.Decisions) != 0 || half != 0 {
+		t.Fatalf("%d half done; %+v %+v", half, d.Leaving, d.Decisions)
+	}
+
 	lena := do[Whole](w, "getRequest", map[string]any{"request": ids[0]}).Customer
 	r := do[Request](w, "createRequest", map[string]any{"customer": lena.ID, "text": "Fragt, wann das Paket kommt"})
 	if r.Customer != lena.ID || r.Email != lena.Email || r.ID == ids[0] {
 		t.Errorf("%+v", r)
+	}
+}
+
+// Whom a message to many cannot reach is named. Where it reaches nobody, that is said, and nothing counts as done.
+func TestToManyWithoutOne(t *testing.T) {
+	w := start(t)
+	w.s.AI.URL = ""
+	w.mail("lena@gmial.com", "Lastschrift", "Die Lastschrift geht nicht.")
+	lena := w.only().Request.ID
+	w.report(w.sent(lena, "Wir sehen nach.", ""), "lena@gmial.com", "gone")
+	w.mail("tom@kunde.example", "Lastschrift", "Die Lastschrift geht nicht.")
+	got := do[ManyOut](w, "answerMany", ManyIn{Requests: []int64{lena, lena + 1}, Text: "Es geht wieder."})
+	if got.Sent != 1 || len(got.Messages) != 1 || len(got.Left) != 1 || !strings.Contains(got.Left[0], "An lena@gmial.com kommt nichts an") {
+		t.Fatalf("%+v", got)
+	}
+	if _, err := op.Call[ManyOut](w.ctx, w.s.R, "answerMany", ManyIn{Requests: []int64{lena}, Text: "Es geht wieder."}); err == nil || fault.Of(err).Code != "address-gone" {
+		t.Fatal(err)
 	}
 }
 
